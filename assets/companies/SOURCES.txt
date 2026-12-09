@@ -1,0 +1,18 @@
+Local educational case-logo assets (retrieved 2026-12-09)
+
+apple.svg — Apple icon, https://cdn.simpleicons.org/apple
+google.svg — Google icon, https://cdn.simpleicons.org/google
+ticketmaster.svg — Ticketmaster icon, https://cdn.simpleicons.org/ticketmaster
+epicgames.svg — Epic Games icon, https://cdn.simpleicons.org/epicgames
+
+The SVGs were inspected and restricted to SVG, title, and path elements with
+local presentation attributes. No scripts, event handlers, foreignObject,
+external references, linked fonts or remote assets are needed at runtime.
+Simple Icons distributes icon artwork under CC0; brand names and logos remain
+trademarks of their respective owners. Their appearance here identifies
+real-world examples for teaching, not an endorsement or affiliation. Standard
+Oil, Microsoft and Live Nation examples deliberately use printed names only.
+
+Current deck: only google.svg and apple.svg are used. Meta, Bing, e& and du,
+Spotify and Netflix are text-only cards. ticketmaster.svg and epicgames.svg are
+no longer referenced by the deck and are kept only as unused local files.

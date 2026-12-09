@@ -1,0 +1,126 @@
+MONOPOLY — SPEAKER SCRIPT
+Market power, pricing and welfare
+
+Six speakers. About two minutes each. The first speaker opens the presentation.
+
+(Add the names of the other five speakers on the lines below before printing.)
+
+
+===========================================================
+SPEAKER 1 — JAISNAV MOHAPATRA
+Topic: What is a monopoly?  (about two minutes)
+===========================================================
+
+Good morning, everyone. Welcome to our board.
+
+Imagine one player owns every property on the street. You pay the rent, or you stop playing. Why does your tap water come from one municipal utility? Why can a new prescription medicine be expensive until cheaper generic copies appear?
+
+In a competitive market, many rival firms fight for your business. They cut costs and prices. But when high barriers wall a market off, one seller takes charge of the whole industry. A barrier is anything that keeps new firms out. Today we ask three questions. What is a monopoly? How does it set its price? And what should society do about it?
+
+A monopoly is a market with one seller. Its product has no close substitute, so buyers cannot easily switch. Barriers also keep rivals out, so no one can compete away the extra profit. If a few firms compete instead, we call it an oligopoly, or a duopoly when there are just two. In the United Arab Emirates, mobile service is a duopoly: e& and du.
+
+A local artisan bakery may be the only shop with its sourdough loaf. Is that a true monopoly? No. Shoppers can buy bread at a nearby supermarket. So the bakery has no monopoly power.
+
+To decide whether a firm is a monopoly, we must define the market. Economists ask: how far must buyers travel, in money, effort or inconvenience, to find a reasonable substitute?
+
+A competitive firm is a price taker. It sells as much as it wants at the market price, so its demand is flat. A monopolist is a price maker. It faces the whole market demand, which slopes downward. But it cannot choose any price and quantity it likes. To sell more, it must lower its price. In global internet search, Google is far ahead of Microsoft Bing.
+
+Thank you. The next speaker will explain why these walls exist.
+
+
+===========================================================
+SPEAKER 2 — [name]
+Topic: Why monopolies arise  (about two minutes)
+===========================================================
+
+Thank you. Why do monopolies last? Because barriers stop new competitors from joining. If entry were easy, high profit would attract new capital. Supply would rise and the price would fall. So a monopoly needs something that blocks the door. Economists describe three types of barrier.
+
+First, a monopoly resource. One firm owns a key physical input, like a scarce mineral deposit. This is rare, because raw materials are traded around the world.
+
+Second, government rules. The state gives one firm an exclusive legal right, mainly a patent or a copyright. A patent is a legal right to stop others copying an invention for a limited time. Why give it? A new medicine needs huge research spending and long trials. Generic makers could copy it cheaply and push the price down to the cost of making it. Then the inventor could never earn back its research cost, and fewer new medicines would be made. So society accepts higher prices for a limited time, to encourage new inventions. It is a trade: new medicines now, higher prices for a while. When the patent ends, generic versions arrive and prices fall.
+
+Third, the natural monopoly. Think of a municipal water utility. The pipe network is a big fixed cost, a cost that stays the same however many customers there are. Each extra household adds only a small cost. So the average cost per household keeps falling as more homes connect. Economists call this economies of scale. Now suppose two firms split the town. Each must lay its own pipes, and society pays for the network twice. Forcing competition here wastes resources. One firm serving everyone is cheapest. The danger is that one firm faces no rivals, so it can set its own price.
+
+So how does a powerful seller choose that price? The next speaker will show us.
+
+
+===========================================================
+SPEAKER 3 — [name]
+Topic: Marginal revenue  (about two minutes)
+===========================================================
+
+Thank you. Let us start with a simple question. When a monopolist sells one more unit, how much extra money does it earn? That is called marginal revenue, or MR. It is the extra revenue from selling one more unit.
+
+A competitive firm sells at the market price, so for it, MR equals the price. A monopolist is different. Its demand slopes downward. To sell one more unit, it must cut the price on every unit, not just the extra one. Think of one rent for every tenant on our street. Offer a lower rent to attract one more tenant, and you must lower it for all of them. That is why a monopolist's marginal revenue is always below its price.
+
+Two effects explain this. The output effect: more units are sold, so revenue goes up. The price effect: the lower price applies to all the earlier units too, so revenue goes down. The price effect drags marginal revenue below the price.
+
+Picture a drug company with a patented medicine. Each extra dose sold adds revenue. But it also lowers the price on every dose already sold. The gain from the new dose is partly cancelled by the loss on the old ones.
+
+Now watch the total. Keep selling more and total revenue rises at first. Then it reaches a peak, and after the peak it falls. Past the peak, marginal revenue turns negative. The price effect is now bigger than the output effect, so selling even more earns less. On a straight-line demand curve, the marginal revenue line starts at the same point as demand, but it falls much more steeply.
+
+So a smart seller never sells past the peak. But where exactly should it stop? That depends on cost. The next speaker will add costs to the picture.
+
+
+===========================================================
+SPEAKER 4 — [name]
+Topic: Price and output decision  (about two minutes)
+===========================================================
+
+Thank you. Now we add costs. Marginal cost, or MC, is the extra cost of making one more unit.
+
+Every firm maximises profit with one rule: compare marginal revenue with marginal cost. If MR is above MC, one more unit adds to profit, so sell more. If MR is below MC, the last unit loses money, so sell less. The best output is exactly where MR equals MC. Think of the hotel on our board: build it only while it adds more than it costs. Competitive firms and monopolists follow the same rule. What is different is what happens next.
+
+A monopolist needs two steps. Step one: find the quantity where MR equals MC. Step two: go up from that quantity to the demand curve, and read the price. The demand curve shows the highest price buyers will pay for that quantity.
+
+There is one common mistake: reading the price off the MR curve. Do not do that. MR is only a tool for choosing the quantity. The price always comes from demand. Because MR sits below demand, the price we read is higher than the marginal cost at that quantity.
+
+So the result is a price above marginal cost. That gap is a markup, an amount added on top of the cost of making each unit. The firm earns supernormal profit, which means profit above the normal return. In a competitive market, new firms would rush in and erase this profit. In a monopoly, barriers keep rivals out, so the profit can last in the long run.
+
+Back to our patented medicine. The firm picks the quantity where MR equals MC. It charges the higher price from the demand curve. And it earns a clear markup over the cost of each dose.
+
+Is that good or bad for society? The next speaker will count the cost.
+
+
+===========================================================
+SPEAKER 5 — [name]
+Topic: Welfare cost of monopoly  (about two minutes)
+===========================================================
+
+Thank you. Is monopoly profit just money moving from buyers to the seller? Not quite. It is a transfer and also a destruction of value.
+
+Consumer surplus is the benefit buyers get above what they pay. Producer surplus is what sellers receive above their variable costs, the costs that change with output. Add them together and you get total surplus, the gain from trade.
+
+A social planner, someone choosing what is best for society, would produce until price equals marginal cost. That is called allocative efficiency: resources go to the uses people value most.
+
+A monopolist does not reach it. It produces less than the efficient amount. Some buyers value the medicine above what it costs to make, but the price is too high for them. Selling to them would make both sides better off. But the firm would have to cut the price on all its other units, so it does not.
+
+These missing trades are the deadweight loss: value that could have helped buyers and sellers but never happens. Part of what consumers lose goes to the firm as profit. That part is a transfer. The deadweight loss goes to nobody.
+
+Digital markets give new ways to gain pricing power. Platforms grow through network effects, where a service becomes more valuable as more people use it, and through switching frictions, the hassle of moving elsewhere. Algorithms use real-time data, such as device, browsing, location and purchase history, to guess how much each person will pay. And a digital subscription tied to one account cannot be resold.
+
+Look at Netflix and Spotify. Both raised their prices, yet subscribers kept growing. That tells us demand was fairly inelastic, meaning not very sensitive to price, and both price above marginal cost. But high profit alone does not prove illegal monopoly. It can come from innovation or scale.
+
+The last speaker will finish with price discrimination and policy.
+
+
+===========================================================
+SPEAKER 6 — [name]
+Topic: Price discrimination and public policy  (about two minutes)
+===========================================================
+
+Thank you. Platforms make it easy to charge different people different prices. This has a name: price discrimination. It means selling the same product at different prices to different buyers, when the difference is not caused by cost. A rush courier costs more because rushing costs more to run. That is not discrimination. But Spotify charges verified students less for the identical service. That is.
+
+It needs three conditions. First, the firm has market power. Second, it can sort customers by willingness to pay, for example by student checks, timing or location. Third, buyers cannot resell. The effect: buyers once priced out can now buy, so output rises and deadweight loss can fall. But the seller captures more of the surplus, and consumers keep less.
+
+So what can governments do? There are four tools.
+
+One: competition law, such as the US Sherman Act. It blocks harmful mergers and exclusionary behaviour. A US court ordered Google to share parts of its search index and user data with rivals, and banned exclusive deals, but did not break up Chrome or Android. The European Commission fined Google, Apple and Meta. India's competition commission accepted a Google settlement over Android TV.
+
+Two: price regulation. For a natural monopoly, pricing at marginal cost makes the firm lose money, so regulators use average-cost pricing. The firm breaks even, but some inefficiency remains. Australia's Default Market Offer caps retail electricity prices.
+
+Three: public ownership, like postal and rail services. The risk is weaker cost discipline.
+
+Four: doing nothing, because regulators lack information and can be captured by the industry.
+
+Let us go back to GO. A monopoly is a sole seller, protected by barriers, with no close substitute. Marginal revenue is below price. Profit is highest where MR equals MC, then price comes from demand. Too little output creates deadweight loss. Pure monopolies are rare, and most markets are oligopolies, our next topic. Thank you.

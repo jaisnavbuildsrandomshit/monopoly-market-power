@@ -70,7 +70,29 @@
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0e0906);
-    scene.fog = new THREE.Fog(0x0e0906, 28, 66);
+    scene.fog = new THREE.Fog(0x140d08, 30, 90);
+
+    /* a warm room beyond the board, so the edge never falls into a black void */
+    const backdrop = ENGINE.canvasTexture(8, 512, function (ctx, W, H) {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0.0, '#080605');
+      g.addColorStop(0.38, '#120c08');
+      g.addColorStop(0.56, '#241609');
+      g.addColorStop(0.66, '#2f1d0f');
+      g.addColorStop(0.80, '#241609');
+      g.addColorStop(1.0, '#150d08');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    });
+    backdrop.wrapS = THREE.RepeatWrapping;
+    backdrop.mapping = THREE.EquirectangularReflectionMapping;
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(170, 32, 20),
+      new THREE.MeshBasicMaterial({ map: backdrop, side: THREE.BackSide, fog: false, depthWrite: false })
+    );
+    sky.renderOrder = -100;
+    scene.add(sky);
+    ENGINE.sky = sky;
 
     const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.08, 400);
     camera.position.set(0, 1.7, 9);

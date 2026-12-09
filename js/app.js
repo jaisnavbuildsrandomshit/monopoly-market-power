@@ -22,16 +22,60 @@
 
   ENGINE.init(canvas);
   const W = WORLD.build(ENGINE.scene);
+  const room = (window.ROOM && ROOM.build)
+    ? ROOM.build(ENGINE.scene, W)
+    : null;
 
   const lights = (window.LIGHTS && LIGHTS.build)
     ? LIGHTS.build(ENGINE.scene, ENGINE.camera, W)
+    : null;
+
+  const brand = (window.BRANDING && BRANDING.build)
+    ? BRANDING.build(ENGINE.scene, W)
+    : null;
+  if (brand && W.adoptBranding) {
+    try { W.adoptBranding(brand.group); } catch (e) {}
+  }
+
+  const pieces = (window.PIECES && PIECES.build)
+    ? PIECES.build(ENGINE.scene, W)
+    : null;
+  // the car token starts on 21 so it does not sit on branding's painted car
+  if (pieces && pieces.tokens && pieces.tokens[3]) {
+    try { pieces.tokens[3].placeAt(3, 21); } catch (e) {}
+  }
+
+  const cine = null;
+
+  const pov = (window.POV && POV.build)
+    ? POV.build(ENGINE, W, pieces)
+    : null;
+
+  const cap = (window.TYPE && TYPE.build)
+    ? TYPE.build(ENGINE.scene, ENGINE.camera)
+    : ((window.CAPTION && CAPTION.create) ? CAPTION.create(ENGINE.scene, ENGINE.camera) : null);
+  if (cap) document.body.classList.add('scene-caption');
+
+  const dice = (window.DICE && DICE.build)
+    ? DICE.build(ENGINE.scene, W)
+    : null;
+
+  const turn = (window.TURN && TURN.build)
+    ? TURN.build(ENGINE, W, pieces, pov, cap)
+    : null;
+  const company = (window.COMPANY && COMPANY.build)
+    ? COMPANY.build(ENGINE.scene, W)
+    : null;
+  const game = (window.GAME && GAME.build)
+    ? GAME.build(ENGINE.scene, W)
     : null;
 
   const MOOD = {
     s01: 'spotlight', s02: 'spotlight', s03: 'day', s04: 'day',
     s05: 'dawn', s06: 'night', s07: 'spotlight', s08: 'gold',
     s09: 'spotlight', s10: 'night', s11: 'gold', s12: 'day',
-    s13: 'night', s14: 'finale', s15: 'boardtop', s16: 'boardtop'
+    s13: 'night', s14: 'finale', s15: 'boardtop', s16: 'boardtop',
+    s17: 'gold', s18: 'finale'
   };
 
   /* ---------------- props choreography ---------------- */
@@ -47,23 +91,25 @@
       obj.scale.setScalar(1);
       return;
     }
-    obj.scale.setScalar(0.0001);
+    obj.scale.setScalar(0.72);
     ENGINE.animate({
-      dur: 0.62,
-      ease: 'outBack',
+      dur: 1.05,
+      ease: 'out',
+      tag: 'props',
       update: function (k, raw) {
-        obj.scale.setScalar(Math.max(0.0001, raw));
+        obj.scale.setScalar(0.72 + 0.28 * raw);
       }
     });
     // slight delayed lift
     const baseY = obj.userData.baseY === undefined ? obj.position.y : obj.userData.baseY;
     obj.userData.baseY = baseY;
-    obj.position.y = baseY - (reduce ? 0 : 0.4);
+    obj.position.y = baseY - 0.34;
     ENGINE.animate({
-      dur: 0.75,
+      dur: 1.2,
       ease: 'out',
+      tag: 'props',
       update: function (k, raw) {
-        obj.position.y = (baseY - 0.4) + 0.4 * raw;
+        obj.position.y = (baseY - 0.34) + 0.34 * raw;
       }
     });
   }
@@ -74,6 +120,7 @@
       W.named[k].scale.setScalar(1);
     });
     (list || []).forEach(function (name, i) {
+      if (name === 'players' || name === 'die1' || name === 'die2') return;
       const o = W.named[name];
       if (!o) return;
       if (o.userData.baseY === undefined) o.userData.baseY = o.position.y;
@@ -86,15 +133,11 @@
      Camera comes from the beat itself; these only animate props. */
   const acts = {
     title: function () {
-      // low aerial crane down onto GO
-      ENGINE.jumpCamera({ pos: [0, 17, 22], look: [0, 0, 0] });
-      ENGINE.clearTweens();
-      const b = BEATS[0];
-      ENGINE.moveCamera({ pos: b.pos, look: b.look, dur: 3.6, arc: 0 });
+      // the camera crane lives in pov.js; here we only let the dice settle
       const d1 = W.named.die1, d2 = W.named.die2;
       if (d1 && d2 && !reduce) {
         ENGINE.animate({
-          dur: 3.4,
+          dur: 4.6,
           ease: 'out',
           update: function (k, raw) {
             d1.rotation.x = 0.2 + (1 - raw) * 9;
@@ -159,15 +202,17 @@
     recap: function () {
       gatherPlayers();
     },
-    question: function () {
+    // 'question' is an ordinary speaker beat in the 18-beat story (s09)
+    question: function () {},
+    // the closing beat sends everyone back to GO
+    end: function () {
       gatherPlayers();
-    },
-    end: function () {}
+    }
   };
 
   function gatherPlayers() {
     if (window.PIECES && PIECES.gather) {
-      PIECES.gather(0);
+      PIECES.gather(0, ENGINE.reduce ? 0.001 : 1.4);
       return;
     }
     if (!W.players || reduce) return;
@@ -250,14 +295,29 @@
     if (i === index) return;
     const beat = BEATS[i];
     const forward = i > index;
+    const from = index;
     index = i;
 
     renderText(beat, forward ? 1 : -1);
+    if (cap && !turn) cap.set(beat, { instant: !!opts.instant });
     syncTicks();
     W.highlight(beat.highlight);
-    if (lights) lights.setMood(MOOD[beat.id] || 'spotlight', opts.instant ? 0 : 1.4);
+    // the set-piece first: the case plaque places itself beside it
+    if (game) game.show(beat, { instant: !!opts.instant });
+    if (company) company.show(beat);
+    if (lights) lights.setMood(MOOD[beat.id] || 'spotlight', opts.instant ? 0 : 3.2);
 
-    if (opts.instant) {
+    if (pov) {
+      pov.setBeat(beat);
+      if (turn) {
+        turn.play(beat, { instant: !!opts.instant, fromIndex: from });
+      } else {
+        pov.enter(beat, { instant: !!opts.instant, fromIndex: from });
+      }
+      revealProps(beat.props);
+      const act = acts[beat.act];
+      if (act) act();
+    } else if (opts.instant) {
       ENGINE.jumpCamera({ pos: beat.pos, look: beat.look });
       revealProps(beat.props);
       const act = acts[beat.act];
@@ -349,14 +409,37 @@
   /* ---------------- ambient frame work ---------------- */
   ENGINE.onFrame = function (dt, t) {
     W.pulse(t);
+    if (room && room.update) room.update(dt, t);
     if (lights) lights.update(dt, t);
-    if (window.PIECES && PIECES.update) PIECES.update(dt, t);
-    if (W.players && W.players.visible) {
-      W.players.children.forEach(function (tk) {
-        const ph = tk.userData.phase || 0;
-        tk.position.y = W.const.TOP_Y + Math.sin(t * 1.6 + ph) * 0.03;
-      });
+    if (brand && brand.update) brand.update(dt, t);
+    if (company && company.update) company.update(dt, t);
+    if (game && game.update) game.update(dt, t);
+    if (pieces && pieces.update) pieces.update(dt, t);
+    if (dice && dice.update) dice.update(dt, t);
+    if (turn && turn.update) turn.update(dt, t);
+    if (pov) pov.update(dt, t);
+    /* first person: a token that stands right against the lens (another
+       player sharing our street) is taken out of shot; every other token is
+       shown. Recomputed every frame (as a fade), so a piece comes back as the
+       lens moves on. The active piece's own visibility belongs to pov.js. */
+    if (pieces && pieces.tokens) {
+      const cx = ENGINE.camera.position.x;
+      const cz = ENGINE.camera.position.z;
+      const low = ENGINE.camera.position.y < 4.5;
+      const activeIdx = (pov && pov.activeIndex) ? pov.activeIndex() : -1;
+      for (let i = 0; i < pieces.tokens.length; i++) {
+        if (i === activeIdx) continue;
+        const g = pieces.tokens[i] && pieces.tokens[i].group;
+        if (!g) continue;
+        const dx = g.position.x - cx;
+        const dz = g.position.z - cz;
+        // fade out between 3.2 and 2.4 units from the lens (eased in pieces.js)
+        const k = low ? Math.min(1, Math.max(0, (Math.hypot(dx, dz) - 2.4) / 0.8)) : 1;
+        if (typeof pieces.tokens[i].fadeTo === 'function') pieces.tokens[i].fadeTo(k);
+        else g.visible = k > 0.5;
+      }
     }
+    if (cap) cap.update(dt, t);
   };
 
   /* ---------------- boot ---------------- */
@@ -366,11 +449,7 @@
 
   setTimeout(function () {
     loaderEl.classList.add('gone');
-    goTo(wanted, { instant: true });
-    if (wanted === 0) {
-      // replay the opening crane from high above the board
-      ENGINE.jumpCamera({ pos: [0, 17, 22], look: [0, 0, 0] });
-      ENGINE.moveCamera({ pos: BEATS[0].pos, look: BEATS[0].look, dur: 3.6, arc: 0 });
-    }
-  }, 320);
+    // s01 opens on pov.js's own crane from high above the piece
+    goTo(wanted, { instant: wanted !== 0 });
+  }, 900);
 })();
