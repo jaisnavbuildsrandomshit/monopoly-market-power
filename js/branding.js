@@ -1282,7 +1282,8 @@
     layers.receiveShadow = true;
     g.add(layers);
     const face = new THREE.Mesh(paperGeometry(cfg.w, cfg.d, 0, true), mat(backTex));
-    face.position.set((n - 1) * 0.014, (n - 1) * 0.038 + 0.038, 0);
+    // Leave a physical gap above the top sheet rather than sharing its depth.
+    face.position.set((n - 1) * 0.014, (n - 1) * 0.038 + 0.0385, 0);
     face.rotation.y = ((n - 1) / n - 0.5) * 0.10;
     g.add(face);
     parent.add(g);

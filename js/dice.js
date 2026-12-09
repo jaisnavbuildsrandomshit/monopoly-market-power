@@ -47,6 +47,13 @@
           ctx.arc(cx, cy + cell * 0.006, cell * 0.061, 0, TAU);
           ctx.fillStyle = pip;
           ctx.fill();
+          // A fine light-catching edge makes the printed dots read as inset
+          // without adding geometry or another material to the die.
+          ctx.beginPath();
+          ctx.arc(cx, cy + cell * 0.006, cell * 0.050, 0.20 * Math.PI, 0.80 * Math.PI);
+          ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+          ctx.lineWidth = cell * 0.009;
+          ctx.stroke();
         });
       });
     });
@@ -198,7 +205,13 @@
           lift = 0.35 * power * 4 * bounce * (1 - bounce);
           angle = lerp(0.40, -0.14, bounce);
         } else {
-          angle = lerp(-0.14, 0, smoothstep(k, settle, 1));
+          const rest = (k - settle) / (1 - settle);
+          angle = lerp(-0.14, 0, smoothstep(k, settle, 1)) +
+            0.035 * Math.sin(rest * Math.PI * 2) * (1 - rest);
+          squash = 0.035 * Math.sin(Math.PI * rest);
+          // One tiny final hop makes the second contact feel less mechanical;
+          // both lift and rotation end exactly at the selected flat face.
+          lift = 0.035 * power * Math.sin(Math.PI * rest);
         }
         pose(die, x, z, surface, angle, lift, squash, (1 - k) ** 2 * power);
       });

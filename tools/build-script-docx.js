@@ -134,10 +134,17 @@ const note = preamble[3] || '';
 // --- builders ----------------------------------------------------------------
 const run = (text, o = {}) => new TextRun({ text, font: 'Calibri', size: 22, color: INK, ...o });
 
-const scriptPara = (text) => new Paragraph({
+const scriptPara = (lines) => new Paragraph({
   alignment: AlignmentType.LEFT,
   spacing: { after: 80, line: 266, lineRule: 'auto' },
-  children: [run(text, { size: 22 })],
+  children: lines.map((text, index) => {
+    const cue = /^\[NEXT SLIDE: s\d{2}\]$/.test(text);
+    return run(text, {
+      size: 22,
+      ...(index ? { break: 1 } : {}),
+      ...(cue ? { bold: true, color: RED } : {}),
+    });
+  }),
 });
 
 const rule = (color = RED, size = 10, after = 140) => new Paragraph({
@@ -263,7 +270,7 @@ sections.forEach((s, idx) => {
 
   children.push(label('Script'));
   let para = [];
-  const flush = () => { if (para.length) { children.push(scriptPara(para.join(' '))); para = []; } };
+  const flush = () => { if (para.length) { children.push(scriptPara(para)); para = []; } };
   s.body.forEach((ln) => { if (!ln.trim()) flush(); else para.push(ln.trim()); });
   flush();
 

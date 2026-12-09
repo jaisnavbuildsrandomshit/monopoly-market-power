@@ -1,5 +1,5 @@
-/* pov.js — the camera IS the piece, shot like film.
-   We stand at a token's eye line and ride it round the board. Moves between
+/* pov.js — cinematic board-level views of the pieces.
+   We follow just behind a token as it travels round the board. Moves between
    beats are slow eased dollies from wherever the camera is right now, with a
    lifted arc in the middle and a soft settle at the end. While a beat holds,
    the camera breathes, drifts a hair, and does one slow thing per act: a
@@ -24,22 +24,20 @@
 
   /* pacing knobs for the main session: moveScale stretches every move,
      holdDrift scales breath/handheld/gaze drift, orbit scales orbit sweeps */
-  POV.options = { moveScale: 1, holdDrift: 1, orbit: 1, minPitch: 18 };
+  POV.options = { moveScale: 1, holdDrift: 1, orbit: 1, minPitch: 10 };
 
   /* ---------------- constants ---------------- */
   const DEG = Math.PI / 180;
   const EYE = 1.5;                  // eye line above the board face
-  const CRANE = 7.0;                // title opens this far above the eye line
-  const PITCH_MIN = 5 * DEG;        // hard floor for POV.options.minPitch (default 18)
-  /* working floor. With a 55 deg vertical FOV the top of frame sits
-     (27.5 - pitch) deg above level; 21 deg leaves some room beyond the board
-     while avoiding a foreground-heavy, downward-looking street shot.
-     POV.options.minPitch tunes it inside the 18..62 deg band. */
+  const CRANE = 4.0;                // a modest opening crane, not a top-down view
+  const PITCH_MIN = 5 * DEG;        // hard floor for POV.options.minPitch
+  /* Leave enough headroom for the set pieces without forcing every street
+     shot down toward the foreground. */
   function pitchMin() {
     const o = POV.options && POV.options.minPitch;
-    return clamp((typeof o === 'number' ? o : 26) * DEG, PITCH_MIN, PITCH_MAX);
+    return clamp((typeof o === 'number' ? o : 10) * DEG, PITCH_MIN, PITCH_MAX);
   }
-  const PITCH_MAX = 62 * DEG;       // never steeper than this
+  const PITCH_MAX = 48 * DEG;       // avoid extreme overhead angles
   const AIM_DROP = 0.55;            // aim stays at least this far below the lens
   const WALL = 51.5;                // room walls sit at |x|,|z| = 52
   const FLOOR_Y = 1.2;
@@ -48,18 +46,18 @@
   const CENTRE_Y = 0.35;
   const TILE_Y = 0.5;
   const TILE_STEP = 0.62;           // seconds per tile requested for walks
-  const DUR_MIN = 3.0, DUR_MAX = 4.8, DUR_TITLE = 4.5;
+  const DUR_MIN = 3.4, DUR_MAX = 5.2, DUR_TITLE = 4.5;
   // a cross-board move cranes up and over the field (and Mr Monopoly)
-  const LIFT_MIN = 0.4, LIFT_MAX = 2.6;
+  const LIFT_MIN = 0.25, LIFT_MAX = 1.4;
   const TOKEN_SMOOTH = 0.45;        // critically damped follow of the walking token
   const TOKEN_MAX_SPEED = 3.6;      // units / s: the lens never races, even if the piece does
   const AIM_SMOOTH = 1.0;           // gaze target glide when it changes
   const PAN_MAX = 24 * DEG;         // rad / s: the gaze never whips round
   const AIM_RANGE_MAX = 6.0;        // units / s: gaze range glide cap
-  const OUT_TAU = 0.12;             // final de-jerk filter (rapid navigation)
-  const POS_RATE_MAX = 6.0;         // units / s ceiling on the lens
-  const ANG_RATE_MAX = 30 * DEG;    // rad / s ceiling on pan / tilt
-  const DICE_PAN_MAX = 105 * DEG;   // a roll lasts only ~1.4 s; still ease, never snap
+  const OUT_TAU = 0.28;             // final de-jerk filter (rapid navigation)
+  const POS_RATE_MAX = 4.8;         // units / s ceiling on the lens
+  const ANG_RATE_MAX = 24 * DEG;    // rad / s ceiling on pan / tilt
+  const DICE_PAN_MAX = 42 * DEG;    // dice gaze can lead, but never whip
 
   const SPEAKERS = {
     'opening': 0,
@@ -68,15 +66,14 @@
     'sources': 5
   };
 
-  /* Shot language per act, all first person.
+  /* Shot language per act.
      rise   : height above the eye line (crane)
      tilt   : extra degrees of downward tilt
      track  : slide along the edge, direction of play, during the hold (units / s)
      (the gaze itself always leads down the street: see rawAim)
      push   : creep along the view ray during the hold (units / s)
      orbit  : degrees swept round the piece at `radius` during the hold
-     board  : degrees swept round the board centre during the hold
-     cut    : the one deliberate instant cut */
+     board  : degrees swept round the board centre during the hold */
   const SHOT = {
     title:       { },
     emptystreet: { track: 0.035 },
@@ -91,9 +88,9 @@
     pricetag:    { orbit: 8, radius: 0.9 },
     discount:    { orbit: 7, radius: 0.9 },
     policy:      { orbit: 9, radius: 0.9 },
-    recap:       { rise: 4.2, board: 9 },
-    end:         { rise: 6.4, board: 10 },
-    digital:     { cut: true }
+    recap:       { rise: 2.8, board: 9 },
+    end:         { rise: 3.6, board: 10 },
+    digital:     { }
   };
 
   /* beats where the whole group is in shot: look at the middle of the board */
@@ -126,7 +123,7 @@
     /* chase cam while the active piece walks: mix eases 0..1, the rest is the
        smoothed chase rig (token position, heading, look-ahead) */
     follow: { on: false, mix: 0, vel: 0, idx: -1, init: false,
-      x: 0, z: 0, vx: 0, vz: 0, head: 0, vh: 0 },
+      x: 0, z: 0, vx: 0, vz: 0, head: 0, vh: 0, side: 1 },
     comp: { v: 0, vel: 0 },                          // composition yaw offset
     lead: { x: -1, z: 0 },
     last: null                                      // last frame for debug
@@ -259,38 +256,14 @@
     );
   }
 
-  /* ---- the lens is inside the active piece: hide it at eye level ---- */
-  const HIDE_RISE = 0.6;            // above this the camera has risen out of the piece
-  const HIDE_NEAR = 1.3;            // horizontal distance that counts as "inside"
-  let hidden = null;                // { tk, prev } — remembered visibility
-
-  function restoreHidden() {
-    // always back to visible: app.js may have hidden this piece while it was
-    // someone else's neighbour, and that must not stick once it is ours
-    if (hidden && hidden.tk && hidden.tk.group) hidden.tk.group.visible = true;
-    hidden = null;
-  }
-
-  function syncTokenVisibility(cx, cy, cz) {
+  /* app.js leaves the active token's visibility to this camera. */
+  function syncTokenVisibility() {
     const t = tokens();
     const tk = t && t[active >= 0 ? active : 0];
-    if (hidden && hidden.tk !== tk) restoreHidden();
     if (!tk || !tk.group) return;
-    const rise = cy - (TOP_Y + EYE);
-    const d = Math.hypot(cx - tk.group.position.x, cz - tk.group.position.z);
     if (typeof tk.fadeTo === 'function') {
-      // fade the piece we are inside: gone within ~0.9, whole beyond ~1.7
-      const k = rise > HIDE_RISE ? 1 : clamp01((d - 0.9) / (HIDE_NEAR + 0.4 - 0.9));
-      tk.fadeTo(k);
-      return;
-    }
-    const inside = rise <= HIDE_RISE && d <= HIDE_NEAR;
-    if (inside && !hidden) {
-      hidden = { tk: tk, prev: tk.group.visible };
-      tk.group.visible = false;
-    } else if (!inside && hidden) {
-      restoreHidden();
-    }
+      tk.fadeTo(1);
+    } else tk.group.visible = true;
   }
 
   /* props the lens must never sit inside (branding.js jail cell + its sign
@@ -312,8 +285,11 @@
       // slide toward the board centre (or straight away) until clear of the disc
       let ux, uz;
       if (k.radial) {
-        const dl = Math.hypot(dx, dz) || 1;
-        ux = dx / dl; uz = dz / dl;
+        const dl = Math.hypot(dx, dz);
+        // At the exact centre there is no radial direction; choose one rather
+        // than leaving the camera inside the obstacle.
+        ux = dl > 0.0001 ? dx / dl : 1;
+        uz = dl > 0.0001 ? dz / dl : 0;
       } else {
         const cl = Math.hypot(k.x, k.z) || 1;
         ux = -k.x / cl; uz = -k.z / cl;
@@ -345,7 +321,7 @@
     const opt = POV.options;
     const tx = state.tok.x, tz = state.tok.z;
 
-    out.pos.set(tx, TOP_Y + EYE + (S.rise || 0), tz);
+    out.pos.set(tx, TOP_Y + EYE + 0.8 + (S.rise || 0), tz);
     out.aim.set(state.aim.x, state.aim.y, state.aim.z);
     out.tilt = (S.tilt || 0) * DEG;
 
@@ -353,6 +329,11 @@
     let gx = out.aim.x - tx, gz = out.aim.z - tz;
     const gl = Math.hypot(gx, gz) || 1;
     gx /= gl; gz /= gl;
+
+    // Hold the beat's original gaze and card composition, but put the lens
+    // behind the subject instead of inside it.
+    out.pos.x -= gx * 3.3;
+    out.pos.z -= gz * 3.3;
 
     // orbit around the piece: the piece is the pivot, the lens sits behind it
     if (S.radius) {
@@ -397,13 +378,13 @@
   }
 
   /* ---------------- chase cam ---------------- */
-  const FOLLOW_BACK = 2.75;         // behind the walking piece
-  const FOLLOW_UP = 2.05;           // lens height above the board face
-  const FOLLOW_OUT = 0.55;          // outboard of the street, so the board fills the frame
-  const FOLLOW_AHEAD = 3.4;         // look-ahead along the route
-  const FOLLOW_IN = 0.85;           // s, ease into the chase
-  const FOLLOW_OUT_T = 1.25;        // s, ease back to the beat's own gaze
-  const FOLLOW_TURN = 100 * DEG;    // rad / s, heading glide round the corners
+  const FOLLOW_BACK = 4.2;          // enough room for the whole walking piece
+  const FOLLOW_UP = 3.0;            // low enough to retain the room and horizon
+  const FOLLOW_OUT = 0.7;           // slightly outboard, looking into the board
+  const FOLLOW_AHEAD = 0.8;         // keep the piece, not the distant street, in frame
+  const FOLLOW_IN = 0.7;            // begin framing before a short walk is over
+  const FOLLOW_OUT_T = 1.5;         // s, ease back to the beat's own gaze
+  const FOLLOW_TURN = 38 * DEG;     // rad / s, heading glide round the corners
   let _chase = null;
 
   function followToken() {
@@ -412,17 +393,18 @@
     return t && t[f.idx >= 0 ? f.idx : (active >= 0 ? active : 0)];
   }
 
-  /* heading the piece is travelling: towards the tile two hops ahead on its
-     route, or, when standing, the way it was last going */
-  function routeHeading(tk, x, z, fallback) {
+  /* Use the route between tile centres, not the token's lane/landing offsets:
+     those can point sideways on short hops and make the chase rig weave. */
+  function routeHeading(tk, fallback) {
     const mv = tk && tk._mv;
     if (mv && mv.path && mv.path.length) {
-      const i = Math.min(mv.path.length - 1, mv.step + 1);
-      const p = tilePos(mv.path[i]);
-      if (p) {
-        const dx = p[0] - x, dz = p[1] - z;
+      const a = tilePos(tk.tileIndex), b = tilePos(mv.path[mv.step]);
+      if (a && b) {
+        const dx = b[0] - a[0], dz = b[1] - a[1];
         if (dx * dx + dz * dz > 0.04) return Math.atan2(dx, dz);
       }
+      // A hop on the spot (or an unavailable tile layout) should not turn
+      // the lens toward a tiny lateral adjustment.
     }
     return fallback;
   }
@@ -442,32 +424,33 @@
     const bz = tk._base ? tk._base.z : tk.group.position.z;
     if (!f.init) {
       f.x = bx; f.z = bz; f.vx = f.vz = 0;
-      f.head = routeHeading(tk, bx, bz, Math.atan2(state.lead.x, state.lead.z));
+      f.head = routeHeading(tk, Math.atan2(state.lead.x, state.lead.z));
+      // Choose outboard once per chase. Keeping the same side through turns
+      // is hysteresis without a threshold that can chatter near a corner.
+      f.side = Math.cos(f.head) * bx - Math.sin(f.head) * bz < 0 ? -1 : 1;
       f.vh = 0; f.init = true;
     } else {
-      let q = damp(f.x, bx, f.vx, 0.22, dt, 14); f.x = q[0]; f.vx = q[1];
-      q = damp(f.z, bz, f.vz, 0.22, dt, 14); f.z = q[0]; f.vz = q[1];
-      const want = routeHeading(tk, bx, bz, f.head);
-      q = damp(f.head, f.head + shortAngle(f.head, want), f.vh, 0.7, dt, FOLLOW_TURN);
+      let q = damp(f.x, bx, f.vx, 0.6, dt, 5.5); f.x = q[0]; f.vx = q[1];
+      q = damp(f.z, bz, f.vz, 0.6, dt, 5.5); f.z = q[0]; f.vz = q[1];
+      const want = routeHeading(tk, f.head);
+      q = damp(f.head, f.head + shortAngle(f.head, want), f.vh, 1.1, dt, FOLLOW_TURN);
       f.head = q[0]; f.vh = q[1];
     }
     const hx = Math.sin(f.head), hz = Math.cos(f.head);
-    // the two smoothers (this rig and the output de-jerk) trail a moving
-    // piece by about (0.22 + 0.12) s of its speed: lead by that much
-    let lx = f.vx * 0.34, lz = f.vz * 0.34;
+    // A small velocity lead retains the walking subject without racing ahead.
+    let lx = f.vx * 0.35, lz = f.vz * 0.35;
     const ll = Math.hypot(lx, lz);
     if (ll > 3) { lx *= 3 / ll; lz *= 3 / ll; }
     const ax = f.x + lx, az = f.z + lz;
-    // outboard: the side of the heading that faces away from the board centre
-    let ox = hz, oz = -hx;
-    if (ox * ax + oz * az < 0) { ox = -ox; oz = -oz; }
+    // Rotate the chosen side continuously with the smoothed route heading.
+    const ox = hz * f.side, oz = -hx * f.side;
     _chase.pos.set(
       ax - hx * FOLLOW_BACK + ox * FOLLOW_OUT,
       TOP_Y + FOLLOW_UP,
       az - hz * FOLLOW_BACK + oz * FOLLOW_OUT
     );
     clampPos(_chase.pos);
-    _chase.aim.set(ax + hx * FOLLOW_AHEAD - ox * 0.35, TOP_Y + 0.3, az + hz * FOLLOW_AHEAD - oz * 0.35);
+    _chase.aim.set(bx + hx * FOLLOW_AHEAD - ox * 0.25, TOP_Y + 0.75, bz + hz * FOLLOW_AHEAD - oz * 0.25);
     aimAngles(_chase.pos, _chase.aim, 0, _look);
     _chase.yaw = _look.yaw; _chase.pitch = _look.pitch;
     const m = f.mix;
@@ -498,7 +481,7 @@
       focus.mix = focus.on ? 1 : 0;
       focus.velocity = 0;
     } else {
-      const r = damp(focus.mix, focus.on ? 1 : 0, focus.velocity, 0.34, dt);
+      const r = damp(focus.mix, focus.on ? 1 : 0, focus.velocity, 0.6, dt);
       focus.mix = clamp01(r[0]);
       focus.velocity = r[1];
     }
@@ -595,9 +578,7 @@
     }
     pitch = clamp(pitch, pitchMin(), PITCH_MAX);
 
-    // 5b. chase cam: while the piece walks the lens lifts out of it, drops
-    //     behind and a little outboard, and rides along looking down the
-    //     street ahead. The mix is eased both ways so it never snaps.
+    // 5b. Ease behind and slightly outboard of the walking subject.
     const fm = followFrame(dt, hard);
     if (fm > 0) {
       px += (_chase.pos.x - px) * fm;
@@ -607,24 +588,15 @@
       pitch += (_chase.pitch - pitch) * fm;
     }
 
-    // 5b'. the lens is the piece: when it hops (walk start, hop in place) the
-    //      eye line hops with it, softened, and only while not chasing
-    if (!hard) {
-      const tl = tokens();
-      const tkh = tl && tl[active >= 0 ? active : 0];
-      const hy = tkh && typeof tkh._hopY === 'number' ? tkh._hopY : 0;
-      py += hy * 0.75 * (1 - fm);
-    }
-
     // 5c. composition: the dealt card covers one half of the frame (type.js
     //     alternates by beat number), so the gaze slides the subject into the
-    //     free half. Eased, and released while the chase cam rides.
+    //     free half as the card rises. A clear frame stays centred.
     {
       const c = state.comp;
-      // while chasing, compose only once the card is lifting (last hops)
       const T = window.TYPE && TYPE.current && TYPE.current.debug ? TYPE.current.debug() : null;
-      const carded = T && T.state !== 'hidden' && T.id === beat.id ? 1 : 0;
-      const want = hard ? compTarget(beat) : compTarget(beat) * Math.max(1 - fm, carded) * (1 - focus.mix);
+      const carded = T && T.state !== 'hidden' && T.id === beat.id
+        ? clamp01(typeof T.lift === 'number' ? T.lift : 1) : 0;
+      const want = compTarget(beat) * carded * (1 - focus.mix);
       c.want = want;
       if (hard) { c.v = want; c.vel = 0; }
       else { const r2 = damp(c.v, want, c.vel, COMP_SMOOTH, dt); c.v = r2[0]; c.vel = r2[1]; }
@@ -642,8 +614,8 @@
       // speaker change never races or whip-pans (moveScale slows both)
       const k = 1 - Math.exp(-dt / OUT_TAU);
       const ms = Math.max(0.05, opt.moveScale === undefined ? 1 : opt.moveScale);
-      // riding a walking piece the lens may keep up with a two-tile stride
-      const vCap = ((POS_RATE_MAX + 8 * state.follow.mix) / ms) * dt;
+      // A two-tile stride needs a little more tracking speed than a dolly.
+      const vCap = ((POS_RATE_MAX + 2 * fm) / ms) * dt;
       let mx = (px - pose.pos.x) * k, my = (py - pose.pos.y) * k, mz = (pz - pose.pos.z) * k;
       const ml = Math.hypot(mx, my, mz);
       if (ml > vCap) { const s = vCap / ml; mx *= s; my *= s; mz *= s; }
@@ -660,7 +632,7 @@
     } else {
       const k = 1 - Math.exp(-dt / OUT_TAU);
       const ms = Math.max(0.05, opt.moveScale === undefined ? 1 : opt.moveScale);
-      const wCap = (focus.mix > 0 ? DICE_PAN_MAX : ANG_RATE_MAX + 45 * DEG * state.follow.mix) / ms * dt;
+      const wCap = (focus.mix > 0 ? DICE_PAN_MAX : ANG_RATE_MAX) / ms * dt;
       pose.yaw += clamp(shortAngle(pose.yaw, yaw) * k, -wCap, wCap);
       pose.pitch += clamp((pitch - pose.pitch) * k, -wCap, wCap);
     }
@@ -676,7 +648,7 @@
       cz += (Math.cos(t * 0.47) + 0.6 * Math.sin(t * 1.17 + 2.1)) / 1.6 * 0.005 * d;
       cyaw += (0.6 * Math.sin(t * 0.13) + 0.4 * Math.sin(t * 0.071 + 1.3)) * 1.2 * DEG * d; // gaze drift
       cpitch += (0.6 * Math.sin(t * 0.11 + 0.4) + 0.4 * Math.sin(t * 0.083 + 2.2)) * 0.7 * DEG * d;
-      roll = Math.sin(t * 0.41) * 0.0035 * d;
+      // Keep the horizon level; even a subtle rolling camera can feel uneasy.
     }
     cpitch = clamp(cpitch, pitchMin(), PITCH_MAX);
     _tmp.set(cx, cy, cz);
@@ -685,7 +657,7 @@
     const cp = Math.cos(cpitch);
     _dir.set(Math.sin(cyaw) * cp, -Math.sin(cpitch), Math.cos(cyaw) * cp);
 
-    syncTokenVisibility(_tmp.x, _tmp.y, _tmp.z);
+    syncTokenVisibility();
 
     cam.position.copy(_tmp);
     cam.up.set(0, 1, 0);
@@ -734,7 +706,11 @@
     const f = state.follow;
     if (on && E && E.reduce) on = false;
     f.on = !!on;
-    if (on) f.idx = typeof tokenIndex === 'number' ? tokenIndex : active;
+    if (on) {
+      const idx = typeof tokenIndex === 'number' ? tokenIndex : active;
+      if (idx !== f.idx) f.init = false;
+      f.idx = idx;
+    }
     else if (f.mix <= 0) f.idx = -1;
   };
   POV.followActive = function () {
@@ -813,7 +789,7 @@
       state.aim.va = state.aim.vd = state.aim.vy = 0;
       state.aim.x = _tmp.x; state.aim.y = _tmp.y; state.aim.z = _tmp.z; state.aim.init = true;
       if (beat.act === 'title') {
-        // high above the piece, looking down on the board
+        // above the piece, looking across the board
         state.pose.pos.set(state.tok.x, eyeY + CRANE, state.tok.z);
         aimAngles(state.pose.pos, state.aim, 0, _look);
         state.pose.yaw = _look.yaw; state.pose.pitch = _look.pitch;

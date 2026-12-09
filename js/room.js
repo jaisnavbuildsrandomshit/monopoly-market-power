@@ -20,25 +20,21 @@
   }
   function wallpaper() {
     const t = texture(512, 512, function (c, w, h) {
-      c.fillStyle = '#7db9e3'; c.fillRect(0, 0, w, h);
-      for (let i = 0; i < 2500; i++) {
-        const x = (i * 173 + 37) % w, y = (i * 281 + 13) % h;
-        c.fillStyle = i % 2 ? 'rgba(255,255,245,.035)' : 'rgba(34,100,145,.025)';
-        c.fillRect(x, y, 3 + i % 7, 1 + i % 3);
-      }
-      for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
-        const x = 54 + col * 128 + (row % 2) * 33;
-        const y = 48 + row * 128 + ((col * 17 + row * 11) % 25);
-        const r = 13 + (row * 3 + col * 5) % 7, angle = (col - row) * .13;
-        c.beginPath();
-        for (let j = 0; j < 10; j++) {
-          const a = -Math.PI / 2 + angle + j * Math.PI / 5, rr = j % 2 ? r * .44 : r;
-          const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
-          if (!j) c.moveTo(px, py); else c.lineTo(px, py);
-        }
-        c.closePath(); c.fillStyle = '#f8e6a2'; c.fill();
-        c.strokeStyle = 'rgba(255,246,188,.25)'; c.lineWidth = 1.5; c.stroke();
-      }
+      c.fillStyle = '#82b9df'; c.fillRect(0, 0, w, h);
+      // Alternating large and small flat-bottomed clouds, as in the first room.
+      [[65,85,39],[260,55,21],[430,115,39],[155,200,21],
+       [335,235,39],[45,315,21],[235,370,39],[430,355,21],
+       [95,465,39],[340,470,21]].forEach(function(p) {
+        const x = p[0], y = p[1], s = p[2];
+        c.fillStyle = '#f5f3df'; c.beginPath();
+        c.moveTo(x - s * 1.5, y + s * .45);
+        c.quadraticCurveTo(x - s * 1.5, y + s * .18, x - s * .75, y + s * .18);
+        c.bezierCurveTo(x - s * .85, y - s * .2, x - s * .55, y - s * .5, x - s * .25, y - s * .43);
+        c.bezierCurveTo(x - s * .28, y - s * 1.2, x + s * .62, y - s * 1.18, x + s * .66, y - s * .54);
+        c.bezierCurveTo(x + s * 1.25, y - s * .52, x + s * 1.15, y + s * .05, x + s * .94, y + s * .2);
+        c.quadraticCurveTo(x + s * 1.5, y + s * .2, x + s * 1.5, y + s * .45);
+        c.closePath(); c.fill();
+      });
     });
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(4, 1.22);
@@ -104,18 +100,20 @@
      LessEqualDepth so they always win the depth test without a visible gap; the
      floor texture drops 1-3 px lines for wide plank bands + broad soft grain
      strokes with LinearMipmapLinear + anisotropy 16, stable at both 1280x720 and
-     1920x1080. Toy Story room, furniture, star walls and ROOM.build/update API
-     are unchanged; no external assets.
+      1920x1080. ROOM.build/update API is unchanged; no external assets.
      LIMITATION: depth precision itself is fixed by engine.js near/far (can't edit
      here), so extremely grazing far-away views of the floor can still show faint
      depth noise — the bias/mip changes keep it visually stable in practice. */
   function checks() {
     return texture(512, 512, function (c, w, h) {
-      const colors = ['#d8453e', '#2f72bb', '#f4cc56'];
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-        c.fillStyle = colors[(x + y) % 3]; c.fillRect(x * 64, y * 64, 64, 64);
-        c.strokeStyle = 'rgba(255,255,255,.32)'; c.lineWidth = 3; c.strokeRect(x * 64 + 2, y * 64 + 2, 60, 60);
+      c.fillStyle = '#b77e35'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#e9c87a'; c.lineWidth = 7;
+      for (let y = 55; y < h; y += 145) {
+        c.beginPath(); c.moveTo(0, y);
+        for (let x = 0; x < w; x += 128) c.bezierCurveTo(x + 30, y - 65, x + 98, y + 65, x + 128, y);
+        c.stroke();
       }
+      c.fillStyle = '#8e4c2a'; c.fillRect(0, 10, w, 17); c.fillRect(0, h - 27, w, 17);
     });
   }
   function artwork() {
@@ -225,6 +223,9 @@
     [{x:0,z:-WALL,r:0},{x:0,z:WALL,r:Math.PI},
      {x:-WALL,z:0,r:Math.PI/2},{x:WALL,z:0,r:-Math.PI/2}].forEach(function (s) {
       plane(root, m.wall, s.x, FLOOR + HEIGHT / 2, s.z, WALL * 2, HEIGHT, s.r);
+      // Lower panel and chair rail project in front of the wallpaper.
+      const panel = box(root, m.white, s.x, FLOOR + 3.25, s.z, WALL * 2, 6.5, 0.16); panel.rotation.y = s.r;
+      const rail = box(root, m.white, s.x, FLOOR + 6.5, s.z, WALL * 2, .45, .45); rail.rotation.y = s.r;
       const b = box(root, m.white, s.x, FLOOR + 0.55, s.z, WALL * 2, 1.1, 0.4); b.rotation.y = s.r;
       const crown = box(root, m.white, s.x, FLOOR + HEIGHT - 0.24, s.z, WALL * 2, 0.48, 0.35); crown.rotation.y = s.r;
     });
@@ -248,16 +249,9 @@
     box(win, m.white, 0, 0, 0.18, 0.65, 20, 0.5);
     box(win, m.white, 0, 0, 0.18, 19, 0.65, 0.5);
     box(win, m.white, 0, -11, 0.7, 22, 0.8, 2);
-    // Gathered linen panels sit in front of the moulding rather than on the glass.
-    [-1, 1].forEach(function(side) {
-      const panel = new THREE.Group(); panel.position.set(side * 10.8, 0, 1); win.add(panel);
-      box(panel, m.curtain, 0, 0, 0, 3.3, 20.8, .45);
-      [-1, 0, 1].forEach(function(i) {
-        box(panel, m.white, i * .85, 0, .28 + (i % 2) * .08, .25, 20.5, .2);
-      });
-      box(panel, m.yellow, 0, -3.5, .38, 3.4, .35, .25);
-    });
-    box(win, m.darkOak, 0, 11.7, .5, 26, .35, .35);
+    // Partly raised Venetian blind, as in the original bedroom still.
+    for (let y = 1; y <= 9; y += 1.15) box(win, m.curtain, 0, y, .56, 18.5, .34, .38);
+    box(win, m.curtain, 0, .3, .56, 18.5, .65, .38);
     // Sunlit patch just inside the window, on the floor.
     const sunlight = ENGINE.flat(0xffe4a6, {transparent:true, opacity:0.24, side:THREE.DoubleSide});
     sunlight.depthWrite = false;
@@ -277,6 +271,18 @@
     const arch = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), m.oak);
     arch.scale.set(7.9, 2.5, .7); arch.position.set(0, 6.6, -14.5); arch.castShadow = true; bed.add(arch);
     box(bed, m.oak, 0, 2.7, 14.5, 15.8, 5.4, 1.4, true);
+    // Rounded finials and spindles suggest the carved wooden bed.
+    [-14.5, 14.5].forEach(function(z) {
+      [-7.2, 7.2].forEach(function(x) {
+        box(bed, m.darkOak, x, 4.1, z, 1.1, 8.2, 1.1);
+        const finial = new THREE.Mesh(new THREE.SphereGeometry(.85, 12, 8), m.oak);
+        finial.position.set(x, 8.4, z); bed.add(finial);
+      });
+      [-4.5, -1.5, 1.5, 4.5].forEach(function(x) {
+        const spindle = new THREE.Mesh(new THREE.CylinderGeometry(.3, .42, 3, 8), m.darkOak);
+        spindle.position.set(x, 6.6, z); bed.add(spindle);
+      });
+    });
     box(bed, m.white, 0, 3.5, 0, 14, 1.4, 27, true);
     box(bed, m.blue, 0, 4.35, 3, 14.1, 0.8, 20, true);
     const quilt = plane(bed, m.quilt, 0, 4.77, 3, 14.1, 20);
@@ -291,6 +297,12 @@
     const hinge = new THREE.Group(); hinge.position.set(0, 6.5, -4); hinge.rotation.x = -.6; chest.add(hinge);
     box(hinge, m.darkOak, 0, .3, 3.9, 15.8, .6, 8.3, true);
     plane(chest, m.label, 0, 3.2, 4.02, 12, 4.8);
+    // Chunky corner straps and a latch give the painted chest a toy-box finish.
+    [-6.8, 6.8].forEach(function(x) {
+      box(chest, m.darkOak, x, 3.2, 4.12, .45, 6.2, .22);
+      box(hinge, m.oak, x, .64, 3.9, .5, .12, 8);
+    });
+    box(chest, m.yellow, 0, 6.05, 4.18, 1.3, .65, .28);
     // Red desk against right wall; drawer fronts face inward.
     const desk = new THREE.Group(); desk.position.set(48, FLOOR, 8); desk.rotation.y = -Math.PI / 2; desk.scale.setScalar(1.1); root.add(desk);
     box(desk, m.red, 0, 8, 0, 20, 1.2, 9, true);
@@ -328,8 +340,18 @@
     // Bedside lamp with a warm, tapered shade.
     const lamp = new THREE.Group(); lamp.position.set(-38, FLOOR, -11); root.add(lamp);
     box(lamp, m.oak, 0, 3, 0, 7, 6, 7, true);
+    box(lamp, m.darkOak, 0, 4.1, 3.56, 5.8, 2.2, .15);
+    box(lamp, m.yellow, 0, 4.1, 3.7, .75, .35, .2);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1, 3.5, 10), m.red); stem.position.y = 7.8; lamp.add(stem);
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.6, 3, 16), m.white); shade.position.y = 10.7; lamp.add(shade);
+    // White painted dresser, kept at the perimeter outside the play surface.
+    const dresser = new THREE.Group(); dresser.position.set(-25, FLOOR, 51); dresser.rotation.y = Math.PI; root.add(dresser);
+    box(dresser, m.white, 0, 5, 0, 17, 10, 8, true);
+    box(dresser, m.white, 0, 10.25, 0, 18, .5, 8.8);
+    [2, 5, 8].forEach(function(y) {
+      box(dresser, m.curtain, 0, y, 4.12, 15.4, 2.45, .22);
+      [-4, 4].forEach(function(x) { box(dresser, m.yellow, x, y, 4.29, .75, .4, .25); });
+    });
     // Framed rocket art on two walls.
     function frame(x, y, z, ry) {
       const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; root.add(g);
@@ -340,24 +362,41 @@
     frame(-WALL + 0.3, FLOOR + 19, 8, Math.PI / 2);
     // Bookshelf on the far wall: deep sides, books and chunky toy silhouettes.
     const shelf = new THREE.Group(); shelf.position.set(37, FLOOR, -52); root.add(shelf);
-    box(shelf, m.darkOak, 0, 10, -2.7, 18, 20, .7);
+    box(shelf, m.darkOak, 0, 10, -2.65, 16.4, 20, .7);
     [-8.6, 8.6].forEach(function(x) { box(shelf, m.oak, x, 10, 0, .8, 20, 6); });
-    [0.5, 6.7, 13, 19.5].forEach(function(y) { box(shelf, m.oak, 0, y, 0, 18, .7, 6); });
+    [0.5, 6.7, 13, 19.5].forEach(function(y) { box(shelf, m.oak, 0, y, .35, 16.4, .7, 5.3); });
     const bookColors = [m.red, m.blue, m.yellow, m.green, m.white, m.navy];
     for (let i = 0; i < 9; i++) {
-      const book = box(shelf, bookColors[i % bookColors.length], -7.2 + i * 1.05,
-        3.3, 1, .8, 4.6 + (i % 3) * .4, 2.3);
-      book.rotation.z = i === 8 ? -.16 : 0;
+      const height = 4.6 + (i % 3) * .4, angle = i === 8 ? -.16 : 0;
+      // Rest even the tilted book on the lower plank, with room for its neighbor.
+      const bottomExtent = (height * Math.cos(angle) + .8 * Math.abs(Math.sin(angle))) / 2;
+      box(shelf, bookColors[i % bookColors.length], -7.2 + i * 1.05 + (i === 8 ? .35 : 0),
+        .85 + bottomExtent, 1, .8, height, 2.3).rotation.z = angle;
+      if (i < 8) {
+        [2.1, 4.3].forEach(function(y) {
+          box(shelf, m.yellow, -7.2 + i * 1.05, y, 2.18, .55, .12, .08);
+        });
+      }
     }
     // Rocket and a little block robot are recognisable even in silhouette.
     box(shelf, m.blue, -4.5, 9.4, .7, 2.4, 4.4, 2);
-    const rocket = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2, 8), m.red);
-    rocket.position.set(-4.5, 12.45, .7); shelf.add(rocket);
+    const rocket = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.2, 8), m.red);
+    rocket.position.set(-4.5, 12, .7); shelf.add(rocket);
+    const porthole = new THREE.Mesh(new THREE.CylinderGeometry(.48, .48, .12, 12), m.yellow);
+    porthole.rotation.x = Math.PI / 2; porthole.position.set(-4.5, 9.8, 1.76); shelf.add(porthole);
+    [-1, 1].forEach(function(side) {
+      const fin = box(shelf, m.red, -4.5 + side * 1.35, 8.1, .7, .55, 1.5, 1.6);
+      fin.rotation.z = side * .25;
+    });
     box(shelf, m.green, 3.7, 9.4, .7, 3.3, 3.9, 2);
-    box(shelf, m.green, 3.7, 12, .7, 2.4, 1.5, 1.8);
-    [-.55, .55].forEach(function(x) { box(shelf, m.white, 3.7 + x, 12, 1.65, .35, .35, .15); });
+    box(shelf, m.green, 3.7, 11.85, .7, 2.4, 1.5, 1.8);
+    [-.55, .55].forEach(function(x) { box(shelf, m.white, 3.7 + x, 11.85, 1.65, .35, .35, .15); });
+    box(shelf, m.yellow, 3.7, 9.5, 1.76, 1.4, .85, .15);
+    [-1, 1].forEach(function(side) {
+      box(shelf, m.green, 3.7 + side * 2, 9.3, .7, .65, 2.7, 1.4);
+    });
     // An extra row of toy boxes and books breaks up the straight shelf line.
-    for (let i = 0; i < 6; i++) box(shelf, bookColors[(i + 2) % 6], -6.6 + i * 2.55, 15.5, .4, 2, 4, 2.4);
+    for (let i = 0; i < 6; i++) box(shelf, bookColors[(i + 2) % 6], -6.6 + i * 2.55, 15.35, .4, 2, 4, 2.4);
     // Low floor toys remain outside the tabletop footprint.
     const toy1 = box(root, m.red, 35, FLOOR + 1, -28, 2, 2, 2); toy1.rotation.y = .25;
     const toy2 = box(root, m.yellow, -35, FLOOR + .8, 25, 1.6, 1.6, 1.6); toy2.rotation.y = -.3;
@@ -367,6 +406,80 @@
     [-8.5, 8.5].forEach(function(x) { box(blind, m.white, x, 0, .2, .8, 19.5, .6); });
     [-9.5, 9.5].forEach(function(y) { box(blind, m.white, 0, y, .2, 18, .8, .6); });
     for (let y = -8; y <= 8; y += 1.15) box(blind, m.white, 0, y, .3, 16, .35, .5);
+    // A few larger, readable details make the room feel played-in without
+    // putting anything on the game table. Reuse primitives so the batch below
+    // can instance the repeated pieces.
+    const roundGeo = new THREE.SphereGeometry(1, 16, 10);
+    const wheelGeo = new THREE.CylinderGeometry(1, 1, 1, 12);
+    function round(parent, mat, x, y, z, sx, sy, sz) {
+      const mesh = new THREE.Mesh(roundGeo, mat);
+      mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz); parent.add(mesh);
+      return mesh;
+    }
+    function wheel(parent, x, y, z, radius) {
+      const mesh = new THREE.Mesh(wheelGeo, m.navy);
+      mesh.position.set(x, y, z); mesh.rotation.x = Math.PI / 2;
+      mesh.scale.set(radius, .36, radius); parent.add(mesh);
+      const hub = new THREE.Mesh(wheelGeo, m.yellow);
+      hub.position.set(x, y, z + (z > 0 ? .2 : -.2));
+      hub.rotation.x = Math.PI / 2; hub.scale.set(radius * .38, .08, radius * .38); parent.add(hub);
+    }
+    // Wooden pull-along train on the dresser: three cars and bright wheels.
+    const train = new THREE.Group(); train.position.set(-1, 10.55, 0); dresser.add(train);
+    box(train, m.red, -4.4, .9, 0, 3.1, 1.1, 1.8);
+    box(train, m.blue, -4.9, 1.8, 0, 1.25, 1.4, 1.65);
+    box(train, m.yellow, -3.6, 1.65, 0, .45, 1.2, .45);
+    box(train, m.green, -.5, .9, 0, 2.6, 1.1, 1.8);
+    box(train, m.blue, 3, .9, 0, 2.6, 1.1, 1.8);
+    [-4.4, -.5, 3].forEach(function(x) {
+      [-.85, .85].forEach(function(dx) {
+        [-1, 1].forEach(function(z) { wheel(train, x + dx, .45, z, .45); });
+      });
+    });
+    [-2.45, 1.25].forEach(function(x) { box(train, m.darkOak, x, .65, 0, .8, .18, .3); });
+    // Illustrated alphabet faces on the two existing loose blocks.
+    function letterTile(letter, color) {
+      return mapped(texture(128, 128, function(c, w, h) {
+        c.fillStyle = color; c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#fff4cf'; c.lineWidth = 9; c.strokeRect(12, 12, 104, 104);
+        c.fillStyle = '#fff4cf'; c.font = 'bold 76px sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letter, 64, 68);
+      }));
+    }
+    const letterA = letterTile('A', '#d94a3a'), letterB = letterTile('B', '#e3ad36');
+    // Keep the faces under root: their block meshes are replaced by instances.
+    plane(root, letterA, 35 + Math.sin(.25) * 1.02,
+      FLOOR + 1, -28 + Math.cos(.25) * 1.02, 1.64, 1.64, .25);
+    plane(root, letterB, -35 + Math.sin(-.3) * .816,
+      FLOOR + .8, 25 + Math.cos(-.3) * .816, 1.312, 1.312, -.3);
+    // Striped play ball: broad colored bands are geometry, not fine lines.
+    const ball = new THREE.Group(); ball.position.set(36, FLOOR + 1.5, -35); root.add(ball);
+    round(ball, m.yellow, 0, 0, 0, 1.5, 1.5, 1.5);
+    const band = new THREE.Mesh(new THREE.SphereGeometry(1.54, 24, 12, 0, Math.PI * 2, 1.15, .84), m.blue);
+    band.rotation.z = .55; ball.add(band);
+    // A friendly clock and stacked picture books on the bedside table.
+    box(lamp, m.blue, -1.8, 6.25, -.3, 2.6, .35, 1.8);
+    box(lamp, m.red, -1.7, 6.58, -.3, 2.4, .28, 1.7);
+    const clock = new THREE.Group(); clock.position.set(1.6, 7.35, 1.2); lamp.add(clock);
+    round(clock, m.blue, 0, 0, 0, 1.05, 1.05, .34);
+    round(clock, m.white, 0, 0, .31, .82, .82, .09);
+    box(clock, m.navy, 0, .19, .42, .09, .45, .08);
+    const hand = box(clock, m.navy, .19, -.04, .43, .42, .09, .08); hand.rotation.z = -.4;
+    // Pencil cup and chunky crayons on the desk, safely behind its front edge.
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(.85, .7, 1.7, 12), m.blue);
+    cup.position.set(5.5, 9.5, -1.2); desk.add(cup);
+    [m.red, m.yellow, m.green].forEach(function(mat, i) {
+      const pencil = box(desk, mat, 5.05 + i * .43, 10.85, -1.2, .22, 2.2, .22);
+      pencil.rotation.z = (i - 1) * .12;
+    });
+    // Small painted trim blocks articulate the lower wall like real paneling.
+    // The front surfaces stand proud of the wall, never coplanar with it.
+    [-1, 1].forEach(function(side) {
+      for (let p = -44; p <= 44; p += 11) {
+        box(root, m.white, p, FLOOR + 3.3, side * (WALL - .19), .3, 4.8, .3);
+        box(root, m.white, side * (WALL - .19), FLOOR + 3.3, p, .3, 4.8, .3);
+      }
+    });
     // Static furniture is instanced by shared geometry/material. This preserves the
     // individual transforms while keeping the bedroom inexpensive to render.
     root.updateMatrixWorld(true);

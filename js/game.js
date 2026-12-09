@@ -63,14 +63,11 @@
     group.name = 'game.' + (beat.id || beat.act);
     active = { group: group, items: [], t: instant ? 99 : 0, instant: instant, idle: [] };
 
-    const st = stageFor(idx);
-    group.position.set(st.x, TOP_Y, st.z);
-    // pov.js aims the settled gaze here (the subject of the shot)
-    GAME.stage = { id: beat.id, x: st.x, z: st.z };
-    // local +z faces the token's tile, so signs read straight to the lens
-    const eye = worldRef.tileAt(idx).pos;
-    group.rotation.y = Math.atan2(eye[0] - st.x, eye[1] - st.z);
     make(group, { idx: idx, beat: beat, tile: worldRef.tileAt(idx) });
+    const st = stageFor(idx, group);
+    group.position.set(st.x, TOP_Y, st.z);
+    group.rotation.y = st.yaw;
+    group.scale.setScalar(st.scale);
     GAME.stage = { id: beat.id, x: group.position.x, z: group.position.z, group: group };
     sceneRef.add(group);
     GAME.update(0, 0);
@@ -82,7 +79,7 @@
     const reduce = !!ENGINE.reduce;
     for (let i = 0; i < active.items.length; i++) {
       const it = active.items[i];
-      const k = active.instant ? 1 : outBack(clamp01((active.t - it.delay) / 0.95));
+      const k = (active.instant || reduce) ? 1 : outBack(clamp01((active.t - it.delay) / 0.95));
       const s = Math.max(0.001, k);
       if (it.grow === 'y') it.obj.scale.set(it.base.x, it.base.y * s, it.base.z);
       else it.obj.scale.set(it.base.x * s, it.base.y * s, it.base.z * s);
@@ -98,10 +95,13 @@
     if (!active) return;
     if (active.group.parent) active.group.parent.remove(active.group);
     active.group.traverse(function (o) {
-      if (o.material && o.material.__own) {
-        if (o.material.map) o.material.map.dispose();
-        o.material.dispose();
-      }
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      materials.forEach(function (material) {
+        if (!material || !material.__own) return;
+        if (material.map) material.map.dispose();
+        material.dispose();
+      });
+      if (o.geometry && o.geometry.__own) o.geometry.dispose();
     });
     active = null;
   };
@@ -122,18 +122,72 @@
     return 1 + (c + 1) * x * x * x + c * x * x;
   }
 
-  /* stage point: the inner field 2-3 tiles ahead of the token, nudged along
-     the street until it clears the furniture */
-  function stageFor(idx) {
-    const along = [2.5, 3.0, 2.0, 3.5, 1.5, 4.0, 4.5, 1.0, 5.0];
-    const depth = [STAGE_IN, 7.3, 6.2];
-    for (let d = 0; d < depth.length; d++) {
-      for (let k = 0; k < along.length; k++) {
-        const p = fieldPoint(idx + along[k], depth[d]);
-        if (clear(p)) return p;
+  /* Measure the finished meshes, not their initially hidden entrance scales.
+     Transparent floor effects do not obstruct tokens or printed cards. */
+  function stageFootprint(group) {
+    active.items.forEach(function (it) { it.obj.scale.copy(it.base); });
+    group.updateMatrixWorld(true);
+    const boxes = [], box = new THREE.Box3();
+    group.traverse(function (o) {
+      if (!o.isMesh) return;
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      if (materials.every(function (m) { return m && m.transparent; })) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+      boxes.push({ x0: box.min.x, x1: box.max.x, z0: box.min.z, z1: box.max.z });
+    });
+    return boxes;
+  }
+
+  function stageFor(idx, group) {
+    const boxes = stageFootprint(group), eye = worldRef.tileAt(idx).pos;
+    const props = worldFootprints();
+    const preferred = fieldPoint(idx + 2.5, STAGE_IN);
+    const candidates = [];
+    // Search the whole field when the street ahead is crowded, but prefer the
+    // original shot. Smaller sets are a last resort, never hidden.
+    for (let x = -9; x <= 9.001; x += 0.5) {
+      for (let z = -9; z <= 9.001; z += 0.5) {
+        candidates.push({ x: x, z: z, score: Math.hypot(x - preferred.x, z - preferred.z) });
       }
     }
-    return fieldPoint(idx + 2.5, STAGE_IN);
+    candidates.push({ x: preferred.x, z: preferred.z, score: 0 });
+    candidates.sort(function (a, b) { return a.score - b.score; });
+    const scales = [1, 0.9, 0.8, 0.7, 0.6];
+    let fallback = null;
+    for (let si = 0; si < scales.length; si++) {
+      for (let i = 0; i < candidates.length; i++) {
+        const p = candidates[i], scale = scales[si];
+        const yaw = Math.atan2(eye[0] - p.x, eye[1] - p.z);
+        const penalty = clearancePenalty(p, yaw, scale, boxes, props, eye);
+        if (!fallback || penalty < fallback.penalty) fallback = { x: p.x, z: p.z, yaw: yaw, scale: scale, penalty: penalty };
+        if (penalty === 0) return { x: p.x, z: p.z, yaw: yaw, scale: scale };
+      }
+    }
+    // The board can be unusually crowded with custom furniture; choose the
+    // least obstructed candidate rather than falling back onto the token.
+    return fallback;
+  }
+
+  // Named WORLD props can be shown after this stage is built. Measure their
+  // meshes even when hidden, rather than assuming that their tile is empty.
+  function worldFootprints() {
+    const result = [];
+    if (!worldRef.named) return result;
+    Object.keys(worldRef.named).forEach(function (name) {
+      if (name === 'players') return;
+      const prop = worldRef.named[name];
+      // revealProps animates the root from 0.72 to 1; measure its final size.
+      const scale = prop.scale.clone();
+      const minScale = Math.min(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
+      if (minScale > 0 && minScale < 1) prop.scale.multiplyScalar(1 / minScale);
+      prop.updateWorldMatrix(true, true);
+      const box = new THREE.Box3().setFromObject(prop);
+      prop.scale.copy(scale);
+      prop.updateWorldMatrix(true, true);
+      if (!box.isEmpty()) result.push({ x0: box.min.x, x1: box.max.x, z0: box.min.z, z1: box.max.z });
+    });
+    return result;
   }
   function fieldPoint(f, inward) {
     const i0 = Math.floor(f), w = f - i0;
@@ -146,16 +200,43 @@
   }
   // along the edge, stay clear of the perpendicular street at the corners
   function clampField(v) { return Math.max(-7.0, Math.min(7.0, v)); }
-  function clear(p) {
-    for (let i = 0; i < AVOID.length; i++) {
-      const a = AVOID[i];
-      if (Math.hypot(p.x - a.x, p.z - a.z) < a.r + 1.0) return false;
+  function clearancePenalty(p, yaw, scale, boxes, props, eye) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), pc = Math.cos(0.575), ps = Math.sin(0.575);
+    let penalty = 0;
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i], cx = (b.x0 + b.x1) * scale / 2, cz = (b.z0 + b.z1) * scale / 2;
+      // Extra space covers entrance overshoot and small idle movements.
+      const hx = (b.x1 - b.x0) * scale * 0.54 + 0.12, hz = (b.z1 - b.z0) * scale * 0.54 + 0.12;
+      const x = p.x + c * cx + s * cz, z = p.z - s * cx + c * cz;
+      const rx = Math.abs(c) * hx + Math.abs(s) * hz, rz = Math.abs(s) * hx + Math.abs(c) * hz;
+      // The long ship/car and hop lean need more than centre-point clearance.
+      // Strided hops also cut across corners, so protect their inner diagonals.
+      penalty += Math.max(0, Math.abs(x) + rx - 9.5) + Math.max(0, Math.abs(z) + rz - 9.5);
+      const cornerX = Math.abs(x) + rx - 8.1, cornerZ = Math.abs(z) + rz - 8.1;
+      if (cornerX > 0 && cornerZ > 0) penalty += Math.min(cornerX, cornerZ);
+      // Keep a clear pocket around the settled camera as well as the token.
+      const ex = Math.max(0, Math.abs(x - eye[0]) - rx);
+      const ez = Math.max(0, Math.abs(z - eye[1]) - rz);
+      penalty += Math.max(0, 2.1 - Math.hypot(ex, ez));
+      for (let j = 0; j < props.length; j++) {
+        const a = props[j];
+        const dx = Math.max(0, a.x0 - (x + rx), (x - rx) - a.x1);
+        const dz = Math.max(0, a.z0 - (z + rz), (z - rz) - a.z1);
+        penalty += Math.max(0, 0.25 - Math.hypot(dx, dz));
+      }
+      for (let j = 0; j < AVOID.length; j++) {
+        const a = AVOID[j];
+        const dx = Math.max(0, Math.abs(x - a.x) - rx), dz = Math.max(0, Math.abs(z - a.z) - rz);
+        penalty += Math.max(0, a.r + 0.15 - Math.hypot(dx, dz));
+      }
+      // Conservative projection onto the rotated centre plate's axes.
+      const dx = x, dz = z + 0.8;
+      const u = dx * pc - dz * ps, v = dx * ps + dz * pc;
+      const ru = rx * pc + rz * ps, rv = rx * ps + rz * pc;
+      const du = 6.6 + ru - Math.abs(u), dv = 1.65 + rv - Math.abs(v);
+      if (du > 0 && dv > 0) penalty += Math.min(du, dv);
     }
-    // centre plate (0,-0.8), long axis rot 0.575, 12.9 x 3.0
-    const dx = p.x, dz = p.z + 0.8, c = Math.cos(0.575), s = Math.sin(0.575);
-    const u = dx * c - dz * s, v = dx * s + dz * c;
-    if (Math.abs(u) < 6.45 + 1.0 && Math.abs(v) < 1.5 + 1.0) return false;
-    return true;
+    return penalty;
   }
 
   function add(parent, obj, delay, grow) {
@@ -223,22 +304,28 @@
   /* printed label texture: cream card, red keyline, bold ink lettering */
   function labelTexture(text, opts) {
     opts = opts || {};
-    const w = 512, h = opts.tall ? 320 : 256;
+    // Match the canvas to the physical face: otherwise both type and borders
+    // are stretched when the texture is mapped onto a differently shaped sign.
+    const w = 512, h = Math.max(1, Math.round(w / opts.aspect));
     return ENGINE.canvasTexture(w, h, function (c) {
+      const unit = Math.min(w, h);
       c.fillStyle = opts.bg || '#f8f0da'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = opts.edge || '#d8262c'; c.lineWidth = 18; c.strokeRect(9, 9, w - 18, h - 18);
-      c.strokeStyle = 'rgba(36,35,31,.55)'; c.lineWidth = 3; c.strokeRect(30, 30, w - 60, h - 60);
+      c.strokeStyle = opts.edge || '#d8262c'; c.lineWidth = unit * 0.07;
+      c.strokeRect(c.lineWidth / 2, c.lineWidth / 2, w - c.lineWidth, h - c.lineWidth);
+      const inset = unit * 0.12;
+      c.strokeStyle = 'rgba(36,35,31,.55)'; c.lineWidth = unit * 0.012;
+      c.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
       c.fillStyle = opts.ink || '#24231f';
       c.textAlign = 'center'; c.textBaseline = 'middle';
       const lines = String(text).split('\n');
-      let size = lines.length > 1 ? 92 : 124;
+      let size = Math.min(160, h * (lines.length > 1 ? 0.36 : 0.49));
       const fam = '"Arial Black", "Franklin Gothic Heavy", Impact, sans-serif';
       do {
         c.font = '900 ' + size + 'px ' + fam;
         const wide = lines.reduce(function (m, l) { return Math.max(m, c.measureText(l).width); }, 0);
-        if (wide <= w - 90 && size * 1.05 * lines.length <= h - 80) break;
-        size -= 4;
-      } while (size > 30);
+        if (wide <= w - unit * 0.35 && size * 1.05 * lines.length <= h - unit * 0.3) break;
+        size -= 2;
+      } while (size > 8);
       const step = size * 1.05, y0 = h / 2 - step * (lines.length - 1) / 2 + size * 0.04;
       lines.forEach(function (l, i) { c.fillText(l, w / 2, y0 + i * step); });
     });
@@ -251,7 +338,7 @@
     const g = new THREE.Group();
     g.position.set(o.x || 0, 0, o.z || 0);
     if (o.ry) g.rotation.y = o.ry;
-    const tex = labelTexture(text, { edge: o.edge, bg: o.bg, ink: o.ink, tall: hgt / wdt > 0.56 });
+    const tex = labelTexture(text, { edge: o.edge, bg: o.bg, ink: o.ink, aspect: wdt / hgt });
     tex.anisotropy = 8;
     const face = toonMap(tex);
     const board = mesh(G.sign, [M.cream, M.cream, M.cream, M.cream, face, M.cream]);
@@ -319,6 +406,7 @@
     const s = new THREE.Shape();
     s.moveTo(a[0], a[1]); s.lineTo(b[0], b[1]); s.lineTo(c[0], c[1]); s.closePath();
     const g = new THREE.ShapeGeometry(s);
+    g.__own = true;
     return g;
   }
 
@@ -387,11 +475,12 @@
       parent.add(r);
       mats.push({ m: mt, r: r });
     }
-    idle(function (t) {
+    idle(function (t, elapsed) {
       mats.forEach(function (o, i) {
-        const p = ((t * 0.45 + i / n) % 1);
+        const p = ((elapsed * 0.45 + i / n) % 1);
         o.r.scale.setScalar(0.4 + p * 1.6);
-        o.m.opacity = (1 - p) * 0.55;
+        // Fade in as well as out, so each expanding ring has no hard reset.
+        o.m.opacity = Math.sin(Math.PI * p) * 0.4;
       });
     });
     if (ENGINE.reduce) mats.forEach(function (o, i) { o.r.scale.setScalar(0.8 + i * 0.4); o.m.opacity = 0.3; });
@@ -402,10 +491,7 @@
      token's left as seen from the lens is -x; y up from the board face */
 
   function rentAtTile(group, ctx) {
-    // title: rent pulses on the corner the story opens on
-    const p = ctx.tile.pos;
-    group.position.set(p[0], TOP_Y, p[1]);
-    group.rotation.y = Math.atan2(-p[0], -p[1]);
+    // Keep the opening rent sign on the field, clear of the GO token.
     pulseRings(group, 3, 0xffc23a);
     sign(group, '$ RENT', { z: -0.9, w: 1.1, lift: 0.4, delay: 0.3 });
   }
@@ -452,22 +538,47 @@
   }
 
   function oneNetwork(group) {
-    // one trunk main laid on the board, branches to a row of little houses
-    rodBetween(group, [-1.6, 0.11, -0.55], [1.6, 0.11, -0.55], 0.09, M.sky, 0.05);
-    [-1.2, -0.4, 0.4, 1.2].forEach(function (x, i) {
-      rodBetween(group, [x, 0.08, -0.55], [x, 0.08, 0.35], 0.055, M.sky, 0.2 + i * 0.1);
-      house(group, x, 0.62, i % 2 ? M.cream : M.white, 0.3 + i * 0.1, 0.9);
+    // A compact tabletop waterworks: one raised tank feeds one main and
+    // individual service lines. Everything stays inside the stage footprint.
+    const mainZ = -0.28, pipeY = 0.13;
+    rodBetween(group, [-1.38, pipeY, mainZ], [1.18, pipeY, mainZ], 0.075, M.blue, 0.05);
+    rodBetween(group, [-1.38, pipeY, mainZ], [-1.38, 0.72, mainZ], 0.075, M.blue, 0.05);
+    [-0.78, -0.12, 0.54, 1.18].forEach(function (x, i) {
+      rodBetween(group, [x, pipeY, mainZ], [x, pipeY, 0.47], 0.052, M.blue, 0.2 + i * 0.08);
+      const home = new THREE.Group();
+      home.position.set(x, 0, 0.65);
+      const body = mesh(G.plank, i % 2 ? M.cream : M.white);
+      body.scale.set(0.42, 0.34, 0.36); body.position.y = 0.17;
+      const roof = mesh(G.roof, i % 2 ? M.redDeep : M.red);
+      roof.scale.set(0.44, 0.6, 0.44); roof.rotation.y = Math.PI / 4;
+      roof.position.y = 0.49;
+      const door = mesh(G.plank, M.woodDark, false);
+      door.scale.set(0.09, 0.17, 0.012); door.position.set(0, 0.085, 0.187);
+      [-1, 1].forEach(function (side) {
+        const windowPane = mesh(G.plank, M.sky, false);
+        windowPane.scale.set(0.085, 0.085, 0.012);
+        windowPane.position.set(side * 0.13, 0.21, 0.187);
+        home.add(windowPane);
+      });
+      home.add(body, roof, door);
+      add(group, home, 0.3 + i * 0.08);
+      // Short highlights remain on their own pipes; no bouncing water blob.
+      const glint = mesh(G.plank, M.sky, false);
+      glint.scale.set(0.035, 0.012, 0.13);
+      glint.position.set(x, pipeY + 0.051, 0.03);
+      add(group, glint, 0.55 + i * 0.08);
+      idle(function (t) { glint.position.z = -0.16 + ((t * 0.16 + i * 0.16) % 0.48); });
     });
     const tower = new THREE.Group();
-    tower.position.set(-1.95, 0, -0.55);
-    const tank = mesh(G.rod, M.sky); tank.scale.set(0.34, 0.42, 0.34); tank.position.y = 1.05;
-    const cap = mesh(G.cone, M.blue); cap.scale.set(0.38, 0.24, 0.38); cap.position.y = 1.38;
+    tower.position.set(-1.38, 0, mainZ);
+    const tank = mesh(G.rod, M.sky); tank.scale.set(0.27, 0.38, 0.27); tank.position.y = 0.94;
+    const cap = mesh(G.cone, M.blue); cap.scale.set(0.3, 0.18, 0.3); cap.position.y = 1.22;
     [-1, 1].forEach(function (s) {
-      const leg = mesh(G.rod, M.woodDark, false); leg.scale.set(0.04, 0.85, 0.04); leg.position.set(s * 0.2, 0.42, 0); tower.add(leg);
+      const leg = mesh(G.rod, M.woodDark, false); leg.scale.set(0.035, 0.75, 0.035); leg.position.set(s * 0.19, 0.375, 0); tower.add(leg);
     });
     tower.add(tank, cap);
     add(group, tower, 0.05);
-    sign(group, 'ONE NETWORK', { x: 0.2, z: -1.35, w: 1.4, h: 0.4, lift: 0.5, delay: 0.5 });
+    sign(group, 'ONE NETWORK', { x: 0.25, z: -0.75, w: 1.5, h: 0.4, lift: 0.9, delay: 0.5, bob: false });
   }
 
   function priceDown(group) {
@@ -487,12 +598,19 @@
       bar(group, (i - 3) * 0.42, h, i === 3 ? M.gold : M.green, null, 0.05 + i * 0.09, { w: 0.34 });
     });
     sign(group, 'TOTAL REVENUE', { z: 0.55, w: 1.5, h: 0.36, lift: 0.04, delay: 0.75, bob: false });
+    const peak = mesh(G.ball, M.gold, false);
+    peak.scale.setScalar(0.11);
+    peak.position.set(0, 1.52, 0);
+    add(group, peak, 0.8);
+    idle(function (t) { peak.position.y = 1.52 + Math.sin(t * 1.2) * 0.04; });
   }
 
   function mrEqualsMc(group) {
     bar(group, -0.5, 1.1, M.blue, 'MR', 0.05);
     bar(group, 0.5, 1.1, M.red, 'MC', 0.2);
     sign(group, 'MR = MC', { z: -0.55, w: 1.05, h: 0.42, lift: 1.25, delay: 0.45 });
+    // The bridge makes the equal heights readable even before the label.
+    rodBetween(group, [-0.5, 1.14, 0], [0.5, 1.14, 0], 0.035, M.gold, 0.4);
   }
 
   function readPrice(group) {
@@ -511,10 +629,13 @@
     bar(group, -0.5, 1.25, M.red, 'PRICE', 0.05);
     bar(group, 0.5, 0.65, M.green, 'COST', 0.2);
     // the markup: a gold block bridging cost up to price
-    const gap = mesh(G.plank, M.gold);
-    gap.scale.set(0.5, 0.56, 0.5);
-    gap.position.set(0.5, 0.65 + 0.03 + 0.28, 0);
-    add(group, gap, 0.45);
+    const gap = new THREE.Group();
+    gap.position.set(0.5, 0.68, 0);
+    const block = mesh(G.plank, M.gold);
+    block.scale.set(0.5, 0.56, 0.5);
+    block.position.y = 0.28;
+    gap.add(block);
+    add(group, gap, 0.45, 'y');
     sign(group, 'MARKUP', { x: 0.5, z: -0.1, w: 0.95, h: 0.36, lift: 1.38, delay: 0.6 });
   }
 
@@ -557,6 +678,22 @@
       rodBetween(group, pts[0], pts[i], 0.025, M.ink, 0.4 + i * 0.05);
       const j = i + 1 < pts.length ? i + 1 : 1;
       rodBetween(group, pts[i], pts[j], 0.018, M.ink, 0.5 + i * 0.05);
+      // Tiny signals trace the hub's connections, without covering the nodes.
+      // They start hidden and remain so for reduced motion.
+      const signal = mesh(G.ball, M.sky, false);
+      signal.visible = false;
+      group.add(signal);
+      idle(function (t, elapsed) {
+        if (elapsed < 1.3) return;
+        const p = ((elapsed - 1.3) * 0.32 + i / pts.length) % 1;
+        signal.visible = true;
+        signal.position.set(
+          pts[0][0] + (pts[i][0] - pts[0][0]) * p,
+          pts[0][1] + (pts[i][1] - pts[0][1]) * p,
+          pts[0][2] + (pts[i][2] - pts[0][2]) * p
+        );
+        signal.scale.setScalar(0.065 * Math.sin(Math.PI * p));
+      });
     }
     sign(group, 'NETWORK', { x: 0, z: 0.95, w: 1.05, h: 0.36, lift: 0.04, delay: 0.8, bob: false });
     const hub = group.children[0];

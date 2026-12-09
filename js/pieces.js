@@ -806,6 +806,14 @@
         [0.357, 0.238], [0.349, 0.247], [0.347, 0.262]
       ], 48);
     }), plain);
+    // Twin polished fillets catch the light on the otherwise plain lower band.
+    const bandFillet = G('thimble.bandFillet', function () {
+      const t = new THREE.TorusGeometry(0.356, 0.003, 5, 48);
+      t.rotateX(Math.PI / 2);
+      return t;
+    });
+    B.add(bandFillet, plain, [0, 0.105, 0]);
+    B.add(bandFillet, plain, [0, 0.175, 0]);
     // dimpled taper
     B.add(G('thimble.side', function () {
       return lathe([
@@ -1606,7 +1614,7 @@
       return {
         phase: 'settle', t: 0, idx: idx,
         fromYaw: tk._yaw, toYaw: tk._yaw + shortAngle(tk._yaw, restYaw(tk, idx)),
-        carryY: tk._hopY, carryS: tk._sq
+        carryY: tk._hopY, carryS: tk._sq, carryLean: tk._lean
       };
     }
 
@@ -1640,7 +1648,7 @@
         tk._hopY = (mv.carryY || 0) * (1 - smooth(s * 3));
         const spring = Math.exp(-6 * s) * Math.cos(s * 13);
         tk._sq = 1 + ((mv.carryS || 1) - 1) * spring;
-        tk._lean = 0;
+        tk._lean = (mv.carryLean || 0) * (1 - smooth(s * 3));
         if (s >= 1) {
           tk._mv = null;
           tk._yaw = mv.toYaw;
@@ -1658,8 +1666,13 @@
       tk._base.z = mv.from.z + (mv.to.z - mv.from.z) * p;
       const fade = 1 - smooth(k / 0.3);
       tk._hopY = Math.sin(Math.PI * a) * mv.arc + (mv.carryY || 0) * fade;
-      tk._yaw = mv.fromYaw + (mv.toYaw - mv.fromYaw) * smooth(k / 0.4);
-      let sq = 1 - 0.07 * bump(k, 0, 0.12) + 0.045 * bump(k, 0.10, 0.38) - 0.11 * bump(k, 0.86, 1.0);
+      // Finish turning during the crouch, before translation starts at k=0.10.
+      // Otherwise a reversal (or a corner) can move the +Z-facing model
+      // backwards while it is still rotating toward the next hop.
+      tk._yaw = mv.fromYaw + (mv.toYaw - mv.fromYaw) * smooth(k / 0.10);
+      // Hold the impact compression into the settle (or the next takeoff)
+      // rather than snapping from a fully upright pose at the hop boundary.
+      let sq = 1 - 0.07 * bump(k, 0, 0.12) + 0.045 * bump(k, 0.10, 0.38) - 0.10 * smooth((k - 0.86) / 0.14);
       sq += ((mv.carryS || 1) - 1) * (1 - smooth(k / 0.25));
       tk._sq = sq;
       tk._lean = 0.15 * Math.sin(Math.PI * a) - 0.05 * bump(k, 0, 0.14) + 0.04 * bump(k, 0.86, 1.0);
@@ -1673,7 +1686,6 @@
         if (mv.step >= mv.path.length) {
           tk._hopY = 0;
           tk._mv = settleState(tk, tk.tileIndex);
-          tk._mv.carryS = 0.9;
         } else {
           beginHop(tk);
         }

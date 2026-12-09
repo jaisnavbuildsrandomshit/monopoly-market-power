@@ -1071,7 +1071,10 @@
         box(0.075, 0.085, 0.016, -0.15, 0.26, 0.258, 0xa8e0d7),
         box(0.11, 0.12, 0.014, 0.15, 0.26, 0.248, 0x284b49),
         box(0.075, 0.085, 0.016, 0.15, 0.26, 0.258, 0xa8e0d7),
-        box(0.40, 0.018, 0.018, 0, 0.39, 0.251, 0x99d796)
+        box(0.40, 0.018, 0.018, 0, 0.39, 0.251, 0x99d796),
+        // Moulded doorstep and a tiny brass knob are baked into the shared mesh.
+        box(0.16, 0.025, 0.065, 0, 0.025, 0.28, 0xc9aa7a),
+        { geo: new THREE.SphereGeometry(0.018, 8, 6), x: 0.032, y: 0.12, z: 0.264, color: 0xf1cb67 }
       ];
       toyGeometries[key] = toyMesh(p);
     }
@@ -1089,7 +1092,9 @@
         roof(1.16, 0.86, 0.72, 1.02, 0x86252b),
         box(0.13, 0.22, 0.13, 0.33, 0.92, -0.18, 0x6e2625),
         box(0.9, 0.035, 0.025, 0, 0.68, 0.39, 0xffa575),
-        box(0.17, 0.25, 0.025, 0, 0.13, 0.39, 0x53372b)
+        box(0.17, 0.25, 0.025, 0, 0.13, 0.39, 0x53372b),
+        box(0.25, 0.03, 0.08, 0, 0.025, 0.42, 0xc9aa7a),
+        box(0.32, 0.08, 0.025, 0, 0.34, 0.4, 0xffd278)
       ];
       [-0.32, 0, 0.32].forEach(function (x) {
         [0.27, 0.51].forEach(function (y) {
@@ -1399,16 +1404,32 @@
     lead.position.x = 4.85;
     lead.rotation.z = -Math.PI / 2;
     pencil.add(lead);
+    // A ferrule and eraser finish the opposite end of the hexagonal pencil.
+    const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.56, 12),
+      new THREE.MeshPhongMaterial({ color: 0xb8aaa0, shininess: 75, specular: 0x777777 }));
+    ferrule.rotation.z = Math.PI / 2;
+    ferrule.position.x = -4.72;
+    pencil.add(ferrule);
+    const eraser = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.34, 12), ENGINE.toon(0xd98783));
+    eraser.rotation.z = Math.PI / 2;
+    eraser.position.x = -5.17;
+    pencil.add(eraser);
     pencil.position.set(17.5, DESK_Y + 0.22, -16.5);
     pencil.rotation.y = 0.6;
     desk.add(pencil);
 
     const coinMat = new THREE.MeshPhongMaterial({ color: 0xd9b54a, shininess: 90, specular: 0x8a6a2a });
+    const coinRimGeo = new THREE.TorusGeometry(0.43, 0.018, 5, 24);
+    const coinRimMat = new THREE.MeshPhongMaterial({ color: 0xf4d46b, shininess: 80 });
     [[-16.5, 18.5], [-15.2, 19.6], [-17.4, 20.2], [19.0, 17.6]].forEach(function (p, i) {
       const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 20), coinMat);
       coin.position.set(p[0], DESK_Y + 0.06, p[1]);
       coin.rotation.y = i * 1.3;
       coin.castShadow = true;
+      const rim = new THREE.Mesh(coinRimGeo, coinRimMat);
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.065;
+      coin.add(rim);
       desk.add(coin);
     });
 
@@ -1498,6 +1519,28 @@
     frame.receiveShadow = true;
     frame.name = 'boardFrame';
     root.add(frame);
+
+    // Tiny brass upholstery pins on the vertical skirt, well below the playing
+    // surface. A shared geometry/material keeps all four edges inexpensive.
+    const pinGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.035, 12);
+    const pinMat = new THREE.MeshPhongMaterial({ color: 0xd9b65a, shininess: 85, specular: 0x786333 });
+    const pins = new THREE.Group();
+    pins.name = 'framePins';
+    [-10.7, -7.1, -3.55, 0, 3.55, 7.1, 10.7].forEach(function (offset) {
+      for (let side = 0; side < 4; side++) {
+        const pin = new THREE.Mesh(pinGeo, pinMat);
+        const sign = side % 2 ? -1 : 1;
+        if (side < 2) {
+          pin.position.set(offset, -0.43, sign * (HALF + FRAME_OUT + 0.008));
+          pin.rotation.x = Math.PI / 2;
+        } else {
+          pin.position.set(sign * (HALF + FRAME_OUT + 0.008), -0.43, offset);
+          pin.rotation.z = Math.PI / 2;
+        }
+        pins.add(pin);
+      }
+    });
+    root.add(pins);
 
     // dark deck under the tiles: shows through as the printed grid lines
     const deckSize = (HALF - 0.45) * 2;
@@ -1661,18 +1704,22 @@
     });
     addProp('players', playerGroup);
 
+    // Keep scenery on the centre field, outside the swept token corridor.
+    // The longest pieces can rotate and lean during a hop; tile-centre-only
+    // clearance is not sufficient, especially across the corners.
+    const PROP_Y = 0.055;
     const d1 = die(1.1);
-    d1.position.set(9.4, TOP_Y + 0.55, 8.6);
+    d1.position.set(6.4, PROP_Y + 0.55, 6.8);
     d1.rotation.set(0.2, 0.6, 0.15);
     addProp('die1', d1);
 
     const d2 = die(1.1);
-    d2.position.set(10.5, TOP_Y + 0.55, 7.9);
+    d2.position.set(6.85, PROP_Y + 0.55, 5.3);
     d2.rotation.set(-0.1, 1.2, 0.3);
     addProp('die2', d2);
 
     const cash = moneyStack(9);
-    cash.position.set(8.0, TOP_Y, 10.4);
+    cash.position.set(6.7, PROP_Y, 7.0);
     cash.rotation.y = 0.4;
     addProp('cash', cash);
 
@@ -1680,20 +1727,23 @@
     [[1, 0], [1, 1], [3, 0], [3, 1]].forEach(function (pair) {
       const e = tileAt(pair[0]);
       const hs = house(0x2f8f4e, 1);
-      hs.position.set(e.pos[0] + (pair[1] ? 0.4 : -0.4), TOP_Y, e.pos[1] - 0.15);
+      hs.position.set(Math.min(e.pos[0], 7.1) + (pair[1] ? 0.4 : -0.4), PROP_Y, 7.5);
       hs.rotation.y = Math.PI;
       addProp('house' + pair[0] + pair[1], hs);
     });
 
     const ht = hotel();
     const bw = tileAt(39);
-    ht.position.set(bw.pos[0], TOP_Y, bw.pos[1] - 0.2);
+    ht.position.set(7.4, PROP_Y, Math.max(bw.pos[1] - 0.2, -7.2));
     ht.rotation.y = RIGHT;
     addProp('hotel', ht);
 
     const ww = tileAt(28);
     const pipes = pipeRun(3.4);
-    pipes.position.set(ww.pos[0], TOP_Y, ww.pos[1]);
+    // app.js animates the group's y to TOP_Y; offset its mesh instead so the
+    // pipe rests on the lower centre field without changing that choreography.
+    pipes.children[0].position.y = PROP_Y - TOP_Y;
+    pipes.position.set(ww.pos[0], TOP_Y, -7.5);
     addProp('pipes', pipes);
 
     [7, 22, 36].forEach(function (idx, k) {
@@ -1707,7 +1757,11 @@
       const face = new THREE.Mesh(cardGeo, toys());
       face.castShadow = true; face.receiveShadow = true;
       card.add(face);
-      card.position.set(e.pos[0], TOP_Y + 0.02, e.pos[1]);
+      card.position.set(
+        Math.max(-7.2, Math.min(7.2, e.pos[0])),
+        PROP_Y + 0.02,
+        Math.max(-7.2, Math.min(7.2, e.pos[1]))
+      );
       card.rotation.y = 0;
       addProp('card' + k, card);
     });
