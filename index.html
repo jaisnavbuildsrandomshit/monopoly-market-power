@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Monopoly — Market Power, Pricing and Welfare</title>
+<meta name="description" content="A 3D presentation that walks you through monopoly economics on the board itself." />
+<link rel="stylesheet" href="css/deck.css" />
+</head>
+<body>
+
+<canvas id="stage" aria-label="3D Monopoly board"></canvas>
+
+<div class="vignette"></div>
+<div class="grain"></div>
+
+<div id="loader">
+  <div class="loader-card">
+    <div class="loader-mark">MONOPOLY</div>
+    <div class="loader-sub">setting the board</div>
+    <div class="loader-bar"><i></i></div>
+  </div>
+</div>
+
+<div id="hud">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-plate">MONOPOLY</span>
+      <span class="brand-sep">/</span>
+      <span class="brand-sub">Market power, pricing &amp; welfare</span>
+    </div>
+    <div class="counter" id="counter">01 / 16</div>
+  </header>
+
+  <section id="panel" class="in">
+    <div class="panel-top">
+      <span class="kicker" id="kicker"></span>
+      <span class="speaker" id="speaker"></span>
+    </div>
+    <h1 id="slideTitle"></h1>
+    <div class="body" id="slideBody"></div>
+    <div class="panel-foot">
+      <span class="hint">Press <kbd>→</kbd> to continue</span>
+      <span class="hint hint-dim"><kbd>O</kbd> overview &nbsp; <kbd>N</kbd> notes &nbsp; <kbd>?</kbd> keys</span>
+    </div>
+  </section>
+
+  <nav class="controls" aria-label="Slide controls">
+    <button id="prev" title="Previous slide">‹</button>
+    <div id="ticks" class="ticks"></div>
+    <button id="next" title="Next slide">›</button>
+  </nav>
+
+  <div id="notes"></div>
+  <div id="help" class="help">
+    <h2>Keys</h2>
+    <ul>
+      <li><kbd>→</kbd> <kbd>Space</kbd> <kbd>PgDn</kbd> next slide</li>
+      <li><kbd>←</kbd> <kbd>PgUp</kbd> previous slide</li>
+      <li><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> jump to slide</li>
+      <li><kbd>O</kbd> overview grid</li>
+      <li><kbd>N</kbd> speaker notes</li>
+      <li><kbd>H</kbd> hide interface</li>
+      <li><kbd>B</kbd> blackout</li>
+      <li><kbd>F</kbd> fullscreen</li>
+    </ul>
+    <p>Click the board for next, right-click for back.</p>
+  </div>
+
+  <div id="overview" class="overview" aria-label="Slide overview"></div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/branding.js"></script>
+<script src="js/world.js"></script>
+<script src="js/pieces.js"></script>
+<script src="js/lights.js"></script>
+<script src="js/caption.js"></script>
+<script src="js/story.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

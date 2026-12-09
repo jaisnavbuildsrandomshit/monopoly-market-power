@@ -1,0 +1,112 @@
+MONOPOLY: MARKET POWER, PRICING AND WELFARE
+Run Sheet for Six Speakers
+
+SETUP
+─────
+1. Open index.html in a browser, or run: py -3 -m http.server 8811
+   Then navigate to http://127.0.0.1:8811/
+2. Press F to enter fullscreen.
+3. If performance is slow: use the Python http.server on the same machine rather
+   than opening from file://. Graphics will improve.
+
+
+SLIDE OWNERSHIP
+───────────────
+
+Slide 1   Opening                (Intro only - someone reads the title slide)
+Slides 2-4    Speaker 1          (s02: What is a monopoly, s03: Price taker vs maker,
+                                  s04: Testing the definition)
+Slides 5-6    Speaker 2          (s05: Why monopolies arise, s06: Natural monopoly)
+Slides 7-8    Speaker 3          (s07: Pricing power, s08: Marginal revenue)
+Slide 9       Speaker 4          (s09: The firm decides)
+Slide 10      Speaker 5          (s10: The cost to society)
+Slides 11-13  Speaker 6          (s11: Price discrimination, s12: Public policy,
+                                  s13: Algorithms and platforms)
+Slide 14      All Six             (Recap - everyone stands, camera pulls back)
+Slide 15      Discussion          (Posed question for the audience)
+Slide 16      Close               (Sources and thanks)
+
+
+KEYBOARD SHORTCUTS (Essential)
+───────────────────────────────
+→ Space PgDn    Advance to next slide
+← PgUp          Go back one slide
+1–9, 0          Jump directly to slide (e.g., press 5 to go to slide 5)
+O               Show overview grid (useful to scan the deck)
+N               Show speaker notes (each slide has a cue)
+H               Hide the HUD (clean camera shot for recording/screenshots)
+F               Toggle fullscreen
+B               Blackout (black screen, press again to return)
+?               Show help panel
+
+
+IF THE MACHINE IS SLOW
+──────────────────────
+1. Reload in a fresh tab.
+2. Make sure you are using http://127.0.0.1:8811/ (Python http.server), not file://
+3. Close other browser tabs and applications.
+4. Reduce screen resolution to 1280×720 (the deck is designed to work at any size).
+5. Disable animated gifs or video in the browser.
+6. If a single slide lags during the opening animation, press → to skip ahead
+   (the animation is interruptible).
+
+
+IF YOU NEED TO RESTART DURING THE PRESENTATION
+────────────────────────────────────────────────
+1. Press Escape to exit fullscreen.
+2. Press F5 to reload the page.
+3. Press F to go back to fullscreen.
+4. Use 1–9, 0 to jump to the slide you need.
+Example: To restart at Slide 7 (Speaker 3's first slide), press Escape, F5, then press 7.
+
+
+DURING THE PRESENTATION
+───────────────────────
+- Each speaker owns their slides; advance with → or Space.
+- The board animates the token positions; your spoken words drive the pacing.
+- Speaker notes (press N) provide cues for each slide (then press N again to hide).
+- Do not read the slide text aloud — elaborate and answer questions.
+- Slide 14 (Recap) brings all six tokens back to the start; this is the hand-off cue.
+- Slide 15 is a question for the audience; hold that slide open while they discuss.
+- Slide 16 stays up during audience questions.
+
+
+CAMERA AND BOARD INTERACTION
+─────────────────────────────
+- You are standing inside the Monopoly board.
+- The camera angle changes with each slide to focus on the relevant area.
+- Six tokens (game pieces) move around the board as speakers take their turn.
+- You can click on the board to advance, or press →.
+
+
+TROUBLESHOOTING
+───────────────
+No audio:                  This deck is visuals only; use a separate microphone
+                           and speaker system in the room.
+
+Slide counter wrong:       Reload the page (F5). The counter shows beat number,
+                           not slide number.
+
+Token doesn't move:        Wait 1–2 seconds; it is animating. You can press → to
+                           skip the animation and jump to the next beat.
+
+Text is too small:         Zoom in (Ctrl +) or use a larger display. The deck
+                           responds to any browser zoom level.
+
+Deep link broken:          Use 1–9, 0 to jump, or press O for overview and click
+                           a slide there.
+
+If you get stuck:          Press H to hide the HUD, then N to show notes, then H
+                           again. This often clears display glitches.
+
+
+CONTINGENCY: If a speaker is absent
+───────────────────────────────────
+Press 1–9, 0 to skip their slides:
+- Skip Speaker 1? Jump from slide 1 to slide 5 (press 5).
+- Skip Speaker 2? Jump from slide 4 to slide 7 (press 7).
+- And so on. The narrative is modular; each section stands alone.
+
+
+Good luck. The deck is designed to run reliably at 60 fps. Take a deep breath
+and let the board tell the story.
