@@ -230,7 +230,9 @@
     });
     // WORLD owns the 64-by-64 tabletop; skirt follows its perimeter.
     const deskY = WORLD && WORLD.dims && typeof WORLD.dims.deskY === 'number' ? WORLD.dims.deskY : -0.9;
-    const legH = Math.max(0.01, deskY - FLOOR);
+    // Stop legs and skirt just under the tabletop: a top face exactly coplanar
+    // with the desk plane z-fights and shimmers along the desk's far edge.
+    const legH = Math.max(0.01, deskY - FLOOR - 0.06);
     [-24, 24].forEach(function (x) { [-24, 24].forEach(function (z) {
       box(root, m.darkOak, x, FLOOR + legH / 2, z, 3, legH, 3, true);
     }); });

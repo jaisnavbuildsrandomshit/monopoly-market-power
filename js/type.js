@@ -5,7 +5,8 @@
   /* The face is a 2048 x 1800 canvas: tall enough for a 2-line title and up
      to ~12 wrapped body lines (80-110 words in 4-6 paragraphs) at a body size
      that stays readable on a projector. CARD_W/CARD_H keep the same aspect. */
-  const W = 2048, H = 1800, CARD_W = 3.1, CARD_H = 3.1 * 1800 / 2048, DIST = 2.75;
+  // Card copy is now 50-65 words, so the face is shorter: less empty paper.
+  const W = 2048, H = 1480, CARD_W = 3.1, CARD_H = 3.1 * 1480 / 2048, DIST = 2.75;
   const TITLE_MAX = 118, TITLE_MIN = 86;
   const BODY_MAX = 74, BODY_MIN = 52;        // canvas px; 52 px -> ~14 px at 1280x720
   const BODY_LEAD = 1.3, PARA_GAP = 0.42;

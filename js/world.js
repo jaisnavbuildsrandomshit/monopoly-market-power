@@ -1262,7 +1262,7 @@
       // pores
       for (let i = 0; i < 2600; i++) {
         ctx.fillStyle = 'rgba(25,10,3,' + (0.12 + R() * 0.25).toFixed(3) + ')';
-        ctx.fillRect(R() * W, R() * H, 2 + R() * 7, 1);
+        ctx.fillRect(R() * W, R() * H, 3 + R() * 7, 2);
       }
     });
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -1350,7 +1350,8 @@
     })();
     const table = new THREE.Mesh(
       deskGeo,
-      new THREE.MeshPhongMaterial({ map: grain, vertexColors: true, shininess: 46, specular: 0x3a2818 })
+      // Low, broad specular: a tight highlight sparkles on fine grain at grazing angles.
+      new THREE.MeshPhongMaterial({ map: grain, vertexColors: true, shininess: 18, specular: 0x1c140c })
     );
     table.position.y = DESK_Y;
     table.receiveShadow = true;
