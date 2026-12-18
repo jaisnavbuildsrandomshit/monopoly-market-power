@@ -1,0 +1,380 @@
+import { create } from 'zustand';
+import { botAction } from '../engine/ai';
+import { BOARD_SIZE, GROUPS, OWNABLE } from '../engine/board';
+import { CONCEPTS } from '../engine/concepts';
+import { applyAction, createGame } from '../engine/engine';
+import { insightFor } from '../engine/insights';
+import type { Action, GameConfig, GameEvent, GameState } from '../engine/types';
+import { eventDuration } from './director';
+import { clearSave, loadGame, loadJSON, saveGame, saveJSON, SETTINGS_KEY } from './persist';
+
+export type Quality = 'ultra' | 'high' | 'medium' | 'low';
+export type Screen = 'title' | 'setup' | 'game';
+export type Panel = 'codex' | 'settings' | 'trade' | 'manage' | 'log' | 'help';
+
+export interface Settings {
+  speed: number;
+  quality: Quality;
+  autoQuality: boolean;
+  sound: boolean;
+  music: boolean;
+  tips: boolean;
+  reduceMotion: boolean;
+}
+
+export interface Toast {
+  id: number;
+  kind: 'concept' | 'insight' | 'news' | 'error';
+  title: string;
+  text: string;
+  concept?: string;
+  color?: string;
+  born: number;
+  ttl: number;
+}
+
+export interface Visual {
+  pos: number[];
+  cash: number[];
+  fund: number;
+  owner: (number | null)[];
+  level: number[];
+  mortgaged: boolean[];
+  dice: [number, number] | null;
+}
+
+export interface Playing {
+  event: GameEvent;
+  start: number;
+  dur: number;
+  id: number;
+}
+
+type Listener = (e: GameEvent, when: 'start' | 'end') => void;
+const listeners = new Set<Listener>();
+
+/** Audio and effects subscribe here instead of polling the store. */
+export function onGameEvent(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+const prefersReducedMotion = () => {
+  try {
+    return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+};
+
+const isSmallDevice = () => {
+  try {
+    return typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 760);
+  } catch {
+    return false;
+  }
+};
+
+const DEFAULT_SETTINGS: Settings = {
+  speed: 1,
+  quality: isSmallDevice() ? 'medium' : 'high',
+  autoQuality: true,
+  sound: true,
+  music: false,
+  tips: true,
+  reduceMotion: prefersReducedMotion(),
+};
+
+export function visualFrom(g: GameState): Visual {
+  const owner: (number | null)[] = Array(BOARD_SIZE).fill(null);
+  const level: number[] = Array(BOARD_SIZE).fill(0);
+  const mortgaged: boolean[] = Array(BOARD_SIZE).fill(false);
+  for (const i of OWNABLE) {
+    owner[i] = g.props[i].owner;
+    level[i] = g.props[i].level;
+    mortgaged[i] = g.props[i].mortgaged;
+  }
+  return {
+    pos: g.players.map((p) => p.pos),
+    cash: g.players.map((p) => p.cash),
+    fund: g.fund,
+    owner,
+    level,
+    mortgaged,
+    dice: g.lastRoll,
+  };
+}
+
+const emptyVisual: Visual = { pos: [], cash: [], fund: 0, owner: [], level: [], mortgaged: [], dice: null };
+
+/** Who must act next: bots bid before humans in a sealed-bid auction (order does not matter). */
+export function actorOf(g: GameState): number {
+  const p = g.pending;
+  if (p?.kind === 'auction') {
+    const waiting = p.bidders.filter((b) => p.bids[b] === undefined);
+    return waiting.find((b) => g.players[b].bot) ?? waiting[0] ?? g.current;
+  }
+  if (p?.kind === 'trade') return p.offer.to;
+  return g.current;
+}
+
+export interface GameStore {
+  screen: Screen;
+  game: GameState | null;
+  queue: GameEvent[];
+  playing: Playing | null;
+  visual: Visual;
+  toasts: Toast[];
+  settings: Settings;
+  lastError: string | null;
+  selected: number | null;
+  panel: Panel | null;
+  codexFocus: string | null;
+  botAt: number | null;
+  now: number;
+  seq: number;
+  newGame(cfg: GameConfig): void;
+  restore(game: GameState): void;
+  continueSaved(): boolean;
+  quit(): void;
+  goto(screen: Screen): void;
+  dispatch(a: Action): string | null;
+  tick(now: number): void;
+  select(space: number | null): void;
+  openPanel(panel: Panel | null, focus?: string): void;
+  toast(t: Omit<Toast, 'id' | 'born'>): void;
+  dismissToast(id: number): void;
+  updateSettings(patch: Partial<Settings>): void;
+}
+
+const botDelay = (a: Action | null, speed: number) => {
+  const base = a?.type === 'BID' ? 220 : a?.type === 'ACK_CARD' ? 1600 : a?.type === 'RESPOND_TRADE' ? 900 : 520;
+  return base / Math.max(0.25, speed);
+};
+
+export const useGame = create<GameStore>()((set, get) => ({
+  screen: 'title',
+  game: null,
+  queue: [],
+  playing: null,
+  visual: emptyVisual,
+  toasts: [],
+  settings: loadJSON(SETTINGS_KEY, DEFAULT_SETTINGS),
+  lastError: null,
+  selected: null,
+  panel: null,
+  codexFocus: null,
+  botAt: null,
+  now: 0,
+  seq: 0,
+
+  newGame(cfg) {
+    const game = createGame({ ...cfg, tips: cfg.tips ?? get().settings.tips });
+    set({ game, screen: 'game', queue: [], playing: null, visual: visualFrom(game), toasts: [], lastError: null, selected: null, panel: null, botAt: null });
+    saveGame(game);
+  },
+
+  restore(game) {
+    set({ game, screen: 'game', queue: [], playing: null, visual: visualFrom(game), toasts: [], lastError: null, botAt: null });
+  },
+
+  continueSaved() {
+    const g = loadGame();
+    if (!g || g.phase === 'gameOver') return false;
+    get().restore(g);
+    return true;
+  },
+
+  quit() {
+    set({ screen: 'title', game: null, queue: [], playing: null, visual: emptyVisual, toasts: [], panel: null, selected: null, botAt: null, lastError: null });
+  },
+
+  goto(screen) {
+    set({ screen, panel: null });
+  },
+
+  dispatch(a) {
+    const g = get().game;
+    if (!g) return 'No game in progress.';
+    const r = applyAction(g, a);
+    if (r.error) {
+      set({ lastError: r.error });
+      get().toast({ kind: 'error', title: 'Not allowed', text: r.error, ttl: 3500 });
+      return r.error;
+    }
+    set((st) => ({ game: r.state, queue: [...st.queue, ...r.events], lastError: null }));
+    if (r.state.phase === 'gameOver') clearSave();
+    else saveGame(r.state);
+    return null;
+  },
+
+  tick(now) {
+    set({ now });
+    // Expire toasts.
+    const toasts = get().toasts;
+    if (toasts.some((t) => now - t.born > t.ttl)) set({ toasts: toasts.filter((t) => now - t.born <= t.ttl) });
+
+    // Advance the event director; zero-length events run back to back in one tick.
+    for (let guard = 0; guard < 200; guard++) {
+      const st = get();
+      if (st.playing) {
+        if (now - st.playing.start < st.playing.dur * 1000) return;
+        finishEvent(st.playing.event);
+        set({ playing: null });
+        continue;
+      }
+      if (!st.queue.length) break;
+      const [e, ...rest] = st.queue;
+      const speed = st.settings.reduceMotion ? Math.max(st.settings.speed, 2) : st.settings.speed;
+      const dur = eventDuration(e, speed);
+      set({ queue: rest, seq: st.seq + 1 });
+      beginEvent(e, now);
+      if (dur > 0) {
+        set({ playing: { event: e, start: now, dur, id: get().seq } });
+        return;
+      }
+      finishEvent(e);
+    }
+
+    // Idle: line the visuals up with the rules state, then let a bot think.
+    const st = get();
+    const g = st.game;
+    if (!g || st.screen !== 'game') return;
+    if (st.queue.length || st.playing) return;
+    const v = visualFrom(g);
+    if (JSON.stringify(v) !== JSON.stringify(st.visual)) set({ visual: v });
+    if (g.phase === 'gameOver') return;
+    const who = actorOf(g);
+    if (!g.players[who]?.bot) {
+      if (st.botAt !== null) set({ botAt: null });
+      return;
+    }
+    const next = botAction(g, who);
+    if (st.botAt === null) {
+      set({ botAt: now + botDelay(next, st.settings.speed) });
+      return;
+    }
+    if (now < st.botAt) return;
+    set({ botAt: null });
+    if (!next) {
+      set({ lastError: `${g.players[who].name} has no move in ${g.phase}.` });
+      return;
+    }
+    get().dispatch(next);
+  },
+
+  select(space) {
+    set({ selected: space });
+  },
+
+  openPanel(panel, focus) {
+    set({ panel, codexFocus: focus ?? null });
+  },
+
+  toast(t) {
+    const st = get();
+    if (st.toasts.some((x) => x.text === t.text)) return;
+    const id = st.seq + 1;
+    set({ seq: id, toasts: [...st.toasts.slice(-4), { ...t, id, born: st.now }] });
+  },
+
+  dismissToast(id) {
+    set({ toasts: get().toasts.filter((t) => t.id !== id) });
+  },
+
+  updateSettings(patch) {
+    const settings = { ...get().settings, ...patch };
+    set({ settings });
+    saveJSON(SETTINGS_KEY, settings);
+  },
+}));
+
+function beginEvent(e: GameEvent, now: number) {
+  const st = useGame.getState();
+  const v = st.visual;
+  switch (e.t) {
+    case 'dice':
+      useGame.setState({ visual: { ...v, dice: e.d } });
+      break;
+    case 'buy':
+      useGame.setState({ visual: { ...v, owner: replace(v.owner, e.space, e.player) } });
+      break;
+    case 'auction':
+      if (e.winner !== null) useGame.setState({ visual: { ...v, owner: replace(v.owner, e.space, e.winner) } });
+      break;
+    case 'build':
+    case 'sell':
+      useGame.setState({ visual: { ...v, level: replace(v.level, e.space, e.level) } });
+      break;
+    case 'mortgage':
+      useGame.setState({ visual: { ...v, mortgaged: replace(v.mortgaged, e.space, e.mortgaged) } });
+      break;
+    case 'trade':
+      if (e.accepted) {
+        const owner = [...v.owner];
+        for (const i of e.offer.give.spaces) owner[i] = e.offer.to;
+        for (const i of e.offer.get.spaces) owner[i] = e.offer.from;
+        useGame.setState({ visual: { ...v, owner } });
+      }
+      break;
+    case 'concept': {
+      const c = CONCEPTS[e.id];
+      if (c) st.toast({ kind: 'concept', title: `Concept unlocked: ${c.title}`, text: c.inGame, concept: e.id, ttl: 7000 });
+      break;
+    }
+    case 'insight':
+      st.toast({ kind: 'insight', title: 'Economics', text: e.text, concept: e.concept, ttl: 6500 });
+      break;
+    case 'effect':
+      st.toast({ kind: 'news', title: 'Market news', text: e.text, ttl: 5000 });
+      break;
+    case 'monopoly': {
+      const g = GROUPS[e.group];
+      const name = st.game?.players[e.player]?.name ?? '';
+      st.toast({ kind: 'news', title: `${name} has a monopoly`, text: `${g.name} is now one firm's market.`, color: g.color, ttl: 5000 });
+      break;
+    }
+    default:
+      break;
+  }
+  if (st.settings.tips && st.game) {
+    const text = insightFor(e, st.game);
+    if (text) st.toast({ kind: 'insight', title: 'Economics', text, ttl: 7000 });
+  }
+  for (const fn of listeners) fn(e, 'start');
+  void now;
+}
+
+function finishEvent(e: GameEvent) {
+  const v = useGame.getState().visual;
+  switch (e.t) {
+    case 'move':
+      useGame.setState({ visual: { ...v, pos: replace(v.pos, e.player, e.path[e.path.length - 1]) } });
+      break;
+    case 'pay': {
+      const cash = [...v.cash];
+      let fund = v.fund;
+      if (typeof e.from === 'number') cash[e.from] -= e.amount;
+      else if (e.from === 'fund') fund -= e.amount;
+      if (typeof e.to === 'number') cash[e.to] += e.amount;
+      else if (e.to === 'fund') fund += e.amount;
+      useGame.setState({ visual: { ...v, cash, fund } });
+      break;
+    }
+    case 'payday':
+      useGame.setState({ visual: { ...v, cash: replace(v.cash, e.player, v.cash[e.player] + e.net) } });
+      break;
+    default:
+      break;
+  }
+  for (const fn of listeners) fn(e, 'end');
+}
+
+function replace<T>(arr: T[], i: number, value: T): T[] {
+  const out = arr.slice();
+  out[i] = value;
+  return out;
+}
+
+/** True while the director is replaying events: decisions wait until it is idle. */
+export const isBusy = (st: Pick<GameStore, 'playing' | 'queue'>) => !!st.playing || st.queue.length > 0;

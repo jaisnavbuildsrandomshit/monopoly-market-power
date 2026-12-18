@@ -1,0 +1,72 @@
+import type { GameEvent } from '../engine/types';
+
+/** Seconds per tile when a token walks. */
+export const HOP_SECONDS = 0.26;
+
+/** How long the scene spends showing an event, in seconds, at a given speed. Zero means instant. */
+export function eventDuration(e: GameEvent, speed: number): number {
+  let d: number;
+  switch (e.t) {
+    case 'dice':
+      d = 1.7;
+      break;
+    case 'move':
+      d = e.kind === 'jump' ? 0.9 : 0.12 + HOP_SECONDS * e.path.length;
+      break;
+    case 'payday':
+      d = 0.9;
+      break;
+    case 'pay':
+      d = 0.75;
+      break;
+    case 'buy':
+      d = 0.8;
+      break;
+    case 'auction':
+      d = 1.0;
+      break;
+    case 'build':
+      d = 0.9;
+      break;
+    case 'sell':
+      d = 0.5;
+      break;
+    case 'mortgage':
+      d = 0.4;
+      break;
+    case 'card':
+      d = 0.5;
+      break;
+    case 'court':
+      d = 0.9;
+      break;
+    case 'release':
+      d = 0.4;
+      break;
+    case 'monopoly':
+      d = 2.2;
+      break;
+    case 'antitrust':
+      d = 1.8;
+      break;
+    case 'park':
+      d = 1.0;
+      break;
+    case 'trade':
+      d = 0.9;
+      break;
+    case 'bankrupt':
+      d = 1.8;
+      break;
+    case 'turn':
+      d = 0.6;
+      break;
+    case 'price':
+    case 'strategy':
+      d = 0.2;
+      break;
+    default:
+      d = 0;
+  }
+  return d / Math.max(0.25, speed);
+}
