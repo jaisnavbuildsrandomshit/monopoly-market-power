@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CanvasTexture, CylinderGeometry, InstancedMesh, Object3D, SRGBColorSpace, type Group } from 'three';
+import { CanvasTexture, CylinderGeometry, InstancedMesh, MeshPhysicalMaterial, Object3D, SRGBColorSpace, type Group } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FONTS_READY } from '../fonts';
 import { useGame } from '../store/gameStore';
 import { BANK_SPOT, FUND_SPOT, SURFACE_Y } from './layout';
-import { toon, toonRamp } from './toon';
 import { drawIcon } from './tileAtlas';
 
 function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -39,31 +38,22 @@ function TitlePlate() {
     () =>
       ready
         ? canvasTex(2048, 512, (c) => {
+            const g = c.createLinearGradient(0, 80, 0, 420);
+            g.addColorStop(0, '#fff0c2');
+            g.addColorStop(0.45, '#f0c060');
+            g.addColorStop(1, '#a8701e');
+            c.fillStyle = g;
             c.textAlign = 'center';
             c.textBaseline = 'middle';
-            let size = 250;
-            c.font = `400 ${size}px "Lilita One", system-ui, sans-serif`;
-            while (c.measureText('MARKET POWER').width > 1880 && size > 80) {
+            let size = 232;
+            c.font = `800 ${size}px "Unbounded", system-ui, sans-serif`;
+            while (c.measureText('MARKET POWER').width > 1900 && size > 80) {
               size -= 8;
-              c.font = `400 ${size}px "Lilita One", system-ui, sans-serif`;
+              c.font = `800 ${size}px "Unbounded", system-ui, sans-serif`;
             }
-            c.lineJoin = 'round';
-            // Chunky drop shadow, thick ink outline, bright two-tone fill: a cartoon logo.
-            c.fillStyle = '#2a1a14';
-            c.fillText('MARKET POWER', 1024 + 14, 216 + 16);
-            c.strokeStyle = '#2a1a14';
-            c.lineWidth = 34;
-            c.strokeText('MARKET POWER', 1024, 216);
-            const g = c.createLinearGradient(0, 120, 0, 320);
-            g.addColorStop(0, '#fff3b0');
-            g.addColorStop(0.5, '#ffd23f');
-            g.addColorStop(1, '#ff9f1c');
-            c.fillStyle = g;
-            c.fillText('MARKET POWER', 1024, 216);
-            c.font = '600 70px "Fredoka", system-ui, sans-serif';
-            c.lineWidth = 14;
-            c.strokeText('Own the market. Mind the regulator.', 1024, 420);
-            c.fillStyle = '#fffaf0';
+            c.fillText('MARKET POWER', 1024, 220);
+            c.font = '600 64px "Inter Variable", system-ui, sans-serif';
+            c.fillStyle = '#e8c27a';
             c.fillText('Own the market. Mind the regulator.', 1024, 420);
           })
         : null,
@@ -73,7 +63,7 @@ function TitlePlate() {
   return (
     <mesh rotation-x={-Math.PI / 2} position={[0, SURFACE_Y - 0.035, -1.4]} receiveShadow>
       <planeGeometry args={[15.5, 3.875]} />
-      <meshBasicMaterial map={tex} transparent depthWrite={false} />
+      <meshPhysicalMaterial map={tex} transparent metalness={0.95} roughness={0.24} clearcoat={0.6} clearcoatRoughness={0.2} depthWrite={false} />
     </mesh>
   );
 }
@@ -122,7 +112,7 @@ function Vault() {
   const ref = useRef<InstancedMesh>(null);
   const pile = useRef(0);
   const coinGeo = useMemo(() => new CylinderGeometry(0.22, 0.22, 0.06, 20), []);
-  const coinMat = useMemo(() => toon('#ffd23f'), []);
+  const coinMat = useMemo(() => new MeshPhysicalMaterial({ color: '#f3c04f', metalness: 1, roughness: 0.2, emissive: '#5a3a00', emissiveIntensity: 0.4 }), []);
   const dummy = useMemo(() => new Object3D(), []);
   const lid = useRef<Group>(null);
   const ready = useFontsReady();
@@ -167,17 +157,17 @@ function Vault() {
     <group position={[FUND_SPOT.x, SURFACE_Y, FUND_SPOT.z]}>
       <mesh position={[0, 0.06, 0]} receiveShadow castShadow>
         <cylinderGeometry args={[1.12, 1.2, 0.12, 48]} />
-        <meshToonMaterial color="#ffc94a" gradientMap={toonRamp()} />
+        <meshPhysicalMaterial color="#c99a46" metalness={1} roughness={0.25} />
       </mesh>
       <instancedMesh ref={ref} args={[coinGeo, coinMat, 120]} castShadow />
       <mesh position={[0, 1.0, 0]}>
         <cylinderGeometry args={[1.0, 1.0, 1.8, 48, 1, true]} />
-        <meshToonMaterial color="#d7f3ff" gradientMap={toonRamp()} transparent opacity={0.35} depthWrite={false} />
+        <meshPhysicalMaterial color="#dff4ff" roughness={0.08} metalness={0.1} transparent opacity={0.22} envMapIntensity={2.2} depthWrite={false} />
       </mesh>
       <group ref={lid} position={[0, 1.95, 0]}>
         <mesh castShadow>
           <cylinderGeometry args={[1.08, 1.08, 0.12, 48]} />
-          <meshToonMaterial color="#ffc94a" gradientMap={toonRamp()} />
+          <meshPhysicalMaterial color="#c99a46" metalness={1} roughness={0.25} />
         </mesh>
       </group>
       {label ? (
@@ -203,7 +193,7 @@ function Bank() {
     <group position={[BANK_SPOT.x, SURFACE_Y, BANK_SPOT.z]} rotation-y={-0.6}>
       {bars.map(([x, y, z, r], k) => (
         <mesh key={k} geometry={geo} position={[x, y, z]} rotation-y={r} castShadow receiveShadow>
-          <meshToonMaterial color="#ffc94a" gradientMap={toonRamp()} />
+          <meshPhysicalMaterial color="#f3c04f" metalness={1} roughness={0.2} clearcoat={0.5} clearcoatRoughness={0.2} />
         </mesh>
       ))}
     </group>

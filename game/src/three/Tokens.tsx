@@ -111,10 +111,6 @@ function Token({ id, kind, color }: { id: number; kind: TokenKind; color: string
     root.visible = scale.current > 0.02;
     tokenWorld[id].copy(root.position);
 
-    // Blink now and then, each token on its own rhythm.
-    const eyes = root.getObjectByName('eyes');
-    if (eyes) eyes.scale.y = (state.clock.elapsedTime + id * 1.37) % 3.8 < 0.13 ? 0.12 : 1;
-
     const ring = root.getObjectByName('ring') as Mesh | undefined;
     if (ring) {
       const mat = ring.material as MeshStandardMaterial;

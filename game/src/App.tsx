@@ -19,7 +19,7 @@ function hasWebGL2(): boolean {
   }
 }
 
-/** Keyboard: Space = the primary action on screen, B = buy, A = auction, C = codex, Esc = close. */
+/** Keyboard: Space = the primary action on screen, B = buy, A = auction, C = codex, V = sit or stand, R = look back at the board, Esc = close. */
 function useHotkeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -29,6 +29,14 @@ function useHotkeys() {
       if (e.key === 'Escape') {
         if (st.panel) st.openPanel(null);
         else if (st.selected !== null) st.select(null);
+        return;
+      }
+      if (st.screen === 'game' && (e.key === 'v' || e.key === 'V')) {
+        st.updateSettings({ view: st.settings.view === 'top' ? 'fpv' : 'top' });
+        return;
+      }
+      if (st.screen === 'game' && (e.key === 'r' || e.key === 'R')) {
+        window.dispatchEvent(new Event('mp:recenter'));
         return;
       }
       if (st.screen !== 'game' || !st.game || isBusy(st)) return;

@@ -10,7 +10,7 @@ import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { moodOf } from '../three/World';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
-import { IconBook, IconClose, IconDice, IconGear, IconLog, IconNext, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
+import { IconBook, IconClose, IconDice, IconEye, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
 
 export function useAnimatedNumber(value: number, ms = 600): number {
   const [shown, setShown] = useState(value);
@@ -51,6 +51,8 @@ export function Hud() {
 function TopBar({ game }: { game: GameState }) {
   const openPanel = useGame((s) => s.openPanel);
   const panel = useGame((s) => s.panel);
+  const view = useGame((s) => s.settings.view);
+  const updateSettings = useGame((s) => s.updateSettings);
   const fund = useAnimatedNumber(useGame((s) => s.visual.fund));
   const mood = moodOf(game);
   const bull = mood >= 0.6;
@@ -73,7 +75,15 @@ function TopBar({ game }: { game: GameState }) {
         </span>
       </div>
       <nav className="top-actions" aria-label="Game menu">
-        <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('mp:recenter'))} aria-label="Recenter camera" title="Recenter camera">
+        <button
+          className="icon-btn"
+          onClick={() => updateSettings({ view: view === 'top' ? 'fpv' : 'top' })}
+          aria-label={view === 'top' ? 'Sit down at your seat' : 'Stand over the table'}
+          title={view === 'top' ? 'Sit down at your seat (V)' : 'Stand over the table (V)'}
+        >
+          {view === 'top' ? <IconEye /> : <IconOverhead />}
+        </button>
+        <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('mp:recenter'))} aria-label="Look back at the board" title="Look back at the board (R)">
           <IconTarget />
         </button>
         <button className={`icon-btn ${panel === 'codex' ? 'on' : ''}`} onClick={() => openPanel(panel === 'codex' ? null : 'codex')} aria-label="Econ codex" title="Econ codex (C)">

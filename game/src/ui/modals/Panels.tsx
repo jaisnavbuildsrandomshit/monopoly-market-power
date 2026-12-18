@@ -197,6 +197,7 @@ export function HelpPanel() {
           <strong>Win</strong> by being the last firm standing, or the richest when the final round ends.
         </li>
       </ol>
+      <p className="note">You sit at your own side of the table. Drag to look around, scroll or pinch to lean in, R looks back at the board and V stands you up over the table.</p>
       <p className="note">Keys: Space rolls or ends your turn, B buys, A sends to auction, Esc closes a panel, C opens the codex.</p>
     </aside>
   );

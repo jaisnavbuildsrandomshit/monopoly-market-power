@@ -59,6 +59,21 @@ export const IconTarget = ({ size, ...p }: P) => (
     <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
   </svg>
 );
+/** First person: an eye. */
+export const IconEye = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+/** Standing over the table: a board seen from above. */
+export const IconOverhead = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="1.5" />
+    <rect x="8" y="8" width="8" height="8" />
+    <path d="M3.5 8H8M16 8h4.5M3.5 16H8M16 16h4.5M8 3.5V8M16 3.5V8M8 16v4.5M16 16v4.5" />
+  </svg>
+);
 export const IconLog = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
     <path d="M5 6h14M5 12h14M5 18h9" />

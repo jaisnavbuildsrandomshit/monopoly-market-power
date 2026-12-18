@@ -1,175 +1,311 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { CameraControls } from '@react-three/drei';
-import { Vector3 } from 'three';
+import { MathUtils, type PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { GROUPS } from '../engine/board';
+import type { GameEvent, GameState } from '../engine/types';
+import { useOnline } from '../net/online';
 import { isBusy, useGame } from '../store/gameStore';
-import { POSES, SURFACE_Y } from './layout';
+import { FUND_SPOT, HALF, POSES, SURFACE_Y } from './layout';
 
-/** Live token positions, written by <Tokens/> every frame so the camera can chase them. */
+/** Live token positions, written by <Tokens/> every frame so the head can follow them. */
 export const tokenWorld: Vector3[] = [0, 1, 2, 3].map(() => new Vector3());
+/** Live midpoint of the two dice, written by <Dice/>. */
+export const diceWorld = new Vector3(0, SURFACE_Y, 0);
 
-type Shot = { pos: Vector3; look: Vector3; chase?: number };
+/**
+ * Where each seat sits around the table, as a rotation about Y of the seat-0 pose.
+ * Seat 0 faces the board from +z, 1 from −x, 2 from −z, 3 from +x (the cash stacks agree).
+ */
+export const SEAT_ANGLE = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
 
-const tmpA = new Vector3();
-const tmpB = new Vector3();
+const DECK_SPOT = { shock: new Vector3(-7.7, SURFACE_Y, -7.5), policy: new Vector3(7.7, SURFACE_Y, -7.5) };
+const tile = (i: number) => new Vector3(POSES[i].x, SURFACE_Y, POSES[i].z);
 
-function overview(aspect: number): Shot {
-  const portrait = aspect < 1;
-  const dist = portrait ? 54 + (1 - aspect) * 30 : aspect < 1.4 ? 43 : 38;
-  const tilt = portrait ? 0.9 : 0.98; // radians from vertical: low enough to see sky and islands
-  // On wide screens the player cards cover the left edge, so slide the board right.
-  const shift = aspect > 1.3 ? -3.4 : 0;
-  return {
-    pos: new Vector3(shift, Math.cos(tilt) * dist, Math.sin(tilt) * dist + 1.5),
-    look: new Vector3(shift, portrait ? -0.5 : 1.5, portrait ? 0.5 : 1.2),
-  };
+/** What the head turns toward: a point of interest, how hard to look and how fast. */
+interface Focus {
+  p: Vector3;
+  /** Seconds for the head to settle on it. */
+  tau: number;
 }
 
-/** Frame a tile so it sits in the upper half of the screen, clear of the decision sheet. */
-function tileShot(i: number, near = false): Shot {
-  const p = POSES[i];
-  const out = new Vector3(-p.inward[0], 0, -p.inward[1]);
-  const tile = new Vector3(p.x, SURFACE_Y, p.z);
-  if (near) {
-    const look = tile.clone().addScaledVector(out, -0.6);
-    return { look, pos: look.clone().addScaledVector(out, 7.5).add(new Vector3(0, 8.5, 0)) };
+function focusOfEvent(e: GameEvent): Focus | null {
+  switch (e.t) {
+    case 'dice':
+      return { p: diceWorld, tau: 0.22 };
+    case 'move':
+      return { p: tokenWorld[e.player], tau: 0.16 };
+    case 'buy':
+    case 'build':
+    case 'sell':
+    case 'mortgage':
+      return { p: tile(e.space), tau: 0.35 };
+    case 'auction':
+      return { p: tile(e.space), tau: 0.35 };
+    case 'pay':
+      if (e.space !== undefined) return { p: tile(e.space), tau: 0.35 };
+      if (e.to === 'fund') return { p: FUND_SPOT, tau: 0.4 };
+      return null;
+    case 'card':
+      return { p: DECK_SPOT[e.deck], tau: 0.35 };
+    case 'monopoly': {
+      const m = GROUPS[e.group].members;
+      const c = m.reduce((v, i) => v.add(tile(i)), new Vector3()).divideScalar(m.length);
+      return { p: c, tau: 0.45 };
+    }
+    case 'court':
+    case 'antitrust':
+      return { p: tile(9), tau: 0.4 };
+    case 'park':
+      return { p: tile(18), tau: 0.4 };
+    case 'payday':
+      return { p: tokenWorld[e.player], tau: 0.35 };
+    default:
+      return null;
   }
-  const look = tile.clone().addScaledVector(out, 2.6);
-  return { look, pos: tile.clone().addScaledVector(out, 11).add(new Vector3(0, 14, 0)) };
 }
+
+function focusOf(g: GameState, event: GameEvent | undefined, busy: boolean): Focus | null {
+  if (event) {
+    const f = focusOfEvent(event);
+    if (f) return f;
+  }
+  if (busy) return null;
+  const pend = g.pending;
+  if (pend && (pend.kind === 'buy' || pend.kind === 'auction')) return { p: tile(pend.space), tau: 0.4 };
+  if (pend?.kind === 'card') return { p: DECK_SPOT[pend.deck], tau: 0.4 };
+  return null;
+}
+
+/**
+ * The seated pose for a screen shape, in the seat-0 frame: eye distance R from a look point t units
+ * toward the player from the centre, pitched down by `pitch`. R is the closest distance at which the
+ * near edge of the board still fits the width of the screen, so a phone sits back (standing over the
+ * table) and a wide monitor sits close (leaning on it).
+ */
+function seatedPose(aspect: number, top: boolean) {
+  if (top) {
+    // Standing over the table: steep enough to read the whole board like a map.
+    const fov = aspect < 1 ? 46 : 38;
+    const pitch = 0.95;
+    const t = 3;
+    const tanH = Math.tan(MathUtils.degToRad(fov / 2)) * aspect * 0.97;
+    const R = Math.max(34, HALF / tanH + (HALF - t) * Math.cos(pitch));
+    return { fov, pitch, t, R, side: aspect > 1.3 ? -3 : 0 };
+  }
+  const portrait = aspect < 0.85;
+  const fov = portrait ? 58 : aspect < 1.25 ? 50 : 44;
+  const pitch = portrait ? 0.84 : aspect < 1.25 ? 0.66 : 0.58;
+  const t = portrait ? 1 : 1.6;
+  // On a phone the corner squares may tuck just past the screen edge: the action is what matters.
+  const margin = portrait ? 1.12 : 0.97;
+  const tanH = Math.tan(MathUtils.degToRad(fov / 2)) * aspect * margin;
+  const R = Math.max(24, HALF / tanH + (HALF - t) * Math.cos(pitch));
+  // The player cards cover the left of wide screens: sit a little to the left to clear them.
+  return { fov, pitch, t, R, side: aspect > 1.3 ? -2.2 : 0 };
+}
+
+const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+const eyeGoal = new Vector3();
+const lookGoal = new Vector3();
+const base = new Vector3();
+const dir = new Vector3();
+const sph = new Spherical();
 
 export function CameraRig() {
-  const ref = useRef<CameraControls>(null);
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const gl = useThree((s) => s.gl);
   const aspect = useThree((s) => s.size.width / Math.max(1, s.size.height));
-  const userMoved = useRef(false);
+  const height = useThree((s) => s.size.height);
+
+  const eye = useRef(new Vector3(0, 30, 40));
+  const look = useRef(new Vector3(0, 0, 0));
+  const theta = useRef(0);
   const orbit = useRef(0);
-  const lastShot = useRef<string>('');
+  const seat = useRef(-1);
+  // The player's own head movement on top of the auto look: yaw and pitch (radians) and a lean (0 = seated).
+  const user = useRef({ yaw: 0, pitch: 0, lean: 0, dragging: false });
 
+  // Drag to look, wheel or pinch to lean in. Clicks on tiles still work: Board ignores drags.
   useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const o = overview(aspect);
-    c.setLookAt(o.pos.x, o.pos.y + 14, o.pos.z + 10, o.look.x, o.look.y, o.look.z, false);
-    const onStart = () => (userMoved.current = true);
-    c.addEventListener('controlstart', onStart);
-    return () => c.removeEventListener('controlstart', onStart);
-    // Only on mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const el = gl.domElement;
+    el.style.touchAction = 'none';
+    const pts = new Map<number, { x: number; y: number }>();
+    let moved = 0;
+    let pinch = 0;
+    const perPx = () => MathUtils.degToRad(camera.fov) / Math.max(200, height);
 
-  useFrame((_, dt) => {
-    const c = ref.current;
-    if (!c) return;
-    const st = useGame.getState();
-    const reduce = st.settings.reduceMotion;
-    const smooth = !reduce;
-    const e = st.playing?.event;
-    let shot: Shot | null = null;
-    let key = '';
-
-    if (st.screen !== 'game' || !st.game) {
-      // Title and setup: a slow orbit.
-      orbit.current += dt * 0.05;
-      const r = aspect < 1 ? 62 : 40;
-      c.smoothTime = 1.2;
-      c.setLookAt(Math.sin(orbit.current) * r, aspect < 1 ? 26 : 13.5, Math.cos(orbit.current) * r, 0, aspect < 1 ? -2 : 3.2, 0, smooth);
-      return;
-    }
-
-    if (e) {
-      switch (e.t) {
-        case 'dice':
-          shot = { pos: new Vector3(0, 17, 16), look: new Vector3(0, 0, 0.5) };
-          key = 'dice';
-          break;
-        case 'move': {
-          const t = tokenWorld[e.player];
-          const p = POSES[e.path[e.path.length - 1]];
-          const out = tmpA.set(-p.inward[0], 0, -p.inward[1]);
-          shot = {
-            look: tmpB.copy(t).setY(0),
-            pos: new Vector3().copy(t).addScaledVector(out, 9).add(new Vector3(0, 10, 0)),
-            chase: e.player,
-          };
-          key = `move${e.player}`;
-          break;
-        }
-        case 'build':
-          shot = tileShot(e.space, true);
-          key = `tile${e.space}`;
-          break;
-        case 'buy':
-          shot = tileShot(e.space);
-          key = `tile${e.space}`;
-          break;
-        case 'auction':
-          shot = tileShot(e.space);
-          key = `tile${e.space}`;
-          break;
-        case 'monopoly': {
-          const m = GROUPS[e.group].members;
-          const cx = m.reduce((t, i) => t + POSES[i].x, 0) / m.length;
-          const cz = m.reduce((t, i) => t + POSES[i].z, 0) / m.length;
-          orbit.current += dt * 0.5;
-          const look = new Vector3(cx * 0.9, 0, cz * 0.9);
-          shot = { look, pos: look.clone().add(new Vector3(Math.sin(orbit.current) * 11, 10, Math.cos(orbit.current) * 11)) };
-          key = 'monopoly';
-          break;
-        }
-        case 'antitrust':
-        case 'court':
-          shot = tileShot(9);
-          key = 'court';
-          break;
-        default:
-          break;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved = 0;
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        pinch = Math.hypot(a.x - b.x, a.y - b.y);
       }
-    }
-
-    if (!shot && !isBusy(st)) {
-      // Idle: show the decision in front of the human, else the whole board.
-      const g = st.game;
-      const pend = g.pending;
-      if (pend?.kind === 'buy' && !g.players[g.current].bot) {
-        shot = tileShot(pend.space);
-        key = `decide${pend.space}`;
-      } else if (!userMoved.current) {
-        shot = overview(aspect);
-        key = 'overview';
+    };
+    const move = (e: PointerEvent) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      const u = user.current;
+      if (pts.size >= 2) {
+        const [a, b] = [...pts.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        u.lean = MathUtils.clamp(u.lean + (d - pinch) * 0.0035, -0.35, 0.62);
+        pinch = d;
+        return;
       }
-    }
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved < 6) return;
+      u.dragging = true;
+      // Grab the world: the table follows the finger, so the head turns the other way.
+      const k = perPx() * 1.15;
+      u.yaw = MathUtils.clamp(u.yaw + dx * k, -1.25, 1.25);
+      u.pitch = MathUtils.clamp(u.pitch + dy * k, -0.55, 0.75);
+    };
+    const up = (e: PointerEvent) => {
+      pts.delete(e.pointerId);
+      if (pts.size === 0) user.current.dragging = false;
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const u = user.current;
+      u.lean = MathUtils.clamp(u.lean - e.deltaY * 0.0012, -0.35, 0.62);
+    };
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      el.removeEventListener('wheel', wheel);
+    };
+  }, [gl, camera, height]);
 
-    if (!shot) return;
-    if (key !== lastShot.current) {
-      // A new shot from the rig takes the camera back from the player.
-      if (key !== 'overview') userMoved.current = false;
-      lastShot.current = key;
-    }
-    c.smoothTime = shot.chase !== undefined ? 0.35 : key === 'overview' ? 0.9 : 0.55;
-    c.setLookAt(shot.pos.x, shot.pos.y, shot.pos.z, shot.look.x, shot.look.y, shot.look.z, smooth);
-  });
-
-  // Recenter requests from the HUD.
+  // Recenter from the HUD: sit back down and look at the board.
   useEffect(() => {
     const onRecenter = () => {
-      userMoved.current = false;
-      lastShot.current = '';
+      const u = user.current;
+      u.yaw = 0;
+      u.pitch = 0;
+      u.lean = 0;
     };
     window.addEventListener('mp:recenter', onRecenter);
     return () => window.removeEventListener('mp:recenter', onRecenter);
   }, []);
 
-  return (
-    <CameraControls
-      ref={ref}
-      makeDefault
-      minDistance={8}
-      maxDistance={90}
-      maxPolarAngle={Math.PI * 0.46}
-      minPolarAngle={0.12}
-      dollySpeed={0.6}
-      truckSpeed={0.8}
-    />
-  );
+  useFrame((state, rawDt) => {
+    const dt = Math.min(0.1, rawDt);
+    const st = useGame.getState();
+    const reduce = st.settings.reduceMotion;
+    const u = user.current;
+    let fov = 38;
+
+    if (st.screen !== 'game' || !st.game) {
+      // Title and setup: walk slowly around the table.
+      seat.current = -1;
+      orbit.current += dt * 0.05;
+      const r = aspect < 1 ? 62 : 40;
+      eyeGoal.set(Math.sin(orbit.current) * r, aspect < 1 ? 26 : 13.5, Math.cos(orbit.current) * r);
+      lookGoal.set(0, aspect < 1 ? -2 : 3.2, 0);
+      eye.current.lerp(eyeGoal, damp(reduce ? 8 : 1.6, dt));
+      look.current.lerp(lookGoal, damp(reduce ? 8 : 2, dt));
+      camera.position.copy(eye.current);
+      camera.lookAt(look.current);
+      theta.current = Math.atan2(camera.position.x, camera.position.z);
+    } else {
+      const g = st.game;
+      const busy = isBusy(st);
+      const top = st.settings.view === 'top';
+
+      // Which chair: online, your own; hot seat, the human whose turn it is (bots are watched from there).
+      const on = useOnline.getState();
+      if (on.role !== 'local' && on.mySeat !== null) seat.current = on.mySeat;
+      else {
+        const cur = g.players[g.current];
+        if (!busy && cur && !cur.bot && !cur.bankrupt) seat.current = g.current;
+        if (seat.current < 0 || seat.current >= g.players.length) {
+          const first = g.players.findIndex((p) => !p.bot);
+          seat.current = first < 0 ? 0 : first;
+        }
+      }
+
+      // Walk around the table to the chair (the short way).
+      const goalTheta = SEAT_ANGLE[seat.current % 4];
+      theta.current += wrap(goalTheta - theta.current) * damp(reduce ? 12 : 2.2, dt);
+      const th = theta.current;
+      const cos = Math.cos(th);
+      const sin = Math.sin(th);
+      const rot = (v: Vector3) => v.set(v.x * cos + v.z * sin, v.y, -v.x * sin + v.z * cos);
+
+      const pose = seatedPose(aspect, top);
+      fov = pose.fov;
+      // Seated eye and the default look point, in the seat-0 frame, then turned to the chair.
+      base.set(pose.side, 0, pose.t);
+      rot(base);
+      eyeGoal.set(pose.side, pose.R * Math.sin(pose.pitch), pose.t + pose.R * Math.cos(pose.pitch));
+      rot(eyeGoal);
+      lookGoal.copy(base);
+
+      const focus = focusOf(g, st.playing?.event, busy);
+      let tau = 0.5;
+      if (focus) {
+        // Turn the head to the action and lean toward it when it is across the table.
+        lookGoal.lerp(focus.p, top ? 0.12 : 0.88);
+        tau = focus.tau;
+        if (!top) {
+          const far = eyeGoal.distanceTo(focus.p);
+          const lean = MathUtils.clamp((far - pose.R * 0.75) / pose.R, 0, 0.42) * (aspect < 0.85 ? 1 : 0.75);
+          eyeGoal.lerp(focus.p, lean);
+          eyeGoal.y = Math.max(eyeGoal.y, 7.5);
+        }
+        // New action pulls your gaze back from wherever you were looking.
+        if (!u.dragging) {
+          const k = damp(reduce ? 20 : 3, dt);
+          u.yaw -= u.yaw * k;
+          u.pitch -= u.pitch * k;
+        }
+      }
+
+      // The player's own lean: toward the look point, or back in the chair.
+      const leanGoal = eyeGoal.clone().lerp(lookGoal, u.lean);
+      eyeGoal.copy(leanGoal);
+
+      eye.current.lerp(eyeGoal, damp(reduce ? 14 : 1 / Math.max(0.12, tau * 1.6), dt));
+      look.current.lerp(lookGoal, damp(reduce ? 14 : 1 / Math.max(0.08, tau), dt));
+
+      // A living head: a slow breath and a little sway (off with reduced motion).
+      const t = state.clock.elapsedTime;
+      const breath = reduce || top ? 0 : 1;
+      camera.position.copy(eye.current);
+      camera.position.y += Math.sin(t * 0.85) * 0.05 * breath;
+      camera.position.x += Math.sin(t * 0.37) * 0.04 * breath * cos;
+      camera.position.z -= Math.sin(t * 0.37) * 0.04 * breath * sin;
+
+      // Look direction from the head, then the player's own turn of the head on top.
+      dir.subVectors(look.current, camera.position).normalize();
+      sph.setFromVector3(dir);
+      sph.theta += u.yaw;
+      // phi is measured from straight up: allow a glance a little above the horizon, down to the lap.
+      sph.phi = MathUtils.clamp(sph.phi - u.pitch, Math.PI / 2 - 0.25, Math.PI - 0.06);
+      dir.setFromSpherical(sph);
+      camera.lookAt(camera.position.x + dir.x, camera.position.y + dir.y, camera.position.z + dir.z);
+    }
+
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov += (fov - camera.fov) * damp(reduce ? 20 : 3, dt);
+      camera.updateProjectionMatrix();
+    }
+  });
+
+  return null;
 }

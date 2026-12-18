@@ -1,11 +1,11 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
-import { outline, toon } from './toon';
+import { Group, Mesh, MeshPhysicalMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sfx } from '../audio/sfx';
 import { useGame } from '../store/gameStore';
+import { diceWorld, SEAT_ANGLE } from './CameraRig';
 import { AXES, DIE, FACE_ON_AXIS, faceFix, simulateThrow, topFace, toThreeQuat, type Throw } from './diceSim';
 import { SURFACE_Y } from './layout';
 
@@ -38,13 +38,28 @@ function pipGeometry() {
 
 function makeDie() {
   const g = new Group();
-  const body = new Mesh(new RoundedBoxGeometry(DIE, DIE, DIE, 4, 0.16), toon('#fffaf0'));
+  const body = new Mesh(
+    new RoundedBoxGeometry(DIE, DIE, DIE, 4, 0.13),
+    new MeshPhysicalMaterial({ color: '#0d0f14', roughness: 0.22, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.14 }),
+  );
   body.castShadow = true;
   body.receiveShadow = true;
-  const pips = new Mesh(pipGeometry(), toon('#2a1a14'));
-  pips.userData.noInk = true;
+  const pips = new Mesh(pipGeometry(), new MeshPhysicalMaterial({ color: '#f6c453', metalness: 1, roughness: 0.18, emissive: '#5a3a00', emissiveIntensity: 0.6 }));
   g.add(body, pips);
-  return outline(g, 0.035) as Group;
+  return g;
+}
+
+const UP = new Vector3(0, 1, 0);
+const spin = new Quaternion();
+
+/** Pose die k at frame f of a throw, turned so the throw comes from the roller's side of the table. */
+function poseDie(d: Group, thr: Throw, fix: Quaternion, f: number, k: number, angle: number) {
+  const [x, y, z] = thr.pos[f][k];
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  d.position.set(x * c + z * s, y, -x * s + z * c);
+  spin.setFromAxisAngle(UP, angle);
+  d.quaternion.copy(spin).multiply(toThreeQuat(thr.rot[f][k])).multiply(fix);
 }
 
 const REST: Vector3[] = [new Vector3(5.6, SURFACE_Y + DIE / 2, 5.4), new Vector3(6.7, SURFACE_Y + DIE / 2, 5.9)];
@@ -52,7 +67,7 @@ const q = new Quaternion();
 
 export function Dice() {
   const dice = useMemo(() => [makeDie(), makeDie()], []);
-  const anim = useRef<{ id: number; thr: Throw; fix: Quaternion[] } | null>(null);
+  const anim = useRef<{ id: number; thr: Throw; fix: Quaternion[]; angle: number } | null>(null);
   const settled = useRef(false);
 
   useFrame(() => {
@@ -65,31 +80,25 @@ export function Dice() {
         const thr = simulateThrow(seed);
         const last = thr.rot.length - 1;
         const fix = [0, 1].map((k) => faceFix(topFace(toThreeQuat(thr.rot[last][k])), e.d[k]));
-        anim.current = { id: play.id, thr, fix };
+        anim.current = { id: play.id, thr, fix, angle: SEAT_ANGLE[e.player % 4] };
         settled.current = false;
         // Clacks land exactly where the physics says a die hit something.
         const playback = (play.dur * 0.86) / Math.max(0.001, thr.seconds);
         for (const hit of thr.impacts.slice(0, 14)) sfx.play('clack', hit.t * playback, hit.strength);
       }
-      const { thr, fix } = anim.current;
+      const { thr, fix, angle } = anim.current;
       const p = Math.max(0, Math.min(1, (st.now - play.start) / (play.dur * 1000) / 0.86));
       const f = Math.min(thr.pos.length - 1, Math.floor(p * (thr.pos.length - 1)));
-      dice.forEach((d, k) => {
-        const [x, y, z] = thr.pos[f][k];
-        d.position.set(x, y, z);
-        d.quaternion.copy(toThreeQuat(thr.rot[f][k])).multiply(fix[k]);
-      });
+      dice.forEach((d, k) => poseDie(d, thr, fix[k], f, k, angle));
+      diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5);
       return;
     }
     if (anim.current && !settled.current) {
       // Hold the final pose so the result stays readable.
-      const { thr, fix } = anim.current;
+      const { thr, fix, angle } = anim.current;
       const f = thr.pos.length - 1;
-      dice.forEach((d, k) => {
-        const [x, y, z] = thr.pos[f][k];
-        d.position.set(x, y, z);
-        d.quaternion.copy(toThreeQuat(thr.rot[f][k])).multiply(fix[k]);
-      });
+      dice.forEach((d, k) => poseDie(d, thr, fix[k], f, k, angle));
+      diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5);
       settled.current = true;
     }
     if (!anim.current) {

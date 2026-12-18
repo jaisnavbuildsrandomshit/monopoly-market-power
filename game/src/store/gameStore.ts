@@ -22,6 +22,8 @@ export interface Settings {
   volumes: { master: number; effects: number; music: number; ambience: number };
   tips: boolean;
   reduceMotion: boolean;
+  /** First person from your chair, or standing over the table. */
+  view: 'fpv' | 'top';
 }
 
 export interface Toast {
@@ -95,6 +97,7 @@ const DEFAULT_SETTINGS: Settings = {
   volumes: { master: 0.8, effects: 0.9, music: 0.45, ambience: 0.5 },
   tips: true,
   reduceMotion: prefersReducedMotion(),
+  view: 'fpv',
 };
 
 export function visualFrom(g: GameState): Visual {

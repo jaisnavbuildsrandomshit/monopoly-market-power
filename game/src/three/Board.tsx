@@ -20,7 +20,6 @@ import { GROUPS, OWNABLE, SPACES } from '../engine/board';
 import { useGame } from '../store/gameStore';
 import { BOARD, INNER, POSES, SURFACE_Y } from './layout';
 import { ATLAS, buildAtlas, cellOf } from './tileAtlas';
-import { inkMaterial, toon, toonRamp } from './toon';
 
 const GAP = 0.06;
 
@@ -123,17 +122,21 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
   return (
     <group>
       {/* Lacquered slab: deep emerald with a clear coat that mirrors the sky. */}
-      <mesh geometry={slab} position={[0, -0.55, 0]} receiveShadow castShadow material={toon('#2f9e83')}>
-        <mesh geometry={slab} material={inkMaterial(0.09)} />
+      <mesh geometry={slab} position={[0, -0.55, 0]} receiveShadow castShadow>
+        <meshPhysicalMaterial color="#0b3b2e" roughness={0.68} metalness={0.05} clearcoat={0.55} clearcoatRoughness={0.42} />
       </mesh>
       {/* Brass rim. */}
-      <mesh geometry={rim} position={[0, -1.05, 0]} receiveShadow material={toon('#ffc94a')}>
-        <mesh geometry={rim} material={inkMaterial(0.08)} />
+      <mesh geometry={rim} position={[0, -1.05, 0]} receiveShadow>
+        <meshPhysicalMaterial color="#c99a46" roughness={0.3} metalness={1} clearcoat={0.4} clearcoatRoughness={0.2} />
       </mesh>
-      <mesh geometry={inlay} receiveShadow material={toon('#ffd970')} />
-      <mesh geometry={bodies} receiveShadow castShadow material={toon('#fff0cc')} />
+      <mesh geometry={inlay} receiveShadow>
+        <meshStandardMaterial color="#e0b35c" roughness={0.22} metalness={1} />
+      </mesh>
+      <mesh geometry={bodies} receiveShadow castShadow>
+        <meshPhysicalMaterial color="#efe6d2" roughness={0.5} clearcoat={0.5} clearcoatRoughness={0.3} />
+      </mesh>
       <mesh geometry={faces} receiveShadow>
-        <meshToonMaterial map={texture} gradientMap={toonRamp()} />
+        <meshPhysicalMaterial map={texture} roughness={0.62} clearcoat={0.35} clearcoatRoughness={0.35} />
       </mesh>
       <mesh geometry={bands}>
         <meshBasicMaterial vertexColors toneMapped={false} />
@@ -259,6 +262,8 @@ function HoverTargets() {
   };
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    // A drag is the player looking around, not picking a tile.
+    if (e.delta > 6) return;
     const i = e.object.userData.index as number;
     select(useGame.getState().selected === i ? null : i);
   };
