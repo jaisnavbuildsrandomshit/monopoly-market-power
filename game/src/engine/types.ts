@@ -126,7 +126,7 @@ export type Pending =
   | { kind: 'buy'; space: number }
   | { kind: 'auction'; space: number; bidders: number[]; bids: Record<number, number> }
   | { kind: 'card'; deck: Deck; card: string }
-  | { kind: 'debt'; amount: number; to: number | 'bank' | 'fund'; reason: string }
+  | { kind: 'debt'; amount: number; to: number | 'bank' | 'fund'; reason: string; move?: number }
   | { kind: 'trade'; offer: TradeOffer; back: 'preRoll' | 'postRoll' }
   | null;
 

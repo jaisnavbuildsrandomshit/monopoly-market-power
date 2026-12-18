@@ -1,6 +1,15 @@
 import {
   BAIL,
   BOARD_SIZE,
+  CAP_MULT,
+  MAX_LEVEL,
+  MIN_BID,
+  MORTGAGE_RATE,
+  NETWORKS,
+  NETWORK_RENT,
+  UNMORTGAGE_RATE,
+  UTILITIES,
+  UTILITY_MULT,
   CARBON_BASE,
   CARBON_PER_PLANT,
   COURT_INDEX,
@@ -128,6 +137,26 @@ function handle(ctx: Ctx, a: Action): string | void {
     case 'END_TURN':
       if (s.phase !== 'postRoll' || s.pending) return 'Finish your turn first.';
       return endTurn(ctx);
+    case 'BUY':
+      return buy(ctx);
+    case 'DECLINE':
+      return decline(ctx);
+    case 'BID':
+      return bid(ctx, a.player, a.amount);
+    case 'BUILD':
+      return build(ctx, a.space);
+    case 'SELL':
+      return sell(ctx, a.space);
+    case 'MORTGAGE':
+      return mortgage(ctx, a.space);
+    case 'UNMORTGAGE':
+      return unmortgage(ctx, a.space);
+    case 'PAY_DEBT':
+      return payDebt(ctx);
+    case 'BANKRUPT':
+      if (s.phase !== 'debt') return 'Bankruptcy is only for unpaid debts.';
+      bankrupt(ctx, me);
+      return;
     default:
       return `Unknown action ${(a as Action).type}.`;
   }
@@ -191,7 +220,10 @@ function rollInCourt(ctx: Ctx): string | void {
     // Third failure: pay the settlement and move.
     release(ctx, me, 'served three turns');
     charge(ctx, me, 'fund', BAIL, 'Court settlement');
-    if (s.pending) return;
+    if (s.pending?.kind === 'debt') {
+      s.pending.move = a + b;
+      return;
+    }
   }
   moveBy(ctx, me, a + b);
   land(ctx);
@@ -234,9 +266,50 @@ export function land(ctx: Ctx) {
     case 'carbonTax':
       charge(ctx, me, 'fund', CARBON_BASE + CARBON_PER_PLANT * plantsOf(s, me.id), 'Carbon Tax');
       return;
+    case 'property':
+    case 'network':
+    case 'utility':
+      landOnOwnable(ctx, me, space.index);
+      return;
     default:
       return;
   }
+}
+
+function landOnOwnable(ctx: Ctx, me: Player, i: number) {
+  const { s } = ctx;
+  const pr = s.props[i];
+  if (pr.owner === null) {
+    s.pending = { kind: 'buy', space: i };
+    s.phase = 'buy';
+    return;
+  }
+  if (pr.owner === me.id) return;
+  if (pr.mortgaged) {
+    log(s, me.id, `${SPACES[i].name} is mortgaged, so ${me.name} pays no rent.`);
+    return;
+  }
+  const dice = s.lastRoll ? s.lastRoll[0] + s.lastRoll[1] : 7;
+  const rent = rentFor(s, i, dice);
+  const owner = s.players[pr.owner];
+  log(s, me.id, `${me.name} owes ${owner.name} $${rent} at ${SPACES[i].name}.`);
+  charge(ctx, me, owner.id, rent, `Rent at ${SPACES[i].name}`);
+}
+
+/** What a visitor pays on space i (before checking mortgages). */
+export function rentFor(s: GameState, i: number, diceTotal: number): number {
+  const sp = SPACES[i];
+  const pr = s.props[i];
+  if (pr.owner === null) return 0;
+  if (sp.kind === 'network') {
+    const n = NETWORKS.filter((k) => s.props[k].owner === pr.owner).length;
+    return NETWORK_RENT[Math.max(0, n - 1)];
+  }
+  if (sp.kind === 'utility') {
+    const n = UTILITIES.filter((k) => s.props[k].owner === pr.owner).length;
+    return diceTotal * UTILITY_MULT[Math.max(0, n - 1)];
+  }
+  return Math.round((sp.rent ?? 0) * CAP_MULT[pr.level]);
 }
 
 /** After a landing resolves: roll again on doubles, otherwise the turn moves to management. */
@@ -309,13 +382,21 @@ export function charge(ctx: Ctx, me: Player, to: Party, amount: number, reason: 
   const { s } = ctx;
   if (amount <= 0) return;
   if (me.cash >= amount) {
-    transfer(ctx, me.id, to, amount, reason);
-    if (to === 'fund') me.stats.taxesPaid += amount;
+    settle(ctx, me, to, amount, reason);
     return;
   }
   s.pending = { kind: 'debt', amount, to, reason };
   s.phase = 'debt';
   log(s, me.id, `${me.name} owes $${amount} for ${reason} and must raise cash.`);
+}
+
+function settle(ctx: Ctx, me: Player, to: Party, amount: number, reason: string) {
+  transfer(ctx, me.id, to, amount, reason);
+  if (to === 'fund') me.stats.taxesPaid += amount;
+  if (typeof to === 'number') {
+    me.stats.rentPaid += amount;
+    ctx.s.players[to].stats.rentEarned += amount;
+  }
 }
 
 export function plantsOf(s: GameState, player: number): number {
@@ -410,3 +491,232 @@ export function log(s: GameState, player: number | null, text: string) {
 }
 
 export const groupOf = (space: number): GroupId | undefined => SPACES[space]?.group;
+
+// ---------------------------------------------------------------------------
+// Buying and the Vickrey auction
+// ---------------------------------------------------------------------------
+
+function buy(ctx: Ctx): string | void {
+  const { s } = ctx;
+  if (s.phase !== 'buy' || s.pending?.kind !== 'buy') return 'Nothing to buy.';
+  const me = s.players[s.current];
+  const i = s.pending.space;
+  const price = SPACES[i].price ?? 0;
+  if (me.cash < price) return `You need $${price - me.cash} more. Mortgage something or decline.`;
+  transfer(ctx, me.id, 'bank', price, `Bought ${SPACES[i].name}`, i);
+  takeOwnership(ctx, me.id, i);
+  me.stats.bought += 1;
+  ctx.ev.push({ t: 'buy', player: me.id, space: i, price });
+  log(s, me.id, `${me.name} bought ${SPACES[i].name} for $${price}.`);
+  continueTurn(ctx);
+}
+
+function decline(ctx: Ctx): string | void {
+  const { s } = ctx;
+  if (s.phase !== 'buy' || s.pending?.kind !== 'buy') return 'Nothing to decline.';
+  const n = s.players.length;
+  const bidders: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const id = (s.current + k) % n;
+    if (!s.players[id].bankrupt) bidders.push(id);
+  }
+  s.pending = { kind: 'auction', space: s.pending.space, bidders, bids: {} };
+  s.phase = 'auction';
+  log(s, s.current, `${SPACES[s.pending.space].name} goes to a sealed-bid auction.`);
+}
+
+function bid(ctx: Ctx, player: number, amount: number): string | void {
+  const { s } = ctx;
+  const p = s.pending;
+  if (s.phase !== 'auction' || p?.kind !== 'auction') return 'There is no auction.';
+  if (!p.bidders.includes(player)) return 'That player is not bidding.';
+  if (p.bids[player] !== undefined) return 'Sealed bids are final.';
+  if (!Number.isInteger(amount) || amount < 0) return 'Bids are whole dollars.';
+  if (amount > 0 && amount < MIN_BID) return `The minimum bid is $${MIN_BID}.`;
+  if (amount > s.players[player].cash) return 'You cannot bid more cash than you have.';
+  p.bids[player] = amount;
+  if (Object.keys(p.bids).length < p.bidders.length) return;
+
+  const ranked = p.bidders.map((id) => ({ id, amount: p.bids[id] })).sort((x, y) => y.amount - x.amount);
+  const top = ranked[0];
+  if (top.amount <= 0) {
+    ctx.ev.push({ t: 'auction', space: p.space, bids: { ...p.bids }, winner: null, price: 0 });
+    log(s, null, `Nobody bid for ${SPACES[p.space].name}.`);
+    continueTurn(ctx);
+    return;
+  }
+  const price = Math.max(MIN_BID, ranked[1]?.amount ?? 0);
+  const winner = s.players[top.id];
+  transfer(ctx, winner.id, 'bank', price, `Won ${SPACES[p.space].name} at auction`, p.space);
+  takeOwnership(ctx, winner.id, p.space);
+  winner.stats.auctionsWon += 1;
+  ctx.ev.push({ t: 'auction', space: p.space, bids: { ...p.bids }, winner: winner.id, price });
+  log(s, winner.id, `${winner.name} won ${SPACES[p.space].name} with a $${top.amount} bid and paid $${price}.`);
+  continueTurn(ctx);
+}
+
+/** Record a new owner. Later systems hook in here (monopoly detection, strategies). */
+export function takeOwnership(ctx: Ctx, player: number, i: number) {
+  const pr = ctx.s.props[i];
+  pr.owner = player;
+}
+
+// ---------------------------------------------------------------------------
+// Plants (capacity) and collateralised loans
+// ---------------------------------------------------------------------------
+
+const MANAGE_PHASES = ['preRoll', 'postRoll', 'buy', 'debt'];
+
+function mine(s: GameState, i: number): boolean {
+  return s.props[i]?.owner === s.current;
+}
+
+export function ownsGroup(s: GameState, player: number, g: GroupId): boolean {
+  return GROUPS[g].members.every((m) => s.props[m].owner === player);
+}
+
+export function canBuild(s: GameState, player: number, i: number): string | null {
+  const g = SPACES[i].group;
+  if (!g || s.props[i]?.owner !== player) return 'You can only build on your own industry properties.';
+  if (!ownsGroup(s, player, g)) return `Own all of ${GROUPS[g].name} first.`;
+  const members = GROUPS[g].members.map((m) => s.props[m]);
+  if (members.some((m) => m.mortgaged)) return 'Repay the loans in this group first.';
+  const pr = s.props[i];
+  if (pr.level >= MAX_LEVEL) return 'This firm already has its flagship.';
+  if (pr.level > Math.min(...members.map((m) => m.level))) return 'Build evenly across the group.';
+  if (s.players[player].cash < GROUPS[g].plantCost) return `A plant costs $${GROUPS[g].plantCost}.`;
+  return null;
+}
+
+function build(ctx: Ctx, i: number): string | void {
+  const { s } = ctx;
+  if (!['preRoll', 'postRoll'].includes(s.phase)) return 'Build on your turn, outside other decisions.';
+  const why = canBuild(s, s.current, i);
+  if (why) return why;
+  const g = SPACES[i].group!;
+  const me = s.players[s.current];
+  transfer(ctx, me.id, 'bank', GROUPS[g].plantCost, `Plant at ${SPACES[i].name}`, i);
+  s.props[i].level += 1;
+  ctx.ev.push({ t: 'build', player: me.id, space: i, level: s.props[i].level });
+  log(s, me.id, `${me.name} built plant ${s.props[i].level} at ${SPACES[i].name}.`);
+}
+
+export function canSell(s: GameState, player: number, i: number): string | null {
+  const g = SPACES[i].group;
+  const pr = s.props[i];
+  if (!g || pr?.owner !== player || pr.level === 0) return 'No plant to sell here.';
+  const max = Math.max(...GROUPS[g].members.map((m) => s.props[m].level));
+  if (pr.level < max) return 'Sell evenly across the group.';
+  return null;
+}
+
+function sell(ctx: Ctx, i: number): string | void {
+  const { s } = ctx;
+  if (!MANAGE_PHASES.includes(s.phase)) return 'You cannot sell right now.';
+  const why = canSell(s, s.current, i);
+  if (why) return why;
+  const g = SPACES[i].group!;
+  const me = s.players[s.current];
+  s.props[i].level -= 1;
+  const refund = GROUPS[g].plantCost / 2;
+  transfer(ctx, 'bank', me.id, refund, `Sold a plant at ${SPACES[i].name}`, i);
+  ctx.ev.push({ t: 'sell', player: me.id, space: i, level: s.props[i].level });
+  log(s, me.id, `${me.name} sold a plant at ${SPACES[i].name} for $${refund}.`);
+}
+
+export function canMortgage(s: GameState, player: number, i: number): string | null {
+  const pr = s.props[i];
+  if (pr?.owner !== player) return 'Not yours to mortgage.';
+  if (pr.mortgaged) return 'Already mortgaged.';
+  const g = SPACES[i].group;
+  if (g && GROUPS[g].members.some((m) => s.props[m].level > 0)) return 'Sell the plants in this group first.';
+  return null;
+}
+
+function mortgage(ctx: Ctx, i: number): string | void {
+  const { s } = ctx;
+  if (!MANAGE_PHASES.includes(s.phase)) return 'You cannot borrow right now.';
+  const why = canMortgage(s, s.current, i);
+  if (why) return why;
+  const me = s.players[s.current];
+  s.props[i].mortgaged = true;
+  const loan = Math.round((SPACES[i].price ?? 0) * MORTGAGE_RATE);
+  transfer(ctx, 'bank', me.id, loan, `Loan against ${SPACES[i].name}`, i);
+  ctx.ev.push({ t: 'mortgage', player: me.id, space: i, mortgaged: true });
+  log(s, me.id, `${me.name} borrowed $${loan} against ${SPACES[i].name}.`);
+}
+
+export const repayCost = (i: number) => Math.ceil((SPACES[i].price ?? 0) * UNMORTGAGE_RATE);
+
+function unmortgage(ctx: Ctx, i: number): string | void {
+  const { s } = ctx;
+  if (!['preRoll', 'postRoll'].includes(s.phase)) return 'Repay loans on your turn.';
+  if (!mine(s, i) || !s.props[i].mortgaged) return 'No loan to repay here.';
+  const me = s.players[s.current];
+  const cost = repayCost(i);
+  if (me.cash < cost) return `Repaying costs $${cost}.`;
+  s.props[i].mortgaged = false;
+  transfer(ctx, me.id, 'bank', cost, `Repaid the loan on ${SPACES[i].name}`, i);
+  ctx.ev.push({ t: 'mortgage', player: me.id, space: i, mortgaged: false });
+  log(s, me.id, `${me.name} repaid the loan on ${SPACES[i].name} ($${cost} with interest).`);
+}
+
+// ---------------------------------------------------------------------------
+// Debt and bankruptcy
+// ---------------------------------------------------------------------------
+
+function payDebt(ctx: Ctx): string | void {
+  const { s } = ctx;
+  const d = s.pending;
+  if (s.phase !== 'debt' || d?.kind !== 'debt') return 'You do not owe anything.';
+  const me = s.players[s.current];
+  if (me.cash < d.amount) return `You still need $${d.amount - me.cash}.`;
+  settle(ctx, me, d.to, d.amount, d.reason);
+  s.pending = null;
+  if (d.move) {
+    moveBy(ctx, me, d.move);
+    land(ctx);
+    if (s.pending) return;
+  }
+  continueTurn(ctx);
+}
+
+export function bankrupt(ctx: Ctx, me: Player) {
+  const { s } = ctx;
+  const creditor: Party = s.pending?.kind === 'debt' ? s.pending.to : 'bank';
+  let cash = me.cash;
+  for (const i of OWNABLE) {
+    const pr = s.props[i];
+    if (pr.owner !== me.id) continue;
+    const g = SPACES[i].group;
+    if (g && pr.level > 0) cash += (pr.level * GROUPS[g].plantCost) / 2;
+    pr.level = 0;
+    if (typeof creditor === 'number') {
+      pr.owner = creditor;
+    } else {
+      pr.owner = null;
+      pr.mortgaged = false;
+    }
+  }
+  me.cash = 0;
+  if (cash > 0) {
+    if (typeof creditor === 'number') s.players[creditor].cash += cash;
+    else if (creditor === 'fund') s.fund += cash;
+    ctx.ev.push({ t: 'pay', from: me.id, to: creditor, amount: cash, reason: 'Bankruptcy settlement' });
+  }
+  for (const g of GROUP_IDS) delete s.groups[g].strategy[me.id];
+  me.bankrupt = true;
+  me.inCourt = false;
+  s.pending = null;
+  ctx.ev.push({ t: 'bankrupt', player: me.id, creditor });
+  log(s, me.id, `${me.name} is bankrupt.`);
+  const left = activePlayers(s);
+  if (left.length <= 1) {
+    finishGame(ctx, `${left[0]?.name ?? 'Nobody'} is the last firm standing.`);
+    return;
+  }
+  if (me.id === s.current) {
+    s.phase = 'postRoll';
+    endTurn(ctx);
+  }
+}
