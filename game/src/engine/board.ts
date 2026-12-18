@@ -17,7 +17,7 @@ export const UTILITY_MULT = [5, 12];
 export const UTILITY_DIVIDEND = 15;
 export const NETWORK_DIVIDEND = 5; // × n²
 /** Rent multiplier by plant level 0–5. Marginal rent rises to plant 3, then falls. */
-export const CAP_MULT = [1, 3, 8, 18, 24, 30];
+export const CAP_MULT = [1, 3, 9, 24, 32, 40];
 /** Market-dividend capacity factor by plant level 0–5 (diminishing returns). */
 export const CAP_DIV = [1, 1.8, 2.5, 3.1, 3.6, 4.0];
 /** Dividend scale K in c × K × (π − 1) × Q(π) × capDiv. */

@@ -53,7 +53,7 @@ describe('pricing panel', () => {
     const s = healthMonopoly();
     expect(rentFor(s, 17, 7)).toBe(34);
     const built = edit(s, (x) => (x.props[17].level = 3));
-    expect(rentFor(built, 17, 7)).toBe(605);
+    expect(rentFor(built, 17, 7)).toBe(806);
   });
 
   it('pays a monopoly market dividend that is zero in competition', () => {
@@ -84,6 +84,12 @@ describe('oligopoly prisoner’s dilemma', () => {
   it('rewards the lone defector and punishes the loyal colluder', () => {
     const s = coffee('compete', 'collude');
     expect([oligopolyPayoff(s, 'coffee', 0), oligopolyPayoff(s, 'coffee', 1)]).toEqual([11, 0]);
+  });
+
+  it('pays nothing (not NaN) to a lone defector whose firms are all mortgaged', () => {
+    const s = edit(coffee('collude', 'compete'), (x) => (x.props[8].mortgaged = true));
+    expect(oligopolyPayoff(s, 'coffee', 1)).toBe(0);
+    expect(Number.isFinite(oligopolyPayoff(s, 'coffee', 0))).toBe(true);
   });
 
   it('leaves both with little when both compete', () => {

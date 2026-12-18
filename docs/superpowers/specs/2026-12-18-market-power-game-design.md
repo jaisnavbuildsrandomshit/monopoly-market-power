@@ -118,7 +118,7 @@ dice × 5, or dice × 12 with both (**natural monopoly, regulated price**).
   HHI = Σ(share%)². Labels follow the 2023 US Merger Guidelines: above 1,800 is highly concentrated.
 
 ### Rent (what a visitor pays)
-`rent = round(c × π × capMult[L] × shock)`, with `capMult = [1, 3, 8, 18, 24, 30]` for plant level L 0–5
+`rent = round(c × π × capMult[L] × shock)`, with `capMult = [1, 3, 9, 24, 32, 40]` (tuned up from [1, 3, 8, 18, 24, 30] after bot play-tests stalled) for plant level L 0–5
 (L5 is the flagship). Marginal rent per plant rises to plant 3 then falls: **diminishing marginal returns**.
 `shock` is the product of active card effects on that group. Mortgaged → 0. Overrides: a consent decree
 or rent control sets π = 1; the price-gouging law caps π at πm.

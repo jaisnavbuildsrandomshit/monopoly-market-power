@@ -43,6 +43,7 @@ import type {
   PlayerStats,
   Strategy,
   Structure,
+  TradeOffer,
 } from './types';
 
 // ---------------------------------------------------------------------------
@@ -173,6 +174,10 @@ function handle(ctx: Ctx, a: Action): string | void {
       me.legal -= 1;
       release(ctx, me, 'used a Legal Team card');
       return;
+    case 'PROPOSE_TRADE':
+      return proposeTrade(ctx, a.offer);
+    case 'RESPOND_TRADE':
+      return respondTrade(ctx, a.accept);
     case 'SET_PRICE':
       return setPrice(ctx, a.group, a.price);
     case 'SET_STRATEGY':
@@ -483,6 +488,12 @@ export function paydayFor(s: GameState, player: number): PaydayBreakdown {
 function payday(ctx: Ctx, me: Player) {
   const { s } = ctx;
   const b = paydayFor(s, me.id);
+  const income = b.wage + b.items.reduce((t, x) => t + x.amount, 0);
+  if (me.cash + income < b.costs) {
+    // Upkeep beyond what the firm can pay is written off rather than opening a debt mid-move.
+    b.costs = me.cash + income;
+    b.net = income - b.costs;
+  }
   ctx.ev.push({ t: 'payday', player: me.id, ...b });
   me.cash += b.net;
   me.stats.dividends += b.items.reduce((t, x) => t + x.amount, 0);
@@ -501,8 +512,13 @@ function payday(ctx: Ctx, me: Player) {
       }
     } else if (st === 'oligopoly' && s.groups[g].strategy[me.id]) {
       const mineS = strategyOf(s, g, me.id);
-      if (mineS === 'collude') me.stats.cartelRounds += 1;
-      else if (ownersOf(s, g).filter((o) => o !== me.id).every((o) => strategyOf(s, g, o) === 'collude')) me.stats.defections += 1;
+      const rivals = ownersOf(s, g).filter((o) => o !== me.id);
+      if (mineS === 'collude') {
+        me.stats.cartelRounds += 1;
+        if (rivals.some((o) => strategyOf(s, g, o) === 'compete')) me.memory[`betrayed:${g}`] = 'yes';
+      } else if (rivals.every((o) => strategyOf(s, g, o) === 'collude')) {
+        me.stats.defections += 1;
+      }
     }
   }
   log(ctx.s, me.id, `${me.name} collected payday: ${b.net >= 0 ? '+' : '−'}$${Math.abs(b.net)}.`);
@@ -945,6 +961,7 @@ export function oligopolyPayoff(s: GameState, g: GroupId, player: number): numbe
   const owners = ownersOf(s, g);
   if (!owners.includes(player) || members.length === 0) return 0;
   const shareOf = (o: number) => members.filter((m) => s.props[m].owner === o).length / members.length;
+  if (shareOf(player) === 0) return 0; // every firm of theirs here is mortgaged: no output, no profit
   const dm = cartelProfit(s, g);
   const plays = (o: number) => (s.players[o].decree > 0 ? 'compete' : strategyOf(s, g, o));
   const defectors = owners.filter((o) => plays(o) === 'compete');
@@ -1116,4 +1133,73 @@ function applyCardEffect(ctx: Ctx, me: Player, eff: CardEffect, card: CardDef) {
       addEffect(s, { card: card.id, kind: 'priceWar', rounds: eff.rounds });
       return;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Trades
+// ---------------------------------------------------------------------------
+
+function tradeProblem(s: GameState, offer: TradeOffer): string | null {
+  const { from, to, give, get } = offer;
+  if (from !== s.current) return 'Only the player whose turn it is can propose a trade.';
+  if (to === from || !s.players[to] || s.players[to].bankrupt) return 'Pick another active player.';
+  const sides: [number, TradeOffer['give']][] = [[from, give], [to, get]];
+  for (const [who, side] of sides) {
+    if (!Number.isInteger(side.cash) || side.cash < 0 || side.cash > s.players[who].cash) return 'Cash in a trade must be cash you have.';
+    if (!Number.isInteger(side.legal) || side.legal < 0 || side.legal > s.players[who].legal) return 'Not enough Legal Team cards.';
+    for (const i of side.spaces) {
+      if (s.props[i]?.owner !== who) return `${SPACES[i]?.name ?? 'That space'} is not theirs to trade.`;
+      const g = SPACES[i].group;
+      if (g && GROUPS[g].members.some((m) => s.props[m].level > 0)) return `Sell the plants in ${GROUPS[g].name} before trading it.`;
+    }
+  }
+  const empty = (x: TradeOffer['give']) => !x.spaces.length && !x.cash && !x.legal;
+  if (empty(give) && empty(get)) return 'An empty trade changes nothing.';
+  return null;
+}
+
+function proposeTrade(ctx: Ctx, offer: TradeOffer): string | void {
+  const { s } = ctx;
+  if (s.phase !== 'preRoll' && s.phase !== 'postRoll') return 'Propose trades on your turn.';
+  const clean: TradeOffer = {
+    from: offer.from,
+    to: offer.to,
+    give: { spaces: [...new Set(offer.give.spaces)], cash: offer.give.cash, legal: offer.give.legal },
+    get: { spaces: [...new Set(offer.get.spaces)], cash: offer.get.cash, legal: offer.get.legal },
+  };
+  const why = tradeProblem(s, clean);
+  if (why) return why;
+  const me = s.players[s.current];
+  for (const i of clean.get.spaces) me.memory[`offer:${i}`] = String(s.turn);
+  s.pending = { kind: 'trade', offer: clean, back: s.phase };
+  s.phase = 'trade';
+  log(s, me.id, `${me.name} proposed a trade to ${s.players[clean.to].name}.`);
+}
+
+function respondTrade(ctx: Ctx, accept: boolean): string | void {
+  const { s } = ctx;
+  const p = s.pending;
+  if (s.phase !== 'trade' || p?.kind !== 'trade') return 'There is no trade to answer.';
+  const { offer } = p;
+  const from = s.players[offer.from];
+  const to = s.players[offer.to];
+  if (accept) {
+    from.cash += offer.get.cash - offer.give.cash;
+    to.cash += offer.give.cash - offer.get.cash;
+    from.legal += offer.get.legal - offer.give.legal;
+    to.legal += offer.give.legal - offer.get.legal;
+    if (offer.give.cash) ctx.ev.push({ t: 'pay', from: from.id, to: to.id, amount: offer.give.cash, reason: 'Trade' });
+    if (offer.get.cash) ctx.ev.push({ t: 'pay', from: to.id, to: from.id, amount: offer.get.cash, reason: 'Trade' });
+    for (const i of offer.give.spaces) takeOwnership(ctx, to.id, i);
+    for (const i of offer.get.spaces) takeOwnership(ctx, from.id, i);
+    from.stats.trades += 1;
+    to.stats.trades += 1;
+    learn(ctx, 'gains-from-trade');
+    log(s, from.id, `${from.name} and ${to.name} agreed a trade.`);
+  } else {
+    log(s, to.id, `${to.name} turned down ${from.name}’s offer.`);
+  }
+  ctx.ev.push({ t: 'trade', offer, accepted: accept, note: accept ? 'accepted' : 'declined' });
+  s.pending = null;
+  s.phase = p.back;
 }

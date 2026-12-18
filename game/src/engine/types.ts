@@ -83,8 +83,8 @@ export interface Player {
   /** Net worth at the end of each round. */
   history: number[];
   stats: PlayerStats;
-  /** Bots remember how rivals played in each oligopoly (tit-for-tat, grim trigger). */
-  memory: Record<string, Strategy>;
+  /** Bot memory: betrayals in oligopolies (grim trigger) and recent trade offers. */
+  memory: Record<string, string>;
 }
 
 export interface PropState {
