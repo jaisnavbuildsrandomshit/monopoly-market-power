@@ -1,8 +1,12 @@
 import {
   BAIL,
   BOARD_SIZE,
+  CAP_DIV,
   CAP_MULT,
+  DIVIDEND_K,
   MAX_LEVEL,
+  NETWORK_DIVIDEND,
+  UTILITY_DIVIDEND,
   MIN_BID,
   MORTGAGE_RATE,
   NETWORKS,
@@ -22,6 +26,7 @@ import {
   START_CASH,
   WAGE,
 } from './board';
+import { demandQ, surplus } from './econ';
 import { nextInt } from './rng';
 import type {
   Action,
@@ -34,6 +39,8 @@ import type {
   PaydayBreakdown,
   Player,
   PlayerStats,
+  Strategy,
+  Structure,
 } from './types';
 
 // ---------------------------------------------------------------------------
@@ -153,6 +160,10 @@ function handle(ctx: Ctx, a: Action): string | void {
       return unmortgage(ctx, a.space);
     case 'PAY_DEBT':
       return payDebt(ctx);
+    case 'SET_PRICE':
+      return setPrice(ctx, a.group, a.price);
+    case 'SET_STRATEGY':
+      return setStrategy(ctx, a.group, a.strategy);
     case 'BANKRUPT':
       if (s.phase !== 'debt') return 'Bankruptcy is only for unpaid debts.';
       bankrupt(ctx, me);
@@ -309,7 +320,7 @@ export function rentFor(s: GameState, i: number, diceTotal: number): number {
     const n = UTILITIES.filter((k) => s.props[k].owner === pr.owner).length;
     return diceTotal * UTILITY_MULT[Math.max(0, n - 1)];
   }
-  return Math.round((sp.rent ?? 0) * CAP_MULT[pr.level]);
+  return roundMoney((sp.rent ?? 0) * effectivePi(s, sp.group!) * CAP_MULT[pr.level]);
 }
 
 /** After a landing resolves: roll again on doubles, otherwise the turn moves to management. */
@@ -413,14 +424,44 @@ export function paydayFor(s: GameState, player: number): PaydayBreakdown {
     if (pr.owner === player && g && pr.level > 0) costs += pr.level * GROUPS[g].plantCost * MAINTENANCE_RATE;
   }
   const items: PaydayBreakdown['items'] = [];
+  for (const g of GROUP_IDS) {
+    const st = structureOf(s, g);
+    if (st === 'monopoly' && s.props[GROUPS[g].members[0]].owner === player) {
+      const amount = GROUPS[g].members.reduce((t, m) => t + firmDividend(s, m), 0);
+      items.push({ label: `${GROUPS[g].name} monopoly profit`, amount });
+    } else if (st === 'oligopoly' && GROUPS[g].members.some((m) => s.props[m].owner === player)) {
+      const cartel = isCartel(s, g);
+      items.push({ label: `${GROUPS[g].name} ${cartel ? 'cartel share' : 'oligopoly profit'}`, amount: oligopolyPayoff(s, g, player) });
+    }
+  }
+  const nets = NETWORKS.filter((k) => s.props[k].owner === player && !s.props[k].mortgaged).length;
+  if (nets > 0) items.push({ label: `Network effects (${nets} network${nets > 1 ? 's' : ''})`, amount: NETWORK_DIVIDEND * nets * nets });
+  const utils = UTILITIES.filter((k) => s.props[k].owner === player && !s.props[k].mortgaged).length;
+  if (utils > 0) items.push({ label: 'Regulated utility return', amount: UTILITY_DIVIDEND * utils });
   const net = WAGE + items.reduce((t, x) => t + x.amount, 0) - costs;
   return { wage: WAGE, items, costs, net };
 }
 
 function payday(ctx: Ctx, me: Player) {
-  const b = paydayFor(ctx.s, me.id);
+  const { s } = ctx;
+  const b = paydayFor(s, me.id);
   ctx.ev.push({ t: 'payday', player: me.id, ...b });
   me.cash += b.net;
+  me.stats.dividends += b.items.reduce((t, x) => t + x.amount, 0);
+  for (const g of GROUP_IDS) {
+    const st = structureOf(s, g);
+    if (st === 'monopoly' && s.props[GROUPS[g].members[0]].owner === me.id) {
+      const pi = effectivePi(s, g);
+      for (const m of GROUPS[g].members) {
+        const c = SPACES[m].rent ?? 0;
+        me.stats.dwl += c * DIVIDEND_K * surplus(GROUPS[g].piMax, pi).dwl * CAP_DIV[s.props[m].level];
+      }
+    } else if (st === 'oligopoly' && s.groups[g].strategy[me.id]) {
+      const mineS = strategyOf(s, g, me.id);
+      if (mineS === 'collude') me.stats.cartelRounds += 1;
+      else if (ownersOf(s, g).filter((o) => o !== me.id).every((o) => strategyOf(s, g, o) === 'collude')) me.stats.defections += 1;
+    }
+  }
   log(ctx.s, me.id, `${me.name} collected payday: ${b.net >= 0 ? '+' : '−'}$${Math.abs(b.net)}.`);
 }
 
@@ -466,6 +507,49 @@ function endTurn(ctx: Ctx): string | void {
   s.phase = 'preRoll';
   s.pending = null;
   ctx.ev.push({ t: 'turn', player: s.current, round: s.round });
+  startTurn(ctx);
+}
+
+/** Start-of-turn bookkeeping: consent decrees run down, regulators assess heat. */
+function startTurn(ctx: Ctx) {
+  const { s } = ctx;
+  const me = s.players[s.current];
+  if (me.decree > 0) me.decree -= 1;
+  const gain = heatGain(s, me.id);
+  const before = me.heat;
+  me.heat = Math.max(0, Math.round((me.heat + gain - HEAT_DECAY) * 10) / 10);
+  if (me.heat !== before) ctx.ev.push({ t: 'heat', player: me.id, heat: me.heat, delta: me.heat - before });
+  if (me.heat >= 100) antitrustAction(ctx, me);
+}
+
+export const HEAT_DECAY = 4;
+export const HEAT_CARTEL = 6;
+
+export function heatGain(s: GameState, player: number): number {
+  let gain = 0;
+  for (const g of GROUP_IDS) {
+    const st = structureOf(s, g);
+    if (st === 'monopoly' && s.props[GROUPS[g].members[0]].owner === player) {
+      const x = (s.groups[g].price - 1) / (GROUPS[g].piMax - 1);
+      gain += 20 * Math.max(0, x - 0.3);
+    } else if (st === 'oligopoly' && strategyOf(s, g, player) === 'collude' && ownersOf(s, g).includes(player)) {
+      gain += HEAT_CARTEL;
+    }
+  }
+  return Math.round(gain * 10) / 10;
+}
+
+function antitrustAction(ctx: Ctx, me: Player) {
+  const { s } = ctx;
+  const fine = Math.max(50, Math.round(me.cash * 0.1));
+  const paid = Math.min(fine, me.cash);
+  transfer(ctx, me.id, 'fund', paid, 'Antitrust fine');
+  me.stats.taxesPaid += paid;
+  ctx.ev.push({ t: 'antitrust', player: me.id, fine: paid });
+  sendToCourt(ctx, me, 'antitrust action');
+  me.decree = 3;
+  me.heat = 30;
+  log(s, me.id, `Regulators fined ${me.name} $${paid} and imposed a consent decree: prices at P = MC for 3 turns.`);
 }
 
 function endRound(ctx: Ctx) {
@@ -557,8 +641,14 @@ function bid(ctx: Ctx, player: number, amount: number): string | void {
 
 /** Record a new owner. Later systems hook in here (monopoly detection, strategies). */
 export function takeOwnership(ctx: Ctx, player: number, i: number) {
-  const pr = ctx.s.props[i];
-  pr.owner = player;
+  const { s } = ctx;
+  s.props[i].owner = player;
+  const g = SPACES[i].group;
+  if (g && ownsGroup(s, player, g)) {
+    s.groups[g].price = GROUPS[g].piM;
+    ctx.ev.push({ t: 'monopoly', player, group: g });
+    log(s, player, `${s.players[player].name} now owns all of ${GROUPS[g].name}: a monopoly.`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -719,4 +809,116 @@ export function bankrupt(ctx: Ctx, me: Player) {
     s.phase = 'postRoll';
     endTurn(ctx);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Market structure, pricing and the oligopoly game
+// ---------------------------------------------------------------------------
+
+export function ownersOf(s: GameState, g: GroupId): number[] {
+  const out: number[] = [];
+  for (const m of GROUPS[g].members) {
+    const o = s.props[m].owner;
+    if (o !== null && !out.includes(o)) out.push(o);
+  }
+  return out;
+}
+
+export function structureOf(s: GameState, g: GroupId): Structure {
+  const owners = GROUPS[g].members.map((m) => s.props[m].owner);
+  if (owners.some((o) => o === null)) return 'open';
+  return owners.every((o) => o === owners[0]) ? 'monopoly' : 'oligopoly';
+}
+
+/** Herfindahl–Hirschman index from each owner's share of the group (unowned = fringe, ~0). */
+export function hhi(s: GameState, g: GroupId): number {
+  const n = GROUPS[g].members.length;
+  let sum = 0;
+  for (const o of ownersOf(s, g)) {
+    const share = (GROUPS[g].members.filter((m) => s.props[m].owner === o).length / n) * 100;
+    sum += share * share;
+  }
+  return Math.round(sum);
+}
+
+export function strategyOf(s: GameState, g: GroupId, player: number): Strategy {
+  return s.groups[g].strategy[player] ?? 'compete';
+}
+
+export function isCartel(s: GameState, g: GroupId): boolean {
+  if (structureOf(s, g) !== 'oligopoly') return false;
+  return ownersOf(s, g).every((o) => strategyOf(s, g, o) === 'collude' && s.players[o].decree === 0);
+}
+
+/** The price index visitors actually face in group g. */
+export function effectivePi(s: GameState, g: GroupId): number {
+  const st = structureOf(s, g);
+  if (st === 'monopoly') {
+    const owner = s.props[GROUPS[g].members[0]].owner!;
+    if (s.players[owner].decree > 0) return 1;
+    return s.groups[g].price;
+  }
+  if (st === 'oligopoly' && isCartel(s, g)) return GROUPS[g].piM;
+  return 1;
+}
+
+/** Economic profit a monopoly firm earns from the wider market each payday. */
+export function firmDividend(s: GameState, i: number): number {
+  const g = SPACES[i].group;
+  const pr = s.props[i];
+  if (!g || pr.owner === null || pr.mortgaged || structureOf(s, g) !== 'monopoly') return 0;
+  const pi = effectivePi(s, g);
+  const c = SPACES[i].rent ?? 0;
+  return roundMoney(c * DIVIDEND_K * (pi - 1) * demandQ(GROUPS[g].piMax, pi) * CAP_DIV[pr.level]);
+}
+
+/** Joint monopoly profit of an oligopoly group (all firms at the monopoly price, no plants). */
+export function cartelProfit(s: GameState, g: GroupId): number {
+  const { piM, members } = GROUPS[g];
+  return members.filter((m) => !s.props[m].mortgaged).reduce((t, m) => t + (SPACES[m].rent ?? 0) * DIVIDEND_K * (piM - 1) * 0.5, 0);
+}
+
+/** Prisoner's dilemma payoff for one owner: collude together (R), defect alone (T), sucker (S), all defect (P). */
+export function oligopolyPayoff(s: GameState, g: GroupId, player: number): number {
+  if (structureOf(s, g) !== 'oligopoly') return 0;
+  const members = GROUPS[g].members.filter((m) => !s.props[m].mortgaged);
+  const owners = ownersOf(s, g);
+  if (!owners.includes(player) || members.length === 0) return 0;
+  const shareOf = (o: number) => members.filter((m) => s.props[m].owner === o).length / members.length;
+  const dm = cartelProfit(s, g);
+  const plays = (o: number) => (s.players[o].decree > 0 ? 'compete' : strategyOf(s, g, o));
+  const defectors = owners.filter((o) => plays(o) === 'compete');
+  let value: number;
+  if (defectors.length === 0) value = shareOf(player) * dm;
+  else if (defectors.length === owners.length) value = shareOf(player) * 0.3 * dm;
+  else if (plays(player) === 'collude') value = 0;
+  else {
+    const defShare = defectors.reduce((t, o) => t + shareOf(o), 0);
+    value = (shareOf(player) / defShare) * 0.75 * dm;
+  }
+  return roundMoney(value);
+}
+
+/** Round to whole dollars, nudging past float noise so 1.4999999 (really 1.5) rounds up. */
+export const roundMoney = (x: number) => Math.round(x + 1e-9);
+
+function setPrice(ctx: Ctx, g: GroupId, price: number): string | void {
+  const { s } = ctx;
+  if (!['preRoll', 'postRoll'].includes(s.phase)) return 'Set prices on your turn.';
+  if (!GROUPS[g] || !ownsGroup(s, s.current, g)) return 'Only a monopolist sets the market price.';
+  if (!Number.isFinite(price)) return 'Pick a price.';
+  const clamped = Math.min(GROUPS[g].piMax, Math.max(1, Math.round(price * 100) / 100));
+  s.groups[g].price = clamped;
+  ctx.ev.push({ t: 'price', player: s.current, group: g, price: clamped });
+}
+
+function setStrategy(ctx: Ctx, g: GroupId, strategy: Strategy): string | void {
+  const { s } = ctx;
+  if (!['preRoll', 'postRoll'].includes(s.phase)) return 'Choose a strategy on your turn.';
+  if (!GROUPS[g] || structureOf(s, g) !== 'oligopoly' || !ownersOf(s, g).includes(s.current)) {
+    return 'Strategies apply to oligopolies you are part of.';
+  }
+  if (strategy !== 'collude' && strategy !== 'compete') return 'Collude or compete.';
+  s.groups[g].strategy[s.current] = strategy;
+  ctx.ev.push({ t: 'strategy', player: s.current, group: g, strategy });
 }
