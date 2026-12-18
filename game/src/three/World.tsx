@@ -1,9 +1,12 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, Sparkles } from '@react-three/drei';
+import { Environment, Lightformer } from '@react-three/drei';
 import {
+  AdditiveBlending,
   BackSide,
   BoxGeometry,
+  BufferGeometry,
+  Float32BufferAttribute,
   Color,
   DirectionalLight,
   Fog,
@@ -139,10 +142,14 @@ function Sky({ mood }: { mood: React.MutableRefObject<number> }) {
 // The skyline: instanced towers with procedural lit windows.
 // ---------------------------------------------------------------------------
 
+/** The sky colour the glass towers reflect, kept in step with the market mood. */
+const CITY_SKY = new Color('#ffcb87');
+
 function cityMaterial() {
   const mat = new MeshLambertMaterial({ color: '#1b2433' });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWin = { value: new Color('#ffcf8a').multiplyScalar(2.2) };
+    shader.uniforms.uSky = { value: CITY_SKY };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm; varying float vSeed;')
       .replace(
@@ -154,7 +161,10 @@ function cityMaterial() {
         vSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uWin; varying vec3 vWPos; varying vec3 vWNorm; varying float vSeed;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }')
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform vec3 uWin; uniform vec3 uSky; varying vec3 vWPos; varying vec3 vWNorm; varying float vSeed;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }',
+      )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -163,11 +173,26 @@ function cityMaterial() {
         vec2 cell = (an.x > an.z) ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y);
         vec2 sc = cell * vec2(0.55, 0.42);
         vec2 g = fract(sc);
-        float win = step(0.22, g.x) * step(g.x, 0.78) * step(0.28, g.y) * step(g.y, 0.82);
+        vec2 fw = max(fwidth(sc), vec2(1e-4));
+        // Anti-aliased panes; once a storey is only a few pixels tall, fade to the average glow
+        // instead of letting the grid sparkle.
+        float wx = smoothstep(0.22 - fw.x, 0.22 + fw.x, g.x) - smoothstep(0.78 - fw.x, 0.78 + fw.x, g.x);
+        float wy = smoothstep(0.28 - fw.y, 0.28 + fw.y, g.y) - smoothstep(0.82 - fw.y, 0.82 + fw.y, g.y);
         float lit = step(0.62, h21(floor(sc) + vSeed * 31.0));
         float warm = h21(floor(sc) * 1.7 + vSeed);
-        vec3 wc = mix(uWin, uWin * vec3(0.75, 0.9, 1.25), step(0.8, warm));
-        totalEmissiveRadiance += facade * win * lit * wc * (0.55 + 0.45 * vSeed);`,
+        float detail = clamp(1.6 - max(fw.x, fw.y) * 2.2, 0.0, 1.0);
+        float pane = mix(0.115, clamp(wx, 0.0, 1.0) * clamp(wy, 0.0, 1.0) * lit, detail);
+        vec3 wc = mix(uWin * vec3(0.95, 0.98, 1.05), mix(uWin, uWin * vec3(0.75, 0.9, 1.25), step(0.8, warm)), detail);
+        totalEmissiveRadiance += facade * pane * wc * (0.55 + 0.45 * vSeed);
+        // Every tower is its own cladding: blue glass through warm concrete.
+        diffuseColor.rgb *= mix(vec3(0.72, 0.8, 0.95), vec3(1.3, 1.14, 0.98), vSeed);
+        // Storey slabs: a faint band at each floor, gone when too small to see.
+        float slab = smoothstep(0.0, fw.y * 1.5 + 0.03, abs(g.y - 0.06));
+        diffuseColor.rgb *= mix(1.0, mix(0.78, 1.0, slab), detail * facade);
+        // Curtain-wall glass mirrors the sunset at grazing angles.
+        vec3 vdir = normalize(cameraPosition - vWPos);
+        float fres = pow(1.0 - clamp(dot(vdir, vWNorm), 0.0, 1.0), 5.0);
+        totalEmissiveRadiance += facade * fres * uSky * (0.35 + 0.4 * vSeed);`,
       );
   };
   return mat;
@@ -175,7 +200,36 @@ function cityMaterial() {
 
 const CITY_BASE = -170;
 
-function City({ count }: { count: number }) {
+interface Tower {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  top: number;
+  rot: number;
+}
+
+/** The skyline layout, the same every visit. */
+function towers(count: number): Tower[] {
+  let seed = 7;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const out: Tower[] = [];
+  for (let k = 0; k < count; k++) {
+    const a = rnd() * Math.PI * 2;
+    const r = 64 + Math.pow(rnd(), 0.8) * 230;
+    const w = 6 + rnd() * 10;
+    const d = 6 + rnd() * 10;
+    // Tops sit around the terrace's height nearby and climb above it in the distance.
+    const top = -64 + rnd() * 36 + Math.max(0, r - 64) * (0.02 + rnd() * 0.11) + (rnd() < 0.04 ? 45 : 0);
+    out.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, w, d, top, rot: rnd() * Math.PI });
+  }
+  return out;
+}
+
+function City({ list }: { list: Tower[] }) {
   const ref = useRef<InstancedMesh>(null);
   const geo = useMemo(() => new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), []);
   const mat = useMemo(cityMaterial, []);
@@ -183,28 +237,64 @@ function City({ count }: { count: number }) {
     const m = ref.current;
     if (!m) return;
     const o = new Object3D();
-    let seed = 7;
-    const rnd = () => {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    };
-    for (let k = 0; k < count; k++) {
-      const a = rnd() * Math.PI * 2;
-      const r = 64 + Math.pow(rnd(), 0.8) * 230;
-      const w = 6 + rnd() * 10;
-      const d = 6 + rnd() * 10;
-      // Tops sit around the terrace's height nearby and climb above it in the distance.
-      const top = -64 + rnd() * 36 + Math.max(0, r - 64) * (0.02 + rnd() * 0.11) + (rnd() < 0.04 ? 45 : 0);
-      const h = top - CITY_BASE;
-      o.position.set(Math.cos(a) * r, CITY_BASE, Math.sin(a) * r);
-      o.rotation.set(0, rnd() * Math.PI, 0);
-      o.scale.set(w, h, d);
+    list.forEach((t, k) => {
+      o.position.set(t.x, CITY_BASE, t.z);
+      o.rotation.set(0, t.rot, 0);
+      o.scale.set(t.w, t.top - CITY_BASE, t.d);
       o.updateMatrix();
       m.setMatrixAt(k, o.matrix);
-    }
+    });
     m.instanceMatrix.needsUpdate = true;
-  }, [count]);
-  return <instancedMesh ref={ref} args={[geo, mat, count]} frustumCulled={false} receiveShadow={false} />;
+  }, [list]);
+  return <instancedMesh ref={ref} args={[geo, mat, list.length]} frustumCulled={false} receiveShadow={false} />;
+}
+
+/** Red obstruction lights on the tallest roofs, each blinking on its own beat. */
+function AviationLights({ list }: { list: Tower[] }) {
+  const dpr = useThree((s) => s.viewport.dpr);
+  const { geo, mat } = useMemo(() => {
+    const tall = list.filter((t) => t.top > -6).sort((a, b) => b.top - a.top).slice(0, 70);
+    const pos: number[] = [];
+    const phase: number[] = [];
+    tall.forEach((t, k) => {
+      pos.push(t.x, t.top + 0.6, t.z);
+      phase.push((Math.sin(k * 12.9898) * 43758.5453) % 1);
+    });
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aPhase', new Float32BufferAttribute(phase, 1));
+    const mat = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uDpr: { value: 1 } },
+      vertexShader: `
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uDpr;
+        varying float vOn;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float t = fract(uTime / 1.6 + abs(aPhase));
+          vOn = smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.18, 0.3, t));
+          gl_PointSize = clamp(900.0 / -mv.z, 2.0, 9.0) * uDpr;
+        }`,
+      fragmentShader: `
+        varying float vOn;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          float core = smoothstep(0.5, 0.0, d);
+          gl_FragColor = vec4(vec3(1.0, 0.09, 0.05) * (0.35 + 5.5 * vOn) * core * core, 1.0);
+        }`,
+    });
+    return { geo, mat };
+  }, [list]);
+  useFrame((state) => {
+    mat.uniforms.uTime.value = state.clock.elapsedTime;
+    mat.uniforms.uDpr.value = dpr;
+  });
+  return <points geometry={geo} material={mat} frustumCulled={false} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -213,7 +303,7 @@ function City({ count }: { count: number }) {
 
 export const QUALITY: Record<Quality, { dpr: [number, number]; shadow: number; city: number; ao: boolean; dof: boolean; reflector: number; post: boolean }> = {
   ultra: { dpr: [1, 2], shadow: 4096, city: 1500, ao: true, dof: true, reflector: 1024, post: true },
-  high: { dpr: [1, 1.5], shadow: 2048, city: 1100, ao: true, dof: false, reflector: 512, post: true },
+  high: { dpr: [1, 1.5], shadow: 2048, city: 1100, ao: true, dof: true, reflector: 512, post: true },
   medium: { dpr: [1, 1.25], shadow: 1024, city: 800, ao: false, dof: false, reflector: 0, post: true },
   low: { dpr: [0.75, 1], shadow: 0, city: 450, ao: false, dof: false, reflector: 0, post: false },
 };
@@ -227,6 +317,7 @@ export function World() {
   const sun = useRef<DirectionalLight>(null);
   const hemi = useRef<HemisphereLight>(null);
   const scene = useThree((s) => s.scene);
+  const skyline = useMemo(() => towers(q.city), [q.city]);
 
   useLayoutEffect(() => {
     scene.fog = new Fog(BULL.fog.getHex(), 90, 620);
@@ -248,6 +339,7 @@ export function World() {
       hemi.current.intensity = 0.35 + 0.15 * (1 - m);
     }
     if (scene.fog instanceof Fog) scene.fog.color.copy(BEAR.fog).lerp(BULL.fog, m);
+    CITY_SKY.copy(BEAR.horizon).lerp(BULL.horizon, m).multiplyScalar(0.8);
   });
 
   const sunPos = SUN_DIR.clone().multiplyScalar(60);
@@ -255,7 +347,8 @@ export function World() {
   return (
     <>
       <Sky mood={mood} />
-      <City count={q.city} />
+      <City list={skyline} />
+      <AviationLights list={skyline} />
       <hemisphereLight ref={hemi} args={['#7fa2c8', '#6a4632', 0.5]} />
       <directionalLight
         ref={sun}
@@ -282,7 +375,6 @@ export function World() {
       </Environment>
       <Terrace reflector={q.reflector} />
       <Ground />
-      <Sparkles count={70} scale={[44, 9, 44]} position={[0, 4, 0]} size={2.2} speed={0.25} opacity={0.6} color="#ffd9a0" />
     </>
   );
 }

@@ -11,6 +11,8 @@ import { FUND_SPOT, HALF, POSES, SURFACE_Y } from './layout';
 export const tokenWorld: Vector3[] = [0, 1, 2, 3].map(() => new Vector3());
 /** Live midpoint of the two dice, written by <Dice/>. */
 export const diceWorld = new Vector3(0, SURFACE_Y, 0);
+/** Where the eyes are focused: on the table under the gaze, or far off at the skyline. Depth of field reads it. */
+export const gazeWorld = new Vector3(0, SURFACE_Y, 0);
 
 /**
  * Where each seat sits around the table, as a rotation about Y of the seat-0 pose.
@@ -124,6 +126,7 @@ export function CameraRig() {
   const theta = useRef(0);
   const orbit = useRef(0);
   const seat = useRef(-1);
+  const focusDist = useRef(30);
   // The player's own head movement on top of the auto look: yaw and pitch (radians) and a lean (0 = seated).
   const user = useRef({ yaw: 0, pitch: 0, lean: 0, dragging: false });
 
@@ -222,6 +225,7 @@ export function CameraRig() {
       camera.position.copy(eye.current);
       camera.lookAt(look.current);
       theta.current = Math.atan2(camera.position.x, camera.position.z);
+      gazeWorld.copy(look.current);
     } else {
       const g = st.game;
       const busy = isBusy(st);
@@ -299,6 +303,15 @@ export function CameraRig() {
       sph.phi = MathUtils.clamp(sph.phi - u.pitch, Math.PI / 2 - 0.25, Math.PI - 0.06);
       dir.setFromSpherical(sph);
       camera.lookAt(camera.position.x + dir.x, camera.position.y + dir.y, camera.position.z + dir.z);
+
+      // The eyes refocus where the gaze meets the table, or on the skyline when looking up.
+      let want = 160;
+      if (dir.y < -0.02) {
+        const hit = (SURFACE_Y - camera.position.y) / dir.y;
+        if (hit > 0 && hit < 80) want = hit;
+      }
+      focusDist.current += (want - focusDist.current) * damp(reduce ? 20 : 4, dt);
+      gazeWorld.copy(camera.position).addScaledVector(dir, focusDist.current);
     }
 
     if (Math.abs(camera.fov - fov) > 0.01) {
