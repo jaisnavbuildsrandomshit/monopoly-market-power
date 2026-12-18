@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { CylinderGeometry, InstancedMesh, MeshPhysicalMaterial, Object3D, Vector3 } from 'three';
 import type { Party } from '../engine/types';
+import { sfx } from '../audio/sfx';
 import { eventDuration } from '../store/director';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { tokenWorld } from './CameraRig';
@@ -43,6 +44,8 @@ export function Coins() {
         const from = spotOf(e.from, e.to === 'bank' ? e.space : undefined);
         const to = spotOf(e.to, e.from === 'bank' ? e.space : undefined);
         const now = performance.now();
+        // A few chimes as the first coins land (not one per coin: that would be noise).
+        for (let k = 0; k < Math.min(4, n); k++) sfx.play('coin', ((k / n) * dur * 0.45 + dur * 0.55) / 1000);
         for (let k = 0; k < n && coins.current.length < MAX; k++) {
           coins.current.push({
             from: from.clone().add(new Vector3((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5)),

@@ -58,7 +58,7 @@ function mat(key: string, make: () => Material): Material {
 const neon = (color: string, k = 3) => mat(`neon${color}${k}`, () => new MeshStandardMaterial({ color: '#000', emissive: new Color(color), emissiveIntensity: k, toneMapped: false }));
 const gold = () => mat('gold', () => new MeshPhysicalMaterial({ color: '#f1bf55', metalness: 1, roughness: 0.22, clearcoat: 0.5, clearcoatRoughness: 0.2 }));
 const glass = (tint: string) =>
-  mat(`glass${tint}`, () => new MeshPhysicalMaterial({ color: tint, metalness: 0.3, roughness: 0.12, transmission: 0.6, thickness: 0.4, transparent: true, opacity: 0.9, envMapIntensity: 1.8 }));
+  mat(`glass${tint}`, () => new MeshPhysicalMaterial({ color: tint, metalness: 0.3, roughness: 0.12, transparent: true, opacity: 0.55, envMapIntensity: 2 }));
 const plain = (color: string, rough = 0.5, metal = 0.1) => mat(`plain${color}${rough}${metal}`, () => new MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
 const facade = (color: string, win = '#ffd59a', density = 1) => mat(`fac${color}${win}${density}`, () => windowed(color, win, density));
 

@@ -1,0 +1,396 @@
+import { useEffect, useRef, useState } from 'react';
+import { PERSONALITIES } from '../engine/ai';
+import { BAIL, GROUPS, GROUP_IDS, NETWORK_RENT, SPACES, UTILITY_MULT } from '../engine/board';
+import { CONCEPTS } from '../engine/concepts';
+import { elasticityAt } from '../engine/econ';
+import { effectivePi, hhi, netWorth, ownsGroup, rentFor, structureOf } from '../engine/engine';
+import type { GameState, Player } from '../engine/types';
+import { actorOf, isBusy, useGame } from '../store/gameStore';
+import { moodOf } from '../three/World';
+import { MarketChart } from './charts/Charts';
+import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
+import { IconBook, IconClose, IconDice, IconGear, IconLog, IconNext, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
+
+export function useAnimatedNumber(value: number, ms = 600): number {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  const start = useRef(0);
+  const target = useRef(value);
+  useEffect(() => {
+    from.current = shown;
+    target.current = value;
+    start.current = performance.now();
+    let raf = 0;
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start.current) / ms);
+      const e = 1 - (1 - t) ** 3;
+      setShown(Math.round(from.current + (target.current - from.current) * e));
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, ms]);
+  return shown;
+}
+
+export function Hud() {
+  const game = useGame((s) => s.game);
+  if (!game) return null;
+  return (
+    <div className="hud">
+      <TopBar game={game} />
+      <Players game={game} />
+      <ActionBar game={game} />
+      <TilePanel game={game} />
+    </div>
+  );
+}
+
+function TopBar({ game }: { game: GameState }) {
+  const openPanel = useGame((s) => s.openPanel);
+  const panel = useGame((s) => s.panel);
+  const fund = useAnimatedNumber(useGame((s) => s.visual.fund));
+  const mood = moodOf(game);
+  const bull = mood >= 0.6;
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <span className="brand-mark">Market Power</span>
+        <span className="round">
+          Round {game.round}
+          {game.maxRounds ? ` of ${game.maxRounds}` : ''}
+        </span>
+      </div>
+      <div className="top-stats">
+        <span className={`pill ${bull ? 'bull' : 'bear'}`} title="Market mood follows the active shocks">
+          {bull ? <IconTrendUp size={16} /> : <IconTrendDown size={16} />}
+          {bull ? 'Bull market' : 'Bear market'}
+        </span>
+        <span className="pill fund" title="Taxes and fines collect here; Public Park pays it to everyone">
+          <IconVault size={16} /> Public Fund {money(fund)}
+        </span>
+      </div>
+      <nav className="top-actions" aria-label="Game menu">
+        <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('mp:recenter'))} aria-label="Recenter camera" title="Recenter camera">
+          <IconTarget />
+        </button>
+        <button className={`icon-btn ${panel === 'codex' ? 'on' : ''}`} onClick={() => openPanel(panel === 'codex' ? null : 'codex')} aria-label="Econ codex" title="Econ codex (C)">
+          <IconBook />
+          <span className="badge">{game.concepts.length}</span>
+        </button>
+        <button className={`icon-btn ${panel === 'log' ? 'on' : ''}`} onClick={() => openPanel(panel === 'log' ? null : 'log')} aria-label="Game log" title="Game log">
+          <IconLog />
+        </button>
+        <button className={`icon-btn ${panel === 'settings' ? 'on' : ''}`} onClick={() => openPanel(panel === 'settings' ? null : 'settings')} aria-label="Settings" title="Settings">
+          <IconGear />
+        </button>
+      </nav>
+    </header>
+  );
+}
+
+function Players({ game }: { game: GameState }) {
+  const cash = useGame((s) => s.visual.cash);
+  return (
+    <aside className="players" aria-label="Players">
+      {game.players.map((p) => (
+        <PlayerCard key={p.id} game={game} p={p} cash={cash[p.id] ?? p.cash} />
+      ))}
+    </aside>
+  );
+}
+
+function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: number }) {
+  const shown = useAnimatedNumber(cash);
+  const active = game.current === p.id && game.phase !== 'gameOver';
+  const firms = Object.entries(game.props).filter(([, pr]) => pr.owner === p.id).length;
+  const monos = GROUP_IDS.filter((g) => ownsGroup(game, p.id, g)).length;
+  const worth = netWorth(game, p.id);
+  const heat = Math.round(p.heat);
+  return (
+    <article className={`player ${active ? 'active' : ''} ${p.bankrupt ? 'out' : ''}`} style={{ ['--pc' as string]: p.color }} aria-current={active}>
+      <div className="player-top">
+        <span className="player-token">
+          <TokenIcon kind={p.token} size={22} />
+        </span>
+        <div className="player-id">
+          <strong>{p.name}</strong>
+          <span>{p.bankrupt ? 'Bankrupt' : p.bot ? PERSONALITIES[p.bot].title : 'Person'}</span>
+        </div>
+        <div className="player-cash">
+          <strong>{money(shown)}</strong>
+          <span>worth {money(worth)}</span>
+        </div>
+      </div>
+      {!p.bankrupt ? (
+        <>
+          <div className="heat" title={`Regulatory heat ${heat}/100. At 100 regulators fine you.`}>
+            <span className="heat-label">Heat</span>
+            <span className="heat-track">
+              <i style={{ width: `${Math.min(100, heat)}%` }} className={heat >= 70 ? 'hot' : heat >= 40 ? 'warm' : ''} />
+            </span>
+            <span className="heat-num">{heat}</span>
+          </div>
+          <div className="player-tags">
+            <span>{firms} firms</span>
+            {monos ? <span className="tag-mono">{monos} monopol{monos > 1 ? 'ies' : 'y'}</span> : null}
+            {p.inCourt ? <span className="tag-court">In court</span> : null}
+            {p.decree ? <span className="tag-court">Consent decree {p.decree}</span> : null}
+            {p.legal ? <span>Legal team ×{p.legal}</span> : null}
+          </div>
+        </>
+      ) : null}
+    </article>
+  );
+}
+
+function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['playing']): string {
+  const e = ev?.event;
+  const name = (id: number) => game.players[id]?.name ?? '';
+  if (!e) return '';
+  switch (e.t) {
+    case 'dice':
+      return `${name(e.player)} rolled ${e.d[0]} + ${e.d[1]}${e.d[0] === e.d[1] ? ', doubles' : ''}`;
+    case 'move':
+      return `${name(e.player)} heads to ${SPACES[e.path[e.path.length - 1]].name}`;
+    case 'pay':
+      return e.reason;
+    case 'buy':
+      return `${name(e.player)} bought ${SPACES[e.space].name}`;
+    case 'build':
+      return `Plant ${e.level} rises at ${SPACES[e.space].name}`;
+    case 'monopoly':
+      return `${name(e.player)} controls ${GROUPS[e.group].name}`;
+    case 'court':
+      return `${name(e.player)} is under antitrust review`;
+    case 'payday':
+      return `Payday for ${name(e.player)}: ${e.net >= 0 ? '+' : '−'}${money(Math.abs(e.net))}`;
+    default:
+      return '';
+  }
+}
+
+function ActionBar({ game }: { game: GameState }) {
+  const busy = useGame((s) => isBusy(s));
+  const playing = useGame((s) => s.playing);
+  const dispatch = useGame((s) => s.dispatch);
+  const openPanel = useGame((s) => s.openPanel);
+  if (game.phase === 'gameOver') return null;
+  const actor = actorOf(game);
+  const who = game.players[actor];
+  const me = game.players[game.current];
+
+  if (busy) {
+    const text = statusOf(game, playing);
+    return <div className="actionbar status">{text ? <span>{text}</span> : <span className="dots" aria-label="Playing" />}</div>;
+  }
+  if (who.bot) {
+    return (
+      <div className="actionbar status">
+        <span className="thinking" style={{ ['--pc' as string]: who.color }}>
+          <TokenIcon kind={who.token} size={18} /> {who.name} is thinking
+          <span className="dots" />
+        </span>
+      </div>
+    );
+  }
+  if (actor !== game.current) return null;
+
+  if (game.phase === 'preRoll' && me.inCourt) {
+    return (
+      <div className="actionbar">
+        <div className="bar-note">
+          <IconScales size={18} /> Under antitrust review: roll doubles to leave, or settle. Try {me.courtTries + 1} of 3.
+        </div>
+        <div className="bar-buttons">
+          <button className="btn" disabled={me.cash < BAIL} onClick={() => dispatch({ type: 'PAY_BAIL' })}>
+            Pay {money(BAIL)} settlement
+          </button>
+          {me.legal ? (
+            <button className="btn" onClick={() => dispatch({ type: 'USE_LEGAL' })}>
+              Use Legal Team
+            </button>
+          ) : null}
+          <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'ROLL' })}>
+            <IconDice /> Roll for doubles
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (game.phase === 'preRoll' || game.phase === 'postRoll') {
+    const roll = game.phase === 'preRoll';
+    return (
+      <div className="actionbar">
+        <div className="bar-note" style={{ ['--pc' as string]: me.color }}>
+          <TokenIcon kind={me.token} size={18} />
+          <span>
+            <strong>{me.name}</strong>, {roll ? (game.extraRoll ? 'doubles: roll again' : 'your turn') : 'manage your firms or end your turn'}
+          </span>
+        </div>
+        <div className="bar-buttons">
+          <button className="btn" onClick={() => openPanel('manage')}>
+            <IconBuild /> Manage
+          </button>
+          <button className="btn" onClick={() => openPanel('trade')}>
+            <IconTrade /> Trade
+          </button>
+          {roll ? (
+            <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'ROLL' })}>
+              <IconDice /> Roll dice
+            </button>
+          ) : (
+            <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'END_TURN' })}>
+              End turn <IconNext />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
+export function describeSpace(game: GameState, i: number): string {
+  const sp = SPACES[i];
+  switch (sp.kind) {
+    case 'start':
+      return 'Pass or land here to collect your $200 wage plus the economic profit your firms earned from the wider market, minus plant upkeep.';
+    case 'court':
+      return 'Players under antitrust review wait here. Everyone else is just observing the hearing.';
+    case 'park':
+      return `Land here and the Public Fund (${money(game.fund)}) is shared equally by every player: a public good.`;
+    case 'raid':
+      return 'Regulators raid your offices. Go straight to Antitrust Court.';
+    case 'policy':
+      return 'Draw a Policy Desk card: price controls, taxes, subsidies, antitrust.';
+    case 'shock':
+      return 'Draw a Market Shock card: supply and demand curves shift.';
+    case 'salesTax':
+      return 'Pay $100 into the Public Fund. Who really bears a tax depends on elasticity.';
+    case 'carbonTax':
+      return 'Pay $50 plus $10 for every plant you run: a Pigouvian tax on pollution.';
+    case 'network':
+      return `Network effects: rent is ${NETWORK_RENT.map((r) => `$${r}`).join(', ')} for 1–4 networks owned.`;
+    case 'utility':
+      return `A natural monopoly with a regulated price: rent is the dice total × ${UTILITY_MULT[0]}, or × ${UTILITY_MULT[1]} with both utilities.`;
+    default:
+      return GROUPS[sp.group!].story;
+  }
+}
+
+function TilePanel({ game }: { game: GameState }) {
+  const selected = useGame((s) => s.selected);
+  const select = useGame((s) => s.select);
+  const panel = useGame((s) => s.panel);
+  if (selected === null || panel) return null;
+  const sp = SPACES[selected];
+  const pr = game.props[selected];
+  const g = sp.group ? GROUPS[sp.group] : null;
+  const owner = pr?.owner !== null && pr?.owner !== undefined ? game.players[pr.owner] : null;
+  const structure = sp.group ? structureOf(game, sp.group) : null;
+  const pi = sp.group ? effectivePi(game, sp.group) : 1;
+  return (
+    <aside className="tile-panel" aria-label={`${sp.name} details`}>
+      <header style={{ ['--band' as string]: g?.color ?? '#c9b48a' }}>
+        <div>
+          <span className="kicker">{g ? g.name : sp.kind === 'network' ? 'Network' : sp.kind === 'utility' ? 'Utility' : 'Board space'}</span>
+          <h3>{sp.name}</h3>
+        </div>
+        <button className="icon-btn" onClick={() => select(null)} aria-label="Close">
+          <IconClose />
+        </button>
+      </header>
+      <p className="story">{describeSpace(game, selected)}</p>
+      {sp.price ? (
+        <dl className="facts">
+          <div>
+            <dt>Price</dt>
+            <dd>{money(sp.price)}</dd>
+          </div>
+          <div>
+            <dt>Owner</dt>
+            <dd style={{ color: owner?.color }}>{owner ? owner.name : 'For sale'}</dd>
+          </div>
+          {pr && owner ? (
+            <div>
+              <dt>Rent now</dt>
+              <dd>{pr.mortgaged ? 'Mortgaged' : money(rentFor(game, selected, 7))}</dd>
+            </div>
+          ) : null}
+          {g ? (
+            <div>
+              <dt>Plant cost</dt>
+              <dd>{money(g.plantCost)}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
+      {g && structure && sp.group ? (
+        <>
+          <div className="structure">
+            <span className={`struct-badge ${structure}`}>{STRUCTURE_LABEL[structure]}</span>
+            <span className="hhi">
+              HHI {hhi(game, sp.group).toLocaleString('en-US')} · {hhiLabel(hhi(game, sp.group))}
+            </span>
+          </div>
+          <p className="note">
+            Elasticity at cost {elasticityAt(g.piMax, 1).toFixed(2)} ({Math.abs(elasticityAt(g.piMax, 1)) > 1 ? 'elastic' : 'inelastic'}). Price now {times(pi)} cost; a monopolist would charge {times(g.piM)}.
+          </p>
+          <MarketChart piMax={g.piMax} pi={pi} piM={g.piM} height={190} />
+        </>
+      ) : null}
+    </aside>
+  );
+}
+
+export function Toasts() {
+  const toasts = useGame((s) => s.toasts);
+  const dismiss = useGame((s) => s.dismissToast);
+  const openPanel = useGame((s) => s.openPanel);
+  return (
+    <div className="toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast ${t.kind}`} style={t.color ? { ['--tc' as string]: t.color } : undefined}>
+          <div className="toast-body">
+            <strong>{t.title}</strong>
+            <p>{t.text}</p>
+            {t.concept && CONCEPTS[t.concept] ? (
+              <button className="link" onClick={() => openPanel('codex', t.concept)}>
+                Open in the codex
+              </button>
+            ) : null}
+          </div>
+          <button className="icon-btn small" onClick={() => dismiss(t.id)} aria-label="Dismiss">
+            <IconClose size={16} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function LogPanel() {
+  const game = useGame((s) => s.game);
+  const openPanel = useGame((s) => s.openPanel);
+  if (!game) return null;
+  const entries = game.log.slice(-60).reverse();
+  return (
+    <aside className="side-panel" aria-label="Game log">
+      <header>
+        <h3>Game log</h3>
+        <button className="icon-btn" onClick={() => openPanel(null)} aria-label="Close">
+          <IconClose />
+        </button>
+      </header>
+      <ol className="log">
+        {entries.map((l, k) => (
+          <li key={k} style={{ ['--pc' as string]: l.player !== null ? game.players[l.player]?.color : undefined }}>
+            <span className="log-round">R{l.round}</span> {l.text}
+          </li>
+        ))}
+      </ol>
+    </aside>
+  );
+}

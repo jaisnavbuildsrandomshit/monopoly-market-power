@@ -16,20 +16,27 @@ const tmpB = new Vector3();
 
 function overview(aspect: number): Shot {
   const portrait = aspect < 1;
-  const dist = portrait ? 52 + (1 - aspect) * 30 : aspect < 1.4 ? 41 : 35;
-  const tilt = portrait ? 0.95 : 0.82; // radians from vertical
+  const dist = portrait ? 52 + (1 - aspect) * 30 : aspect < 1.4 ? 42 : 37;
+  const tilt = portrait ? 0.95 : 0.8; // radians from vertical
+  // On wide screens the player cards cover the left edge, so slide the board right.
+  const shift = aspect > 1.3 ? -3.4 : 0;
   return {
-    pos: new Vector3(0, Math.cos(tilt) * dist, Math.sin(tilt) * dist),
-    look: new Vector3(0, -0.5, portrait ? 0 : 1.2),
+    pos: new Vector3(shift, Math.cos(tilt) * dist, Math.sin(tilt) * dist + 1.5),
+    look: new Vector3(shift, -0.5, portrait ? 0.5 : 2.6),
   };
 }
 
+/** Frame a tile so it sits in the upper half of the screen, clear of the decision sheet. */
 function tileShot(i: number, near = false): Shot {
   const p = POSES[i];
   const out = new Vector3(-p.inward[0], 0, -p.inward[1]);
-  const look = new Vector3(p.x + p.inward[0] * 1.2, SURFACE_Y, p.z + p.inward[1] * 1.2);
-  const pos = look.clone().addScaledVector(out, near ? 7.5 : 10).add(new Vector3(0, near ? 7 : 9.5, 0));
-  return { pos, look };
+  const tile = new Vector3(p.x, SURFACE_Y, p.z);
+  if (near) {
+    const look = tile.clone().addScaledVector(out, -0.6);
+    return { look, pos: look.clone().addScaledVector(out, 7.5).add(new Vector3(0, 8.5, 0)) };
+  }
+  const look = tile.clone().addScaledVector(out, 2.6);
+  return { look, pos: tile.clone().addScaledVector(out, 11).add(new Vector3(0, 14, 0)) };
 }
 
 export function CameraRig() {
@@ -88,9 +95,12 @@ export function CameraRig() {
           key = `move${e.player}`;
           break;
         }
-        case 'buy':
         case 'build':
           shot = tileShot(e.space, true);
+          key = `tile${e.space}`;
+          break;
+        case 'buy':
+          shot = tileShot(e.space);
           key = `tile${e.space}`;
           break;
         case 'auction':

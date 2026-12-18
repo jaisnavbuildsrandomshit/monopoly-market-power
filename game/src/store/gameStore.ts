@@ -18,6 +18,8 @@ export interface Settings {
   autoQuality: boolean;
   sound: boolean;
   music: boolean;
+  ambience: boolean;
+  volumes: { master: number; effects: number; music: number; ambience: number };
   tips: boolean;
   reduceMotion: boolean;
 }
@@ -81,6 +83,8 @@ const DEFAULT_SETTINGS: Settings = {
   autoQuality: true,
   sound: true,
   music: false,
+  ambience: true,
+  volumes: { master: 0.8, effects: 0.9, music: 0.45, ambience: 0.5 },
   tips: true,
   reduceMotion: prefersReducedMotion(),
 };
@@ -309,7 +313,10 @@ function beginEvent(e: GameEvent, now: number) {
     case 'mortgage':
       useGame.setState({ visual: { ...v, mortgaged: replace(v.mortgaged, e.space, e.mortgaged) } });
       break;
-    case 'trade':
+    case 'trade': {
+      const g = st.game;
+      if (g) st.toast({ kind: 'news', title: e.accepted ? 'Trade agreed' : 'Trade declined', text: `${g.players[e.offer.to].name} ${e.accepted ? 'accepted' : 'turned down'} ${g.players[e.offer.from].name}’s offer.`, color: g.players[e.offer.from].color, ttl: 4500 });
+    }
       if (e.accepted) {
         const owner = [...v.owner];
         for (const i of e.offer.give.spaces) owner[i] = e.offer.to;

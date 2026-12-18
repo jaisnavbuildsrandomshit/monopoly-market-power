@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, MeshReflectorMaterial, Sparkles } from '@react-three/drei';
+import { Environment, Lightformer, Sparkles } from '@react-three/drei';
 import {
   BackSide,
   BoxGeometry,
@@ -15,6 +15,7 @@ import {
   Vector3,
 } from 'three';
 import { useGame, type Quality } from '../store/gameStore';
+import { Terrace } from './Terrace';
 import type { GameState } from '../engine/types';
 
 // ---------------------------------------------------------------------------
@@ -71,6 +72,11 @@ uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHorizon; uniform vec3 uSun; 
 uniform float uTime;
 varying vec3 vDir;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) { float v = 0.0; float a = 0.5; for (int k = 0; k < 5; k++) { v += a * vnoise(p); p *= 2.03; a *= 0.5; } return v; }
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
@@ -80,9 +86,12 @@ void main() {
   // pow(0, n) is undefined on some GPUs; one NaN pixel is enough for bloom to black out the frame.
   float sd = clamp(dot(d, normalize(uSunDir)), 1e-4, 1.0);
   col += uSun * (pow(sd, 900.0) * 14.0 + pow(sd, 24.0) * 0.5 + pow(sd, 4.0) * 0.12);
-  // Soft cloud bands catching the light.
-  float band = sin(h * 38.0 + d.x * 3.0 + uTime * 0.02) * 0.5 + 0.5;
-  col += uSun * 0.05 * smoothstep(0.6, 1.0, band) * smoothstep(0.35, 0.05, abs(h - 0.12));
+  // Drifting fbm clouds, projected onto a flat sky so there is no seam, lit from the sun side.
+  vec2 cp = d.xz / (max(h, 0.0) + 0.22) * 1.6 + vec2(uTime * 0.004, 0.0);
+  float n = fbm(cp) * 0.65 + fbm(cp * 2.7 + 3.1) * 0.35;
+  float cloud = smoothstep(0.5, 0.78, n) * smoothstep(0.015, 0.09, h) * (1.0 - smoothstep(0.18, 0.5, h));
+  vec3 cloudCol = mix(uTop * 1.4 + uMid * 0.25, uSun * 1.35 + uMid * 0.4, pow(sd, 2.0) * 0.9 + 0.1);
+  col = mix(col, cloudCol, cloud * 0.8);
   // A few stars high up.
   vec2 cell = floor(d.xz / max(0.2, d.y) * 90.0);
   float star = step(0.9975, hash(cell)) * smoothstep(0.35, 0.8, h);
@@ -152,7 +161,7 @@ function cityMaterial() {
         vec3 an = abs(vWNorm);
         float facade = step(an.y, 0.5);
         vec2 cell = (an.x > an.z) ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y);
-        vec2 sc = cell * vec2(1.9, 1.5);
+        vec2 sc = cell * vec2(0.55, 0.42);
         vec2 g = fract(sc);
         float win = step(0.22, g.x) * step(g.x, 0.78) * step(0.28, g.y) * step(g.y, 0.82);
         float lit = step(0.62, h21(floor(sc) + vSeed * 31.0));
@@ -163,6 +172,8 @@ function cityMaterial() {
   };
   return mat;
 }
+
+const CITY_BASE = -170;
 
 function City({ count }: { count: number }) {
   const ref = useRef<InstancedMesh>(null);
@@ -179,12 +190,13 @@ function City({ count }: { count: number }) {
     };
     for (let k = 0; k < count; k++) {
       const a = rnd() * Math.PI * 2;
-      const r = 62 + Math.pow(rnd(), 0.8) * 170;
-      const w = 3 + rnd() * 6;
-      const d = 3 + rnd() * 6;
-      const tall = rnd() < 0.06 ? 1.8 : 1;
-      const h = (2 + rnd() * 4 + Math.max(0, r - 62) * (0.03 + rnd() * 0.07)) * tall;
-      o.position.set(Math.cos(a) * r, -1.6, Math.sin(a) * r);
+      const r = 64 + Math.pow(rnd(), 0.8) * 230;
+      const w = 6 + rnd() * 10;
+      const d = 6 + rnd() * 10;
+      // Tops sit around the terrace's height nearby and climb above it in the distance.
+      const top = -64 + rnd() * 36 + Math.max(0, r - 64) * (0.02 + rnd() * 0.11) + (rnd() < 0.04 ? 45 : 0);
+      const h = top - CITY_BASE;
+      o.position.set(Math.cos(a) * r, CITY_BASE, Math.sin(a) * r);
       o.rotation.set(0, rnd() * Math.PI, 0);
       o.scale.set(w, h, d);
       o.updateMatrix();
@@ -217,7 +229,7 @@ export function World() {
   const scene = useThree((s) => s.scene);
 
   useLayoutEffect(() => {
-    scene.fog = new Fog(BULL.fog.getHex(), 110, 460);
+    scene.fog = new Fog(BULL.fog.getHex(), 90, 620);
     return () => {
       scene.fog = null;
     };
@@ -251,10 +263,10 @@ export function World() {
         intensity={3}
         castShadow={q.shadow > 0}
         shadow-mapSize={[q.shadow || 512, q.shadow || 512]}
-        shadow-camera-left={-19}
-        shadow-camera-right={19}
-        shadow-camera-top={19}
-        shadow-camera-bottom={-19}
+        shadow-camera-left={-23}
+        shadow-camera-right={23}
+        shadow-camera-top={23}
+        shadow-camera-bottom={-23}
         shadow-camera-near={10}
         shadow-camera-far={130}
         shadow-bias={-0.0003}
@@ -268,51 +280,18 @@ export function World() {
         <Lightformer form="ring" intensity={2.5} color="#ffffff" position={[0, 16, 0]} rotation-x={Math.PI / 2} scale={10} />
         <Lightformer form="rect" intensity={0.8} color="#ffd9b8" position={[0, 3, 24]} scale={[30, 3, 1]} />
       </Environment>
-      <Plaza reflector={q.reflector} />
+      <Terrace reflector={q.reflector} />
+      <Ground />
       <Sparkles count={70} scale={[44, 9, 44]} position={[0, 4, 0]} size={2.2} speed={0.25} opacity={0.6} color="#ffd9a0" />
     </>
   );
 }
 
-function Plaza({ reflector }: { reflector: number }) {
+function Ground() {
   return (
-    <group position={[0, -1.6, 0]}>
-      {/* City ground out to the horizon, so the skyline stands on something. */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, -0.05, 0]} receiveShadow>
-        <circleGeometry args={[420, 64]} />
-        <meshStandardMaterial color="#141a1f" roughness={0.95} metalness={0} />
-      </mesh>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <circleGeometry args={[46, 96]} />
-        {reflector > 0 ? (
-          <MeshReflectorMaterial
-            resolution={reflector}
-            blur={[400, 120]}
-            mixBlur={1}
-            mixStrength={2.2}
-            mixContrast={1}
-            depthScale={1.1}
-            minDepthThreshold={0.35}
-            maxDepthThreshold={1.3}
-            mirror={0.6}
-            roughness={0.85}
-            metalness={0.55}
-            color="#0d1316"
-          />
-        ) : (
-          <meshStandardMaterial color="#0f1518" roughness={0.6} metalness={0.4} />
-        )}
-      </mesh>
-      {/* Pedestal under the board. */}
-      <mesh position={[0, 0.15, 0]} receiveShadow castShadow>
-        <boxGeometry args={[24, 0.3, 24]} />
-        <meshStandardMaterial color="#0b0f12" roughness={0.5} metalness={0.3} />
-      </mesh>
-      {/* Brass ring inlaid in the plaza. */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.01, 0]}>
-        <ringGeometry args={[21, 21.25, 128]} />
-        <meshBasicMaterial color={new Color('#ffcf7a').multiplyScalar(1.8)} toneMapped={false} />
-      </mesh>
-    </group>
+    <mesh rotation-x={-Math.PI / 2} position={[0, CITY_BASE, 0]}>
+      <circleGeometry args={[900, 48]} />
+      <meshStandardMaterial color="#0b0e12" roughness={1} />
+    </mesh>
   );
 }

@@ -162,7 +162,7 @@ function Vault() {
       <instancedMesh ref={ref} args={[coinGeo, coinMat, 120]} castShadow />
       <mesh position={[0, 1.0, 0]}>
         <cylinderGeometry args={[1.0, 1.0, 1.8, 48, 1, true]} />
-        <meshPhysicalMaterial color="#dff4ff" transmission={1} thickness={0.2} roughness={0.1} ior={1.4} transparent opacity={0.9} envMapIntensity={1.5} />
+        <meshPhysicalMaterial color="#dff4ff" roughness={0.08} metalness={0.1} transparent opacity={0.22} envMapIntensity={2.2} depthWrite={false} />
       </mesh>
       <group ref={lid} position={[0, 1.95, 0]}>
         <mesh castShadow>

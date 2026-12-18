@@ -9,6 +9,8 @@ import { Buildings } from './Buildings';
 import { CameraRig } from './CameraRig';
 import { CenterProps } from './CenterProps';
 import { Coins } from './Coins';
+import { Confetti } from './Confetti';
+import { Money } from './Money';
 import { Dice } from './Dice';
 import { Effects } from './Effects';
 import { buildAtlas } from './tileAtlas';
@@ -31,7 +33,8 @@ export function Stage() {
 
   useEffect(() => {
     let live = true;
-    FONTS_READY.then(() => live && setAtlas(buildAtlas()));
+    // Sharper tile text where the GPU can afford a 4K atlas.
+    FONTS_READY.then(() => live && setAtlas(buildAtlas(quality === 'low' || quality === 'medium' ? 1 : 2)));
     return () => {
       live = false;
     };
@@ -70,6 +73,8 @@ export function Stage() {
         <Tokens />
         <Dice />
         <Coins />
+        <Money />
+        <Confetti />
         <Effects />
       </Suspense>
       <CameraRig />

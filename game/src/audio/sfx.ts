@@ -1,0 +1,412 @@
+// Every sound is synthesized with the Web Audio API: no audio files ship with the game.
+// Three buses (effects, music, ambience) feed a master bus with a gentle compressor
+// and a short shared reverb so everything sits in the same room.
+
+export type SfxName =
+  | 'click'
+  | 'tick'
+  | 'shake'
+  | 'clack'
+  | 'hop'
+  | 'land'
+  | 'coin'
+  | 'paper'
+  | 'buy'
+  | 'chaching'
+  | 'build'
+  | 'card'
+  | 'stingGood'
+  | 'stingBad'
+  | 'gavel'
+  | 'siren'
+  | 'fanfare'
+  | 'cheer'
+  | 'pop'
+  | 'error'
+  | 'payday'
+  | 'trombone'
+  | 'turn'
+  | 'heartbeat';
+
+export interface Volumes {
+  master: number;
+  effects: number;
+  music: number;
+  ambience: number;
+}
+
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let fxBus: GainNode | null = null;
+let musicBus: GainNode | null = null;
+let ambBus: GainNode | null = null;
+let reverbSend: GainNode | null = null;
+let noise: AudioBuffer | null = null;
+let enabled = true;
+let musicOn = false;
+let ambienceOn = true;
+let musicTimer: number | null = null;
+let ambienceNodes: AudioNode[] = [];
+let hornTimer: number | null = null;
+let volumes: Volumes = { master: 0.8, effects: 0.9, music: 0.45, ambience: 0.5 };
+
+function impulse(c: AudioContext, seconds: number, decay: number): AudioBuffer {
+  const len = Math.floor(c.sampleRate * seconds);
+  const buf = c.createBuffer(2, len, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** decay;
+  }
+  return buf;
+}
+
+function ac(): AudioContext | null {
+  if (ctx) return ctx;
+  try {
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.2;
+    master = ctx.createGain();
+    master.connect(comp).connect(ctx.destination);
+    const verb = ctx.createConvolver();
+    verb.buffer = impulse(ctx, 1.6, 3);
+    reverbSend = ctx.createGain();
+    reverbSend.gain.value = 0.18;
+    reverbSend.connect(verb).connect(master);
+    fxBus = ctx.createGain();
+    fxBus.connect(master);
+    fxBus.connect(reverbSend);
+    musicBus = ctx.createGain();
+    musicBus.connect(master);
+    musicBus.connect(reverbSend);
+    ambBus = ctx.createGain();
+    ambBus.connect(master);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    applyVolumes();
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+function applyVolumes() {
+  if (!ctx || !master || !fxBus || !musicBus || !ambBus) return;
+  const t = ctx.currentTime;
+  master.gain.setTargetAtTime(volumes.master * 0.7, t, 0.05);
+  fxBus.gain.setTargetAtTime(enabled ? volumes.effects : 0, t, 0.05);
+  musicBus.gain.setTargetAtTime(musicOn ? volumes.music : 0, t, 0.3);
+  ambBus.gain.setTargetAtTime(ambienceOn ? volumes.ambience : 0, t, 0.5);
+}
+
+interface ToneOpts {
+  type?: OscillatorType;
+  gain?: number;
+  to?: number;
+  attack?: number;
+  dest?: AudioNode;
+  detune?: number;
+  vibrato?: number;
+}
+
+function tone(freq: number, t0: number, dur: number, o: ToneOpts = {}) {
+  const c = ctx!;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = o.type ?? 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  if (o.detune) osc.detune.value = o.detune;
+  if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + dur);
+  if (o.vibrato) {
+    const lfo = c.createOscillator();
+    const lg = c.createGain();
+    lfo.frequency.value = 6;
+    lg.gain.value = o.vibrato;
+    lfo.connect(lg).connect(osc.frequency);
+    lfo.start(t0);
+    lfo.stop(t0 + dur + 0.1);
+  }
+  const peak = o.gain ?? 0.2;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(peak, t0 + (o.attack ?? 0.005));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g).connect(o.dest ?? fxBus!);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.05);
+}
+
+interface HissOpts {
+  freq?: number;
+  q?: number;
+  gain?: number;
+  type?: BiquadFilterType;
+  sweepTo?: number;
+  attack?: number;
+  dest?: AudioNode;
+}
+
+function hiss(t0: number, dur: number, o: HissOpts = {}) {
+  const c = ctx!;
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  const f = c.createBiquadFilter();
+  f.type = o.type ?? 'bandpass';
+  f.frequency.setValueAtTime(o.freq ?? 2500, t0);
+  if (o.sweepTo) f.frequency.exponentialRampToValueAtTime(o.sweepTo, t0 + dur);
+  f.Q.value = o.q ?? 1.2;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(o.gain ?? 0.2, t0 + (o.attack ?? 0.006));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(o.dest ?? fxBus!);
+  src.start(t0, Math.random() * 1.5);
+  src.stop(t0 + dur + 0.05);
+}
+
+const r = (a: number, b: number) => a + Math.random() * (b - a);
+
+const VOICES: Record<SfxName, (t: number, s: number) => void> = {
+  click: (t) => {
+    tone(1250, t, 0.04, { gain: 0.05, type: 'triangle' });
+    hiss(t, 0.02, { freq: 6000, gain: 0.03, type: 'highpass' });
+  },
+  tick: (t) => tone(2100, t, 0.025, { gain: 0.018, type: 'sine' }),
+  turn: (t) => {
+    tone(659, t, 0.35, { gain: 0.05 });
+    tone(988, t + 0.08, 0.45, { gain: 0.04 });
+  },
+  // Dice shaken in a cupped hand.
+  shake: (t) => {
+    for (let k = 0; k < 10; k++) hiss(t + k * 0.045 + r(0, 0.02), 0.03, { freq: r(2400, 4200), q: 4, gain: 0.08 });
+  },
+  // One die hitting the lacquer; s = impact strength 0..1.
+  clack: (t, s) => {
+    const g = 0.05 + 0.22 * s;
+    tone(r(150, 210), t, 0.07, { gain: g, type: 'triangle', to: 80 });
+    hiss(t, 0.05, { freq: r(1800, 3200), q: 2.5, gain: g * 0.8 });
+    tone(r(2600, 3400), t, 0.03, { gain: g * 0.25, type: 'square' });
+  },
+  hop: (t) => {
+    tone(r(240, 300), t, 0.08, { gain: 0.09, type: 'triangle', to: 130 });
+    hiss(t, 0.03, { freq: 3400, gain: 0.04 });
+  },
+  land: (t) => tone(110, t, 0.18, { gain: 0.18, to: 60 }),
+  coin: (t) => {
+    const d = r(0.94, 1.08);
+    tone(1850 * d, t, 0.25, { gain: 0.05 });
+    tone(2470 * d, t + 0.015, 0.32, { gain: 0.035 });
+    tone(3720 * d, t + 0.02, 0.2, { gain: 0.015 });
+  },
+  paper: (t) => hiss(t, 0.22, { freq: 2600, sweepTo: 5200, q: 0.7, gain: 0.07, attack: 0.04 }),
+  buy: (t) => {
+    hiss(t, 0.07, { freq: 900, q: 0.8, gain: 0.1 });
+    tone(1320, t + 0.04, 0.8, { gain: 0.1 });
+    tone(1980, t + 0.04, 0.6, { gain: 0.04 });
+    VOICES.coin(t + 0.1, 1);
+  },
+  chaching: (t) => {
+    hiss(t, 0.05, { freq: 1500, gain: 0.12 });
+    hiss(t + 0.09, 0.05, { freq: 1700, gain: 0.12 });
+    tone(2093, t + 0.16, 0.9, { gain: 0.09 });
+    tone(2637, t + 0.16, 0.7, { gain: 0.05 });
+    VOICES.coin(t + 0.2, 1);
+  },
+  build: (t) => {
+    hiss(t, 0.5, { freq: 260, sweepTo: 2600, q: 0.9, gain: 0.1, attack: 0.08 });
+    tone(92, t + 0.42, 0.4, { gain: 0.28, to: 50 });
+    hiss(t + 0.42, 0.25, { freq: 700, q: 0.6, gain: 0.08 });
+    [1568, 2093, 2637].forEach((f, k) => tone(f, t + 0.5 + k * 0.05, 0.3, { gain: 0.025 }));
+  },
+  card: (t) => {
+    hiss(t, 0.16, { freq: 5200, type: 'highpass', gain: 0.08 });
+    hiss(t + 0.1, 0.1, { freq: 3800, q: 1, gain: 0.05 });
+  },
+  stingGood: (t) => [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => tone(f, t + k * 0.06, 0.9, { gain: 0.045, type: 'triangle' })),
+  stingBad: (t) => {
+    [233.08, 277.18, 329.63].forEach((f) => tone(f, t, 1.2, { gain: 0.06, type: 'sawtooth', detune: r(-8, 8) }));
+    tone(58, t, 1.2, { gain: 0.16 });
+  },
+  gavel: (t) => {
+    for (const at of [t, t + 0.24, t + 0.48]) {
+      tone(120, at, 0.2, { gain: 0.32, to: 68 });
+      hiss(at, 0.05, { freq: 1500, gain: 0.14 });
+    }
+  },
+  siren: (t) => {
+    for (let k = 0; k < 6; k++) tone(k % 2 ? 640 : 900, t + k * 0.24, 0.24, { gain: 0.045, type: 'sawtooth' });
+  },
+  fanfare: (t) => {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => tone(f, t + k * 0.12, 0.5, { gain: 0.08, type: 'triangle' }));
+    [523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(f, t + 0.52, 1.3, { gain: 0.05, type: 'sawtooth', detune: r(-6, 6) }));
+    tone(130.81, t + 0.52, 1.3, { gain: 0.14 });
+  },
+  // A crowd: many short noise bursts swelling and fading, plus whistles.
+  cheer: (t) => {
+    hiss(t, 2.2, { freq: 1100, q: 0.5, gain: 0.09, attack: 0.5 });
+    for (let k = 0; k < 18; k++) hiss(t + r(0.1, 1.6), r(0.1, 0.3), { freq: r(600, 2200), q: 2, gain: 0.03 });
+    tone(2200, t + 0.4, 0.5, { gain: 0.02, to: 2900 });
+  },
+  pop: (t) => {
+    hiss(t, 0.06, { freq: 1200, q: 1, gain: 0.12 });
+    tone(r(500, 900), t, 0.08, { gain: 0.05, to: 200 });
+  },
+  error: (t) => {
+    tone(220, t, 0.09, { gain: 0.07, type: 'square' });
+    tone(180, t + 0.1, 0.12, { gain: 0.07, type: 'square' });
+  },
+  payday: (t) => [784, 988, 1175, 1568].forEach((f, k) => tone(f, t + k * 0.07, 0.6, { gain: 0.045 })),
+  // The sad trombone: four sliding notes with vibrato on the last.
+  trombone: (t) => {
+    const notes = [392, 370, 349, 330];
+    notes.forEach((f, k) => tone(f, t + k * 0.42, k === 3 ? 1.3 : 0.4, { gain: 0.09, type: 'sawtooth', vibrato: k === 3 ? 9 : 0, to: k === 3 ? 300 : undefined }));
+  },
+  heartbeat: (t) => {
+    tone(62, t, 0.15, { gain: 0.25, to: 45 });
+    tone(58, t + 0.22, 0.18, { gain: 0.18, to: 42 });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Music: a slow lounge loop (soft chords, walking bass, brushed hats).
+// ---------------------------------------------------------------------------
+
+const PROGRESSION = [
+  { chord: [220, 261.63, 329.63, 392], bass: [110, 130.81, 146.83, 164.81] },
+  { chord: [174.61, 220, 261.63, 329.63], bass: [87.31, 110, 130.81, 116.54] },
+  { chord: [196, 246.94, 293.66, 349.23], bass: [98, 123.47, 146.83, 123.47] },
+  { chord: [164.81, 207.65, 246.94, 293.66], bass: [82.41, 103.83, 123.47, 103.83] },
+];
+
+function playBar(k: number) {
+  if (!ctx || !musicBus) return;
+  const t = ctx.currentTime + 0.05;
+  const beat = 0.62;
+  const { chord, bass } = PROGRESSION[k % PROGRESSION.length];
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 1300;
+  lp.connect(musicBus);
+  for (const f of chord) {
+    tone(f, t, beat * 3.6, { gain: 0.018, type: 'triangle', attack: 0.08, dest: lp, detune: r(-4, 4) });
+    tone(f * 2, t + beat * 2, beat * 1.4, { gain: 0.006, type: 'sine', attack: 0.05, dest: lp });
+  }
+  bass.forEach((f, i) => tone(f, t + i * beat, beat * 0.9, { gain: 0.07, type: 'sine', attack: 0.01, dest: musicBus! }));
+  for (let i = 0; i < 8; i++) hiss(t + i * (beat / 2) + (i % 2 ? 0.04 : 0), 0.06, { freq: 8000, type: 'highpass', gain: i % 2 ? 0.006 : 0.012, dest: musicBus! });
+}
+
+function startMusic() {
+  if (!ctx || musicTimer !== null) return;
+  let k = 0;
+  playBar(k++);
+  musicTimer = window.setInterval(() => playBar(k++), 0.62 * 4 * 1000);
+}
+
+function stopMusic() {
+  if (musicTimer !== null) window.clearInterval(musicTimer);
+  musicTimer = null;
+}
+
+// ---------------------------------------------------------------------------
+// Ambience: rooftop wind, a far-off city hum, the occasional distant horn.
+// ---------------------------------------------------------------------------
+
+function startAmbience() {
+  if (!ctx || !ambBus || ambienceNodes.length) return;
+  const wind = ctx.createBufferSource();
+  wind.buffer = noise;
+  wind.loop = true;
+  const wf = ctx.createBiquadFilter();
+  wf.type = 'bandpass';
+  wf.frequency.value = 420;
+  wf.Q.value = 0.6;
+  const wg = ctx.createGain();
+  wg.gain.value = 0.05;
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 0.07;
+  const lg = ctx.createGain();
+  lg.gain.value = 180;
+  lfo.connect(lg).connect(wf.frequency);
+  wind.connect(wf).connect(wg).connect(ambBus);
+  const hum = ctx.createBufferSource();
+  hum.buffer = noise;
+  hum.loop = true;
+  const hf = ctx.createBiquadFilter();
+  hf.type = 'lowpass';
+  hf.frequency.value = 160;
+  const hg = ctx.createGain();
+  hg.gain.value = 0.09;
+  hum.connect(hf).connect(hg).connect(ambBus);
+  wind.start();
+  hum.start();
+  lfo.start();
+  ambienceNodes = [wind, hum, lfo];
+  hornTimer = window.setInterval(() => {
+    if (!ctx || Math.random() < 0.6) return;
+    const t = ctx.currentTime;
+    const f = r(330, 440);
+    tone(f, t, 0.35, { gain: 0.012, type: 'square', dest: ambBus! });
+    tone(f * 1.26, t, 0.35, { gain: 0.008, type: 'square', dest: ambBus! });
+  }, 9000);
+}
+
+function stopAmbience() {
+  for (const n of ambienceNodes) {
+    try {
+      (n as AudioScheduledSourceNode).stop();
+    } catch {
+      /* already stopped */
+    }
+  }
+  ambienceNodes = [];
+  if (hornTimer !== null) window.clearInterval(hornTimer);
+  hornTimer = null;
+}
+
+export const sfx = {
+  unlock() {
+    const c = ac();
+    if (!c) return;
+    if (c.state === 'suspended') void c.resume().catch(() => undefined);
+    if (musicOn) startMusic();
+    if (ambienceOn) startAmbience();
+  },
+  /** Play a sound `delay` seconds from now; `strength` scales impact sounds (0..1). */
+  play(name: SfxName, delay = 0, strength = 1) {
+    if (!enabled) return;
+    const c = ac();
+    if (!c || c.state !== 'running') return;
+    try {
+      VOICES[name](c.currentTime + Math.max(0, delay) + 0.01, Math.max(0, Math.min(1, strength)));
+    } catch {
+      /* never let audio break the game */
+    }
+  },
+  setEnabled(on: boolean) {
+    enabled = on;
+    applyVolumes();
+  },
+  setMusic(on: boolean) {
+    musicOn = on;
+    applyVolumes();
+    if (!ctx) return;
+    if (on) startMusic();
+    else stopMusic();
+  },
+  setAmbience(on: boolean) {
+    ambienceOn = on;
+    applyVolumes();
+    if (!ctx) return;
+    if (on) startAmbience();
+    else stopAmbience();
+  },
+  setVolumes(v: Partial<Volumes>) {
+    volumes = { ...volumes, ...v };
+    applyVolumes();
+  },
+};

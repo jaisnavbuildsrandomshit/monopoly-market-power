@@ -1,0 +1,217 @@
+import { useMemo, useState } from 'react';
+import { PERSONALITIES } from '../engine/ai';
+import type { PersonalityId, SeatConfig, TokenKind } from '../engine/types';
+import { useGame } from '../store/gameStore';
+import { loadGame } from '../store/persist';
+import { TOKEN_KINDS, TOKEN_LABEL } from '../three/tokenModels';
+import { IconBook, IconHelp, TokenIcon } from './icons';
+import { sfx } from '../audio/sfx';
+
+export const PLAYER_COLORS = ['#ff6b57', '#4cc3ff', '#f5c542', '#4be3a5', '#b18cff', '#ff7ab6'];
+const BOT_IDS = Object.keys(PERSONALITIES) as PersonalityId[];
+
+export function Title() {
+  const goto = useGame((s) => s.goto);
+  const continueSaved = useGame((s) => s.continueSaved);
+  const openPanel = useGame((s) => s.openPanel);
+  const saved = useMemo(() => loadGame(), []);
+  const canContinue = !!saved && saved.phase !== 'gameOver';
+  return (
+    <main className="title-screen">
+      <div className="title-card">
+        <h1 className="wordmark">Market Power</h1>
+        <p className="tagline">A property-trading game where every rule is microeconomics. Buy firms, set prices on a live demand curve, form cartels and stay one step ahead of the regulator.</p>
+        <div className="title-actions">
+          <button
+            className="btn primary big"
+            onClick={() => {
+              sfx.unlock();
+              sfx.play('click');
+              goto('setup');
+            }}
+          >
+            New game
+          </button>
+          {canContinue ? (
+            <button
+              className="btn big"
+              onClick={() => {
+                sfx.unlock();
+                continueSaved();
+              }}
+            >
+              Continue round {saved!.round}
+            </button>
+          ) : null}
+          <button className="btn ghost" onClick={() => openPanel('help')}>
+            <IconHelp /> How to play
+          </button>
+          <button className="btn ghost" onClick={() => openPanel('codex')}>
+            <IconBook /> Econ codex
+          </button>
+        </div>
+        <p className="fineprint">An original game. Every model, texture and sound is generated in code.</p>
+      </div>
+    </main>
+  );
+}
+
+interface Seat extends SeatConfig {
+  key: number;
+}
+
+const DEFAULT_SEATS: Seat[] = [
+  { key: 1, name: 'You', color: PLAYER_COLORS[0], token: 'rocket', bot: null },
+  { key: 2, name: 'Ada', color: PLAYER_COLORS[1], token: 'diamond', bot: 'ada' },
+  { key: 3, name: 'Rex', color: PLAYER_COLORS[2], token: 'bars', bot: 'rex' },
+  { key: 4, name: 'Penny', color: PLAYER_COLORS[3], token: 'piggy', bot: 'penny' },
+];
+
+const LENGTHS: { label: string; rounds: number | null; note: string }[] = [
+  { label: 'Short', rounds: 15, note: 'About 20 minutes' },
+  { label: 'Standard', rounds: 25, note: 'About 35 minutes' },
+  { label: 'Long', rounds: 40, note: 'About an hour' },
+  { label: 'Endless', rounds: null, note: 'Last firm standing' },
+];
+
+export function Setup() {
+  const newGame = useGame((s) => s.newGame);
+  const goto = useGame((s) => s.goto);
+  const settings = useGame((s) => s.settings);
+  const updateSettings = useGame((s) => s.updateSettings);
+  const [seats, setSeats] = useState<Seat[]>(DEFAULT_SEATS);
+  const [length, setLength] = useState(1);
+  const nextKey = useMemo(() => ({ n: 10 }), []);
+
+  const update = (key: number, patch: Partial<Seat>) => setSeats((all) => all.map((s) => (s.key === key ? { ...s, ...patch } : s)));
+  const used = (field: 'color' | 'token', value: string, key: number) => seats.some((s) => s.key !== key && s[field] === value);
+
+  const addSeat = () => {
+    const color = PLAYER_COLORS.find((c) => !seats.some((s) => s.color === c))!;
+    const token = TOKEN_KINDS.find((t) => !seats.some((s) => s.token === t))!;
+    const bot = BOT_IDS.find((b) => !seats.some((s) => s.bot === b)) ?? 'otto';
+    setSeats((all) => [...all, { key: nextKey.n++, name: PERSONALITIES[bot].name, color, token, bot }]);
+  };
+
+  const start = () => {
+    sfx.unlock();
+    sfx.play('fanfare');
+    newGame({
+      seats: seats.map(({ name, color, token, bot }, k) => ({ name: name.trim() || `Player ${k + 1}`, color, token, bot })),
+      maxRounds: LENGTHS[length].rounds,
+      tips: settings.tips,
+    });
+  };
+
+  return (
+    <main className="setup-screen">
+      <section className="setup-card" aria-labelledby="setup-title">
+        <header className="setup-head">
+          <h2 id="setup-title">New game</h2>
+          <p>Two to four seats. Play rivals with different economic personalities, or pass the device between friends.</p>
+        </header>
+        <ol className="seats">
+          {seats.map((seat, k) => (
+            <li key={seat.key} className="seat" style={{ ['--seat' as string]: seat.color }}>
+              <div className="seat-row">
+                <span className="seat-token" aria-hidden>
+                  <TokenIcon kind={seat.token} size={30} />
+                </span>
+                <label className="field grow">
+                  <span>Name</span>
+                  <input id={`seat-name-${seat.key}`} value={seat.name} maxLength={14} onChange={(e) => update(seat.key, { name: e.target.value })} />
+                </label>
+                <label className="field">
+                  <span>Played by</span>
+                  <select
+                    id={`seat-bot-${seat.key}`}
+                    value={seat.bot ?? 'human'}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      const bot = v === 'human' ? null : (v as PersonalityId);
+                      update(seat.key, { bot, name: bot ? PERSONALITIES[bot].name : k === 0 ? 'You' : `Player ${k + 1}` });
+                    }}
+                  >
+                    <option value="human">A person</option>
+                    {BOT_IDS.map((b) => (
+                      <option key={b} value={b}>
+                        {PERSONALITIES[b].name}, {PERSONALITIES[b].title.toLowerCase()}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {seats.length > 2 ? (
+                  <button className="btn ghost small" onClick={() => setSeats((all) => all.filter((s) => s.key !== seat.key))} aria-label={`Remove ${seat.name}`}>
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+              {seat.bot ? <p className="seat-blurb">{PERSONALITIES[seat.bot].blurb}</p> : null}
+              <div className="seat-row pickers">
+                <div className="picker" role="radiogroup" aria-label="Token">
+                  {TOKEN_KINDS.map((t: TokenKind) => (
+                    <button
+                      key={t}
+                      role="radio"
+                      aria-checked={seat.token === t}
+                      aria-label={TOKEN_LABEL[t]}
+                      title={TOKEN_LABEL[t]}
+                      className={`chip ${seat.token === t ? 'on' : ''}`}
+                      disabled={used('token', t, seat.key)}
+                      onClick={() => update(seat.key, { token: t })}
+                    >
+                      <TokenIcon kind={t} />
+                    </button>
+                  ))}
+                </div>
+                <div className="picker" role="radiogroup" aria-label="Colour">
+                  {PLAYER_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      role="radio"
+                      aria-checked={seat.color === c}
+                      aria-label={`Colour ${c}`}
+                      className={`swatch ${seat.color === c ? 'on' : ''}`}
+                      style={{ background: c }}
+                      disabled={used('color', c, seat.key)}
+                      onClick={() => update(seat.key, { color: c })}
+                    />
+                  ))}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+        {seats.length < 4 ? (
+          <button className="btn ghost" onClick={addSeat}>
+            Add a seat
+          </button>
+        ) : null}
+        <div className="setup-options">
+          <fieldset className="segmented" aria-label="Game length">
+            <legend>Game length</legend>
+            {LENGTHS.map((l, k) => (
+              <label key={l.label} className={length === k ? 'on' : ''}>
+                <input type="radio" name="length" id={`length-${k}`} checked={length === k} onChange={() => setLength(k)} />
+                <strong>{l.label}</strong>
+                <span>{l.rounds ? `${l.rounds} rounds` : 'No limit'} · {l.note}</span>
+              </label>
+            ))}
+          </fieldset>
+          <label className="toggle">
+            <input id="setup-tips" type="checkbox" checked={settings.tips} onChange={(e) => updateSettings({ tips: e.target.checked })} />
+            <span>Teaching tips: explain the economics as things happen</span>
+          </label>
+        </div>
+        <footer className="setup-foot">
+          <button className="btn ghost" onClick={() => goto('title')}>
+            Back
+          </button>
+          <button className="btn primary big" onClick={start} disabled={!seats.some((s) => s.name.trim())}>
+            Start game
+          </button>
+        </footer>
+      </section>
+    </main>
+  );
+}

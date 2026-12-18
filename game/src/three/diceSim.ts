@@ -27,6 +27,8 @@ export interface Throw {
   pos: [number, number, number][][];
   rot: [number, number, number, number][][];
   seconds: number;
+  /** Moments a die struck something, in simulated seconds, with strength 0..1 (for sound). */
+  impacts: { t: number; strength: number }[];
 }
 
 export function simulateThrow(seed: number): Throw {
@@ -74,10 +76,21 @@ export function simulateThrow(seed: number): Throw {
     dice.push(b);
   }
 
-  const out: Throw = { pos: [], rot: [], seconds: 0 };
+  const out: Throw = { pos: [], rot: [], seconds: 0, impacts: [] };
   const dt = 1 / 120;
+  let time = 0;
+  let lastHit = -1;
+  for (const d of dice) {
+    d.addEventListener('collide', (ev: { contact: { getImpactVelocityAlongNormal(): number } }) => {
+      const v = Math.abs(ev.contact.getImpactVelocityAlongNormal());
+      if (v < 0.9 || time - lastHit < 0.035) return;
+      lastHit = time;
+      out.impacts.push({ t: time, strength: Math.min(1, v / 9) });
+    });
+  }
   for (let step = 0; step < 120 * 3.2; step++) {
     world.step(dt);
+    time += dt;
     if (step % 2 === 0) {
       out.pos.push(dice.map((d) => [d.position.x, d.position.y, d.position.z] as [number, number, number]));
       out.rot.push(dice.map((d) => [d.quaternion.x, d.quaternion.y, d.quaternion.z, d.quaternion.w] as [number, number, number, number]));

@@ -79,3 +79,23 @@ describe('rng', () => {
     expect(run().every((v) => v >= 0 && v < 1)).toBe(true);
   });
 });
+
+import { simulateThrow, topFace, toThreeQuat, faceFix } from '../src/three/diceSim';
+import { Quaternion } from 'three';
+
+describe('dice physics', () => {
+  it('records impacts inside the throw and can show any wanted face on top', () => {
+    const thr = simulateThrow(1234);
+    expect(thr.impacts.length).toBeGreaterThan(0);
+    for (const hit of thr.impacts) {
+      expect(hit.t).toBeGreaterThanOrEqual(0);
+      expect(hit.t).toBeLessThanOrEqual(thr.seconds + 0.05);
+    }
+    const last = toThreeQuat(thr.rot[thr.rot.length - 1][0]);
+    const landed = topFace(last);
+    for (let want = 1; want <= 6; want++) {
+      const shown = last.clone().multiply(faceFix(landed, want));
+      expect(topFace(new Quaternion().copy(shown))).toBe(want);
+    }
+  });
+});

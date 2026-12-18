@@ -19,6 +19,8 @@ export function Tokens() {
   );
 }
 
+/** Tokens read better from the overview a little larger than life. */
+const TOKEN_SCALE = 1.22;
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
 const a = new Vector3();
@@ -104,7 +106,8 @@ function Token({ id, kind, color }: { id: number; kind: TokenKind; color: string
 
     root.position.set(pos.current.x, pos.current.y + lift + bob, pos.current.z);
     root.rotation.y = heading.current;
-    root.scale.set(scale.current / Math.sqrt(stretch), scale.current * stretch, scale.current / Math.sqrt(stretch));
+    const k = scale.current * TOKEN_SCALE;
+    root.scale.set(k / Math.sqrt(stretch), k * stretch, k / Math.sqrt(stretch));
     root.visible = scale.current > 0.02;
     tokenWorld[id].copy(root.position);
 

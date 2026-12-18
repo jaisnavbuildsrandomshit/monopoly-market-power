@@ -520,11 +520,12 @@ export function shade(hex: string, amt: number): string {
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
 }
 
-export function buildAtlas(): CanvasTexture {
+export function buildAtlas(scale = 1): CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = ATLAS;
-  canvas.height = ATLAS;
+  canvas.width = ATLAS * scale;
+  canvas.height = ATLAS * scale;
   const c = canvas.getContext('2d')!;
+  c.scale(scale, scale);
   c.fillStyle = PAPER_B;
   c.fillRect(0, 0, ATLAS, ATLAS);
   for (let i = 0; i < 36; i++) drawTile(c, i);

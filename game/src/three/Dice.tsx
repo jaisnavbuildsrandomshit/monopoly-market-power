@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Group, Mesh, MeshPhysicalMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { sfx } from '../audio/sfx';
 import { useGame } from '../store/gameStore';
 import { AXES, DIE, FACE_ON_AXIS, faceFix, simulateThrow, topFace, toThreeQuat, type Throw } from './diceSim';
 import { SURFACE_Y } from './layout';
@@ -67,6 +68,9 @@ export function Dice() {
         const fix = [0, 1].map((k) => faceFix(topFace(toThreeQuat(thr.rot[last][k])), e.d[k]));
         anim.current = { id: play.id, thr, fix };
         settled.current = false;
+        // Clacks land exactly where the physics says a die hit something.
+        const playback = (play.dur * 0.86) / Math.max(0.001, thr.seconds);
+        for (const hit of thr.impacts.slice(0, 14)) sfx.play('clack', hit.t * playback, hit.strength);
       }
       const { thr, fix } = anim.current;
       const p = Math.max(0, Math.min(1, (st.now - play.start) / (play.dur * 1000) / 0.86));

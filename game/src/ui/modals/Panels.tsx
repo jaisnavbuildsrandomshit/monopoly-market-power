@@ -1,0 +1,279 @@
+import { useState } from 'react';
+import { PERSONALITIES } from '../../engine/ai';
+import { GROUP_IDS } from '../../engine/board';
+import { CONCEPT_IDS, CONCEPTS } from '../../engine/concepts';
+import { netWorth, ownsGroup } from '../../engine/engine';
+import type { GameState } from '../../engine/types';
+import { useGame, type Quality } from '../../store/gameStore';
+import { ShiftChart, WorthChart } from '../charts/Charts';
+import { money } from '../format';
+import { IconClose, TokenIcon } from '../icons';
+
+export function CodexPanel() {
+  const game = useGame((s) => s.game);
+  const focus = useGame((s) => s.codexFocus);
+  const openPanel = useGame((s) => s.openPanel);
+  const unlocked = new Set(game?.concepts ?? []);
+  const [open, setOpen] = useState<string | null>(focus ?? null);
+  const current = open ? CONCEPTS[open] : null;
+  return (
+    <aside className="side-panel codex" aria-label="Econ codex">
+      <header>
+        <div>
+          <span className="kicker">{game ? `${unlocked.size} of ${CONCEPT_IDS.length} met in this game` : `${CONCEPT_IDS.length} concepts`}</span>
+          <h3>Econ codex</h3>
+        </div>
+        <button className="icon-btn" onClick={() => openPanel(null)} aria-label="Close">
+          <IconClose />
+        </button>
+      </header>
+      {current && open ? (
+        <article className="concept">
+          <button className="link" onClick={() => setOpen(null)}>
+            All concepts
+          </button>
+          <h4>{current.title}</h4>
+          <p>{current.body}</p>
+          <p className="in-game">
+            <strong>In this game:</strong> {current.inGame}
+          </p>
+          {current.graph !== 'none' ? <ShiftChart kind={current.graph} height={200} /> : null}
+        </article>
+      ) : (
+        <ul className="concept-list">
+          {CONCEPT_IDS.map((id) => (
+            <li key={id}>
+              <button className={`concept-row ${unlocked.has(id) ? 'met' : ''}`} onClick={() => setOpen(id)}>
+                <span className="dot" aria-hidden />
+                {CONCEPTS[id].title}
+                {game && unlocked.has(id) ? <span className="met-tag">met</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  );
+}
+
+const QUALITIES: { id: Quality; label: string; note: string }[] = [
+  { id: 'ultra', label: 'Ultra', note: 'Full-resolution AO, 4K shadows' },
+  { id: 'high', label: 'High', note: 'Bloom, AO, reflections' },
+  { id: 'medium', label: 'Medium', note: 'Bloom, no AO' },
+  { id: 'low', label: 'Low', note: 'No post effects' },
+];
+
+export function SettingsPanel() {
+  const settings = useGame((s) => s.settings);
+  const update = useGame((s) => s.updateSettings);
+  const openPanel = useGame((s) => s.openPanel);
+  const quit = useGame((s) => s.quit);
+  const inGame = useGame((s) => !!s.game);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <aside className="side-panel settings" aria-label="Settings">
+      <header>
+        <h3>Settings</h3>
+        <button className="icon-btn" onClick={() => openPanel(null)} aria-label="Close">
+          <IconClose />
+        </button>
+      </header>
+      <fieldset className="segmented stack" aria-label="Graphics quality">
+        <legend>Graphics</legend>
+        {QUALITIES.map((q) => (
+          <label key={q.id} className={settings.quality === q.id ? 'on' : ''}>
+            <input type="radio" name="quality" id={`quality-${q.id}`} checked={settings.quality === q.id} onChange={() => update({ quality: q.id, autoQuality: false })} />
+            <strong>{q.label}</strong>
+            <span>{q.note}</span>
+          </label>
+        ))}
+      </fieldset>
+      <label className="toggle">
+        <input id="set-auto" type="checkbox" checked={settings.autoQuality} onChange={(e) => update({ autoQuality: e.target.checked })} />
+        <span>Lower the quality automatically if frames drop</span>
+      </label>
+      <fieldset className="segmented" aria-label="Speed">
+        <legend>Animation speed</legend>
+        {[1, 2, 4].map((v) => (
+          <label key={v} className={settings.speed === v ? 'on' : ''}>
+            <input type="radio" name="speed" id={`speed-${v}`} checked={settings.speed === v} onChange={() => update({ speed: v })} />
+            <strong>{v}×</strong>
+          </label>
+        ))}
+      </fieldset>
+      <label className="toggle">
+        <input id="set-sound" type="checkbox" checked={settings.sound} onChange={(e) => update({ sound: e.target.checked })} />
+        <span>Sound effects</span>
+      </label>
+      <label className="toggle">
+        <input id="set-music" type="checkbox" checked={settings.music} onChange={(e) => update({ music: e.target.checked })} />
+        <span>Lounge music</span>
+      </label>
+      <label className="toggle">
+        <input id="set-ambience" type="checkbox" checked={settings.ambience} onChange={(e) => update({ ambience: e.target.checked })} />
+        <span>Rooftop ambience</span>
+      </label>
+      <div className="volumes">
+        {(
+          [
+            ['master', 'Master volume'],
+            ['effects', 'Effects'],
+            ['music', 'Music'],
+            ['ambience', 'Ambience'],
+          ] as const
+        ).map(([key, label]) => (
+          <label key={key} className="field slider-field">
+            <span>
+              {label} {Math.round(settings.volumes[key] * 100)}%
+            </span>
+            <input
+              id={`vol-${key}`}
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.volumes[key]}
+              onChange={(e) => update({ volumes: { ...settings.volumes, [key]: Number(e.target.value) } })}
+            />
+          </label>
+        ))}
+      </div>
+      <label className="toggle">
+        <input id="set-tips" type="checkbox" checked={settings.tips} onChange={(e) => update({ tips: e.target.checked })} />
+        <span>Teaching tips</span>
+      </label>
+      <label className="toggle">
+        <input id="set-motion" type="checkbox" checked={settings.reduceMotion} onChange={(e) => update({ reduceMotion: e.target.checked })} />
+        <span>Reduce motion</span>
+      </label>
+      {inGame ? (
+        confirm ? (
+          <button className="btn danger" onClick={quit}>
+            Leave the game (it stays saved)
+          </button>
+        ) : (
+          <button className="btn ghost" onClick={() => setConfirm(true)}>
+            Quit to title
+          </button>
+        )
+      ) : null}
+    </aside>
+  );
+}
+
+export function HelpPanel() {
+  const openPanel = useGame((s) => s.openPanel);
+  return (
+    <aside className="side-panel help" aria-label="How to play">
+      <header>
+        <h3>How to play</h3>
+        <button className="icon-btn" onClick={() => openPanel(null)} aria-label="Close">
+          <IconClose />
+        </button>
+      </header>
+      <ol className="steps">
+        <li>
+          <strong>Roll and move.</strong> Doubles roll again; three doubles in a row send you to Antitrust Court.
+        </li>
+        <li>
+          <strong>Buy firms or auction them.</strong> Decline a purchase and everyone submits one sealed bid. The winner pays the second-highest bid.
+        </li>
+        <li>
+          <strong>Market structure sets prices.</strong> While any firm in an industry is unowned, rent stays at the competitive price. Split an industry with rivals and you are an oligopoly: collude or compete. Own all of it and you are a monopoly.
+        </li>
+        <li>
+          <strong>Monopolies set their price</strong> on a live demand curve. Profit from the wider market peaks where marginal revenue equals marginal cost; pricing higher squeezes rivals but loses profit and builds regulatory heat.
+        </li>
+        <li>
+          <strong>Build plants</strong> on monopolies to raise rent. Each plant has upkeep at payday, and after the third, returns diminish.
+        </li>
+        <li>
+          <strong>Payday</strong> at Opening Bell: $200 wage plus economic profit, minus upkeep. Open markets earn zero economic profit.
+        </li>
+        <li>
+          <strong>Mind the regulator.</strong> At 100 heat you are fined, sent to court and put under a consent decree.
+        </li>
+        <li>
+          <strong>Win</strong> by being the last firm standing, or the richest when the final round ends.
+        </li>
+      </ol>
+      <p className="note">Keys: Space rolls or ends your turn, B buys, A sends to auction, Esc closes a panel, C opens the codex.</p>
+    </aside>
+  );
+}
+
+function awards(game: GameState) {
+  const live = game.players;
+  const top = (score: (p: GameState['players'][number]) => number, min = 1) => {
+    const best = [...live].sort((a, b) => score(b) - score(a))[0];
+    return best && score(best) >= min ? best : null;
+  };
+  const list: { title: string; who: GameState['players'][number] | null; why: string }[] = [
+    { title: 'Monopolist', who: top((p) => GROUP_IDS.filter((g) => ownsGroup(game, p.id, g)).length), why: 'Most industries controlled at the end' },
+    { title: 'Cartel breaker', who: top((p) => p.stats.defections), why: 'Undercut colluding rivals most often' },
+    { title: 'Deadweight champion', who: top((p) => p.stats.dwl, 5), why: 'Destroyed the most surplus with high prices' },
+    { title: 'Public spirit', who: top((p) => p.stats.taxesPaid, 50), why: 'Paid the most into the Public Fund' },
+  ];
+  return list.filter((a) => a.who);
+}
+
+export function GameOver({ game }: { game: GameState }) {
+  const quit = useGame((s) => s.quit);
+  const goto = useGame((s) => s.goto);
+  const openPanel = useGame((s) => s.openPanel);
+  const ranked = [...game.players].sort((a, b) => netWorth(game, b.id) - netWorth(game, a.id) || Number(a.bankrupt) - Number(b.bankrupt));
+  const winner = game.winner !== null ? game.players[game.winner] : ranked[0];
+  const reason = [...game.log].reverse().find((l) => l.text.includes('wins'))?.text ?? '';
+  return (
+    <div className="modal-backdrop">
+      <section className="modal wide gameover" role="dialog" aria-modal="true" aria-labelledby="go-title" style={{ ['--tone' as string]: winner.color }}>
+        <span className="kicker">Game over · round {Math.min(game.round, game.maxRounds ?? game.round)}</span>
+        <h2 id="go-title">
+          <TokenIcon kind={winner.token} size={30} /> {winner.name} wins
+        </h2>
+        <p>{reason}</p>
+        <ol className="standings">
+          {ranked.map((p, k) => (
+            <li key={p.id} style={{ ['--pc' as string]: p.color }}>
+              <span className="rank">{k + 1}</span>
+              <TokenIcon kind={p.token} size={20} />
+              <strong>{p.name}</strong>
+              <span className="who">{p.bot ? PERSONALITIES[p.bot].title : 'Person'}</span>
+              <span className="worth">{p.bankrupt ? 'Bankrupt' : money(netWorth(game, p.id))}</span>
+            </li>
+          ))}
+        </ol>
+        <WorthChart series={game.players.map((p) => ({ name: p.name, color: p.color, values: [p.history[0] ?? 1500, ...p.history] }))} />
+        <div className="awards">
+          {awards(game).map((a) => (
+            <div key={a.title} className="award" style={{ ['--pc' as string]: a.who!.color }}>
+              <span>{a.title}</span>
+              <strong>{a.who!.name}</strong>
+              <p>{a.why}</p>
+            </div>
+          ))}
+        </div>
+        <p className="note">
+          You met {game.concepts.length} of {CONCEPT_IDS.length} economics concepts this game.{' '}
+          <button className="link" onClick={() => openPanel('codex')}>
+            Review them in the codex
+          </button>
+        </p>
+        <div className="modal-actions">
+          <button className="btn" onClick={quit}>
+            Title screen
+          </button>
+          <button
+            className="btn primary"
+            onClick={() => {
+              quit();
+              goto('setup');
+            }}
+          >
+            Play again
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
