@@ -1,0 +1,141 @@
+import { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Color, type Group, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial, Vector3 } from 'three';
+import type { TokenKind } from '../engine/types';
+import { useGame } from '../store/gameStore';
+import { tokenWorld } from './CameraRig';
+import { POSES, tokenSpot } from './layout';
+import { makeToken } from './tokenModels';
+
+export function Tokens() {
+  const players = useGame((s) => s.game?.players);
+  if (!players) return null;
+  return (
+    <>
+      {players.map((p) => (
+        <Token key={`${p.id}-${p.token}-${p.color}`} id={p.id} kind={p.token} color={p.color} />
+      ))}
+    </>
+  );
+}
+
+const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+const a = new Vector3();
+const b = new Vector3();
+const dir = new Vector3();
+
+function slotOf(id: number, at: number): number {
+  const st = useGame.getState();
+  const g = st.game!;
+  const here = g.players.filter((p) => !p.bankrupt && st.visual.pos[p.id] === at).map((p) => p.id);
+  return Math.max(0, here.indexOf(id));
+}
+
+function Token({ id, kind, color }: { id: number; kind: TokenKind; color: string }) {
+  const object = useMemo(() => makeToken(kind, color), [kind, color]);
+  const ref = useRef<Group>(null);
+  const shock = useRef<Mesh>(null);
+  const pos = useRef<Vector3 | null>(null);
+  const heading = useRef(0);
+  const lastHop = useRef(-1);
+  const landedAt = useRef(-10);
+  const scale = useRef(1);
+  const glow = useMemo(() => new Color(color), [color]);
+
+  useFrame((state, dt) => {
+    const st = useGame.getState();
+    const g = st.game;
+    const root = ref.current;
+    if (!g || !root) return;
+    const me = g.players[id];
+    const at = st.visual.pos[id] ?? 0;
+    const rest = tokenSpot(at, slotOf(id, at));
+    if (!pos.current) pos.current = rest.clone();
+
+    let lift = 0;
+    let stretch = 1;
+    let wantHeading = Math.atan2(POSES[at].inward[0], POSES[at].inward[1]);
+    const play = st.playing;
+    const moving = play && play.event.t === 'move' && play.event.player === id ? play.event : null;
+
+    if (moving && play) {
+      const p = clamp01((st.now - play.start) / (play.dur * 1000));
+      if (moving.kind === 'jump') {
+        a.copy(rest);
+        b.copy(tokenSpot(moving.path[moving.path.length - 1], 0));
+        pos.current.lerpVectors(a, b, easeInOut(p));
+        lift = 7 * 4 * p * (1 - p);
+        heading.current += dt * 9;
+        wantHeading = heading.current;
+      } else {
+        const n = moving.path.length;
+        const f = Math.min(n - 1e-4, p * n);
+        const k = Math.floor(f);
+        const t = f - k;
+        if (k !== lastHop.current) {
+          if (lastHop.current >= 0) landedAt.current = state.clock.elapsedTime;
+          lastHop.current = k;
+        }
+        a.copy(k === 0 ? rest : tokenSpot(moving.path[k - 1], 0));
+        b.copy(tokenSpot(moving.path[k], 0));
+        pos.current.lerpVectors(a, b, easeInOut(t));
+        lift = 0.95 * 4 * t * (1 - t);
+        stretch = 1 + 0.22 * Math.sin(Math.PI * t) - (t > 0.85 ? (t - 0.85) * 1.4 : 0);
+        dir.subVectors(b, a);
+        if (dir.lengthSq() > 1e-4) wantHeading = Math.atan2(dir.x, dir.z);
+      }
+    } else {
+      if (lastHop.current >= 0) {
+        landedAt.current = state.clock.elapsedTime;
+        lastHop.current = -1;
+      }
+      pos.current.lerp(rest, 1 - Math.exp(-dt * 9));
+    }
+
+    // Smooth heading.
+    let dh = wantHeading - heading.current;
+    dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    heading.current += dh * Math.min(1, dt * 10);
+
+    const active = g.current === id && g.phase !== 'gameOver';
+    const bob = active && !moving ? Math.sin(state.clock.elapsedTime * 2.4) * 0.06 + 0.08 : 0;
+    scale.current += ((me.bankrupt ? 0 : 1) - scale.current) * Math.min(1, dt * 4);
+
+    root.position.set(pos.current.x, pos.current.y + lift + bob, pos.current.z);
+    root.rotation.y = heading.current;
+    root.scale.set(scale.current / Math.sqrt(stretch), scale.current * stretch, scale.current / Math.sqrt(stretch));
+    root.visible = scale.current > 0.02;
+    tokenWorld[id].copy(root.position);
+
+    const ring = root.getObjectByName('ring') as Mesh | undefined;
+    if (ring) {
+      const mat = ring.material as MeshStandardMaterial;
+      mat.emissive.copy(glow);
+      mat.emissiveIntensity = active ? 3.2 + Math.sin(state.clock.elapsedTime * 5) * 1.2 : 1.4;
+    }
+
+    // Landing shockwave.
+    const s = shock.current;
+    if (s) {
+      const age = state.clock.elapsedTime - landedAt.current;
+      s.visible = age < 0.45;
+      if (s.visible) {
+        s.position.set(pos.current.x, pos.current.y + 0.02, pos.current.z);
+        const k = 0.4 + age * 4.2;
+        s.scale.set(k, k, k);
+        (s.material as MeshBasicMaterial).opacity = 0.75 * (1 - age / 0.45);
+      }
+    }
+  });
+
+  return (
+    <>
+      <primitive ref={ref} object={object} />
+      <mesh ref={shock} rotation-x={-Math.PI / 2} visible={false}>
+        <ringGeometry args={[0.42, 0.5, 48]} />
+        <meshBasicMaterial color={glow.clone().multiplyScalar(2.5)} transparent opacity={0} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </>
+  );
+}

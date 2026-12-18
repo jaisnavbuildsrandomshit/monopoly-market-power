@@ -1,0 +1,93 @@
+import { Vector3 } from 'three';
+
+// Board geometry. Origin at the centre, board surface at y = 0.
+// 36 spaces, start corner at bottom-right (+x, +z), play runs clockwise as seen from above
+// the bottom edge (toward −x first).
+
+export const BOARD = 26;
+export const CORNER = 3.4;
+export const TILE_W = 2.4;
+export const TILE_D = 3.4;
+export const HALF = BOARD / 2;
+export const RING = HALF - CORNER / 2; // 11.3: centre line of the tile ring
+export const INNER = HALF - CORNER; // 9.6: inner edge of the tile ring
+export const SURFACE_Y = 0.07;
+
+export interface SpacePose {
+  /** Tile centre on the board surface. */
+  x: number;
+  z: number;
+  /** Rotation about Y so that local −z points toward the board centre. */
+  rotY: number;
+  /** Unit vector along the edge (direction of play) and toward the centre. */
+  along: [number, number];
+  inward: [number, number];
+  corner: boolean;
+  w: number;
+  d: number;
+}
+
+const SIDE_ROT = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
+const SIDE_ALONG: [number, number][] = [
+  [-1, 0],
+  [0, -1],
+  [1, 0],
+  [0, 1],
+];
+const SIDE_IN: [number, number][] = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+];
+const CORNER_POS: [number, number][] = [
+  [RING, RING],
+  [-RING, RING],
+  [-RING, -RING],
+  [RING, -RING],
+];
+
+export function spacePose(i: number): SpacePose {
+  const side = Math.floor(i / 9) % 4;
+  const k = i % 9;
+  const [cx, cz] = CORNER_POS[side];
+  const along = SIDE_ALONG[side];
+  const inward = SIDE_IN[side];
+  if (k === 0) return { x: cx, z: cz, rotY: SIDE_ROT[side], along, inward, corner: true, w: CORNER, d: CORNER };
+  const offset = CORNER / 2 + (k - 0.5) * TILE_W;
+  return {
+    x: cx + along[0] * offset,
+    z: cz + along[1] * offset,
+    rotY: SIDE_ROT[side],
+    along,
+    inward,
+    corner: false,
+    w: TILE_W,
+    d: TILE_D,
+  };
+}
+
+export const POSES = Array.from({ length: 36 }, (_, i) => spacePose(i));
+
+/** A point on tile i in tile coordinates: u along the edge, n toward the centre (both in world units). */
+export function onTile(i: number, u: number, n: number, y = SURFACE_Y): Vector3 {
+  const p = POSES[i];
+  return new Vector3(p.x + p.along[0] * u + p.inward[0] * n, y, p.z + p.along[1] * u + p.inward[1] * n);
+}
+
+/** Where token `slot` (0–3) stands on space i: the outer half of the tile, a 2×2 grid. */
+export function tokenSpot(i: number, slot: number): Vector3 {
+  const p = POSES[i];
+  const u = (slot % 2 === 0 ? -1 : 1) * (p.corner ? 0.62 : 0.5);
+  const n = p.corner ? (slot < 2 ? 0.55 : -0.45) : slot < 2 ? -0.35 : -1.1;
+  return onTile(i, u, n);
+}
+
+/** Where plant k (0–3) of a level 1–4 firm stands, or the flagship (k = −1), on the inner band. */
+export function plantSpot(i: number, k: number): Vector3 {
+  if (k < 0) return onTile(i, 0, 1.1);
+  return onTile(i, -0.75 + k * 0.5, 1.15);
+}
+
+export const BANK_SPOT = new Vector3(7.9, 0.9, 7.7);
+export const FUND_SPOT = new Vector3(-7.9, 0.4, 7.7);

@@ -11,6 +11,8 @@ export default defineConfig({
     emptyOutDir: true,
     assetsDir: 'assets',
     chunkSizeWarningLimit: 4000,
+    // Inline fonts as data URLs: the artifact page may not fetch fonts from its own files.
+    assetsInlineLimit: (file: string) => (file.endsWith('.woff2') ? true : undefined),
   },
   test: {
     include: ['tests/**/*.test.ts'],

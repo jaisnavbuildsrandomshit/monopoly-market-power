@@ -1,0 +1,5 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+html, body, #root { height: 100%; margin: 0; overflow: hidden; background: #0b1a17; }
+.app { position: fixed; inset: 0; }
+.stage { position: absolute !important; inset: 0; }
