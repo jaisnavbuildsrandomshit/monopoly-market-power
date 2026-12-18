@@ -24,7 +24,6 @@ Ground rules for every pass:
   - Red aviation lights blink on the tallest roofs; the fantasy sparkles over the table are gone.
   - Depth of field on high and ultra focuses where you look: the board stays sharp and the city
     turns to soft window bokeh.
-
 - **Pass 2: surfaces under the gaze.** A generator for micro-surface maps (`game/src/three/surfaces.ts`):
   - The printed tiles get a linen-finish emboss, paper smudges and orange peel in their coat.
   - The emerald lacquer gets handling smudges, polishing swirls in its clear coat and orange peel.
@@ -34,14 +33,19 @@ Ground rules for every pass:
     Its lid no longer spins and its label is printed foil instead of glowing.
   - Dice pips are gold leaf instead of glowing.
 
+- **Pass 3: an occupied table.** Every player's place (`game/src/three/Seats.tsx`) has:
+  - A folded tent card with their name and title, printed on both sides in their colour, so
+    opponents' names read from across the table.
+  - A porcelain coffee cup on a gold-rimmed saucer. Your own cup sits blurred in the foreground.
+  - Chairs were left out on purpose: at this table's miniature scale they would tower over the board
+    and hide the skyline.
+
 ## Next, in priority order
 
-1. **Seats.** Brass name plaques at each player's place with engraved names, and chair backs at the
-   opponents' seats so the table feels occupied in first person.
-2. **Light.** Low sun shafts through the skyline, a warmer key with a cooler fill, and contact
+1. **Light.** Low sun shafts through the skyline, a warmer key with a cooler fill, and contact
    shadows under tokens, cards and cash stacks.
-3. **Tokens and dice.** Micro-bevels, roughness variation (fingerprints) on metal, engraved pips.
-4. **Money.** Paper fibre, edge wear, and stacks with slight disorder.
-5. **Camera.** Eye adaptation when looking at the bright sky, and lens dirt on bloom (ultra only).
-6. **Sky.** Layered clouds with a sunset rim light, plus stars and a moon at blue hour.
-7. **Performance.** Measure each pass on low and medium; phones should hold 30+ fps.
+2. **Tokens and dice.** Micro-bevels, roughness variation (fingerprints) on metal, engraved pips.
+3. **Money.** Paper fibre, edge wear, and stacks with slight disorder.
+4. **Camera.** Eye adaptation when looking at the bright sky, and lens dirt on bloom (ultra only).
+5. **Sky.** Layered clouds with a sunset rim light, plus stars and a moon at blue hour.
+6. **Performance.** Measure each pass on low and medium; phones should hold 30+ fps.

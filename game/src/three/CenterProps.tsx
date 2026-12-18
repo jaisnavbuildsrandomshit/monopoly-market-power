@@ -36,7 +36,7 @@ function glassMaterial(side: Side) {
   return m;
 }
 
-function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
+export function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -48,7 +48,7 @@ function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => 
   return t;
 }
 
-function useFontsReady() {
+export function useFontsReady() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;

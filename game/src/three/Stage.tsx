@@ -12,6 +12,7 @@ import { Coins } from './Coins';
 import { Confetti } from './Confetti';
 import { Money } from './Money';
 import { Dice } from './Dice';
+import { Seats } from './Seats';
 import { Effects } from './Effects';
 import { buildAtlas } from './tileAtlas';
 import { Tokens } from './Tokens';
@@ -74,6 +75,7 @@ export function Stage() {
         <Dice />
         <Coins />
         <Money />
+        <Seats />
         <Confetti />
         <Effects />
       </Suspense>
