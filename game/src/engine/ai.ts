@@ -156,7 +156,7 @@ function manage(s: GameState, me: Player, afterRoll: boolean): Action | null {
       const target = targetPrice(g, me, pers);
       if (Math.abs(s.groups[g].price - target) > 0.02) return { type: 'SET_PRICE', group: g, price: target };
     }
-    if (structureOf(s, g) === 'oligopoly' && ownersOf(s, g).includes(me.id)) {
+    if (!s.simple && structureOf(s, g) === 'oligopoly' && ownersOf(s, g).includes(me.id)) {
       const want = cartelChoice(s, g, me, pers);
       if (strategyOf(s, g, me.id) !== want || s.groups[g].strategy[me.id] === undefined) {
         return { type: 'SET_STRATEGY', group: g, strategy: want };

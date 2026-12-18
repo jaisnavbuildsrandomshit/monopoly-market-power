@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CanvasTexture, CylinderGeometry, InstancedMesh, MeshPhysicalMaterial, Object3D, SRGBColorSpace, type Group } from 'three';
+import { CanvasTexture, CylinderGeometry, InstancedMesh, Object3D, SRGBColorSpace, type Group } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FONTS_READY } from '../fonts';
 import { useGame } from '../store/gameStore';
 import { BANK_SPOT, FUND_SPOT, SURFACE_Y } from './layout';
+import { toon, toonRamp } from './toon';
 import { drawIcon } from './tileAtlas';
 
 function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -121,7 +122,7 @@ function Vault() {
   const ref = useRef<InstancedMesh>(null);
   const pile = useRef(0);
   const coinGeo = useMemo(() => new CylinderGeometry(0.22, 0.22, 0.06, 20), []);
-  const coinMat = useMemo(() => new MeshPhysicalMaterial({ color: '#f3c04f', metalness: 1, roughness: 0.2, emissive: '#5a3a00', emissiveIntensity: 0.4 }), []);
+  const coinMat = useMemo(() => toon('#ffd23f'), []);
   const dummy = useMemo(() => new Object3D(), []);
   const lid = useRef<Group>(null);
   const ready = useFontsReady();
@@ -166,17 +167,17 @@ function Vault() {
     <group position={[FUND_SPOT.x, SURFACE_Y, FUND_SPOT.z]}>
       <mesh position={[0, 0.06, 0]} receiveShadow castShadow>
         <cylinderGeometry args={[1.12, 1.2, 0.12, 48]} />
-        <meshPhysicalMaterial color="#c99a46" metalness={1} roughness={0.25} />
+        <meshToonMaterial color="#ffc94a" gradientMap={toonRamp()} />
       </mesh>
       <instancedMesh ref={ref} args={[coinGeo, coinMat, 120]} castShadow />
       <mesh position={[0, 1.0, 0]}>
         <cylinderGeometry args={[1.0, 1.0, 1.8, 48, 1, true]} />
-        <meshPhysicalMaterial color="#dff4ff" roughness={0.08} metalness={0.1} transparent opacity={0.22} envMapIntensity={2.2} depthWrite={false} />
+        <meshToonMaterial color="#d7f3ff" gradientMap={toonRamp()} transparent opacity={0.35} depthWrite={false} />
       </mesh>
       <group ref={lid} position={[0, 1.95, 0]}>
         <mesh castShadow>
           <cylinderGeometry args={[1.08, 1.08, 0.12, 48]} />
-          <meshPhysicalMaterial color="#c99a46" metalness={1} roughness={0.25} />
+          <meshToonMaterial color="#ffc94a" gradientMap={toonRamp()} />
         </mesh>
       </group>
       {label ? (
@@ -202,7 +203,7 @@ function Bank() {
     <group position={[BANK_SPOT.x, SURFACE_Y, BANK_SPOT.z]} rotation-y={-0.6}>
       {bars.map(([x, y, z, r], k) => (
         <mesh key={k} geometry={geo} position={[x, y, z]} rotation-y={r} castShadow receiveShadow>
-          <meshPhysicalMaterial color="#f3c04f" metalness={1} roughness={0.2} clearcoat={0.5} clearcoatRoughness={0.2} />
+          <meshToonMaterial color="#ffc94a" gradientMap={toonRamp()} />
         </mesh>
       ))}
     </group>

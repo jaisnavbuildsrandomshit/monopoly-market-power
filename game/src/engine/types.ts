@@ -162,6 +162,8 @@ export interface GameState {
   winner: number | null;
   turn: number;
   tips: boolean;
+  /** Simple rules: no regulatory heat or antitrust raids, no cartel choices. */
+  simple?: boolean;
   /** Test hook: forced dice, consumed in order. */
   forcedDice: [number, number][];
 }
@@ -180,6 +182,7 @@ export interface GameConfig {
   tips?: boolean;
   startCash?: number;
   dice?: [number, number][];
+  simple?: boolean;
 }
 
 export type Action =

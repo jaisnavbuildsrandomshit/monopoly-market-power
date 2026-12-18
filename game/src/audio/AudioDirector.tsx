@@ -61,12 +61,13 @@ export function AudioDirector() {
             break;
           case 'move':
             if (e.kind === 'walk') {
-              e.path.forEach((_, k) => sfx.play('hop', 0.12 / speed + ((k + 1) * HOP_SECONDS) / speed - 0.05));
+              e.path.forEach((_, k) => sfx.play('boing', 0.12 / speed + ((k + 1) * HOP_SECONDS) / speed - 0.12));
+              if (e.path.length >= 7) sfx.play('slide', 0.05);
               sfx.play('land', 0.12 / speed + (e.path.length * HOP_SECONDS) / speed);
             } else sfx.play('siren');
             break;
           case 'pay':
-            if (e.amount > 0) sfx.play('paper');
+            if (e.amount > 0) sfx.play(e.reason.startsWith('Rent') ? 'bonk' : 'paper');
             break;
           case 'buy':
             sfx.play('buy');

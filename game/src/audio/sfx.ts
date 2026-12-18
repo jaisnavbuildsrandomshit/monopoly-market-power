@@ -26,7 +26,10 @@ export type SfxName =
   | 'payday'
   | 'trombone'
   | 'turn'
-  | 'heartbeat';
+  | 'heartbeat'
+  | 'boing'
+  | 'slide'
+  | 'bonk';
 
 export interface Volumes {
   master: number;
@@ -265,6 +268,14 @@ const VOICES: Record<SfxName, (t: number, s: number) => void> = {
   trombone: (t) => {
     const notes = [392, 370, 349, 330];
     notes.forEach((f, k) => tone(f, t + k * 0.42, k === 3 ? 1.3 : 0.4, { gain: 0.09, type: 'sawtooth', vibrato: k === 3 ? 9 : 0, to: k === 3 ? 300 : undefined }));
+  },
+  boing: (t) => {
+    tone(r(180, 230), t, 0.22, { gain: 0.07, type: 'sine', to: r(420, 520), vibrato: 18 });
+  },
+  slide: (t) => tone(420, t, 0.55, { gain: 0.05, type: 'sine', to: 1250, vibrato: 6 }),
+  bonk: (t) => {
+    tone(520, t, 0.09, { gain: 0.12, type: 'square', to: 300 });
+    tone(880, t, 0.05, { gain: 0.05, type: 'triangle' });
   },
   heartbeat: (t) => {
     tone(62, t, 0.15, { gain: 0.25, to: 45 });

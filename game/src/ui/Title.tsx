@@ -20,7 +20,7 @@ export function Title() {
     <main className="title-screen">
       <div className="title-card">
         <h1 className="wordmark">Market Power</h1>
-        <p className="tagline">A property-trading game where every rule is microeconomics. Buy firms, set prices on a live demand curve, form cartels and stay one step ahead of the regulator.</p>
+        <p className="tagline">Buy firms, set your prices and outsmart your rivals. A board game about how markets really work.</p>
         <div className="title-actions">
           <button
             className="btn primary big"
@@ -90,6 +90,7 @@ export function Setup() {
   const updateSettings = useGame((s) => s.updateSettings);
   const [seats, setSeats] = useState<Seat[]>(DEFAULT_SEATS);
   const [length, setLength] = useState(1);
+  const [simple, setSimple] = useState(true);
   const nextKey = useMemo(() => ({ n: 10 }), []);
 
   const update = (key: number, patch: Partial<Seat>) => setSeats((all) => all.map((s) => (s.key === key ? { ...s, ...patch } : s)));
@@ -109,6 +110,7 @@ export function Setup() {
       seats: seats.map(({ name, color, token, bot }, k) => ({ name: name.trim() || `Player ${k + 1}`, color, token, bot })),
       maxRounds: LENGTHS[length].rounds,
       tips: settings.tips,
+      simple,
     });
   };
 
@@ -208,8 +210,12 @@ export function Setup() {
             ))}
           </fieldset>
           <label className="toggle">
+            <input id="setup-simple" type="checkbox" checked={simple} onChange={(e) => setSimple(e.target.checked)} />
+            <span>Simple rules (no regulator, no cartels). Turn off for the full economics game.</span>
+          </label>
+          <label className="toggle">
             <input id="setup-tips" type="checkbox" checked={settings.tips} onChange={(e) => updateSettings({ tips: e.target.checked })} />
-            <span>Teaching tips: explain the economics as things happen</span>
+            <span>Explain the economics as things happen</span>
           </label>
         </div>
         <footer className="setup-foot">

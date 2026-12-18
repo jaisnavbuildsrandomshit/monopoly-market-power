@@ -355,7 +355,8 @@ function beginEvent(e: GameEvent, now: number) {
     default:
       break;
   }
-  if (st.settings.tips && st.game) {
+  // Simple rules keep the screen calm: only new-concept cards, no running commentary.
+  if (st.settings.tips && st.game && !st.game.simple) {
     const text = insightFor(e, st.game);
     if (text) st.toast({ kind: 'insight', title: 'Economics', text, ttl: 7000 });
   }

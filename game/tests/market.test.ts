@@ -152,3 +152,29 @@ describe('regulatory heat', () => {
     expect(effectivePi(state, 'health')).toBe(1);
   });
 });
+
+describe('simple rules', () => {
+  it('never builds regulatory heat or triggers antitrust', () => {
+    const s = edit(own(newGame([], { simple: true }, 2), 0, 15, 16, 17), (x) => {
+      x.current = 1;
+      x.phase = 'postRoll';
+      x.players[0].heat = 98;
+      x.groups.health.price = 3.2;
+    });
+    const { state } = act(s, { type: 'END_TURN' });
+    expect(state.players[0].inCourt).toBe(false);
+    expect(state.players[0].heat).toBeLessThan(100);
+  });
+
+  it('has no cartel choices', () => {
+    const s = edit(own(own(newGame([], { simple: true }), 0, 6, 7), 1, 8), (x) => (x.phase = 'postRoll'));
+    expect(applyAction(s, { type: 'SET_STRATEGY', group: 'coffee', strategy: 'collude' }).error).toBeTruthy();
+  });
+
+  it('leaves the heat cards out of the policy deck', () => {
+    const s = newGame([], { simple: true });
+    expect(s.decks.policy.order).toHaveLength(12);
+    expect(s.decks.policy.order).not.toContain('antitrust-probe');
+    expect(s.decks.policy.order).not.toContain('deregulation');
+  });
+});

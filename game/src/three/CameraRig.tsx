@@ -16,13 +16,13 @@ const tmpB = new Vector3();
 
 function overview(aspect: number): Shot {
   const portrait = aspect < 1;
-  const dist = portrait ? 52 + (1 - aspect) * 30 : aspect < 1.4 ? 42 : 37;
-  const tilt = portrait ? 0.95 : 0.8; // radians from vertical
+  const dist = portrait ? 54 + (1 - aspect) * 30 : aspect < 1.4 ? 43 : 38;
+  const tilt = portrait ? 0.9 : 0.98; // radians from vertical: low enough to see sky and islands
   // On wide screens the player cards cover the left edge, so slide the board right.
   const shift = aspect > 1.3 ? -3.4 : 0;
   return {
     pos: new Vector3(shift, Math.cos(tilt) * dist, Math.sin(tilt) * dist + 1.5),
-    look: new Vector3(shift, -0.5, portrait ? 0.5 : 2.6),
+    look: new Vector3(shift, portrait ? -0.5 : 1.5, portrait ? 0.5 : 1.2),
   };
 }
 

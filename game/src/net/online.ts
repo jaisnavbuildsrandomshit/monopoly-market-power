@@ -92,6 +92,7 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
     useGame.getState().newGame({
       seats: playing.map((s) => ({ name: s.name, color: s.color, token: s.token, bot: s.kind === 'bot' ? s.bot ?? 'ada' : null })),
       maxRounds,
+      simple: true,
     });
     const game = useGame.getState().game!;
     for (const [k, peer] of seatPeer) hostNet.send(peer, { t: 'start', game, you: k });

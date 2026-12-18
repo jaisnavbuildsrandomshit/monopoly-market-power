@@ -69,6 +69,9 @@ const emptyStats = (): PlayerStats => ({
   trades: 0,
 });
 
+/** Cards that only make sense with regulatory heat, left out of simple-rules games. */
+const SIMPLE_SKIPS = new Set(['antitrust-probe', 'deregulation']);
+
 export function createGame(cfg: GameConfig): GameState {
   if (cfg.seats.length < 2 || cfg.seats.length > 4) throw new Error('Market Power needs 2 to 4 seats');
   const seed = (cfg.seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0;
@@ -118,10 +121,12 @@ export function createGame(cfg: GameConfig): GameState {
     winner: null,
     turn: 1,
     tips: cfg.tips ?? true,
+    simple: cfg.simple ?? false,
     forcedDice: cfg.dice ? cfg.dice.map((d) => [d[0], d[1]] as [number, number]) : [],
   };
   for (const d of ['shock', 'policy'] as const) {
-    [s.decks[d].order, s.rng] = shuffled(s.rng, deckIds(d));
+    const ids = deckIds(d).filter((id) => !(s.simple && SIMPLE_SKIPS.has(id)));
+    [s.decks[d].order, s.rng] = shuffled(s.rng, ids);
   }
   return s;
 }
@@ -574,6 +579,7 @@ function startTurn(ctx: Ctx) {
   const { s } = ctx;
   const me = s.players[s.current];
   if (me.decree > 0) me.decree -= 1;
+  if (s.simple) return; // no regulator in simple rules
   const gain = heatGain(s, me.id);
   const before = me.heat;
   me.heat = Math.max(0, Math.round((me.heat + gain - HEAT_DECAY) * 10) / 10);
@@ -586,6 +592,7 @@ export const HEAT_DECAY = 4;
 export const HEAT_CARTEL = 6;
 
 export function heatGain(s: GameState, player: number): number {
+  if (s.simple) return 0;
   let gain = 0;
   for (const g of GROUP_IDS) {
     const st = structureOf(s, g);
@@ -993,6 +1000,7 @@ function setPrice(ctx: Ctx, g: GroupId, price: number): string | void {
 
 function setStrategy(ctx: Ctx, g: GroupId, strategy: Strategy): string | void {
   const { s } = ctx;
+  if (s.simple) return 'Cartels are switched off in simple rules.';
   if (!['preRoll', 'postRoll'].includes(s.phase)) return 'Choose a strategy on your turn.';
   if (!GROUPS[g] || structureOf(s, g) !== 'oligopoly' || !ownersOf(s, g).includes(s.current)) {
     return 'Strategies apply to oligopolies you are part of.';

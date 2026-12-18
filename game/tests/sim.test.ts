@@ -92,3 +92,13 @@ describe('simulation', () => {
     expect(bankruptcies).toBeGreaterThan(20);
   }, 120000);
 });
+
+describe('simple rules simulation', () => {
+  it('50 seeded simple-rules bot games finish', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const { state } = playBotGame(seed, ['ada', 'rex', 'vera', 'otto'], 25, true);
+      expect(state.phase).toBe('gameOver');
+      expect(state.players.every((p) => p.heat === 0)).toBe(true);
+    }
+  }, 60000);
+});

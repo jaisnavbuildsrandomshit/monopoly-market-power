@@ -126,13 +126,13 @@ function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: numbe
       </div>
       {!p.bankrupt ? (
         <>
-          <div className="heat" title={`Regulatory heat ${heat}/100. At 100 regulators fine you.`}>
+          {game.simple ? null : <div className="heat" title={`Regulatory heat ${heat}/100. At 100 regulators fine you.`}>
             <span className="heat-label">Heat</span>
             <span className="heat-track">
               <i style={{ width: `${Math.min(100, heat)}%` }} className={heat >= 70 ? 'hot' : heat >= 40 ? 'warm' : ''} />
             </span>
             <span className="heat-num">{heat}</span>
-          </div>
+          </div>}
           <div className="player-tags">
             <span>{firms} firms</span>
             {monos ? <span className="tag-mono">{monos} monopol{monos > 1 ? 'ies' : 'y'}</span> : null}

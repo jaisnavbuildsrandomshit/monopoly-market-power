@@ -87,7 +87,7 @@ export function ManagePanel() {
                 </button>
               </div>
             ) : null}
-            {st === 'oligopoly' && ownersOf(game, g).includes(me.id) ? (
+            {!game.simple && st === 'oligopoly' && ownersOf(game, g).includes(me.id) ? (
               <div className="strategy">
                 <div className="segmented small" role="radiogroup" aria-label={`Strategy in ${def.name}`}>
                   {(['collude', 'compete'] as const).map((s) => (
@@ -234,7 +234,7 @@ function PricingModal({ game, group, onClose }: { game: GameState; group: GroupI
           <strong>{Number.isFinite(el) ? el.toFixed(2) : '−∞'}</strong>
           <p>{Math.abs(el) > 1 ? 'Elastic: a price rise loses a lot of buyers.' : 'Inelastic: buyers stick around.'}</p>
         </div>
-        <div className="econ-cell">
+        <div className="econ-cell" hidden={!!game.simple}>
           <span>Heat per turn</span>
           <strong className={heat > 4 ? 'bad' : ''}>+{heat.toFixed(1)}</strong>
           <p>Minus 4 decay. Regulators act at 100.</p>

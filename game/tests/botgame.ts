@@ -29,8 +29,8 @@ function checkInvariants(s: GameState) {
   if (s.phase === 'preRoll' || s.phase === 'postRoll') expect(s.pending).toBe(null);
 }
 
-export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25): { state: GameState; steps: number } {
-  let s = createGame({ seats: bots.map((b, i) => seat(`Bot${i}`, b)), seed, maxRounds });
+export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25, simple = false): { state: GameState; steps: number } {
+  let s = createGame({ seats: bots.map((b, i) => seat(`Bot${i}`, b)), seed, maxRounds, simple });
   let steps = 0;
   while (s.phase !== 'gameOver') {
     const who = actor(s);
