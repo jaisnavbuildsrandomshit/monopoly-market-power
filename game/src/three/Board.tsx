@@ -19,6 +19,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GROUPS, OWNABLE, SPACES } from '../engine/board';
 import { useGame } from '../store/gameStore';
 import { BOARD, INNER, POSES, SURFACE_Y } from './layout';
+import { surfaces } from './surfaces';
 import { ATLAS, buildAtlas, cellOf } from './tileAtlas';
 
 const GAP = 0.06;
@@ -117,26 +118,60 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
     return mergeGeometries(parts)!;
   }, []);
 
+  // Micro-surface detail: smudges and swirls in the lacquer, linen emboss in the printed card.
+  const maps = useMemo(
+    () => ({
+      slabRough: surfaces.smudge(3),
+      slabPeel: surfaces.peel(12),
+      slabSwirl: surfaces.swirl(1),
+      brassRough: surfaces.wear(3),
+      faceLinen: surfaces.linen(5),
+      faceRough: surfaces.smudge(5),
+      facePeel: surfaces.peel(8),
+    }),
+    [],
+  );
+
   useEffect(() => () => texture.dispose(), [texture]);
 
   return (
     <group>
       {/* Lacquered slab: deep emerald with a clear coat that mirrors the sky. */}
       <mesh geometry={slab} position={[0, -0.55, 0]} receiveShadow castShadow>
-        <meshPhysicalMaterial color="#0b3b2e" roughness={0.68} metalness={0.05} clearcoat={0.55} clearcoatRoughness={0.42} />
+        <meshPhysicalMaterial
+          color="#0b3b2e"
+          roughness={0.78}
+          roughnessMap={maps.slabRough}
+          metalness={0.05}
+          clearcoat={0.6}
+          clearcoatRoughness={0.4}
+          clearcoatRoughnessMap={maps.slabSwirl}
+          clearcoatNormalMap={maps.slabPeel}
+          clearcoatNormalScale={[0.18, 0.18]}
+        />
       </mesh>
       {/* Brass rim. */}
       <mesh geometry={rim} position={[0, -1.05, 0]} receiveShadow>
-        <meshPhysicalMaterial color="#c99a46" roughness={0.3} metalness={1} clearcoat={0.4} clearcoatRoughness={0.2} />
+        <meshPhysicalMaterial color="#c99a46" roughness={0.44} roughnessMap={maps.brassRough} metalness={1} clearcoat={0.4} clearcoatRoughness={0.22} />
       </mesh>
       <mesh geometry={inlay} receiveShadow>
-        <meshStandardMaterial color="#e0b35c" roughness={0.22} metalness={1} />
+        <meshStandardMaterial color="#e0b35c" roughness={0.36} roughnessMap={maps.brassRough} metalness={1} />
       </mesh>
       <mesh geometry={bodies} receiveShadow castShadow>
         <meshPhysicalMaterial color="#efe6d2" roughness={0.5} clearcoat={0.5} clearcoatRoughness={0.3} />
       </mesh>
       <mesh geometry={faces} receiveShadow>
-        <meshPhysicalMaterial map={texture} roughness={0.62} clearcoat={0.35} clearcoatRoughness={0.35} />
+        <meshPhysicalMaterial
+          map={texture}
+          roughness={0.8}
+          roughnessMap={maps.faceRough}
+          normalMap={maps.faceLinen}
+          normalScale={[0.35, 0.35]}
+          clearcoat={0.35}
+          clearcoatRoughness={0.38}
+          clearcoatNormalMap={maps.facePeel}
+          clearcoatNormalScale={[0.12, 0.12]}
+        />
       </mesh>
       <mesh geometry={bands}>
         <meshBasicMaterial vertexColors toneMapped={false} />

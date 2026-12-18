@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MeshReflectorMaterial } from '@react-three/drei';
+import { surfaces } from './surfaces';
 import {
   BufferGeometry,
   CanvasTexture,
@@ -194,12 +195,25 @@ function StringLights({ spans = 16, perSpan = 11 }: { spans?: number; perSpan?: 
 export function Terrace({ reflector }: { reflector: number }) {
   const wood = useMemo(woodTexture, []);
   const stone = useMemo(stoneTexture, []);
+  // Open pores under a sprayed finish: grain as bump, smudges in the oil, swirls and peel in the coat.
+  const finish = useMemo(() => ({ rough: surfaces.smudge(3), peel: surfaces.peel(18), swirl: surfaces.swirl(1.5) }), []);
   return (
     <group>
       {/* The game table: a thick round slab of oiled wood with a brass edge. */}
       <mesh position={[0, TABLE_TOP - 0.45, 0]} receiveShadow castShadow>
         <cylinderGeometry args={[TABLE_R, TABLE_R, 0.9, 160]} />
-        <meshPhysicalMaterial map={wood} roughness={0.42} clearcoat={0.75} clearcoatRoughness={0.22} />
+        <meshPhysicalMaterial
+          map={wood}
+          bumpMap={wood}
+          bumpScale={0.03}
+          roughness={0.62}
+          roughnessMap={finish.rough}
+          clearcoat={0.75}
+          clearcoatRoughness={0.3}
+          clearcoatRoughnessMap={finish.swirl}
+          clearcoatNormalMap={finish.peel}
+          clearcoatNormalScale={[0.1, 0.1]}
+        />
       </mesh>
       <mesh position={[0, TABLE_TOP - 0.45, 0]} rotation-x={Math.PI / 2}>
         <torusGeometry args={[TABLE_R, 0.12, 12, 200]} />

@@ -44,7 +44,8 @@ function makeDie() {
   );
   body.castShadow = true;
   body.receiveShadow = true;
-  const pips = new Mesh(pipGeometry(), new MeshPhysicalMaterial({ color: '#f6c453', metalness: 1, roughness: 0.18, emissive: '#5a3a00', emissiveIntensity: 0.6 }));
+  // Gold-leaf pips: lit by the scene, not glowing.
+  const pips = new Mesh(pipGeometry(), new MeshPhysicalMaterial({ color: '#f2c25a', metalness: 1, roughness: 0.32 }));
   g.add(body, pips);
   return g;
 }

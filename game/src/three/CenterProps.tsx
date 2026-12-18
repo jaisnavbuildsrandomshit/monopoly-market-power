@@ -1,11 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CanvasTexture, CylinderGeometry, InstancedMesh, MeshPhysicalMaterial, Object3D, SRGBColorSpace, type Group } from 'three';
+import { BackSide, CanvasTexture, CylinderGeometry, FrontSide, InstancedMesh, MeshPhysicalMaterial, Object3D, SRGBColorSpace, type Side } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FONTS_READY } from '../fonts';
 import { useGame } from '../store/gameStore';
 import { BANK_SPOT, FUND_SPOT, SURFACE_Y } from './layout';
+import { surfaces } from './surfaces';
 import { drawIcon } from './tileAtlas';
+
+/**
+ * Clear glass without the cost of transmission: nearly invisible face-on, mirror-bright at grazing
+ * angles (Fresnel), so the jar reads by its edges and reflections the way real glass does.
+ */
+function glassMaterial(side: Side) {
+  const m = new MeshPhysicalMaterial({
+    color: '#eef8ff',
+    roughness: 0.04,
+    metalness: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 2.4,
+    transparent: true,
+    opacity: 0.06,
+    depthWrite: false,
+    side,
+  });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `#include <dithering_fragment>
+      float fres = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
+      gl_FragColor.a = clamp(opacity + fres * 0.8, 0.0, 0.92);`,
+    );
+  };
+  return m;
+}
 
 function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
@@ -112,9 +141,11 @@ function Vault() {
   const ref = useRef<InstancedMesh>(null);
   const pile = useRef(0);
   const coinGeo = useMemo(() => new CylinderGeometry(0.22, 0.22, 0.06, 20), []);
-  const coinMat = useMemo(() => new MeshPhysicalMaterial({ color: '#f3c04f', metalness: 1, roughness: 0.2, emissive: '#5a3a00', emissiveIntensity: 0.4 }), []);
+  const coinMat = useMemo(() => new MeshPhysicalMaterial({ color: '#f3c04f', metalness: 1, roughness: 0.3, roughnessMap: surfaces.wear(1) }), []);
+  const glassBack = useMemo(() => glassMaterial(BackSide), []);
+  const glassFront = useMemo(() => glassMaterial(FrontSide), []);
+  const brassRough = useMemo(() => surfaces.wear(1), []);
   const dummy = useMemo(() => new Object3D(), []);
-  const lid = useRef<Group>(null);
   const ready = useFontsReady();
   const label = useMemo(
     () =>
@@ -133,7 +164,7 @@ function Vault() {
     [ready, fund],
   );
 
-  useFrame((state, dt) => {
+  useFrame((_, dt) => {
     const m = ref.current;
     if (!m) return;
     const target = Math.min(120, Math.round(fund / 15));
@@ -150,30 +181,34 @@ function Vault() {
     }
     m.count = n;
     m.instanceMatrix.needsUpdate = true;
-    if (lid.current) lid.current.rotation.y = state.clock.elapsedTime * 0.2;
   });
 
   return (
     <group position={[FUND_SPOT.x, SURFACE_Y, FUND_SPOT.z]}>
       <mesh position={[0, 0.06, 0]} receiveShadow castShadow>
         <cylinderGeometry args={[1.12, 1.2, 0.12, 48]} />
-        <meshPhysicalMaterial color="#c99a46" metalness={1} roughness={0.25} />
+        <meshPhysicalMaterial color="#c99a46" metalness={1} roughness={0.42} roughnessMap={brassRough} />
       </mesh>
       <instancedMesh ref={ref} args={[coinGeo, coinMat, 120]} castShadow />
-      <mesh position={[0, 1.0, 0]}>
-        <cylinderGeometry args={[1.0, 1.0, 1.8, 48, 1, true]} />
-        <meshPhysicalMaterial color="#dff4ff" roughness={0.08} metalness={0.1} transparent opacity={0.22} envMapIntensity={2.2} depthWrite={false} />
+      {/* Thick glass: the far wall first, then the near wall, each brightening at its edges. */}
+      <mesh position={[0, 1.0, 0]} material={glassBack} renderOrder={1}>
+        <cylinderGeometry args={[1.0, 1.0, 1.8, 64, 1, true]} />
       </mesh>
-      <group ref={lid} position={[0, 1.95, 0]}>
-        <mesh castShadow>
-          <cylinderGeometry args={[1.08, 1.08, 0.12, 48]} />
-          <meshPhysicalMaterial color="#c99a46" metalness={1} roughness={0.25} />
-        </mesh>
-      </group>
+      <mesh position={[0, 1.0, 0]} material={glassFront} renderOrder={2}>
+        <cylinderGeometry args={[1.0, 1.0, 1.8, 64, 1, true]} />
+      </mesh>
+      <mesh position={[0, 1.95, 0]} castShadow>
+        <cylinderGeometry args={[1.08, 1.08, 0.12, 48]} />
+        <meshPhysicalMaterial color="#c99a46" metalness={1} roughness={0.42} roughnessMap={brassRough} />
+      </mesh>
+      <mesh position={[0, 2.1, 0]} castShadow>
+        <sphereGeometry args={[0.16, 24, 16]} />
+        <meshPhysicalMaterial color="#c99a46" metalness={1} roughness={0.3} />
+      </mesh>
       {label ? (
         <mesh position={[0, 0.02, 1.65]} rotation-x={-Math.PI / 2}>
           <planeGeometry args={[2.6, 0.81]} />
-          <meshBasicMaterial map={label} transparent toneMapped={false} depthWrite={false} />
+          <meshStandardMaterial map={label} transparent roughness={0.45} metalness={0.35} depthWrite={false} />
         </mesh>
       ) : null}
     </group>
@@ -189,11 +224,13 @@ function Bank() {
     return out;
   }, []);
   const geo = useMemo(() => new RoundedBoxGeometry(0.56, 0.24, 1.1, 2, 0.04), []);
+  // Fingerprints and handling marks: real gold is never evenly glossy.
+  const barRough = useMemo(() => surfaces.wear(1), []);
   return (
     <group position={[BANK_SPOT.x, SURFACE_Y, BANK_SPOT.z]} rotation-y={-0.6}>
       {bars.map(([x, y, z, r], k) => (
         <mesh key={k} geometry={geo} position={[x, y, z]} rotation-y={r} castShadow receiveShadow>
-          <meshPhysicalMaterial color="#f3c04f" metalness={1} roughness={0.2} clearcoat={0.5} clearcoatRoughness={0.2} />
+          <meshPhysicalMaterial color="#f3c04f" metalness={1} roughness={0.34} roughnessMap={barRough} />
         </mesh>
       ))}
     </group>
