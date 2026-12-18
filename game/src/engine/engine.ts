@@ -26,11 +26,13 @@ import {
   START_CASH,
   WAGE,
 } from './board';
+import { cardById, deckIds, type CardDef, type CardEffect } from './cards';
 import { demandQ, surplus } from './econ';
-import { nextInt } from './rng';
+import { nextInt, shuffled } from './rng';
 import type {
   Action,
   ActionResult,
+  Deck,
   GameConfig,
   GameEvent,
   GameState,
@@ -117,6 +119,9 @@ export function createGame(cfg: GameConfig): GameState {
     tips: cfg.tips ?? true,
     forcedDice: cfg.dice ? cfg.dice.map((d) => [d[0], d[1]] as [number, number]) : [],
   };
+  for (const d of ['shock', 'policy'] as const) {
+    [s.decks[d].order, s.rng] = shuffled(s.rng, deckIds(d));
+  }
   return s;
 }
 
@@ -160,6 +165,14 @@ function handle(ctx: Ctx, a: Action): string | void {
       return unmortgage(ctx, a.space);
     case 'PAY_DEBT':
       return payDebt(ctx);
+    case 'ACK_CARD':
+      return ackCard(ctx);
+    case 'USE_LEGAL':
+      if (s.phase !== 'preRoll' || !me.inCourt) return 'You are not in Antitrust Court.';
+      if (me.legal <= 0) return 'You have no Legal Team card.';
+      me.legal -= 1;
+      release(ctx, me, 'used a Legal Team card');
+      return;
     case 'SET_PRICE':
       return setPrice(ctx, a.group, a.price);
     case 'SET_STRATEGY':
@@ -267,15 +280,24 @@ export function land(ctx: Ctx) {
   switch (space.kind) {
     case 'park':
       parkPayout(ctx);
+      learn(ctx, 'public-goods');
+      return;
+    case 'policy':
+      drawCard(ctx, 'policy');
+      return;
+    case 'shock':
+      drawCard(ctx, 'shock');
       return;
     case 'raid':
       sendToCourt(ctx, me, 'Regulator Raid');
       return;
     case 'salesTax':
       charge(ctx, me, 'fund', SALES_TAX, 'Sales Tax');
+      learn(ctx, 'tax-incidence');
       return;
     case 'carbonTax':
       charge(ctx, me, 'fund', CARBON_BASE + CARBON_PER_PLANT * plantsOf(s, me.id), 'Carbon Tax');
+      learn(ctx, 'externalities');
       return;
     case 'property':
     case 'network':
@@ -302,6 +324,10 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
   }
   const dice = s.lastRoll ? s.lastRoll[0] + s.lastRoll[1] : 7;
   const rent = rentFor(s, i, dice);
+  const kind = SPACES[i].kind;
+  if (kind === 'network') learn(ctx, 'network-effects');
+  else if (kind === 'utility') learn(ctx, 'natural-monopoly');
+  else learn(ctx, structureOf(s, SPACES[i].group!) === 'open' ? 'supply-demand' : 'monopoly');
   const owner = s.players[pr.owner];
   log(s, me.id, `${me.name} owes ${owner.name} $${rent} at ${SPACES[i].name}.`);
   charge(ctx, me, owner.id, rent, `Rent at ${SPACES[i].name}`);
@@ -314,13 +340,24 @@ export function rentFor(s: GameState, i: number, diceTotal: number): number {
   if (pr.owner === null) return 0;
   if (sp.kind === 'network') {
     const n = NETWORKS.filter((k) => s.props[k].owner === pr.owner).length;
-    return NETWORK_RENT[Math.max(0, n - 1)];
+    return roundMoney(NETWORK_RENT[Math.max(0, n - 1)] * rentMultFor(s, 'networks'));
   }
   if (sp.kind === 'utility') {
     const n = UTILITIES.filter((k) => s.props[k].owner === pr.owner).length;
     return diceTotal * UTILITY_MULT[Math.max(0, n - 1)];
   }
-  return roundMoney((sp.rent ?? 0) * effectivePi(s, sp.group!) * CAP_MULT[pr.level]);
+  const g = sp.group!;
+  let pi = effectivePi(s, g);
+  if (s.effects.some((e) => e.kind === 'patent' && e.space === i && e.player === pr.owner)) pi = Math.max(pi, GROUPS[g].piM);
+  return roundMoney((sp.rent ?? 0) * pi * CAP_MULT[pr.level] * rentMultFor(s, g));
+}
+
+export function rentMultFor(s: GameState, target: GroupId | 'networks'): number {
+  return s.effects.reduce((m, e) => (e.kind === 'mult' && e.target === target ? m * e.rentMult : m), 1);
+}
+
+export function divMultFor(s: GameState, target: GroupId | 'networks'): number {
+  return s.effects.reduce((m, e) => (e.kind === 'mult' && e.target === target ? m * e.divMult : m), 1);
 }
 
 /** After a landing resolves: roll again on doubles, otherwise the turn moves to management. */
@@ -345,6 +382,7 @@ export function sendToCourt(ctx: Ctx, me: Player, reason: string) {
   s.extraRoll = false;
   ctx.ev.push({ t: 'move', player: me.id, path: [COURT_INDEX], kind: 'jump' });
   ctx.ev.push({ t: 'court', player: me.id, reason });
+  learn(ctx, 'antitrust');
   log(s, me.id, `${me.name} was sent to Antitrust Court (${reason}).`);
 }
 
@@ -435,7 +473,7 @@ export function paydayFor(s: GameState, player: number): PaydayBreakdown {
     }
   }
   const nets = NETWORKS.filter((k) => s.props[k].owner === player && !s.props[k].mortgaged).length;
-  if (nets > 0) items.push({ label: `Network effects (${nets} network${nets > 1 ? 's' : ''})`, amount: NETWORK_DIVIDEND * nets * nets });
+  if (nets > 0) items.push({ label: `Network effects (${nets} network${nets > 1 ? 's' : ''})`, amount: roundMoney(NETWORK_DIVIDEND * nets * nets * divMultFor(s, 'networks')) });
   const utils = UTILITIES.filter((k) => s.props[k].owner === player && !s.props[k].mortgaged).length;
   if (utils > 0) items.push({ label: 'Regulated utility return', amount: UTILITY_DIVIDEND * utils });
   const net = WAGE + items.reduce((t, x) => t + x.amount, 0) - costs;
@@ -448,6 +486,11 @@ function payday(ctx: Ctx, me: Player) {
   ctx.ev.push({ t: 'payday', player: me.id, ...b });
   me.cash += b.net;
   me.stats.dividends += b.items.reduce((t, x) => t + x.amount, 0);
+  if (b.items.some((x) => x.amount > 0)) learn(ctx, 'economic-profit');
+  if (b.costs > 0) learn(ctx, 'fixed-variable-costs');
+  if (GROUP_IDS.some((g) => structureOf(s, g) === 'open' && GROUPS[g].members.some((m) => s.props[m].owner === me.id))) {
+    learn(ctx, 'perfect-competition');
+  }
   for (const g of GROUP_IDS) {
     const st = structureOf(s, g);
     if (st === 'monopoly' && s.props[GROUPS[g].members[0]].owner === me.id) {
@@ -519,6 +562,7 @@ function startTurn(ctx: Ctx) {
   const before = me.heat;
   me.heat = Math.max(0, Math.round((me.heat + gain - HEAT_DECAY) * 10) / 10);
   if (me.heat !== before) ctx.ev.push({ t: 'heat', player: me.id, heat: me.heat, delta: me.heat - before });
+  if (me.heat >= 70) learn(ctx, 'antitrust');
   if (me.heat >= 100) antitrustAction(ctx, me);
 }
 
@@ -555,6 +599,8 @@ function antitrustAction(ctx: Ctx, me: Player) {
 function endRound(ctx: Ctx) {
   const { s } = ctx;
   for (const p of s.players) p.history.push(netWorth(s, p.id));
+  for (const e of s.effects) e.rounds -= 1;
+  s.effects = s.effects.filter((e) => e.rounds > 0);
   s.round += 1;
   if (s.maxRounds !== null && s.round > s.maxRounds) finishGame(ctx, 'The final round is over.');
 }
@@ -591,6 +637,7 @@ function buy(ctx: Ctx): string | void {
   takeOwnership(ctx, me.id, i);
   me.stats.bought += 1;
   ctx.ev.push({ t: 'buy', player: me.id, space: i, price });
+  learn(ctx, 'opportunity-cost');
   log(s, me.id, `${me.name} bought ${SPACES[i].name} for $${price}.`);
   continueTurn(ctx);
 }
@@ -606,6 +653,7 @@ function decline(ctx: Ctx): string | void {
   }
   s.pending = { kind: 'auction', space: s.pending.space, bidders, bids: {} };
   s.phase = 'auction';
+  learn(ctx, 'auctions');
   log(s, s.current, `${SPACES[s.pending.space].name} goes to a sealed-bid auction.`);
 }
 
@@ -647,7 +695,11 @@ export function takeOwnership(ctx: Ctx, player: number, i: number) {
   if (g && ownsGroup(s, player, g)) {
     s.groups[g].price = GROUPS[g].piM;
     ctx.ev.push({ t: 'monopoly', player, group: g });
+    learn(ctx, 'monopoly');
+    learn(ctx, 'elasticity');
     log(s, player, `${s.players[player].name} now owns all of ${GROUPS[g].name}: a monopoly.`);
+  } else if (g && structureOf(s, g) === 'oligopoly') {
+    learn(ctx, 'oligopoly');
   }
 }
 
@@ -688,6 +740,8 @@ function build(ctx: Ctx, i: number): string | void {
   transfer(ctx, me.id, 'bank', GROUPS[g].plantCost, `Plant at ${SPACES[i].name}`, i);
   s.props[i].level += 1;
   ctx.ev.push({ t: 'build', player: me.id, space: i, level: s.props[i].level });
+  learn(ctx, 'marginal');
+  if (s.props[i].level >= 4) learn(ctx, 'diminishing-returns');
   log(s, me.id, `${me.name} built plant ${s.props[i].level} at ${SPACES[i].name}.`);
 }
 
@@ -711,6 +765,7 @@ function sell(ctx: Ctx, i: number): string | void {
   const refund = GROUPS[g].plantCost / 2;
   transfer(ctx, 'bank', me.id, refund, `Sold a plant at ${SPACES[i].name}`, i);
   ctx.ev.push({ t: 'sell', player: me.id, space: i, level: s.props[i].level });
+  learn(ctx, 'sunk-cost');
   log(s, me.id, `${me.name} sold a plant at ${SPACES[i].name} for $${refund}.`);
 }
 
@@ -733,6 +788,7 @@ function mortgage(ctx: Ctx, i: number): string | void {
   const loan = Math.round((SPACES[i].price ?? 0) * MORTGAGE_RATE);
   transfer(ctx, 'bank', me.id, loan, `Loan against ${SPACES[i].name}`, i);
   ctx.ev.push({ t: 'mortgage', player: me.id, space: i, mortgaged: true });
+  learn(ctx, 'interest');
   log(s, me.id, `${me.name} borrowed $${loan} against ${SPACES[i].name}.`);
 }
 
@@ -847,16 +903,19 @@ export function strategyOf(s: GameState, g: GroupId, player: number): Strategy {
 
 export function isCartel(s: GameState, g: GroupId): boolean {
   if (structureOf(s, g) !== 'oligopoly') return false;
+  if (s.effects.some((e) => e.kind === 'priceWar')) return false;
   return ownersOf(s, g).every((o) => strategyOf(s, g, o) === 'collude' && s.players[o].decree === 0);
 }
 
 /** The price index visitors actually face in group g. */
 export function effectivePi(s: GameState, g: GroupId): number {
+  if (s.effects.some((e) => e.kind === 'ceiling' && e.target === g)) return 1;
   const st = structureOf(s, g);
   if (st === 'monopoly') {
     const owner = s.props[GROUPS[g].members[0]].owner!;
     if (s.players[owner].decree > 0) return 1;
-    return s.groups[g].price;
+    const price = s.groups[g].price;
+    return s.effects.some((e) => e.kind === 'gouge') ? Math.min(price, GROUPS[g].piM) : price;
   }
   if (st === 'oligopoly' && isCartel(s, g)) return GROUPS[g].piM;
   return 1;
@@ -869,13 +928,14 @@ export function firmDividend(s: GameState, i: number): number {
   if (!g || pr.owner === null || pr.mortgaged || structureOf(s, g) !== 'monopoly') return 0;
   const pi = effectivePi(s, g);
   const c = SPACES[i].rent ?? 0;
-  return roundMoney(c * DIVIDEND_K * (pi - 1) * demandQ(GROUPS[g].piMax, pi) * CAP_DIV[pr.level]);
+  return roundMoney(c * DIVIDEND_K * (pi - 1) * demandQ(GROUPS[g].piMax, pi) * CAP_DIV[pr.level] * divMultFor(s, g));
 }
 
 /** Joint monopoly profit of an oligopoly group (all firms at the monopoly price, no plants). */
 export function cartelProfit(s: GameState, g: GroupId): number {
   const { piM, members } = GROUPS[g];
-  return members.filter((m) => !s.props[m].mortgaged).reduce((t, m) => t + (SPACES[m].rent ?? 0) * DIVIDEND_K * (piM - 1) * 0.5, 0);
+  const base = members.filter((m) => !s.props[m].mortgaged).reduce((t, m) => t + (SPACES[m].rent ?? 0) * DIVIDEND_K * (piM - 1) * 0.5, 0);
+  return base * divMultFor(s, g);
 }
 
 /** Prisoner's dilemma payoff for one owner: collude together (R), defect alone (T), sucker (S), all defect (P). */
@@ -910,6 +970,8 @@ function setPrice(ctx: Ctx, g: GroupId, price: number): string | void {
   const clamped = Math.min(GROUPS[g].piMax, Math.max(1, Math.round(price * 100) / 100));
   s.groups[g].price = clamped;
   ctx.ev.push({ t: 'price', player: s.current, group: g, price: clamped });
+  learn(ctx, 'surplus');
+  learn(ctx, 'deadweight-loss');
 }
 
 function setStrategy(ctx: Ctx, g: GroupId, strategy: Strategy): string | void {
@@ -921,4 +983,137 @@ function setStrategy(ctx: Ctx, g: GroupId, strategy: Strategy): string | void {
   if (strategy !== 'collude' && strategy !== 'compete') return 'Collude or compete.';
   s.groups[g].strategy[s.current] = strategy;
   ctx.ev.push({ t: 'strategy', player: s.current, group: g, strategy });
+  if (strategy === 'collude') learn(ctx, 'cartels');
+}
+
+// ---------------------------------------------------------------------------
+// Cards and the Econ Codex
+// ---------------------------------------------------------------------------
+
+export function learn(ctx: Ctx, id: string) {
+  if (ctx.s.concepts.includes(id)) return;
+  ctx.s.concepts.push(id);
+  ctx.ev.push({ t: 'concept', id });
+}
+
+function drawCard(ctx: Ctx, deck: Deck) {
+  const { s } = ctx;
+  const d = s.decks[deck];
+  if (d.order.length === 0) return;
+  const card = d.order[d.i];
+  d.i += 1;
+  if (d.i >= d.order.length) {
+    [d.order, s.rng] = shuffled(s.rng, d.order);
+    d.i = 0;
+  }
+  s.pending = { kind: 'card', deck, card };
+  s.phase = 'card';
+  ctx.ev.push({ t: 'card', player: s.current, deck, card });
+  learn(ctx, cardById(card).concept);
+  log(s, s.current, `${s.players[s.current].name} drew “${cardById(card).title}”.`);
+}
+
+function ackCard(ctx: Ctx): string | void {
+  const { s } = ctx;
+  if (s.phase !== 'card' || s.pending?.kind !== 'card') return 'No card to acknowledge.';
+  const card = cardById(s.pending.card);
+  const me = s.players[s.current];
+  s.pending = null;
+  for (const eff of card.effects) {
+    applyCardEffect(ctx, me, eff, card);
+    if (s.pending || (s.phase as string) === 'gameOver') return;
+  }
+  continueTurn(ctx);
+}
+
+function addEffect(s: GameState, e: Record<string, unknown>) {
+  s.effects.push({ ...(e as object), id: s.nextEffectId++ } as GameState['effects'][number]);
+}
+
+function applyCardEffect(ctx: Ctx, me: Player, eff: CardEffect, card: CardDef) {
+  const { s } = ctx;
+  const firms = OWNABLE.filter((i) => s.props[i].owner === me.id);
+  switch (eff.kind) {
+    case 'cash':
+      if (eff.amount >= 0) transfer(ctx, 'bank', me.id, eff.amount, card.title);
+      else charge(ctx, me, eff.to ?? 'bank', -eff.amount, card.title);
+      return;
+    case 'cashPerPlant': {
+      const amount = Math.abs(eff.amount) * plantsOf(s, me.id);
+      if (eff.amount >= 0) transfer(ctx, 'bank', me.id, amount, card.title);
+      else charge(ctx, me, eff.to ?? 'bank', amount, card.title);
+      return;
+    }
+    case 'cashPerFirm':
+      transfer(ctx, 'bank', me.id, eff.amount * firms.length, card.title);
+      return;
+    case 'allCollect':
+      for (const p of activePlayers(s)) transfer(ctx, 'bank', p.id, eff.amount, card.title);
+      return;
+    case 'fundLevy':
+      for (const p of activePlayers(s)) {
+        const paid = Math.min(p.cash, eff.amount);
+        transfer(ctx, p.id, 'fund', paid, card.title);
+        p.stats.taxesPaid += paid;
+      }
+      return;
+    case 'polluterTax': {
+      let plants = 0;
+      for (const i of firms) {
+        const g = SPACES[i].group;
+        if (g && GROUPS[g].polluting) plants += s.props[i].level;
+      }
+      const nets = firms.filter((i) => SPACES[i].kind === 'network').length;
+      charge(ctx, me, 'fund', plants * eff.perPlant + nets * eff.perNetwork, card.title);
+      return;
+    }
+    case 'heat': {
+      const before = me.heat;
+      me.heat = Math.max(0, Math.min(100, me.heat + eff.delta));
+      ctx.ev.push({ t: 'heat', player: me.id, heat: me.heat, delta: me.heat - before });
+      if (me.heat >= 100) antitrustAction(ctx, me);
+      return;
+    }
+    case 'legal':
+      me.legal += 1;
+      return;
+    case 'group':
+      addEffect(s, { card: card.id, kind: 'mult', target: eff.target, rentMult: eff.rentMult, divMult: eff.divMult, rounds: eff.rounds });
+      return;
+    case 'rentControl': {
+      let best: GroupId | null = null;
+      let bestRent = 0;
+      for (const g of GROUP_IDS) {
+        const total = GROUPS[g].members.reduce((t, m) => t + rentFor(s, m, 7), 0);
+        if (total > bestRent) {
+          bestRent = total;
+          best = g;
+        }
+      }
+      if (best) {
+        addEffect(s, { card: card.id, kind: 'ceiling', target: best, rounds: eff.rounds });
+        ctx.ev.push({ t: 'effect', text: `Rent control: ${GROUPS[best].name} is capped at the competitive price.` });
+      } else {
+        ctx.ev.push({ t: 'effect', text: 'No market has rents worth capping yet.' });
+      }
+      return;
+    }
+    case 'priceGouge':
+      addEffect(s, { card: card.id, kind: 'gouge', rounds: eff.rounds });
+      return;
+    case 'patent': {
+      const props = firms.filter((i) => SPACES[i].kind === 'property');
+      if (!props.length) {
+        ctx.ev.push({ t: 'effect', text: 'You own no firm to patent yet.' });
+        return;
+      }
+      const best = props.reduce((a, b) => ((SPACES[b].rent ?? 0) > (SPACES[a].rent ?? 0) ? b : a));
+      addEffect(s, { card: card.id, kind: 'patent', space: best, player: me.id, rounds: eff.rounds });
+      ctx.ev.push({ t: 'effect', text: `${SPACES[best].name} is protected by a patent.` });
+      return;
+    }
+    case 'priceWar':
+      addEffect(s, { card: card.id, kind: 'priceWar', rounds: eff.rounds });
+      return;
+  }
 }
