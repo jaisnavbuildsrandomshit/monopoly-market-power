@@ -11,3 +11,6 @@ desktop.ini
 .codegraph/
 .cache/
 *.log
+
+# Market Power game sources: dependencies are installed, not committed
+game/node_modules/
