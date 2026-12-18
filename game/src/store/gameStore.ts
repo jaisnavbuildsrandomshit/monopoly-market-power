@@ -9,7 +9,7 @@ import { eventDuration } from './director';
 import { clearSave, loadGame, loadJSON, saveGame, saveJSON, SETTINGS_KEY } from './persist';
 
 export type Quality = 'ultra' | 'high' | 'medium' | 'low';
-export type Screen = 'title' | 'setup' | 'game';
+export type Screen = 'title' | 'setup' | 'online' | 'game';
 export type Panel = 'codex' | 'settings' | 'trade' | 'manage' | 'log' | 'help';
 
 export interface Settings {
@@ -51,6 +51,14 @@ export interface Playing {
   dur: number;
   id: number;
 }
+
+/** Network plumbing, filled in by the online module when a room is open. */
+export const netHooks: {
+  route: ((a: Action) => boolean) | null;
+  afterApply: ((game: GameState, events: GameEvent[]) => void) | null;
+  runsBots: () => boolean;
+  onQuit: (() => void) | null;
+} = { route: null, afterApply: null, runsBots: () => true, onQuit: null };
 
 type Listener = (e: GameEvent, when: 'start' | 'end') => void;
 const listeners = new Set<Listener>();
@@ -190,6 +198,7 @@ export const useGame = create<GameStore>()((set, get) => ({
   },
 
   quit() {
+    netHooks.onQuit?.();
     set({ screen: 'title', game: null, queue: [], playing: null, visual: emptyVisual, toasts: [], panel: null, selected: null, botAt: null, lastError: null });
   },
 
@@ -200,6 +209,7 @@ export const useGame = create<GameStore>()((set, get) => ({
   dispatch(a) {
     const g = get().game;
     if (!g) return 'No game in progress.';
+    if (netHooks.route?.(a)) return null; // a guest: the host applies it and sends back the new state
     const r = applyAction(g, a);
     if (r.error) {
       set({ lastError: r.error });
@@ -207,6 +217,7 @@ export const useGame = create<GameStore>()((set, get) => ({
       return r.error;
     }
     set((st) => ({ game: r.state, queue: [...st.queue, ...r.events], lastError: null }));
+    netHooks.afterApply?.(r.state, r.events);
     if (r.state.phase === 'gameOver') clearSave();
     else saveGame(r.state);
     return null;
@@ -247,7 +258,7 @@ export const useGame = create<GameStore>()((set, get) => ({
     if (st.queue.length || st.playing) return;
     const v = visualFrom(g);
     if (JSON.stringify(v) !== JSON.stringify(st.visual)) set({ visual: v });
-    if (g.phase === 'gameOver') return;
+    if (g.phase === 'gameOver' || !netHooks.runsBots()) return;
     const who = actorOf(g);
     if (!g.players[who]?.bot) {
       if (st.botAt !== null) set({ botAt: null });

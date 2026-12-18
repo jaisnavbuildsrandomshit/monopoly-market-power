@@ -5,6 +5,7 @@ import { CONCEPTS } from '../../engine/concepts';
 import { canMortgage, canSell, rentFor } from '../../engine/engine';
 import type { GameState, TradeOffer } from '../../engine/types';
 import { tradeDelta, valueOf } from '../../engine/valuation';
+import { controlsSeat, useOnline } from '../../net/online';
 import { actorOf, isBusy, useGame } from '../../store/gameStore';
 import { ShiftChart } from '../charts/Charts';
 import { money, signed } from '../format';
@@ -36,9 +37,10 @@ export function Modal({ title, kicker, children, wide, onClose, tone, sheet }: {
 
 /** With more than one person at the device, sealed choices wait behind a hand-over screen. */
 function PassGate({ game, player, children }: { game: GameState; player: number; children: ReactNode }) {
-  const humans = game.players.filter((p) => !p.bot && !p.bankrupt).length;
+  const humans = game.players.filter((p, k) => !p.bankrupt && controlsSeat(game, k)).length;
   const [shownFor, setShownFor] = useState<number | null>(null);
-  if (humans < 2 || shownFor === player) return <>{children}</>;
+  // Online, every player decides on their own screen: no hand-over needed.
+  if (humans < 2 || shownFor === player || useOnline.getState().role !== 'local') return <>{children}</>;
   const p = game.players[player];
   return (
     <Modal title={`Pass the device to ${p.name}`} kicker="Private decision" tone={p.color}>
@@ -59,7 +61,7 @@ export function Decisions() {
   if (game.phase === 'gameOver') return <GameOver game={game} />;
   const p = game.pending;
   const actor = actorOf(game);
-  const human = !game.players[actor]?.bot;
+  const human = controlsSeat(game, actor);
   if (game.phase === 'card' && p?.kind === 'card') return <CardModal game={game} interactive={human} />;
   if (!human) return null;
   if (game.phase === 'buy' && p?.kind === 'buy') return <BuyModal game={game} space={p.space} />;

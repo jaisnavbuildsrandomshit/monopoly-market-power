@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { isGameState } from './store/persist';
 import { useGame } from './store/gameStore';
+import { useOnline } from './net/online';
 import './styles/app.css';
 
 declare global {
@@ -20,12 +21,18 @@ function start(data: unknown) {
   // A republished artifact hands back the game that was in progress.
   const saved = (data as { game?: unknown } | null)?.game;
   if (isGameState(saved) && saved.phase !== 'gameOver') useGame.getState().restore(saved);
+  // An invite link (?join=CODE) opens straight onto the join screen.
+  try {
+    if (new URLSearchParams(location.search).get('join') && !useGame.getState().game) useGame.getState().goto('online');
+  } catch {
+    /* ignore */
+  }
   document.getElementById('boot')?.remove();
   createRoot(document.getElementById('root')!).render(<App />);
 }
 
 // A handle for automated checks and the curious: window.marketPower.store.getState()
-(window as unknown as { marketPower: unknown }).marketPower = { store: useGame };
+(window as unknown as { marketPower: unknown }).marketPower = { store: useGame, online: useOnline };
 
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ game: useGame.getState().game }));

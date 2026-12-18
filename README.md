@@ -2,7 +2,7 @@
 
 **Play it: https://jaisnavbuildsrandomshit.github.io/monopoly-market-power/play/**
 
-A 3D property-trading board game where every rule is a microeconomics lesson: buy firms, set monopoly prices on a live demand curve, form or break cartels, bid in sealed Vickrey auctions and stay ahead of the antitrust regulator. Play against five AI rivals with different economic personalities, or pass one device between friends. It is an original game; every model, texture and sound is generated in code.
+A 3D property-trading board game where every rule is a microeconomics lesson: buy firms, set monopoly prices on a live demand curve, form or break cartels, bid in sealed Vickrey auctions and stay ahead of the antitrust regulator. Play against five AI rivals with different economic personalities, pass one device between friends, or play online: host a room and friends join from their own phones or computers with a five-letter code (peer-to-peer through the free PeerJS matchmaking service). It is an original game; every model, texture and sound is generated in code.
 
 - Source: `game/` (Vite, TypeScript, React Three Fiber, postprocessing, cannon-es). Build: `cd game && npm install && npm run build` (writes `play/`). Tests: `npm test`.
 - Design: `docs/superpowers/specs/2026-12-18-market-power-game-design.md`. Research on game-dev repos and agent skills: `docs/research/GAME-DEV-REPOS.md`.

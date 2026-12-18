@@ -1,0 +1,212 @@
+import { create } from 'zustand';
+import type { GameState, PersonalityId } from '../engine/types';
+import { netHooks, useGame } from '../store/gameStore';
+import { PLAYER_COLORS } from '../ui/Title';
+import { TOKEN_KINDS } from '../three/tokenModels';
+import { GuestNet, HostNet } from './net';
+import { seatMayAct, type LobbySeat, type NetMsg } from './protocol';
+
+export type Role = 'local' | 'host' | 'guest';
+export type Status = 'idle' | 'connecting' | 'lobby' | 'playing' | 'closed' | 'error';
+
+interface OnlineStore {
+  role: Role;
+  status: Status;
+  code: string | null;
+  seats: LobbySeat[];
+  mySeat: number | null;
+  error: string | null;
+  host(name: string): Promise<void>;
+  join(code: string, name: string): Promise<void>;
+  setSeat(k: number, patch: Partial<LobbySeat>): void;
+  start(maxRounds: number | null): void;
+  leave(): void;
+}
+
+let hostNet: HostNet | null = null;
+let guestNet: GuestNet | null = null;
+/** In-game seat index → guest peer id (host side). */
+const seatPeer = new Map<number, string>();
+
+const seatDefaults = (k: number) => ({ color: PLAYER_COLORS[k], token: TOKEN_KINDS[k] });
+
+export const useOnline = create<OnlineStore>()((set, get) => ({
+  role: 'local',
+  status: 'idle',
+  code: null,
+  seats: [],
+  mySeat: null,
+  error: null,
+
+  async host(name) {
+    set({ status: 'connecting', error: null });
+    try {
+      hostNet = await HostNet.open();
+    } catch (e) {
+      set({ status: 'error', error: (e as Error).message });
+      return;
+    }
+    const seats: LobbySeat[] = [
+      { kind: 'host', name: name || 'Host', ...seatDefaults(0) },
+      { kind: 'open', name: 'Open seat', ...seatDefaults(1) },
+      { kind: 'open', name: 'Open seat', ...seatDefaults(2) },
+      { kind: 'bot', name: 'Ada', bot: 'ada', ...seatDefaults(3) },
+    ];
+    set({ role: 'host', status: 'lobby', code: hostNet.code, seats, mySeat: 0 });
+    hostNet.onMessage = onHostMessage;
+    hostNet.onLeave = onGuestLeft;
+  },
+
+  async join(code, name) {
+    set({ status: 'connecting', error: null });
+    try {
+      guestNet = await GuestNet.join(code);
+    } catch (e) {
+      set({ status: 'error', error: (e as Error).message });
+      return;
+    }
+    set({ role: 'guest', status: 'lobby', code: code.toUpperCase() });
+    guestNet.onMessage = onGuestMessage;
+    guestNet.onClose = () => {
+      if (get().status === 'closed') return;
+      set({ status: 'closed', error: 'The connection to the host was lost.' });
+      useGame.getState().toast({ kind: 'error', title: 'Disconnected', text: 'The connection to the host was lost.', ttl: 8000 });
+    };
+    guestNet.send({ t: 'hello', name: name || 'Guest' });
+  },
+
+  setSeat(k, patch) {
+    const seats = get().seats.map((s, i) => (i === k ? { ...s, ...patch } : s));
+    set({ seats });
+    broadcastLobby();
+  },
+
+  start(maxRounds) {
+    if (get().role !== 'host' || !hostNet) return;
+    const playing = get().seats.filter((s) => s.kind !== 'open');
+    if (playing.length < 2) return;
+    seatPeer.clear();
+    playing.forEach((s, k) => {
+      if (s.kind === 'guest' && s.peer) seatPeer.set(k, s.peer);
+    });
+    useGame.getState().newGame({
+      seats: playing.map((s) => ({ name: s.name, color: s.color, token: s.token, bot: s.kind === 'bot' ? s.bot ?? 'ada' : null })),
+      maxRounds,
+    });
+    const game = useGame.getState().game!;
+    for (const [k, peer] of seatPeer) hostNet.send(peer, { t: 'start', game, you: k });
+    set({ status: 'playing', mySeat: playing.findIndex((s) => s.kind === 'host') });
+  },
+
+  leave() {
+    hostNet?.close();
+    guestNet?.close();
+    hostNet = null;
+    guestNet = null;
+    seatPeer.clear();
+    set({ role: 'local', status: 'idle', code: null, seats: [], mySeat: null, error: null });
+  },
+}));
+
+function broadcastLobby() {
+  const { seats, role } = useOnline.getState();
+  if (role !== 'host' || !hostNet) return;
+  seats.forEach((s, k) => {
+    if (s.kind === 'guest' && s.peer) hostNet!.send(s.peer, { t: 'lobby', seats, you: k });
+  });
+}
+
+function onHostMessage(peer: string, msg: NetMsg) {
+  const st = useOnline.getState();
+  if (msg.t === 'hello') {
+    if (st.status !== 'lobby') {
+      hostNet?.send(peer, { t: 'error', text: 'That game has already started.' });
+      return;
+    }
+    const k = st.seats.findIndex((s) => s.kind === 'open');
+    if (k < 0) {
+      hostNet?.send(peer, { t: 'error', text: 'The room is full.' });
+      return;
+    }
+    st.setSeat(k, { kind: 'guest', name: msg.name.slice(0, 14) || 'Guest', peer });
+    return;
+  }
+  if (msg.t === 'act') {
+    const game = useGame.getState().game;
+    const seat = [...seatPeer.entries()].find(([, p]) => p === peer)?.[0];
+    if (!game || seat === undefined || !seatMayAct(game, seat, msg.action)) {
+      hostNet?.send(peer, { t: 'error', text: 'It is not your move.' });
+      return;
+    }
+    const err = useGame.getState().dispatch(msg.action);
+    if (err) hostNet?.send(peer, { t: 'error', text: err });
+  }
+}
+
+/** A guest who drops out mid-game is replaced by a bot so the table keeps moving. */
+function onGuestLeft(peer: string) {
+  const st = useOnline.getState();
+  if (st.status === 'lobby') {
+    const k = st.seats.findIndex((s) => s.peer === peer);
+    if (k >= 0) st.setSeat(k, { kind: 'open', name: 'Open seat', peer: undefined });
+    return;
+  }
+  const seat = [...seatPeer.entries()].find(([, p]) => p === peer)?.[0];
+  const g = useGame.getState().game;
+  if (seat === undefined || !g) return;
+  seatPeer.delete(seat);
+  const game: GameState = structuredClone(g);
+  game.players[seat].bot = 'ada' as PersonalityId;
+  useGame.setState({ game });
+  hostNet?.broadcast({ t: 'state', game, events: [] });
+  useGame.getState().toast({ kind: 'news', title: `${game.players[seat].name} left`, text: 'A bot takes over their seat.', ttl: 6000 });
+}
+
+function onGuestMessage(msg: NetMsg) {
+  const g = useGame.getState();
+  switch (msg.t) {
+    case 'lobby':
+      useOnline.setState({ seats: msg.seats, mySeat: msg.you });
+      break;
+    case 'start':
+      useOnline.setState({ status: 'playing', mySeat: msg.you });
+      g.restore(msg.game);
+      break;
+    case 'state':
+      useGame.setState((s) => ({ game: msg.game, queue: [...s.queue, ...msg.events] }));
+      break;
+    case 'error':
+      g.toast({ kind: 'error', title: 'Host', text: msg.text, ttl: 4000 });
+      if (useOnline.getState().status === 'connecting' || useOnline.getState().status === 'lobby') useOnline.setState({ error: msg.text });
+      break;
+    case 'bye':
+      useOnline.setState({ status: 'closed', error: msg.text });
+      g.toast({ kind: 'news', title: 'Room closed', text: msg.text, ttl: 8000 });
+      break;
+    default:
+      break;
+  }
+}
+
+/** Whether a seat's decisions are made on this device. */
+export function controlsSeat(game: GameState, seat: number): boolean {
+  const p = game.players[seat];
+  if (!p || p.bot) return false;
+  const { role, mySeat } = useOnline.getState();
+  if (role === 'guest') return seat === mySeat;
+  if (role === 'host') return !seatPeer.has(seat);
+  return true;
+}
+
+// Plug the network into the game store: guests send actions to the host instead of
+// applying them; the host shares every new state; only the host runs the bots.
+netHooks.route = (a) => {
+  if (useOnline.getState().role !== 'guest') return false;
+  guestNet?.send({ t: 'act', action: a });
+  return true;
+};
+netHooks.afterApply = (game, events) => {
+  if (useOnline.getState().role === 'host') hostNet?.broadcast({ t: 'state', game, events });
+};
+netHooks.runsBots = () => useOnline.getState().role !== 'guest';
+netHooks.onQuit = () => useOnline.getState().leave();

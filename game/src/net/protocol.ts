@@ -1,0 +1,43 @@
+import type { Action, GameEvent, GameState, PersonalityId, TokenKind } from '../engine/types';
+
+// Online play is host-authoritative: the host's browser runs the rules engine and sends
+// every new state to the guests; guests only send the actions they want to take.
+
+export const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const PEER_PREFIX = 'market-power-room-';
+
+export function makeRoomCode(): string {
+  let s = '';
+  const bytes = new Uint32Array(5);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let k = 0; k < 5; k++) bytes[k] = Math.floor(Math.random() * 2 ** 32);
+  for (const b of bytes) s += ROOM_ALPHABET[b % ROOM_ALPHABET.length];
+  return s;
+}
+
+export interface LobbySeat {
+  kind: 'host' | 'guest' | 'open' | 'bot';
+  name: string;
+  color: string;
+  token: TokenKind;
+  bot?: PersonalityId;
+  peer?: string;
+}
+
+export type NetMsg =
+  | { t: 'hello'; name: string }
+  | { t: 'lobby'; seats: LobbySeat[]; you: number }
+  | { t: 'start'; game: GameState; you: number }
+  | { t: 'state'; game: GameState; events: GameEvent[] }
+  | { t: 'act'; action: Action }
+  | { t: 'error'; text: string }
+  | { t: 'bye'; text: string };
+
+/** Whether the player in `seat` is the one this action belongs to right now. */
+export function seatMayAct(game: GameState, seat: number, action: Action): boolean {
+  const p = game.pending;
+  if (action.type === 'BID') return p?.kind === 'auction' && action.player === seat && p.bidders.includes(seat);
+  if (action.type === 'RESPOND_TRADE') return p?.kind === 'trade' && p.offer.to === seat;
+  if (action.type === 'PROPOSE_TRADE') return game.current === seat && action.offer.from === seat;
+  return game.current === seat;
+}

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AudioDirector } from './audio/AudioDirector';
+import { controlsSeat } from './net/online';
+import { OnlineLobby } from './ui/Online';
 import { actorOf, isBusy, useGame } from './store/gameStore';
 import { Stage } from './three/Stage';
 import { Hud, LogPanel, Toasts } from './ui/Hud';
@@ -30,7 +32,7 @@ function useHotkeys() {
         return;
       }
       if (st.screen !== 'game' || !st.game || isBusy(st)) return;
-      if (st.game.players[actorOf(st.game)]?.bot) return;
+      if (!controlsSeat(st.game, actorOf(st.game))) return;
       const click = (key: string) => {
         const btn = document.querySelector<HTMLButtonElement>(`[data-hotkey="${key}"]:not([disabled])`);
         if (btn) {
@@ -80,6 +82,7 @@ export function App() {
       ) : null}
       {screen === 'title' ? <Title /> : null}
       {screen === 'setup' ? <Setup /> : null}
+      {screen === 'online' ? <OnlineLobby /> : null}
       {screen === 'game' ? <Hud /> : null}
       {screen === 'game' ? <Decisions /> : null}
       {panel === 'codex' ? <CodexPanel /> : null}

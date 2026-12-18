@@ -5,6 +5,7 @@ import { CONCEPTS } from '../engine/concepts';
 import { elasticityAt } from '../engine/econ';
 import { effectivePi, hhi, netWorth, ownsGroup, rentFor, structureOf } from '../engine/engine';
 import type { GameState, Player } from '../engine/types';
+import { controlsSeat } from '../net/online';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { moodOf } from '../three/World';
 import { MarketChart } from './charts/Charts';
@@ -185,11 +186,11 @@ function ActionBar({ game }: { game: GameState }) {
     const text = statusOf(game, playing);
     return <div className="actionbar status">{text ? <span>{text}</span> : <span className="dots" aria-label="Playing" />}</div>;
   }
-  if (who.bot) {
+  if (!controlsSeat(game, actor)) {
     return (
       <div className="actionbar status">
         <span className="thinking" style={{ ['--pc' as string]: who.color }}>
-          <TokenIcon kind={who.token} size={18} /> {who.name} is thinking
+          <TokenIcon kind={who.token} size={18} /> {who.bot ? `${who.name} is thinking` : `Waiting for ${who.name}`}
           <span className="dots" />
         </span>
       </div>

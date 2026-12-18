@@ -32,6 +32,15 @@ export function Title() {
           >
             New game
           </button>
+          <button
+            className="btn big"
+            onClick={() => {
+              sfx.unlock();
+              goto('online');
+            }}
+          >
+            Play online
+          </button>
           {canContinue ? (
             <button
               className="btn big"

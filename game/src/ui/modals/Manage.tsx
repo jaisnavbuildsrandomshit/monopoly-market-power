@@ -17,13 +17,14 @@ import {
 } from '../../engine/engine';
 import type { GameState, GroupId, TradeOffer } from '../../engine/types';
 import { tradeDelta } from '../../engine/valuation';
+import { controlsSeat } from '../../net/online';
 import { useGame } from '../../store/gameStore';
 import { MarketChart, PayoffMatrix } from '../charts/Charts';
 import { hhiLabel, money, signed, STRUCTURE_LABEL, times } from '../format';
 import { IconClose } from '../icons';
 import { Modal } from './Decisions';
 
-const canManage = (g: GameState) => (g.phase === 'preRoll' || g.phase === 'postRoll' || g.phase === 'buy' || g.phase === 'debt') && !g.players[g.current].bot;
+const canManage = (g: GameState) => (g.phase === 'preRoll' || g.phase === 'postRoll' || g.phase === 'buy' || g.phase === 'debt') && controlsSeat(g, g.current);
 
 export function ManagePanel() {
   const game = useGame((s) => s.game);
@@ -33,7 +34,7 @@ export function ManagePanel() {
   if (!game) return null;
   const me = game.players[game.current];
   const active = canManage(game);
-  const turnPhase = game.phase === 'preRoll' || game.phase === 'postRoll';
+  const turnPhase = (game.phase === 'preRoll' || game.phase === 'postRoll') && controlsSeat(game, game.current);
   const groups = GROUP_IDS.filter((g) => GROUPS[g].members.some((m) => game.props[m].owner === me.id));
   const others = [...NETWORKS, ...UTILITIES].filter((i) => game.props[i].owner === me.id);
 
@@ -277,7 +278,7 @@ export function TradePanel() {
   const [getCash, setGetCash] = useState(0);
   if (!game || !me) return null;
   const them = game.players[to];
-  const turnPhase = (game.phase === 'preRoll' || game.phase === 'postRoll') && !me.bot;
+  const turnPhase = (game.phase === 'preRoll' || game.phase === 'postRoll') && controlsSeat(game, game.current);
   const offer: TradeOffer = { from: me.id, to, give: { spaces: give, cash: giveCash, legal: 0 }, get: { spaces: get, cash: getCash, legal: 0 } };
   const empty = !give.length && !get.length && !giveCash && !getCash;
   const delta = empty ? 0 : tradeDelta(game, offer, me.id);

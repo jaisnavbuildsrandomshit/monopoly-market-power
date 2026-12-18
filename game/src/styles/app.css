@@ -433,6 +433,51 @@ select {
   flex-wrap: wrap;
 }
 
+.online-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.online-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, 0.03);
+}
+.online-card h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 18px;
+}
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.room-code {
+  font-family: var(--display);
+  font-size: clamp(30px, 6vw, 44px);
+  letter-spacing: 0.08em;
+  color: var(--brass-2);
+  padding: 4px 14px;
+  border-radius: 12px;
+  background: rgba(227, 180, 91, 0.12);
+  border: 1px solid var(--line);
+}
+.share-link {
+  overflow-wrap: anywhere;
+  width: 100%;
+}
+.volumes {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+}
+
 /* ---------- HUD ---------- */
 .hud {
   position: absolute;
