@@ -8,9 +8,9 @@ export const ATLAS = 2048;
 const CW = 256; // regular cell width (tile along-edge)
 const CH = 363; // regular cell height (tile depth), 2.4 : 3.4
 const CC = 363; // corner cell
-const INK = '#1d2a26';
-const PAPER_A = '#f7f1e3';
-const PAPER_B = '#ebe1cb';
+const INK = '#2a1a14';
+const PAPER_A = '#fff7e2';
+const PAPER_B = '#ffeec4';
 
 export interface Cell {
   x: number;
@@ -27,8 +27,8 @@ export function cellOf(i: number): Cell {
 
 type Ctx = CanvasRenderingContext2D;
 
-const FONT = '"Inter Variable", "Inter", system-ui, sans-serif';
-const DISPLAY = '"Unbounded", "Inter Variable", system-ui, sans-serif';
+const FONT = '"Fredoka", "Inter Variable", system-ui, sans-serif';
+const DISPLAY = '"Lilita One", "Fredoka", system-ui, sans-serif';
 
 function paper(c: Ctx, r: Cell) {
   const g = c.createLinearGradient(r.x, r.y, r.x, r.y + r.h);
@@ -44,9 +44,9 @@ function paper(c: Ctx, r: Cell) {
     c.fillRect(r.x + Math.random() * r.w, r.y + Math.random() * r.h, 1.4, 1.4);
   }
   c.restore();
-  c.strokeStyle = 'rgba(80,60,30,0.35)';
-  c.lineWidth = 3;
-  c.strokeRect(r.x + 5, r.y + 5, r.w - 10, r.h - 10);
+  c.strokeStyle = INK;
+  c.lineWidth = 7;
+  c.strokeRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
 }
 
 function wrap(c: Ctx, text: string, maxW: number): string[] {
@@ -68,12 +68,12 @@ function title(c: Ctx, text: string, cx: number, y: number, maxW: number, size =
   c.fillStyle = INK;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  let s = size;
-  c.font = `700 ${s}px ${FONT}`;
+  let s = size + 4;
+  c.font = `400 ${s}px ${DISPLAY}`;
   let lines = wrap(c, text, maxW);
   while ((lines.length > 2 || lines.some((l) => c.measureText(l).width > maxW)) && s > 18) {
     s -= 2;
-    c.font = `700 ${s}px ${FONT}`;
+    c.font = `400 ${s}px ${DISPLAY}`;
     lines = wrap(c, text, maxW);
   }
   lines.forEach((l, k) => c.fillText(l, cx, y + (k - (lines.length - 1) / 2) * s * 1.12));
@@ -92,7 +92,7 @@ function price(c: Ctx, text: string, cx: number, y: number) {
   c.fillStyle = INK;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.font = `800 34px ${DISPLAY}`;
+  c.font = `400 40px ${DISPLAY}`;
   c.fillText(text, cx, y);
 }
 
@@ -107,6 +107,10 @@ const fillPath = (c: Ctx, color: string, draw: () => void) => {
   draw();
   c.fillStyle = color;
   c.fill();
+  c.lineWidth = 4;
+  c.lineJoin = 'round';
+  c.strokeStyle = INK;
+  c.stroke();
 };
 
 const ICONS: Record<string, Icon> = {
@@ -446,9 +450,15 @@ function drawTile(c: Ctx, i: number) {
     band.addColorStop(0, g.color);
     band.addColorStop(1, shade(g.color, -0.18));
     c.fillStyle = band;
-    c.fillRect(r.x + 8, r.y + 8, r.w - 16, 74);
-    c.fillStyle = 'rgba(255,255,255,0.28)';
-    c.fillRect(r.x + 8, r.y + 8, r.w - 16, 10);
+    c.fillRect(r.x + 8, r.y + 8, r.w - 16, 78);
+    c.fillStyle = 'rgba(255,255,255,0.35)';
+    c.fillRect(r.x + 14, r.y + 14, r.w - 28, 12);
+    c.strokeStyle = INK;
+    c.lineWidth = 6;
+    c.beginPath();
+    c.moveTo(r.x + 8, r.y + 86);
+    c.lineTo(r.x + r.w - 8, r.y + 86);
+    c.stroke();
     title(c, sp.name, cx, r.y + 140, maxW);
     drawIcon(c, GROUP_ICON[sp.group!], cx, r.y + 228, 0.72, shade(g.color, -0.25));
     price(c, `$${sp.price}`, cx, r.y + r.h - 46);

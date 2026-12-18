@@ -8,19 +8,21 @@ import {
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  MeshToonMaterial,
   Shape,
   SphereGeometry,
   TorusGeometry,
   type Material,
 } from 'three';
 import { GROUPS } from '../engine/board';
+import { outline, toon, toonRamp } from './toon';
 import type { GroupId } from '../engine/types';
 
 // A small procedural architecture kit: one look per industry, a landmark for the flagship.
 
 /** Standard material whose vertical faces get a grid of lit windows from world position. */
-function windowed(color: string, windowColor: string, density = 1, glow = 2.2): MeshStandardMaterial {
-  const mat = new MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.15 });
+function windowed(color: string, windowColor: string, density = 1, glow = 2.2): MeshToonMaterial {
+  const mat = new MeshToonMaterial({ color, gradientMap: toonRamp() });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWin = { value: new Color(windowColor).multiplyScalar(glow) };
     shader.uniforms.uDensity = { value: density };
@@ -56,10 +58,10 @@ function mat(key: string, make: () => Material): Material {
 }
 
 const neon = (color: string, k = 3) => mat(`neon${color}${k}`, () => new MeshStandardMaterial({ color: '#000', emissive: new Color(color), emissiveIntensity: k, toneMapped: false }));
-const gold = () => mat('gold', () => new MeshPhysicalMaterial({ color: '#f1bf55', metalness: 1, roughness: 0.22, clearcoat: 0.5, clearcoatRoughness: 0.2 }));
+const gold = () => toon('#ffc94a');
 const glass = (tint: string) =>
   mat(`glass${tint}`, () => new MeshPhysicalMaterial({ color: tint, metalness: 0.3, roughness: 0.12, transparent: true, opacity: 0.55, envMapIntensity: 2 }));
-const plain = (color: string, rough = 0.5, metal = 0.1) => mat(`plain${color}${rough}${metal}`, () => new MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
+const plain = (color: string, _rough = 0.5, _metal = 0.1) => toon(color);
 const facade = (color: string, win = '#ffd59a', density = 1) => mat(`fac${color}${win}${density}`, () => windowed(color, win, density));
 
 function put(g: Group, geo: ConstructorParameters<typeof Mesh>[0], m: Material, x: number, y: number, z: number) {
@@ -138,7 +140,7 @@ export function makePlant(group: GroupId, k: number): Group {
       break;
     }
   }
-  return g;
+  return outline(g, 0.022) as Group;
 }
 
 /** The flagship (level 5): one landmark with a beacon. */
@@ -201,6 +203,7 @@ export function makeFlagship(group: GroupId): Group {
   );
   beam.position.y = top;
   beam.name = 'beam';
+  outline(g, 0.03);
   g.add(beam);
   return g;
 }

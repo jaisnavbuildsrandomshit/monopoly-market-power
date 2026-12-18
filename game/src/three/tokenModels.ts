@@ -6,7 +6,6 @@ import {
   Group,
   LatheGeometry,
   Mesh,
-  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Shape,
   SphereGeometry,
@@ -14,32 +13,20 @@ import {
   Vector2,
 } from 'three';
 import type { TokenKind } from '../engine/types';
+import { outline, toon } from './toon';
 
 // Six original, procedural tokens: polished objects a few centimetres tall on a glowing base.
 
 const lathe = (pts: [number, number][], segments = 40) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), segments);
 
 export const tokenMaterials = (color: string) => ({
-  chrome: new MeshPhysicalMaterial({ color: '#dfe4ea', metalness: 1, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.14 }),
-  gold: new MeshPhysicalMaterial({ color: '#f3c04f', metalness: 1, roughness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.18 }),
-  ceramic: new MeshPhysicalMaterial({ color: '#f5f1e8', roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.14 }),
-  accent: new MeshPhysicalMaterial({ color, roughness: 0.3, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.15 }),
-  glass: new MeshPhysicalMaterial({
-    color: new Color(color).lerp(new Color('#ffffff'), 0.35),
-    roughness: 0.06,
-    metalness: 0.25,
-    transparent: true,
-    opacity: 0.82,
-    iridescence: 1,
-    iridescenceIOR: 1.6,
-    clearcoat: 1,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 2.4,
-    emissive: new Color(color),
-    emissiveIntensity: 0.25,
-  }),
+  chrome: toon('#cfd8e2'),
+  gold: toon('#ffc94a'),
+  ceramic: toon('#fffaf0'),
+  accent: toon(color),
+  glass: toon(new Color(color).lerp(new Color('#ffffff'), 0.45), { emissive: color, glow: 0.35 }),
   glow: new MeshStandardMaterial({ color: '#000000', emissive: new Color(color), emissiveIntensity: 3.2, toneMapped: false }),
-  dark: new MeshStandardMaterial({ color: '#15181c', roughness: 0.35, metalness: 0.6 }),
+  dark: toon('#3a2a24'),
 });
 
 type Mats = ReturnType<typeof tokenMaterials>;
@@ -74,13 +61,7 @@ function rocket(g: Group, m: Mats) {
 }
 
 function diamond(g: Group, m: Mats) {
-  const gem = add(
-    g,
-    lathe([[0, 0.12], [0.36, 0.56], [0.42, 0.64], [0.3, 0.78], [0, 0.8]], 8),
-    m.glass,
-  );
-  gem.geometry.computeVertexNormals();
-  (gem.material as MeshPhysicalMaterial).flatShading = true;
+  add(g, lathe([[0, 0.12], [0.36, 0.56], [0.42, 0.64], [0.3, 0.78], [0, 0.8]], 8), m.glass);
   add(g, new TorusGeometry(0.2, 0.03, 12, 40), m.gold, 0, 0.1, 0).rotation.x = Math.PI / 2;
   add(g, new CylinderGeometry(0.05, 0.08, 0.12, 16), m.gold, 0, 0.06, 0);
 }
@@ -169,6 +150,8 @@ export function makeToken(kind: TokenKind, color: string): Group {
   const m = tokenMaterials(color);
   const model = new Group();
   BUILDERS[kind](model, m);
+  outline(model, 0.022);
+  addEyes(model, kind);
   model.position.y = 0.06;
   g.add(model);
   model.name = 'model';
@@ -179,6 +162,35 @@ export function makeToken(kind: TokenKind, color: string): Group {
   ring.castShadow = false;
   ring.name = 'ring';
   return g;
+}
+
+/** Cartoon eyes on the front (+z) of each token; <Tokens/> makes them blink. */
+const EYE_AT: Record<TokenKind, [number, number, number, number]> = {
+  rocket: [0, 0.78, 0.2, 1],
+  diamond: [0, 0.6, 0.33, 1.1],
+  bars: [0, 0.36, 0.27, 0.9],
+  gear: [0, 0.56, 0.12, 0.9],
+  piggy: [0, 0.64, 0.33, 1],
+  crown: [0, 0.27, 0.33, 0.9],
+};
+
+function addEyes(model: Group, kind: TokenKind) {
+  const [x, y, z, k] = EYE_AT[kind];
+  const eyes = new Group();
+  eyes.name = 'eyes';
+  eyes.position.set(x, y, z);
+  const white = toon('#ffffff');
+  const black = toon('#1a1210');
+  for (const dx of [-0.085, 0.085]) {
+    const ball = new Mesh(new SphereGeometry(0.068 * k, 20, 14), white);
+    ball.position.x = dx * k;
+    ball.scale.z = 0.7;
+    const pupil = new Mesh(new SphereGeometry(0.036 * k, 14, 10), black);
+    pupil.position.set(dx * k + 0.008, 0.006, 0.045 * k);
+    eyes.add(ball, pupil);
+  }
+  outline(eyes, 0.012);
+  model.add(eyes);
 }
 
 export const TOKEN_KINDS: TokenKind[] = ['rocket', 'diamond', 'bars', 'gear', 'piggy', 'crown'];

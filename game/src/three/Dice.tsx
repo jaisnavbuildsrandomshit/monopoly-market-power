@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group, Mesh, MeshPhysicalMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { Group, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { outline, toon } from './toon';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sfx } from '../audio/sfx';
@@ -37,15 +38,13 @@ function pipGeometry() {
 
 function makeDie() {
   const g = new Group();
-  const body = new Mesh(
-    new RoundedBoxGeometry(DIE, DIE, DIE, 4, 0.13),
-    new MeshPhysicalMaterial({ color: '#0d0f14', roughness: 0.22, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.14 }),
-  );
+  const body = new Mesh(new RoundedBoxGeometry(DIE, DIE, DIE, 4, 0.16), toon('#fffaf0'));
   body.castShadow = true;
   body.receiveShadow = true;
-  const pips = new Mesh(pipGeometry(), new MeshPhysicalMaterial({ color: '#f6c453', metalness: 1, roughness: 0.18, emissive: '#5a3a00', emissiveIntensity: 0.6 }));
+  const pips = new Mesh(pipGeometry(), toon('#2a1a14'));
+  pips.userData.noInk = true;
   g.add(body, pips);
-  return g;
+  return outline(g, 0.035) as Group;
 }
 
 const REST: Vector3[] = [new Vector3(5.6, SURFACE_Y + DIE / 2, 5.4), new Vector3(6.7, SURFACE_Y + DIE / 2, 5.9)];
