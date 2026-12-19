@@ -15,7 +15,7 @@ export function Effects() {
   if (!q.post) return null;
   // The composer needs a flat list of effect elements (no fragments or falsy children).
   const fx: ReactElement[] = [];
-  if (q.ao) fx.push(<N8AO key="ao" aoRadius={0.9} distanceFalloff={0.5} intensity={2.2} halfRes={quality !== 'ultra'} quality={quality === 'ultra' ? 'high' : 'medium'} />);
+  if (q.ao) fx.push(<N8AO key="ao" aoRadius={0.9} distanceFalloff={0.5} intensity={2.2} halfRes={false} quality={quality === 'ultra' ? 'ultra' : 'high'} />);
   fx.push(<TiltShift key="tilt" offset={-0.2} focusArea={0.63} feather={0.26} kernelSize={quality === 'medium' ? KernelSize.MEDIUM : KernelSize.LARGE} />);
   fx.push(<Bloom key="bloom" mipmapBlur intensity={0.25} luminanceThreshold={1.6} luminanceSmoothing={0.3} radius={0.6} />);
   // Tone map before grain and grading: they belong in display space.

@@ -89,7 +89,7 @@ const isSmallDevice = () => {
 
 const DEFAULT_SETTINGS: Settings = {
   speed: 1,
-  quality: isSmallDevice() ? 'medium' : 'high',
+  quality: isSmallDevice() ? 'high' : 'ultra',
   autoQuality: true,
   sound: true,
   music: false,

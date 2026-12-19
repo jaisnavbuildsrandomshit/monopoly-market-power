@@ -14,6 +14,7 @@ import { Money } from './Money';
 import { Dice } from './Dice';
 import { Seats } from './Seats';
 import { Street } from './Street';
+import { Life } from './Life';
 import { Effects } from './Effects';
 import { buildAtlas } from './tileAtlas';
 import { Tokens } from './Tokens';
@@ -73,6 +74,7 @@ export function Stage() {
         <CenterProps />
         <Buildings />
         <Street />
+        <Life />
         <Tokens />
         <Dice />
         <Coins />
