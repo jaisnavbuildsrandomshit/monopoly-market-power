@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CanvasTexture, Color, DoubleSide, InstancedMesh, MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { BoxGeometry, CanvasTexture, Color, DoubleSide, InstancedMesh, MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
 import type { Party } from '../engine/types';
 import { FONTS_READY } from '../fonts';
 import { eventDuration } from '../store/director';
@@ -78,14 +78,12 @@ export function stackSpot(seat: number): Vector3 {
 }
 const stackRot = (seat: number) => [0, -Math.PI / 2, Math.PI, Math.PI / 2][seat % 4];
 
-/** Bills thick per dollar: a $1,500 stack stands a little over half a unit. */
-const heightFor = (cash: number) => Math.max(0.03, Math.min(2.4, (cash / 1500) * 0.55));
 
 export function Money() {
   const players = useGame((s) => s.game?.players);
   const cash = useGame((s) => s.visual.cash);
   const mat = useMemo(() => new MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, metalness: 0, side: DoubleSide }), []);
-  const edge = useMemo(() => new MeshStandardMaterial({ color: '#dcd3b4', roughness: 0.9 }), []);
+  const edge = useMemo(() => new MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }), []);
   useEffect(() => {
     let live = true;
     getNoteTexture().then((t) => {
@@ -108,37 +106,60 @@ export function Money() {
   );
 }
 
+const SHEET = 0.009;
+const MAX_SHEETS = 240;
+/** One banknote per $25: a $1,500 stack is sixty notes, about half a unit tall. */
+const sheetsFor = (cash: number) => cash / 25;
+
 function Stack({ seat, cash, color, top, side }: { seat: number; cash: number; color: string; top: MeshStandardMaterial; side: MeshStandardMaterial }) {
   const group = useRef<Object3D>(null);
-  const body = useRef<Object3D>(null);
+  const sheets = useRef<InstancedMesh>(null);
   const cap = useRef<Object3D>(null);
   const strap = useRef<Object3D>(null);
-  const h = useRef(heightFor(cash));
+  const shown = useRef(sheetsFor(cash));
   const pos = stackSpot(seat);
-  const strapMat = useMemo(() => new MeshStandardMaterial({ color, roughness: 0.6, emissive: new Color(color), emissiveIntensity: 0.15 }), [color]);
-  useFrame((_, dt) => {
-    h.current += (heightFor(cash) - h.current) * Math.min(1, dt * 5);
-    const y = h.current;
-    if (body.current) {
-      body.current.scale.set(1, y, 1);
-      body.current.position.y = y / 2;
+  const strapMat = useMemo(() => new MeshStandardMaterial({ color, roughness: 0.6 }), [color]);
+  const sheetGeo = useMemo(() => new BoxGeometry(BILL_W, SHEET * 0.92, BILL_D), []);
+  // Each note sits a little askew, and paper is never quite one colour.
+  useLayoutEffect(() => {
+    const m = sheets.current;
+    if (!m) return;
+    const o = new Object3D();
+    const c = new Color();
+    let seed = seat * 977 + 13;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (let i = 0; i < MAX_SHEETS; i++) {
+      o.position.set((rnd() - 0.5) * 0.05, i * SHEET + SHEET / 2, (rnd() - 0.5) * 0.04);
+      o.rotation.set(0, (rnd() - 0.5) * 0.07, 0);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+      m.setColorAt(i, c.set('#e3dcc2').offsetHSL(0, 0, (rnd() - 0.5) * 0.06));
     }
-    if (cap.current) cap.current.position.y = y + 0.002;
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [seat]);
+  useFrame((_, dt) => {
+    shown.current += (sheetsFor(cash) - shown.current) * Math.min(1, dt * 5);
+    const n = Math.max(0, Math.min(MAX_SHEETS, Math.round(shown.current)));
+    if (sheets.current) sheets.current.count = n;
+    const y = n * SHEET;
+    if (cap.current) cap.current.position.y = y + 0.001;
     if (strap.current) {
       strap.current.position.y = y / 2;
       strap.current.scale.set(1, Math.min(1, y / 0.2), 1);
     }
-    if (group.current) group.current.visible = cash > 0;
+    if (group.current) group.current.visible = cash > 0 && n > 0;
   });
   return (
     <group ref={group} position={pos} rotation-y={stackRot(seat)}>
-      <mesh ref={body} material={side} castShadow receiveShadow>
-        <boxGeometry args={[BILL_W, 1, BILL_D]} />
-      </mesh>
+      <instancedMesh ref={sheets} args={[sheetGeo, side, MAX_SHEETS]} castShadow receiveShadow frustumCulled={false} />
       <mesh ref={cap} material={top} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[BILL_W, BILL_D]} />
       </mesh>
-      <mesh ref={strap} material={strapMat}>
+      <mesh ref={strap} material={strapMat} castShadow>
         <boxGeometry args={[0.32, 0.2, BILL_D + 0.03]} />
       </mesh>
     </group>

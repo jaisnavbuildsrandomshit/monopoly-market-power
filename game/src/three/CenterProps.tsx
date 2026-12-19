@@ -63,7 +63,7 @@ export function useFontsReady() {
 /** The title inlaid in brass across the middle of the board. */
 function Deck({ name, color, icon, position, rotation }: { name: string; color: string; icon: string; position: [number, number, number]; rotation: number }) {
   const ready = useFontsReady();
-  const top = useMemo(
+  const face = useMemo(
     () =>
       ready
         ? canvasTex(512, 720, (c) => {
@@ -81,18 +81,28 @@ function Deck({ name, color, icon, position, rotation }: { name: string; color: 
         : null,
     [ready, name, color, icon],
   );
-  const geo = useMemo(() => new RoundedBoxGeometry(2.2, 0.06, 3.1, 2, 0.02), []);
+  // Forty real cards, each a touch askew, with printed backs in the deck's colour on the edge.
+  const geo = useMemo(() => new RoundedBoxGeometry(2.2, 0.016, 3.1, 2, 0.006), []);
+  const cards = useMemo(() => {
+    let seed = name.length * 131 + 7;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    return Array.from({ length: 40 }, (_, k) => ({ x: (rnd() - 0.5) * 0.06, z: (rnd() - 0.5) * 0.06, r: (rnd() - 0.5) * 0.05, tone: k % 7 === 0 ? color : k % 2 ? '#efe6d0' : '#e7dcc4' }));
+  }, [name, color]);
+  const top = cards.length * 0.017;
   return (
     <group position={position} rotation-y={rotation}>
-      {[0, 1, 2, 3, 4, 5].map((k) => (
-        <mesh key={k} geometry={geo} position={[Math.sin(k * 1.7) * 0.04, 0.03 + k * 0.065, Math.cos(k * 1.3) * 0.04]} castShadow receiveShadow>
-          <meshPhysicalMaterial color={k === 5 ? '#f7f1e3' : '#e7dcc4'} roughness={0.5} clearcoat={0.3} clearcoatRoughness={0.25} />
+      {cards.map((c, k) => (
+        <mesh key={k} geometry={geo} position={[c.x, 0.01 + k * 0.017, c.z]} rotation-y={c.r} castShadow receiveShadow>
+          <meshStandardMaterial color={c.tone} roughness={0.6} />
         </mesh>
       ))}
-      {top ? (
-        <mesh rotation-x={-Math.PI / 2} position={[0, 0.03 + 5 * 0.065 + 0.032, 0]}>
+      {face ? (
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.01 + top + 0.002, 0]}>
           <planeGeometry args={[2.08, 2.98]} />
-          <meshPhysicalMaterial map={top} roughness={0.45} clearcoat={0.5} clearcoatRoughness={0.22} />
+          <meshPhysicalMaterial map={face} roughness={0.45} clearcoat={0.5} clearcoatRoughness={0.22} />
         </mesh>
       ) : null}
     </group>
