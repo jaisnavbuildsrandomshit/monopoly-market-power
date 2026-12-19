@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
-import { AdditiveBlending, BackSide, Color, DirectionalLight, DoubleSide, HemisphereLight, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, HemisphereLight, ShaderMaterial, Vector3 } from 'three';
 import type { GameState } from '../engine/types';
 import { useGame, type Quality } from '../store/gameStore';
 import { Workshop } from './Terrace';
@@ -179,6 +179,100 @@ function Shafts({ mood }: { mood: React.MutableRefObject<number> }) {
   );
 }
 
+
+/** Weather on the glass and in the air: rain on the north window when the market turns, dust in the sunbeams when it booms. */
+function Weather({ mood }: { mood: React.MutableRefObject<number> }) {
+  const glass = useMemo(
+    () =>
+      new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uTime: { value: 0 }, uAmount: { value: 0 } },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `
+          uniform float uTime; uniform float uAmount; varying vec2 vUv;
+          float rain(vec2 uv, float t) {
+            vec2 g = uv * vec2(70.0, 5.0);
+            vec2 id = floor(g); vec2 f = fract(g);
+            float h = fract(sin(id.x * 91.3 + id.y * 17.1) * 47453.5);
+            float y = fract(f.y + t * (1.2 + h * 1.4) + h * 7.0);
+            float x = abs(f.x - 0.5 - (h - 0.5) * 0.6);
+            return smoothstep(0.05, 0.0, x) * smoothstep(0.0, 0.5, y) * smoothstep(1.0, 0.65, y);
+          }
+          float drops(vec2 uv, float t) {
+            vec2 g = uv * vec2(34.0, 22.0);
+            vec2 id = floor(g); vec2 f = fract(g) - 0.5;
+            float h = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+            if (h < 0.5) return 0.0;
+            vec2 c = vec2((h - 0.75) * 0.6, 0.45 - fract(h * 13.0 + t * 0.04 * h) * 0.9);
+            float d = length((f - c) * vec2(1.0, 0.75));
+            return smoothstep(0.13, 0.05, d) * (0.6 + 0.4 * smoothstep(0.0, 0.1, d));
+          }
+          void main() {
+            float a = (rain(vUv, uTime) * 0.32 + drops(vUv, uTime) * 0.45) * uAmount;
+            gl_FragColor = vec4(vec3(0.86, 0.9, 0.95), a);
+          }`,
+      }),
+    [],
+  );
+  const dust = useMemo(() => {
+    const n = 420;
+    const pos = new Float32Array(n * 3);
+    let seed = 3;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = -70 + rnd() * 80;
+      pos[i * 3 + 1] = 2 + rnd() * 45;
+      pos[i * 3 + 2] = -45 + rnd() * 90;
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    const mat = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uAmount: { value: 1 } },
+      vertexShader: `
+        uniform float uTime;
+        varying float vTw;
+        void main() {
+          vec3 p = position;
+          float s = fract(sin(dot(p.xz, vec2(12.9, 78.2))) * 437.5);
+          p += vec3(sin(uTime * 0.11 + s * 30.0), sin(uTime * 0.07 + s * 17.0) * 0.6, cos(uTime * 0.09 + s * 23.0)) * 2.2;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          vTw = 0.5 + 0.5 * sin(uTime * 1.3 + s * 40.0);
+          gl_PointSize = clamp(60.0 / -mv.z, 1.0, 3.0);
+        }`,
+      fragmentShader: `
+        uniform float uAmount; varying float vTw;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * smoothstep(0.5, 0.0, d) * 0.5 * vTw * uAmount, 1.0);
+        }`,
+    });
+    return { geo, mat };
+  }, []);
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    glass.uniforms.uTime.value = t;
+    glass.uniforms.uAmount.value = Math.max(0, (0.62 - mood.current) / 0.62);
+    dust.mat.uniforms.uTime.value = t;
+    dust.mat.uniforms.uAmount.value = Math.max(0, (mood.current - 0.45) / 0.55);
+  });
+  return (
+    <group>
+      <mesh material={glass} position={[0, 30, -148.6]} renderOrder={5}>
+        <planeGeometry args={[210, 140]} />
+      </mesh>
+      <points geometry={dust.geo} material={dust.mat} frustumCulled={false} />
+    </group>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Quality tiers.
 // ---------------------------------------------------------------------------
@@ -244,6 +338,7 @@ export function World() {
       </Environment>
       <Workshop />
       <Shafts mood={mood} />
+      <Weather mood={mood} />
     </>
   );
 }
