@@ -13,6 +13,7 @@ import { Confetti } from './Confetti';
 import { Money } from './Money';
 import { Dice } from './Dice';
 import { Seats } from './Seats';
+import { Street } from './Street';
 import { Effects } from './Effects';
 import { buildAtlas } from './tileAtlas';
 import { Tokens } from './Tokens';
@@ -71,6 +72,7 @@ export function Stage() {
         {atlas ? <Board atlas={atlas} /> : null}
         <CenterProps />
         <Buildings />
+        <Street />
         <Tokens />
         <Dice />
         <Coins />

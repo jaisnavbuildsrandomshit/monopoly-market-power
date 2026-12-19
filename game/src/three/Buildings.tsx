@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group, type Mesh } from 'three';
+import { Group, InstancedMesh, type Material, type Mesh, type MeshStandardMaterial } from 'three';
 import { SPACES } from '../engine/board';
 import { useGame } from '../store/gameStore';
 import { makeSite } from './cityKit';
@@ -39,7 +39,17 @@ function Site({ space, level, owner }: { space: number; level: number; owner: st
   useEffect(() => {
     const key = `${level}|${owner}`;
     for (const old of [...root.children]) {
-      old.traverse((o) => (o as Mesh).geometry?.dispose());
+      old.traverse((o) => {
+        const mesh = o as Mesh;
+        if (mesh.geometry && !mesh.geometry.userData.shared) mesh.geometry.dispose();
+        if (o instanceof InstancedMesh) o.dispose();
+        const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as (Material | undefined)[];
+        for (const m of mats)
+          if (m?.userData.owned) {
+            (m as MeshStandardMaterial).map?.dispose();
+            m.dispose();
+          }
+      });
       root.remove(old);
     }
     root.add(makeSite(space, level, owner));
@@ -48,12 +58,25 @@ function Site({ space, level, owner }: { space: number; level: number; owner: st
   }, [space, level, owner, root]);
 
   useFrame((state) => {
-    const t = born.current ? Math.min(1, (performance.now() - born.current) / 900) : 1;
-    root.scale.set(1, Math.max(0.02, easeOutBack(t)), 1);
+    const grow = born.current ? Math.min(1, (performance.now() - born.current) / 900) : 1;
+    root.scale.set(1, Math.max(0.02, easeOutBack(grow)), 1);
+    const t = state.clock.elapsedTime;
     const spin = root.getObjectByName('spin');
-    if (spin) spin.rotation.z = state.clock.elapsedTime * 1.8;
+    if (spin) spin.rotation.z = t * 1.8;
     const beacon = root.getObjectByName('beacon');
-    if (beacon) beacon.visible = Math.sin(state.clock.elapsedTime * 3.2 + space) > -0.2;
+    if (beacon) beacon.visible = Math.sin(t * 3.2 + space) > -0.2;
+    const bell = root.getObjectByName('bell');
+    if (bell) bell.rotation.x = Math.sin(t * 2.2) * 0.22;
+    root.traverse((o) => {
+      if (o.name !== 'steam') return;
+      o.children.forEach((p) => {
+        // Each puff rises, swells and thins out, then starts again at the lip.
+        const k = (t * 0.12 + (p.userData.phase as number)) % 1;
+        p.position.set(Math.sin(k * 5 + (p.userData.phase as number) * 9) * 0.06, k * 0.9, Math.cos(k * 4) * 0.05);
+        p.scale.setScalar(0.5 + k * 1.6);
+        p.visible = k < 0.96;
+      });
+    });
   });
 
   return <primitive object={root} position={pos} rotation-y={POSES[space].rotY} />;
