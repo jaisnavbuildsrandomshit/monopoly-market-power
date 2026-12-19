@@ -96,6 +96,21 @@ function Cup({ kit, turn }: { kit: ReturnType<typeof useCupKit>; turn: number })
       <mesh position-y={0.36} rotation-x={-Math.PI / 2} material={kit.gold}>
         <torusGeometry args={[2.33, 0.018, 6, 96]} />
       </mesh>
+      {/* A teaspoon and a sugar cube on the saucer. */}
+      <group position={[0, 0.3, 1.5]} rotation-y={0.35}>
+        <mesh position={[0, 0, 0.35]} scale={[0.18, 0.05, 0.26]} castShadow>
+          <sphereGeometry args={[1, 24, 12]} />
+          <meshStandardMaterial color="#d7dbe0" metalness={1} roughness={0.22} />
+        </mesh>
+        <mesh position={[0, 0.02, -0.25]} rotation-x={0.08} castShadow>
+          <boxGeometry args={[0.07, 0.025, 1.0]} />
+          <meshStandardMaterial color="#d7dbe0" metalness={1} roughness={0.22} />
+        </mesh>
+      </group>
+      <mesh position={[-1.35, 0.42, 0.9]} rotation-y={0.5} castShadow>
+        <boxGeometry args={[0.32, 0.28, 0.32]} />
+        <meshStandardMaterial color="#fbfaf6" roughness={0.95} />
+      </mesh>
       <group position-y={0.17}>
         <mesh geometry={kit.cup} material={kit.porcelain} castShadow receiveShadow />
         <mesh position-y={2.0} rotation-x={-Math.PI / 2} material={kit.gold}>

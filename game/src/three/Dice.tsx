@@ -26,7 +26,7 @@ function pipGeometry() {
     const u = Math.abs(ax.x) > 0 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
     const v = Math.abs(ax.y) > 0 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0);
     for (const [a, b] of PIPS[value]) {
-      const g = new SphereGeometry(0.078, 14, 10);
+      const g = new SphereGeometry(0.078, 24, 16);
       g.scale(Math.abs(ax.x) > 0 ? 0.35 : 1, Math.abs(ax.y) > 0 ? 0.35 : 1, Math.abs(ax.z) > 0 ? 0.35 : 1);
       const c = ax.clone().multiplyScalar(DIE / 2 - 0.005).addScaledVector(u, a * s).addScaledVector(v, b * s);
       g.translate(c.x, c.y, c.z);
@@ -39,7 +39,7 @@ function pipGeometry() {
 function makeDie() {
   const g = new Group();
   const body = new Mesh(
-    new RoundedBoxGeometry(DIE, DIE, DIE, 4, 0.13),
+    new RoundedBoxGeometry(DIE, DIE, DIE, 10, 0.13),
     // Ivory dice: warm white resin under a clear coat.
     new MeshPhysicalMaterial({ color: '#f4efe2', roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.16, sheen: 0.3, sheenColor: '#fffaf0' }),
   );

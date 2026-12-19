@@ -172,6 +172,42 @@ function BenchProps() {
   const pots = ['#d63b2f', '#f0b429', '#2f6fd6', '#2e9e5b', '#f2f2ee', '#1b1d20'];
   const tin = useMemo(() => new MeshStandardMaterial({ color: '#c9ccd1', metalness: 1, roughness: 0.32, roughnessMap: surfaces.wear(1) }), []);
   const steel = useMemo(() => new MeshStandardMaterial({ color: '#d7dbe0', metalness: 1, roughness: 0.26, roughnessMap: surfaces.wear(1) }), []);
+  const sketch = useMemo(() => {
+    // A pencil plan of the board: the ring of plots, the square and a few notes.
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 360;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#f6f3ea';
+    g.fillRect(0, 0, 512, 360);
+    g.strokeStyle = 'rgba(60,60,70,0.55)';
+    g.lineWidth = 2;
+    g.strokeRect(120, 40, 280, 280);
+    g.strokeRect(160, 80, 200, 200);
+    for (let i = 1; i < 9; i++) {
+      const t = 160 + i * 22;
+      g.beginPath();
+      g.moveTo(t, 40);
+      g.lineTo(t, 80);
+      g.moveTo(t, 280);
+      g.lineTo(t, 320);
+      g.moveTo(120, t);
+      g.lineTo(160, t);
+      g.moveTo(360, t);
+      g.lineTo(400, t);
+      g.stroke();
+    }
+    g.beginPath();
+    g.arc(260, 180, 26, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = 'rgba(60,60,70,0.6)';
+    g.font = 'italic 18px "Inter Variable", system-ui, sans-serif';
+    g.fillText('1:500', 30, 60);
+    g.fillText('square', 236, 230);
+    const t = new CanvasTexture(c);
+    t.colorSpace = SRGBColorSpace;
+    return t;
+  }, []);
   const geos = useMemo(
     () => ({ tape: new TorusGeometry(1.45, 0.55, 18, 48), handle: new CylinderGeometry(0.32, 0.32, 6, 16), pencil: new CylinderGeometry(0.26, 0.26, 7, 6) }),
     [],
@@ -186,8 +222,20 @@ function BenchProps() {
               <cylinderGeometry args={[0.85, 0.85, 1.4, 32]} />
             </mesh>
             <mesh position-y={1.43} castShadow>
-              <cylinderGeometry args={[0.88, 0.88, 0.08, 32]} />
+              <cylinderGeometry args={[0.88, 0.88, 0.08, 48]} />
               <meshStandardMaterial color={c} roughness={0.35} />
+            </mesh>
+            <mesh position-y={0.7}>
+              <cylinderGeometry args={[0.862, 0.862, 0.7, 48, 1, true]} />
+              <meshStandardMaterial color="#f3efe4" roughness={0.85} />
+            </mesh>
+            <mesh position-y={0.82}>
+              <cylinderGeometry args={[0.866, 0.866, 0.16, 48, 1, true]} />
+              <meshStandardMaterial color={c} roughness={0.5} />
+            </mesh>
+            <mesh position={[0.5, 1.2, 0.6]} scale={[0.09, 0.32, 0.09]}>
+              <sphereGeometry args={[1, 12, 8]} />
+              <meshStandardMaterial color={c} roughness={0.3} />
             </mesh>
           </group>
         ))}
@@ -204,8 +252,12 @@ function BenchProps() {
                 <meshStandardMaterial color={['#b5452c', '#2d2d2d', '#d8a23a', '#3a6fb5', '#6b4a2b'][k]} roughness={0.4} />
               </mesh>
               <mesh position-y={5.95} castShadow>
-                <cylinderGeometry args={[0.11, 0.08, 0.5, 8]} />
+                <cylinderGeometry args={[0.11, 0.08, 0.5, 16]} />
                 <meshStandardMaterial color="#cfd3d8" metalness={1} roughness={0.3} />
+              </mesh>
+              <mesh position-y={6.42} castShadow>
+                <coneGeometry args={[0.11, 0.5, 16]} />
+                <meshStandardMaterial color={['#c9a46b', '#2b2b2b', '#8a6a44', '#d9c7a0', '#5a3f28'][k]} roughness={0.9} />
               </mesh>
             </group>
           ))}
@@ -222,6 +274,50 @@ function BenchProps() {
         </mesh>
         <mesh position={[-1.5, 0.05, 4]} rotation-y={0.7} castShadow receiveShadow material={steel}>
           <boxGeometry args={[1.4, 0.08, 16]} />
+        </mesh>
+      </group>
+      {/* A glue bottle, a boxed model kit and balsa strips, far left. */}
+      <group position={[-15.5, TABLE_TOP, -22.5]}>
+        <mesh position-y={1.1} castShadow>
+          <cylinderGeometry args={[0.55, 0.62, 2.2, 32]} />
+          <meshStandardMaterial color="#f4f2ec" roughness={0.4} />
+        </mesh>
+        <mesh position-y={2.55} castShadow>
+          <coneGeometry args={[0.42, 0.9, 32]} />
+          <meshStandardMaterial color="#f07a2a" roughness={0.45} />
+        </mesh>
+        <mesh position={[3.8, 1.0, 0.6]} rotation-y={0.25} castShadow>
+          <boxGeometry args={[5.5, 2, 3.8]} />
+          <meshStandardMaterial color="#2f6fd6" roughness={0.6} />
+        </mesh>
+        <mesh position={[3.8, 2.01, 0.6]} rotation-y={0.25}>
+          <boxGeometry args={[5.0, 0.02, 3.3]} />
+          <meshStandardMaterial color="#f2d04c" roughness={0.6} />
+        </mesh>
+        {[0, 1, 2, 3, 4, 5].map((k) => (
+          <mesh key={k} position={[-1.2 + k * 0.32, 0.12 + (k % 2) * 0.24, 3.6]} rotation-y={0.08 * k} castShadow>
+            <boxGeometry args={[0.28, 0.24, 9]} />
+            <meshStandardMaterial color="#e9d2a6" roughness={0.85} />
+          </mesh>
+        ))}
+      </group>
+      {/* A sketchbook with the board's plan, and tweezers, far right. */}
+      <group position={[14.5, TABLE_TOP, -22]} rotation-y={-0.2}>
+        <mesh position-y={0.12} castShadow receiveShadow>
+          <boxGeometry args={[7, 0.24, 5]} />
+          <meshStandardMaterial color="#2b3338" roughness={0.7} />
+        </mesh>
+        <mesh position-y={0.25} receiveShadow>
+          <boxGeometry args={[6.7, 0.04, 4.7]} />
+          <meshStandardMaterial map={sketch} roughness={0.95} />
+        </mesh>
+        <mesh position={[4.6, 0.12, 1.2]} rotation={[0, 0.5, 0.03]} castShadow>
+          <boxGeometry args={[4, 0.1, 0.22]} />
+          <meshStandardMaterial color="#cfd3d8" metalness={1} roughness={0.25} />
+        </mesh>
+        <mesh position={[4.6, 0.12, 1.55]} rotation={[0, 0.42, -0.03]} castShadow>
+          <boxGeometry args={[4, 0.1, 0.22]} />
+          <meshStandardMaterial color="#cfd3d8" metalness={1} roughness={0.25} />
         </mesh>
       </group>
       {/* A craft knife and a pencil, near right. */}
