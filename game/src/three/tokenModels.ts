@@ -15,7 +15,7 @@ import {
 } from 'three';
 import type { TokenKind } from '../engine/types';
 
-// Six original, procedural tokens: polished objects a few centimetres tall on a glowing base.
+// Six original, procedural tokens: painted miniatures a few centimetres tall on a lacquered base.
 
 const lathe = (pts: [number, number][], segments = 40) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), segments);
 
@@ -36,9 +36,10 @@ export const tokenMaterials = (color: string) => ({
     clearcoatRoughness: 0.12,
     envMapIntensity: 2.4,
     emissive: new Color(color),
-    emissiveIntensity: 0.25,
+    emissiveIntensity: 0.04,
   }),
-  glow: new MeshStandardMaterial({ color: '#000000', emissive: new Color(color), emissiveIntensity: 3.2, toneMapped: false }),
+  // Enamel in the player's colour (it brightens a little while it is that player's turn).
+  glow: new MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 0.9, clearcoatRoughness: 0.18, emissive: new Color(color), emissiveIntensity: 0 }),
   dark: new MeshStandardMaterial({ color: '#15181c', roughness: 0.35, metalness: 0.6 }),
 });
 
@@ -172,9 +173,9 @@ export function makeToken(kind: TokenKind, color: string): Group {
   model.position.y = 0.06;
   g.add(model);
   model.name = 'model';
-  // Obsidian base and a glow ring in the player's colour.
+  // A lacquered black base with a painted rim in the player's colour, like a wargaming miniature.
   add(g, new CylinderGeometry(0.4, 0.44, 0.07, 48), m.dark, 0, 0.035, 0);
-  const ring = add(g, new TorusGeometry(0.43, 0.022, 12, 64), m.glow, 0, 0.06, 0);
+  const ring = add(g, new TorusGeometry(0.43, 0.03, 12, 64), m.glow, 0, 0.06, 0);
   ring.rotation.x = Math.PI / 2;
   ring.castShadow = false;
   ring.name = 'ring';

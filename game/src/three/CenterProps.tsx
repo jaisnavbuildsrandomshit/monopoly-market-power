@@ -61,42 +61,6 @@ export function useFontsReady() {
 }
 
 /** The title inlaid in brass across the middle of the board. */
-function TitlePlate() {
-  const ready = useFontsReady();
-  const tex = useMemo(
-    () =>
-      ready
-        ? canvasTex(2048, 512, (c) => {
-            const g = c.createLinearGradient(0, 80, 0, 420);
-            g.addColorStop(0, '#fff0c2');
-            g.addColorStop(0.45, '#f0c060');
-            g.addColorStop(1, '#a8701e');
-            c.fillStyle = g;
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            let size = 232;
-            c.font = `800 ${size}px "Unbounded", system-ui, sans-serif`;
-            while (c.measureText('MARKET POWER').width > 1900 && size > 80) {
-              size -= 8;
-              c.font = `800 ${size}px "Unbounded", system-ui, sans-serif`;
-            }
-            c.fillText('MARKET POWER', 1024, 220);
-            c.font = '600 64px "Inter Variable", system-ui, sans-serif';
-            c.fillStyle = '#e8c27a';
-            c.fillText('Own the market. Mind the regulator.', 1024, 420);
-          })
-        : null,
-    [ready],
-  );
-  if (!tex) return null;
-  return (
-    <mesh rotation-x={-Math.PI / 2} position={[0, SURFACE_Y - 0.035, -1.4]} receiveShadow>
-      <planeGeometry args={[15.5, 3.875]} />
-      <meshPhysicalMaterial map={tex} transparent metalness={0.95} roughness={0.24} clearcoat={0.6} clearcoatRoughness={0.2} depthWrite={false} />
-    </mesh>
-  );
-}
-
 function Deck({ name, color, icon, position, rotation }: { name: string; color: string; icon: string; position: [number, number, number]; rotation: number }) {
   const ready = useFontsReady();
   const top = useMemo(
@@ -110,7 +74,7 @@ function Deck({ name, color, icon, position, rotation }: { name: string; color: 
             c.strokeRect(24, 24, 464, 672);
             drawIcon(c, icon, 256, 300, 2.4, color);
             c.fillStyle = '#1d2a26';
-            c.font = '800 54px "Unbounded", system-ui, sans-serif';
+            c.font = '800 54px "Bricolage Grotesque", system-ui, sans-serif';
             c.textAlign = 'center';
             c.fillText(name, 256, 560);
           })
@@ -152,7 +116,7 @@ function Vault() {
       ready
         ? canvasTex(512, 160, (c) => {
             c.fillStyle = '#f2d18a';
-            c.font = '700 52px "Unbounded", system-ui, sans-serif';
+            c.font = '700 52px "Bricolage Grotesque", system-ui, sans-serif';
             c.textAlign = 'center';
             c.textBaseline = 'middle';
             c.fillText('Public Fund', 256, 56);
@@ -240,7 +204,6 @@ function Bank() {
 export function CenterProps() {
   return (
     <group>
-      <TitlePlate />
       <Deck name="Market Shock" color="#e2513a" icon="chart" position={[-7.7, SURFACE_Y, -7.5]} rotation={0.3} />
       <Deck name="Policy Desk" color="#3157c9" icon="columns" position={[7.7, SURFACE_Y, -7.5]} rotation={-0.3} />
       <Vault />

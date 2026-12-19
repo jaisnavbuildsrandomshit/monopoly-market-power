@@ -127,10 +127,10 @@ function PlaceCard({ p, ready }: { p: Player; ready: boolean }) {
             c.textBaseline = 'middle';
             c.fillStyle = '#2b2219';
             let size = 150;
-            c.font = `700 ${size}px "Unbounded", system-ui, sans-serif`;
+            c.font = `700 ${size}px "Bricolage Grotesque", system-ui, sans-serif`;
             while (c.measureText(p.name).width > 820 && size > 60) {
               size -= 6;
-              c.font = `700 ${size}px "Unbounded", system-ui, sans-serif`;
+              c.font = `700 ${size}px "Bricolage Grotesque", system-ui, sans-serif`;
             }
             c.fillText(p.name, 512, 212);
             c.font = '600 48px "Inter Variable", system-ui, sans-serif';

@@ -48,12 +48,12 @@ export function banknoteCanvas(value = 100): HTMLCanvasElement {
   g.arc(398, 116, 62, 0, Math.PI * 2);
   g.fill();
   g.fillStyle = '#1d5e4d';
-  g.font = '800 46px "Unbounded", system-ui, sans-serif';
+  g.font = '800 46px "Bricolage Grotesque", system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText('MP', 398, 118);
   g.fillStyle = '#f4ecd2';
-  g.font = '800 74px "Unbounded", system-ui, sans-serif';
+  g.font = '800 74px "Bricolage Grotesque", system-ui, sans-serif';
   g.textAlign = 'left';
   g.fillText(`$${value}`, 44, 104);
   g.font = '700 22px "Inter Variable", system-ui, sans-serif';

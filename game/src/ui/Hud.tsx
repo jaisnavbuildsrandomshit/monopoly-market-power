@@ -5,12 +5,13 @@ import { CONCEPTS } from '../engine/concepts';
 import { elasticityAt } from '../engine/econ';
 import { effectivePi, hhi, netWorth, ownsGroup, rentFor, structureOf } from '../engine/engine';
 import type { GameState, Player } from '../engine/types';
-import { controlsSeat } from '../net/online';
+import { controlsSeat, useOnline } from '../net/online';
+import { REACTIONS } from '../net/protocol';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { moodOf } from '../three/World';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
-import { IconBook, IconClose, IconDice, IconEye, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
+import { IconBook, IconChat, IconClose, IconDice, IconEye, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
 
 export function useAnimatedNumber(value: number, ms = 600): number {
   const [shown, setShown] = useState(value);
@@ -75,6 +76,7 @@ function TopBar({ game }: { game: GameState }) {
         </span>
       </div>
       <nav className="top-actions" aria-label="Game menu">
+        <OnlineControls />
         <button
           className="icon-btn"
           onClick={() => updateSettings({ view: view === 'top' ? 'fpv' : 'top' })}
@@ -119,8 +121,14 @@ function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: numbe
   const monos = GROUP_IDS.filter((g) => ownsGroup(game, p.id, g)).length;
   const worth = netWorth(game, p.id);
   const heat = Math.round(p.heat);
+  const reaction = useOnline((s) => s.reactions.filter((r) => r.seat === p.id).at(-1));
   return (
     <article className={`player ${active ? 'active' : ''} ${p.bankrupt ? 'out' : ''}`} style={{ ['--pc' as string]: p.color }} aria-current={active}>
+      {reaction ? (
+        <span key={reaction.key} className="bubble" role="status">
+          {REACTIONS[reaction.id]}
+        </span>
+      ) : null}
       <div className="player-top">
         <span className="player-token">
           <TokenIcon kind={p.token} size={22} />
@@ -403,5 +411,57 @@ export function LogPanel() {
         ))}
       </ol>
     </aside>
+  );
+}
+
+/** Online games: the room code, and quick reactions to send across the table. */
+function OnlineControls() {
+  const role = useOnline((s) => s.role);
+  const status = useOnline((s) => s.status);
+  const code = useOnline((s) => s.code);
+  const react = useOnline((s) => s.react);
+  const [open, setOpen] = useState(false);
+  // Reactions fade on their own; prune them so the cards clear.
+  const count = useOnline((s) => s.reactions.length);
+  useEffect(() => {
+    if (!count) return;
+    const t = window.setTimeout(() => {
+      const now = performance.now();
+      useOnline.setState((s) => ({ reactions: s.reactions.filter((r) => now - r.at < 3500) }));
+    }, 3600);
+    return () => window.clearTimeout(t);
+  }, [count]);
+  if (role === 'local' || status !== 'playing') return null;
+  return (
+    <>
+      {code ? (
+        <span className="room-chip" title="Friends join with this code from Play online">
+          <i className="live" aria-hidden="true" />
+          Room {code}
+        </span>
+      ) : null}
+      <span className="react-wrap">
+        <button className={`icon-btn ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} aria-label="Send a reaction" aria-expanded={open} title="Send a reaction">
+          <IconChat />
+        </button>
+        {open ? (
+          <span className="react-pop" role="menu">
+            {REACTIONS.map((r, k) => (
+              <button
+                key={r}
+                className="btn small"
+                role="menuitem"
+                onClick={() => {
+                  react(k);
+                  setOpen(false);
+                }}
+              >
+                {r}
+              </button>
+            ))}
+          </span>
+        ) : null}
+      </span>
+    </>
   );
 }

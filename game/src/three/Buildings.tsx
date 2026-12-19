@@ -1,64 +1,60 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group } from 'three';
+import { Group, type Mesh } from 'three';
 import { SPACES } from '../engine/board';
-import type { GroupId } from '../engine/types';
 import { useGame } from '../store/gameStore';
-import { makeFlagship, makePlant } from './buildingKit';
-import { POSES, plantSpot } from './layout';
+import { makeSite } from './cityKit';
+import { lotSpot, POSES } from './layout';
 
-const PROPERTIES = SPACES.filter((s) => s.kind === 'property').map((s) => s.index);
-
+/** Every space's model: lots and firms that grow with plant level, and the city's landmarks. */
 export function Buildings() {
-  const level = useGame((s) => s.visual.level);
   const hasGame = useGame((s) => !!s.game);
-  if (!hasGame) return null;
+  const level = useGame((s) => s.visual.level);
+  const owner = useGame((s) => s.visual.owner);
+  const players = useGame((s) => s.game?.players);
   return (
     <>
-      {PROPERTIES.map((i) => (level[i] ?? 0) > 0 && <Site key={i} space={i} level={level[i]} />)}
+      {SPACES.map((sp) => {
+        const o = hasGame ? owner[sp.index] : null;
+        const color = o !== null && o !== undefined && players ? (players[o]?.color ?? null) : null;
+        return <Site key={sp.index} space={sp.index} level={hasGame ? (level[sp.index] ?? 0) : 0} owner={color} />;
+      })}
     </>
   );
 }
 
 const easeOutBack = (t: number) => {
-  const c1 = 1.70158;
+  const c1 = 1.4;
   const c3 = c1 + 1;
   return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 };
 
-/** All plants on one property; pieces added since the last level rise out of the ground. */
-function Site({ space, level }: { space: number; level: number }) {
-  const group = SPACES[space].group as GroupId;
+/** One space. A change of owner or level rebuilds the model and raises it out of the ground. */
+function Site({ space, level, owner }: { space: number; level: number; owner: string | null }) {
   const root = useMemo(() => new Group(), []);
-  const born = useRef<Map<string, number>>(new Map());
-  const pose = POSES[space];
+  const born = useRef(0);
+  const shown = useRef('');
+  const pos = useMemo(() => lotSpot(space), [space]);
 
   useEffect(() => {
-    root.clear();
-    const now = performance.now();
-    const keys = level >= 5 ? ['f'] : Array.from({ length: level }, (_, k) => `p${k}`);
-    for (const key of keys) {
-      const piece = key === 'f' ? makeFlagship(group) : makePlant(group, Number(key.slice(1)));
-      const spot = key === 'f' ? plantSpot(space, -1) : plantSpot(space, Number(key.slice(1)));
-      piece.position.copy(spot);
-      piece.rotation.y = pose.rotY;
-      piece.name = key;
-      if (!born.current.has(key)) born.current.set(key, now);
-      root.add(piece);
+    const key = `${level}|${owner}`;
+    for (const old of [...root.children]) {
+      old.traverse((o) => (o as Mesh).geometry?.dispose());
+      root.remove(old);
     }
-    for (const k of [...born.current.keys()]) if (!keys.includes(k)) born.current.delete(k);
-  }, [level, group, space, root, pose.rotY]);
+    root.add(makeSite(space, level, owner));
+    if (shown.current && shown.current !== key) born.current = performance.now();
+    shown.current = key;
+  }, [space, level, owner, root]);
 
   useFrame((state) => {
-    const now = performance.now();
-    for (const child of root.children) {
-      const t = Math.min(1, (now - (born.current.get(child.name) ?? 0)) / 750);
-      const k = Math.max(0.001, easeOutBack(t));
-      child.scale.set(1, k, 1);
-      const beam = child.getObjectByName('beam');
-      if (beam) beam.rotation.y = state.clock.elapsedTime * 0.6;
-    }
+    const t = born.current ? Math.min(1, (performance.now() - born.current) / 900) : 1;
+    root.scale.set(1, Math.max(0.02, easeOutBack(t)), 1);
+    const spin = root.getObjectByName('spin');
+    if (spin) spin.rotation.z = state.clock.elapsedTime * 1.8;
+    const beacon = root.getObjectByName('beacon');
+    if (beacon) beacon.visible = Math.sin(state.clock.elapsedTime * 3.2 + space) > -0.2;
   });
 
-  return <primitive object={root} />;
+  return <primitive object={root} position={pos} rotation-y={POSES[space].rotY} />;
 }

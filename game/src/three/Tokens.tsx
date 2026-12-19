@@ -115,7 +115,7 @@ function Token({ id, kind, color }: { id: number; kind: TokenKind; color: string
     if (ring) {
       const mat = ring.material as MeshStandardMaterial;
       mat.emissive.copy(glow);
-      mat.emissiveIntensity = active ? 3.2 + Math.sin(state.clock.elapsedTime * 5) * 1.2 : 1.4;
+      mat.emissiveIntensity = active ? 0.45 + Math.sin(state.clock.elapsedTime * 5) * 0.3 : 0;
     }
 
     // Landing shockwave.
@@ -137,7 +137,7 @@ function Token({ id, kind, color }: { id: number; kind: TokenKind; color: string
       <primitive ref={ref} object={object} />
       <mesh ref={shock} rotation-x={-Math.PI / 2} visible={false}>
         <ringGeometry args={[0.42, 0.5, 48]} />
-        <meshBasicMaterial color={glow.clone().multiplyScalar(2.5)} transparent opacity={0} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial color={glow} transparent opacity={0} depthWrite={false} />
       </mesh>
     </>
   );

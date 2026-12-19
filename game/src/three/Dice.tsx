@@ -40,12 +40,13 @@ function makeDie() {
   const g = new Group();
   const body = new Mesh(
     new RoundedBoxGeometry(DIE, DIE, DIE, 4, 0.13),
-    new MeshPhysicalMaterial({ color: '#0d0f14', roughness: 0.22, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.14 }),
+    // Ivory dice: warm white resin under a clear coat.
+    new MeshPhysicalMaterial({ color: '#f4efe2', roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.16, sheen: 0.3, sheenColor: '#fffaf0' }),
   );
   body.castShadow = true;
   body.receiveShadow = true;
-  // Gold-leaf pips: lit by the scene, not glowing.
-  const pips = new Mesh(pipGeometry(), new MeshPhysicalMaterial({ color: '#f2c25a', metalness: 1, roughness: 0.32 }));
+  // Dark, slightly glossy pips.
+  const pips = new Mesh(pipGeometry(), new MeshPhysicalMaterial({ color: '#1b1e22', roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2 }));
   g.add(body, pips);
   return g;
 }

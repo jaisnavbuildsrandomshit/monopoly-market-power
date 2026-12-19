@@ -1,27 +1,37 @@
-/* Market Power: deep emerald glass, ivory type, brass accents, coral for danger. One palette in both themes. */
+/* Market Power, diorama edition: the interface is cut from the same materials as the model on the
+   bench. Mountboard cards show their cut core and cast a shadow down and to the right, as the sun in
+   the scene does; actions are cutting-mat green; masking tape labels the wordmark, the player whose
+   turn it is, and the round. Graphite ink throughout. */
 :root {
-  color-scheme: dark;
-  --ink: #f4ecd8;
-  --ink-2: #cfc5ad;
-  --ink-3: #a69c86;
-  --panel: rgba(9, 31, 26, 0.86);
-  --panel-solid: #0b241f;
-  --panel-2: rgba(16, 46, 39, 0.92);
-  --line: rgba(227, 180, 91, 0.26);
-  --line-2: rgba(244, 236, 216, 0.12);
-  --brass: #e3b45b;
-  --brass-2: #f6d593;
-  --coral: #ff6b57;
-  --mint: #4be3a5;
-  --sky: #4cc3ff;
-  --radius: 16px;
-  --display: 'Unbounded', 'Inter Variable', system-ui, sans-serif;
+  color-scheme: light;
+  --ink: #22282a;
+  --ink-2: #4b5355;
+  --ink-3: #6f7778;
+  --panel: rgba(246, 248, 245, 0.95);
+  --panel-solid: #f6f8f5;
+  --panel-2: #edf1ec;
+  --core: #d5dcd6;
+  --line: #d2d9d3;
+  --line-2: #e1e6e2;
+  --brass: #1d6a5b;
+  --brass-2: #1d6a5b;
+  --mat: #1d6a5b;
+  --mat-2: #23806d;
+  --mat-deep: #134a40;
+  --grid: #9acfbf;
+  --tape: #f1d88c;
+  --coral: #d93a2b;
+  --mint: #1d8a57;
+  --sky: #2f6fd6;
+  --radius: 14px;
+  --display: 'Bricolage Grotesque', 'Inter Variable', system-ui, sans-serif;
   --ui: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 2px 0 rgba(255, 255, 255, 0.04) inset;
+  --shadow: 0 2px 0 var(--core), 10px 16px 30px -14px rgba(26, 44, 38, 0.42);
+  --tape-edge: polygon(0% 0%, 100% 0%, 98.5% 14%, 100% 28%, 98.5% 43%, 100% 57%, 98.5% 71%, 100% 86%, 98.5% 100%, 0% 100%, 1.5% 86%, 0% 71%, 1.5% 57%, 0% 43%, 1.5% 28%, 0% 14%);
 }
 :root[data-theme='light'],
 :root[data-theme='dark'] {
-  color-scheme: dark;
+  color-scheme: light;
 }
 * {
   box-sizing: border-box;
@@ -33,7 +43,7 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #0b1a17;
+  background: #e9ece8;
   color: var(--ink);
   font: 15px/1.5 var(--ui);
   -webkit-font-smoothing: antialiased;
@@ -69,7 +79,7 @@ select {
   padding: 0 16px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(34, 40, 42, 0.06);
   color: var(--ink);
   font-weight: 650;
   cursor: pointer;
@@ -77,8 +87,8 @@ select {
   white-space: nowrap;
 }
 .btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(227, 180, 91, 0.6);
+  background: rgba(34, 40, 42, 0.12);
+  border-color: rgba(29, 106, 91, 0.6);
 }
 .btn:active:not(:disabled) {
   transform: translateY(1px);
@@ -88,22 +98,22 @@ select {
   cursor: not-allowed;
 }
 .btn.primary {
-  background: linear-gradient(180deg, #f8d98f, #d9a341);
-  color: #1b1409;
-  border-color: #f8d98f;
-  box-shadow: 0 6px 18px rgba(227, 180, 91, 0.28);
+  background: linear-gradient(180deg, #1d6a5b, #d9a341);
+  color: #ffffff;
+  border-color: #1d6a5b;
+  box-shadow: 0 6px 18px rgba(29, 106, 91, 0.28);
 }
 .btn.primary:hover:not(:disabled) {
   background: linear-gradient(180deg, #ffe3a3, #e3ad4c);
 }
 .btn.danger {
   background: var(--coral);
-  color: #200a06;
+  color: #ffffff;
   border-color: var(--coral);
 }
 .btn.danger.ghost {
   background: transparent;
-  color: #ff9a8b;
+  color: #c0392b;
 }
 .btn.ghost {
   background: transparent;
@@ -133,7 +143,7 @@ select {
 }
 .icon-btn:hover,
 .icon-btn.on {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(34, 40, 42, 0.08);
   color: var(--ink);
   border-color: var(--line);
 }
@@ -150,7 +160,7 @@ select {
   padding: 0 4px;
   border-radius: 9px;
   background: var(--brass);
-  color: #1b1409;
+  color: #ffffff;
   font-size: 11px;
   font-weight: 800;
   line-height: 18px;
@@ -225,12 +235,12 @@ select {
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(34, 40, 42, 0.04);
   cursor: pointer;
 }
 .segmented label.on {
   border-color: var(--brass);
-  background: rgba(227, 180, 91, 0.14);
+  background: rgba(29, 106, 91, 0.14);
 }
 .segmented label input {
   position: absolute;
@@ -258,14 +268,14 @@ select {
   margin: 8px 0;
 }
 .note.warn {
-  color: #ffb0a6;
+  color: #b8382b;
 }
 .note.good,
 .good {
   color: #8df0c3;
 }
 .bad {
-  color: #ff9a8b;
+  color: #c0392b;
 }
 .kicker {
   display: block;
@@ -281,7 +291,7 @@ select {
   display: grid;
   align-items: end;
   padding: max(5vw, 20px);
-  background: linear-gradient(90deg, rgba(4, 16, 13, 0.92) 0%, rgba(4, 16, 13, 0.55) 45%, transparent 75%), linear-gradient(0deg, rgba(4, 16, 13, 0.75), transparent 45%);
+  background: linear-gradient(90deg, rgba(238, 241, 237, 0.92) 0%, rgba(238, 241, 237, 0.55) 45%, transparent 75%), linear-gradient(0deg, rgba(238, 241, 237, 0.75), transparent 45%);
 }
 .title-card {
   max-width: 620px;
@@ -293,7 +303,7 @@ select {
   font-size: clamp(40px, 7vw, 84px);
   line-height: 1;
   color: var(--brass-2);
-  text-shadow: 0 4px 30px rgba(227, 180, 91, 0.35);
+  text-shadow: 0 4px 30px rgba(29, 106, 91, 0.35);
 }
 .tagline {
   font-size: clamp(16px, 2vw, 19px);
@@ -317,7 +327,7 @@ select {
   inset: 0;
   overflow-y: auto;
   padding: 24px 16px;
-  background: rgba(4, 14, 12, 0.72);
+  background: rgba(238, 241, 237, 0.72);
 }
 .setup-card {
   max-width: 860px;
@@ -352,7 +362,7 @@ select {
   border-radius: 16px;
   border: 1px solid var(--line-2);
   border-left: 4px solid var(--seat);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(34, 40, 42, 0.03);
   display: grid;
   gap: 10px;
 }
@@ -398,7 +408,7 @@ select {
   height: 44px;
   border-radius: 12px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(34, 40, 42, 0.04);
   cursor: pointer;
 }
 .chip.on {
@@ -420,7 +430,7 @@ select {
 }
 .swatch.on {
   border-color: var(--ink);
-  box-shadow: 0 0 0 2px #0b241f inset;
+  box-shadow: 0 0 0 2px #f6f8f5 inset;
 }
 .setup-options {
   display: grid;
@@ -445,7 +455,7 @@ select {
   padding: 16px;
   border-radius: 16px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(34, 40, 42, 0.03);
 }
 .online-card h3 {
   margin: 0;
@@ -465,7 +475,7 @@ select {
   color: var(--brass-2);
   padding: 4px 14px;
   border-radius: 12px;
-  background: rgba(227, 180, 91, 0.12);
+  background: rgba(29, 106, 91, 0.12);
   border: 1px solid var(--line);
 }
 .share-link {
@@ -497,7 +507,7 @@ select {
   justify-content: space-between;
   gap: 12px;
   padding: 8px max(12px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
-  background: linear-gradient(180deg, rgba(4, 14, 12, 0.85), rgba(4, 14, 12, 0));
+  background: linear-gradient(180deg, rgba(238, 241, 237, 0.85), rgba(238, 241, 237, 0.0));
 }
 .brand {
   display: flex;
@@ -528,15 +538,15 @@ select {
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--line-2);
-  background: rgba(5, 20, 17, 0.7);
+  background: rgba(238, 241, 237, 0.7);
   font-size: 13.5px;
   font-weight: 650;
 }
 .pill.bull {
-  color: #9af2c9;
+  color: #1d8a57;
 }
 .pill.bear {
-  color: #b6b9ff;
+  color: #5057b8;
 }
 .pill.fund {
   color: var(--brass-2);
@@ -619,7 +629,7 @@ select {
   flex: 1;
   height: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(34, 40, 42, 0.08);
   overflow: hidden;
 }
 .heat-track i {
@@ -649,16 +659,16 @@ select {
   font-size: 13px;
   padding: 1px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(34, 40, 42, 0.06);
   color: var(--ink-2);
 }
 .player-tags .tag-mono {
-  background: rgba(227, 180, 91, 0.18);
+  background: rgba(29, 106, 91, 0.18);
   color: var(--brass-2);
 }
 .player-tags .tag-court {
   background: rgba(255, 107, 87, 0.18);
-  color: #ffb0a6;
+  color: #b8382b;
 }
 .actionbar {
   position: absolute;
@@ -783,7 +793,7 @@ select {
 .facts div {
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(34, 40, 42, 0.04);
 }
 .facts dt {
   font-size: 13px;
@@ -805,10 +815,10 @@ select {
   border-radius: 999px;
   font-size: 13px;
   font-weight: 700;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(34, 40, 42, 0.08);
 }
 .struct-badge.monopoly {
-  background: rgba(227, 180, 91, 0.22);
+  background: rgba(29, 106, 91, 0.22);
   color: var(--brass-2);
 }
 .struct-badge.oligopoly {
@@ -817,7 +827,7 @@ select {
 }
 .struct-badge.open {
   background: rgba(75, 227, 165, 0.16);
-  color: #9af2c9;
+  color: #1d8a57;
 }
 .hhi {
   font-size: 13px;
@@ -890,12 +900,12 @@ select {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(3, 10, 8, 0.42);
+  background: rgba(28, 40, 36, 0.3);
   z-index: 10;
 }
 .modal-backdrop.sheet {
   place-items: end center;
-  background: linear-gradient(0deg, rgba(3, 10, 8, 0.55), transparent 55%);
+  background: linear-gradient(0deg, rgba(28, 40, 36, 0.3), transparent 55%);
   padding-bottom: max(14px, env(safe-area-inset-bottom));
 }
 .modal-backdrop.sheet .modal {
@@ -953,7 +963,7 @@ select {
 .econ-cell {
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.045);
+  background: rgba(34, 40, 42, 0.045);
   border: 1px solid var(--line-2);
 }
 .econ-cell > span {
@@ -984,7 +994,7 @@ select {
 .card-face {
   padding: 14px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(34, 40, 42, 0.04);
   border: 1px solid var(--line-2);
 }
 .card-text {
@@ -999,7 +1009,7 @@ select {
   border-radius: 999px;
   border: 1px solid rgba(76, 195, 255, 0.5);
   background: rgba(76, 195, 255, 0.12);
-  color: #bfe9ff;
+  color: #2f6fd6;
   font-weight: 650;
   cursor: pointer;
 }
@@ -1017,7 +1027,7 @@ select {
   gap: 10px;
   padding: 6px 6px 6px 12px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(34, 40, 42, 0.04);
 }
 .trade-summary {
   display: grid;
@@ -1027,7 +1037,7 @@ select {
 .trade-summary div {
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(34, 40, 42, 0.04);
 }
 .trade-summary span {
   display: block;
@@ -1055,7 +1065,7 @@ select {
   margin-top: 12px;
   padding: 12px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.035);
+  background: rgba(34, 40, 42, 0.035);
   border: 1px solid var(--line-2);
   border-top: 4px solid var(--band);
 }
@@ -1077,7 +1087,7 @@ select {
   flex-wrap: wrap;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(227, 180, 91, 0.1);
+  background: rgba(29, 106, 91, 0.1);
   font-weight: 600;
 }
 .strategy {
@@ -1123,7 +1133,7 @@ select {
   width: 9px;
   height: 9px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(34, 40, 42, 0.14);
 }
 .pips i.on {
   background: var(--band, var(--brass));
@@ -1140,12 +1150,12 @@ select {
   border-radius: 999px;
   border: 1px solid var(--line-2);
   border-left: 4px solid var(--band);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(34, 40, 42, 0.04);
   cursor: pointer;
   font-size: 14px;
 }
 .prop-chip.on {
-  background: rgba(227, 180, 91, 0.2);
+  background: rgba(29, 106, 91, 0.2);
   border-color: var(--brass);
 }
 .trade-side h4 {
@@ -1171,7 +1181,7 @@ select {
 .bar-track {
   height: 10px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(34, 40, 42, 0.07);
   overflow: hidden;
 }
 .bar-track i {
@@ -1205,7 +1215,7 @@ select {
   display: grid;
   padding: 8px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(34, 40, 42, 0.05);
   border: 1px solid transparent;
 }
 .payoff .cell strong {
@@ -1220,7 +1230,7 @@ select {
   border-color: rgba(255, 107, 87, 0.45);
 }
 .payoff .cell.now {
-  background: rgba(227, 180, 91, 0.18);
+  background: rgba(29, 106, 91, 0.18);
   border-color: var(--brass);
 }
 
@@ -1247,7 +1257,7 @@ select {
   color: var(--ink-2);
 }
 .concept-row:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(34, 40, 42, 0.06);
 }
 .concept-row .dot {
   width: 9px;
@@ -1266,7 +1276,7 @@ select {
 .met-tag {
   margin-left: auto;
   font-size: 12.5px;
-  color: #bfe9ff;
+  color: #2f6fd6;
 }
 .concept h4 {
   font-family: var(--display);
@@ -1317,7 +1327,7 @@ select {
   gap: 10px;
   padding: 8px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(34, 40, 42, 0.04);
   border-left: 4px solid var(--pc);
 }
 .standings li svg {
@@ -1344,7 +1354,7 @@ select {
 .award {
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(34, 40, 42, 0.04);
   border-top: 3px solid var(--pc);
 }
 .award span {
@@ -1515,7 +1525,7 @@ select {
   }
   .title-screen {
     align-items: end;
-    background: linear-gradient(0deg, rgba(4, 16, 13, 0.95) 10%, rgba(4, 16, 13, 0.55) 60%, rgba(4, 16, 13, 0.2));
+    background: linear-gradient(0deg, rgba(238, 241, 237, 0.95) 10%, rgba(238, 241, 237, 0.55) 60%, rgba(238, 241, 237, 0.2));
   }
   .setup-card {
     padding: 16px;
@@ -1527,5 +1537,296 @@ select {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* ==========================================================================
+   Diorama edition: components
+   ========================================================================== */
+html,
+body,
+#root {
+  background: #e9ece8;
+}
+.no-webgl-bg {
+  background: radial-gradient(ellipse at 50% 70%, #f4f6f2, #d9dfd9 70%);
+}
+
+/* Buttons are cut card with a pressable edge; the primary action is cutting-mat green. */
+.btn {
+  background: var(--panel-solid);
+  border: 1px solid var(--core);
+  box-shadow: 0 2px 0 #c4ccc6;
+  color: var(--ink);
+}
+.btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #bac5be;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 #c4ccc6;
+}
+.btn.primary {
+  background: var(--mat);
+  color: #ffffff;
+  border-color: var(--mat-deep);
+  box-shadow: 0 3px 0 var(--mat-deep), 0 10px 20px -10px rgba(19, 74, 64, 0.7);
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--mat-2);
+}
+.btn.primary:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--mat-deep);
+}
+.btn.danger {
+  background: var(--coral);
+  color: #ffffff;
+  border-color: #9e2a1f;
+  box-shadow: 0 3px 0 #8a2419;
+}
+.btn.ghost,
+.btn.danger.ghost {
+  background: transparent;
+  box-shadow: none;
+}
+.btn.danger.ghost {
+  color: var(--coral);
+}
+:where(button, a, input, select, [tabindex]):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--mat) 55%, white);
+  outline-offset: 2px;
+}
+.icon-btn {
+  color: var(--ink-2);
+}
+.icon-btn:hover,
+.icon-btn.on {
+  background: var(--panel-solid);
+  color: var(--ink);
+  border-color: var(--core);
+  box-shadow: 0 2px 0 var(--core);
+}
+.icon-btn .badge {
+  background: var(--tape);
+  color: #2f2a1c;
+}
+
+/* Masking tape. */
+.brand-mark,
+.wordmark,
+.round,
+.player.active::after {
+  display: inline-block;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.1) 0 2px, transparent 2px 6px), rgba(241, 216, 140, 0.95);
+  color: #2f2a1c;
+  clip-path: var(--tape-edge);
+  text-shadow: none;
+}
+.brand-mark {
+  padding: 3px 16px 4px;
+  font-size: 19px;
+  letter-spacing: -0.01em;
+  transform: rotate(-1.5deg);
+}
+.round {
+  padding: 2px 12px 3px;
+  font-family: var(--display);
+  font-size: 13.5px;
+  font-weight: 700;
+  transform: rotate(1.2deg);
+}
+.brand {
+  filter: drop-shadow(1px 2px 1px rgba(60, 50, 20, 0.22));
+}
+
+/* The top bar floats over a bright scene: a pale wash keeps its icons legible. */
+.topbar {
+  background: linear-gradient(180deg, rgba(236, 239, 235, 0.82), rgba(236, 239, 235, 0));
+}
+.pill {
+  background: var(--panel-solid);
+  border: 1px solid var(--core);
+  box-shadow: 0 2px 0 var(--core);
+  color: var(--ink);
+}
+.pill.bull {
+  color: var(--mint);
+}
+.pill.bear {
+  color: #5057b8;
+}
+.pill.fund {
+  color: var(--ink);
+}
+
+/* Player cards: mountboard with a painted edge in the player's colour. */
+.player {
+  position: relative;
+  background: var(--panel-solid);
+  border: 1px solid var(--core);
+  border-left: 6px solid var(--pc);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+.player.active {
+  border-color: var(--core);
+  border-left-color: var(--pc);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pc) 60%, transparent), var(--shadow);
+}
+.player.active::after {
+  content: 'Playing';
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  padding: 1px 10px 2px;
+  font: 700 12px/1.45 var(--display);
+  transform: rotate(-3deg);
+}
+
+/* Panels, sheets and toasts: solid card, cut edge, sun shadow. */
+.actionbar,
+.tile-panel,
+.side-panel,
+.modal,
+.toast,
+.online-card,
+.setup-card {
+  background: var(--panel-solid);
+  color: var(--ink);
+  border: 1px solid var(--core);
+  box-shadow: var(--shadow);
+}
+.modal-backdrop {
+  background: rgba(28, 40, 36, 0.22);
+}
+.modal-backdrop.sheet {
+  background: transparent;
+}
+.field input,
+.field select {
+  background: #ffffff;
+  border: 1px solid var(--core);
+  color: var(--ink);
+}
+.segmented label,
+.chip {
+  background: var(--panel-solid);
+  border-color: var(--core);
+  color: var(--ink);
+}
+.segmented label.on,
+.chip.on {
+  background: var(--mat);
+  border-color: var(--mat-deep);
+  color: #ffffff;
+}
+
+/* Title: the wordmark is a long strip of tape over a pale wash of the model. */
+.title-screen {
+  background: linear-gradient(90deg, rgba(240, 243, 239, 0.95) 0%, rgba(240, 243, 239, 0.72) 40%, transparent 70%), linear-gradient(0deg, rgba(240, 243, 239, 0.7), transparent 42%);
+}
+.wordmark {
+  padding: 8px 28px 12px;
+  margin-bottom: 20px;
+  font-size: clamp(40px, 7vw, 86px);
+  letter-spacing: -0.02em;
+  transform: rotate(-2deg);
+  filter: drop-shadow(2px 4px 2px rgba(60, 50, 20, 0.25));
+}
+.tagline {
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Online: the room chip, the reactions picker and speech bubbles on player cards. */
+.room-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: center;
+  margin-right: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--panel-solid);
+  border: 1px solid var(--core);
+  box-shadow: 0 2px 0 var(--core);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.room-chip .live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mint) 22%, transparent);
+}
+.react-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.react-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 5;
+  display: grid;
+  gap: 6px;
+  min-width: 150px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--panel-solid);
+  border: 1px solid var(--core);
+  box-shadow: var(--shadow);
+}
+.react-pop .btn {
+  justify-content: flex-start;
+}
+.bubble {
+  position: absolute;
+  bottom: 7px;
+  left: 10px;
+  z-index: 2;
+  padding: 5px 11px 6px;
+  border-radius: 12px 12px 12px 3px;
+  background: #ffffff;
+  border: 1px solid var(--core);
+  box-shadow: 0 2px 0 var(--core), 6px 8px 16px -8px rgba(26, 44, 38, 0.45);
+  font: 700 13px/1.2 var(--display);
+  color: var(--ink);
+  animation: bubble 3.4s ease forwards;
+  pointer-events: none;
+}
+@keyframes bubble {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  8%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+}
+@media (max-width: 720px) {
+  .room-chip {
+    display: none;
   }
 }

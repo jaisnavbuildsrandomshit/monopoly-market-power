@@ -59,6 +59,13 @@ export const IconTarget = ({ size, ...p }: P) => (
     <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
   </svg>
 );
+/** Reactions: a speech bubble. */
+export const IconChat = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4 5.5h16v10H10l-4.5 3.5v-3.5H4z" />
+    <path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01" strokeWidth={2.6} />
+  </svg>
+);
 /** First person: an eye. */
 export const IconEye = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>

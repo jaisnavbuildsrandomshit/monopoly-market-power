@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import {
+  MeshStandardMaterial,
+  SRGBColorSpace,
+  CanvasTexture,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -11,15 +14,15 @@ import {
   Object3D,
   Quaternion,
   Vector3,
-  type CanvasTexture,
   type Mesh,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GROUPS, OWNABLE, SPACES } from '../engine/board';
+import { OWNABLE } from '../engine/board';
 import { useGame } from '../store/gameStore';
 import { BOARD, INNER, POSES, SURFACE_Y } from './layout';
 import { surfaces } from './surfaces';
+import { Park } from './Park';
 import { ATLAS, buildAtlas, cellOf } from './tileAtlas';
 
 const GAP = 0.06;
@@ -75,107 +78,88 @@ function tileBodies(): BufferGeometry {
   return mergeGeometries(parts)!;
 }
 
-/** Glowing industry strips on the inner edge of each property, colour baked into vertex colours (HDR). */
-function groupBands(): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  for (const sp of SPACES) {
-    if (sp.kind !== 'property') continue;
-    const p = POSES[sp.index];
-    const g = new RoundedBoxGeometry(p.w - 0.34, 0.05, 0.12, 1, 0.02);
-    g.translate(0, 0, -(p.d / 2 - 0.2));
-    g.rotateY(p.rotY);
-    g.translate(p.x, SURFACE_Y + 0.02, p.z);
-    const col = new Color(GROUPS[sp.group!].color).multiplyScalar(2.6);
-    const n = g.getAttribute('position').count;
-    const colors = new Float32Array(n * 3);
-    for (let k = 0; k < n; k++) col.toArray(colors, k * 3);
-    g.setAttribute('color', new BufferAttribute(colors, 3));
-    parts.push(g);
-  }
-  return mergeGeometries(parts)!;
-}
-
 const dummy = new Object3D();
 const q = new Quaternion();
 const UP = new Vector3(0, 1, 0);
+
+/** Oiled walnut for the base frame. */
+function walnutTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#5a3b26';
+  g.fillRect(0, 0, 1024, 256);
+  let seed = 3;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let k = 0; k < 140; k++) {
+    const y = rnd() * 256;
+    g.strokeStyle = rnd() < 0.55 ? `rgba(30,16,8,${0.12 + rnd() * 0.18})` : `rgba(140,96,60,${0.08 + rnd() * 0.12})`;
+    g.lineWidth = 0.8 + rnd() * 2.4;
+    g.beginPath();
+    for (let x = 0; x <= 1024; x += 16) {
+      const yy = y + Math.sin(x * (0.004 + rnd() * 0.0004) + k) * (2 + rnd() * 3);
+      if (x === 0) g.moveTo(x, yy);
+      else g.lineTo(x, yy);
+    }
+    g.stroke();
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
 
 export function Board({ atlas }: { atlas?: CanvasTexture }) {
   const texture = useMemo(() => atlas ?? buildAtlas(), [atlas]);
   const faces = useMemo(tileFaces, []);
   const bodies = useMemo(tileBodies, []);
-  const bands = useMemo(groupBands, []);
   const slab = useMemo(() => new RoundedBoxGeometry(BOARD + 1.4, 1.1, BOARD + 1.4, 4, 0.35), []);
   const rim = useMemo(() => new RoundedBoxGeometry(BOARD + 2.2, 0.5, BOARD + 2.2, 4, 0.22), []);
   const inlay = useMemo(() => {
-    const t = 0.09;
+    const t = 0.22;
     const L = INNER * 2 + t;
     const parts = [
-      new RoundedBoxGeometry(L, 0.04, t, 1, 0.015).translate(0, 0.012, INNER),
-      new RoundedBoxGeometry(L, 0.04, t, 1, 0.015).translate(0, 0.012, -INNER),
-      new RoundedBoxGeometry(t, 0.04, L, 1, 0.015).translate(INNER, 0.012, 0),
-      new RoundedBoxGeometry(t, 0.04, L, 1, 0.015).translate(-INNER, 0.012, 0),
+      new RoundedBoxGeometry(L, 0.16, t, 1, 0.03).translate(0, 0.08, INNER - t / 2),
+      new RoundedBoxGeometry(L, 0.16, t, 1, 0.03).translate(0, 0.08, -INNER + t / 2),
+      new RoundedBoxGeometry(t, 0.16, L, 1, 0.03).translate(INNER - t / 2, 0.08, 0),
+      new RoundedBoxGeometry(t, 0.16, L, 1, 0.03).translate(-INNER + t / 2, 0.08, 0),
     ];
     return mergeGeometries(parts)!;
   }, []);
 
-  // Micro-surface detail: smudges and swirls in the lacquer, linen emboss in the printed card.
-  const maps = useMemo(
-    () => ({
-      slabRough: surfaces.smudge(3),
-      slabPeel: surfaces.peel(12),
-      slabSwirl: surfaces.swirl(1),
-      brassRough: surfaces.wear(3),
-      faceLinen: surfaces.linen(5),
-      faceRough: surfaces.smudge(5),
-      facePeel: surfaces.peel(8),
-    }),
-    [],
-  );
+  // A model-maker's base: a walnut frame and plinth, asphalt between the plots, concrete paving slabs.
+  const maps = useMemo(() => ({ walnut: walnutTexture(), rough: surfaces.smudge(3), wear: surfaces.wear(2) }), []);
+  const slabMats = useMemo(() => {
+    const wood = new MeshStandardMaterial({ map: maps.walnut, roughness: 0.5, roughnessMap: maps.wear });
+    const asphalt = new MeshStandardMaterial({ color: '#4a4c4e', roughness: 0.92 });
+    // Box faces: +x, −x, +y (top), −y, +z, −z.
+    return [wood, wood, asphalt, wood, wood, wood];
+  }, [maps]);
 
   useEffect(() => () => texture.dispose(), [texture]);
 
   return (
     <group>
-      {/* Lacquered slab: deep emerald with a clear coat that mirrors the sky. */}
-      <mesh geometry={slab} position={[0, -0.55, 0]} receiveShadow castShadow>
-        <meshPhysicalMaterial
-          color="#0b3b2e"
-          roughness={0.78}
-          roughnessMap={maps.slabRough}
-          metalness={0.05}
-          clearcoat={0.6}
-          clearcoatRoughness={0.4}
-          clearcoatRoughnessMap={maps.slabSwirl}
-          clearcoatNormalMap={maps.slabPeel}
-          clearcoatNormalScale={[0.18, 0.18]}
-        />
+      <mesh geometry={slab} material={slabMats} position={[0, -0.55, 0]} receiveShadow castShadow />
+      {/* Plinth under the frame. */}
+      <mesh geometry={rim} position={[0, -1.05, 0]} receiveShadow castShadow>
+        <meshStandardMaterial color="#2b231d" roughness={0.45} roughnessMap={maps.wear} />
       </mesh>
-      {/* Brass rim. */}
-      <mesh geometry={rim} position={[0, -1.05, 0]} receiveShadow>
-        <meshPhysicalMaterial color="#c99a46" roughness={0.44} roughnessMap={maps.brassRough} metalness={1} clearcoat={0.4} clearcoatRoughness={0.22} />
-      </mesh>
-      <mesh geometry={inlay} receiveShadow>
-        <meshStandardMaterial color="#e0b35c" roughness={0.36} roughnessMap={maps.brassRough} metalness={1} />
+      {/* Stone kerb around the town square. */}
+      <mesh geometry={inlay} receiveShadow castShadow>
+        <meshStandardMaterial color="#c9c5bc" roughness={0.85} />
       </mesh>
       <mesh geometry={bodies} receiveShadow castShadow>
-        <meshPhysicalMaterial color="#efe6d2" roughness={0.5} clearcoat={0.5} clearcoatRoughness={0.3} />
+        <meshStandardMaterial color="#c6c1b7" roughness={0.9} />
       </mesh>
       <mesh geometry={faces} receiveShadow>
-        <meshPhysicalMaterial
-          map={texture}
-          roughness={0.8}
-          roughnessMap={maps.faceRough}
-          normalMap={maps.faceLinen}
-          normalScale={[0.35, 0.35]}
-          clearcoat={0.35}
-          clearcoatRoughness={0.38}
-          clearcoatNormalMap={maps.facePeel}
-          clearcoatNormalScale={[0.12, 0.12]}
-        />
+        <meshStandardMaterial map={texture} roughness={0.88} roughnessMap={maps.rough} />
       </mesh>
-      <mesh geometry={bands}>
-        <meshBasicMaterial vertexColors toneMapped={false} />
-      </mesh>
+      <Park />
       <OwnerStrips />
       <MortgageVeils />
       <HoverTargets />
@@ -190,7 +174,7 @@ function OwnerStrips() {
   const players = useGame((s) => s.game?.players);
   const scales = useRef<number[]>(OWNABLE.map(() => 0));
   const geo = useMemo(() => new RoundedBoxGeometry(1, 0.06, 0.16, 1, 0.03), []);
-  const mat = useMemo(() => new MeshBasicMaterial({ toneMapped: false }), []);
+  const mat = useMemo(() => new MeshStandardMaterial({ roughness: 0.55 }), []);
 
   useLayoutEffect(() => {
     const m = ref.current;
@@ -199,7 +183,7 @@ function OwnerStrips() {
     OWNABLE.forEach((i, k) => {
       const o = owner[i];
       const col = o !== null && o !== undefined && players ? players[o]?.color ?? '#ffffff' : '#ffffff';
-      c.set(col).multiplyScalar(2.2);
+      c.set(col);
       m.setColorAt(k, c);
     });
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -220,7 +204,7 @@ function OwnerStrips() {
       dirty = true;
       const p = POSES[i];
       q.setFromAxisAngle(UP, p.rotY);
-      dummy.position.set(p.x - p.inward[0] * (p.d / 2 - 0.22), SURFACE_Y + 0.03, p.z - p.inward[1] * (p.d / 2 - 0.22));
+      dummy.position.set(p.x + p.inward[0] * (p.d / 2 - 0.14), SURFACE_Y + 0.03, p.z + p.inward[1] * (p.d / 2 - 0.14));
       dummy.quaternion.copy(q);
       dummy.scale.set(Math.max(0.0001, (p.w - 0.4) * next), 1, 1);
       dummy.updateMatrix();

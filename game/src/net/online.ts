@@ -4,7 +4,7 @@ import { netHooks, useGame } from '../store/gameStore';
 import { PLAYER_COLORS } from '../ui/Title';
 import { TOKEN_KINDS } from '../three/tokenModels';
 import { GuestNet, HostNet } from './net';
-import { seatMayAct, type LobbySeat, type NetMsg } from './protocol';
+import { REACTIONS, seatMayAct, type LobbySeat, type NetMsg } from './protocol';
 
 export type Role = 'local' | 'host' | 'guest';
 export type Status = 'idle' | 'connecting' | 'lobby' | 'playing' | 'closed' | 'error';
@@ -16,7 +16,11 @@ interface OnlineStore {
   seats: LobbySeat[];
   mySeat: number | null;
   error: string | null;
+  /** Reactions on screen right now, newest last. */
+  reactions: { key: number; seat: number; id: number; at: number }[];
   host(name: string): Promise<void>;
+  /** Send a quick reaction to the table (online games only). */
+  react(id: number): void;
   join(code: string, name: string): Promise<void>;
   setSeat(k: number, patch: Partial<LobbySeat>): void;
   start(maxRounds: number | null): void;
@@ -30,6 +34,21 @@ const seatPeer = new Map<number, string>();
 
 const seatDefaults = (k: number) => ({ color: PLAYER_COLORS[k], token: TOKEN_KINDS[k] });
 
+let lastSent = 0;
+let reactionKey = 0;
+
+/** Put a reaction on this screen for a few seconds. */
+function showReaction(seat: number, id: number) {
+  const now = performance.now();
+  const keep = useOnline.getState().reactions.filter((r) => now - r.at < 3500 && r.seat !== seat);
+  useOnline.setState({ reactions: [...keep, { key: ++reactionKey, seat, id, at: now }] });
+}
+
+/** Host: pass a reaction on to every guest except the one who sent it. */
+function relayReaction(seat: number, id: number, from: string | null) {
+  for (const peer of seatPeer.values()) if (peer !== from) hostNet?.send(peer, { t: 'react', seat, id });
+}
+
 export const useOnline = create<OnlineStore>()((set, get) => ({
   role: 'local',
   status: 'idle',
@@ -37,6 +56,18 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
   seats: [],
   mySeat: null,
   error: null,
+  reactions: [],
+
+  react(id) {
+    const { role, mySeat, status } = get();
+    if (role === 'local' || status !== 'playing' || mySeat === null || !(id in REACTIONS)) return;
+    const now = performance.now();
+    if (now - lastSent < 1200) return;
+    lastSent = now;
+    showReaction(mySeat, id);
+    if (role === 'guest') guestNet?.send({ t: 'react', seat: mySeat, id });
+    else relayReaction(mySeat, id, null);
+  },
 
   async host(name) {
     set({ status: 'connecting', error: null });
@@ -105,7 +136,7 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
     hostNet = null;
     guestNet = null;
     seatPeer.clear();
-    set({ role: 'local', status: 'idle', code: null, seats: [], mySeat: null, error: null });
+    set({ role: 'local', status: 'idle', code: null, seats: [], mySeat: null, error: null, reactions: [] });
   },
 }));
 
@@ -130,6 +161,14 @@ function onHostMessage(peer: string, msg: NetMsg) {
       return;
     }
     st.setSeat(k, { kind: 'guest', name: msg.name.slice(0, 14) || 'Guest', peer });
+    return;
+  }
+  if (msg.t === 'react') {
+    // Trust the connection, not the message, for who is speaking.
+    const seat = [...seatPeer.entries()].find(([, p]) => p === peer)?.[0];
+    if (seat === undefined || !(msg.id in REACTIONS)) return;
+    showReaction(seat, msg.id);
+    relayReaction(seat, msg.id, peer);
     return;
   }
   if (msg.t === 'act') {
@@ -179,6 +218,9 @@ function onGuestMessage(msg: NetMsg) {
     case 'error':
       g.toast({ kind: 'error', title: 'Host', text: msg.text, ttl: 4000 });
       if (useOnline.getState().status === 'connecting' || useOnline.getState().status === 'lobby') useOnline.setState({ error: msg.text });
+      break;
+    case 'react':
+      if (msg.seat !== useOnline.getState().mySeat && msg.id in REACTIONS) showReaction(msg.seat, msg.id);
       break;
     case 'bye':
       useOnline.setState({ status: 'closed', error: msg.text });

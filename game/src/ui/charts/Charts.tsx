@@ -21,17 +21,17 @@ function useWidth<T extends HTMLElement>(fallback = 360): [React.RefObject<T | n
 }
 
 const C = {
-  demand: '#f4ecd8',
-  mr: '#9fb2ff',
-  mc: '#7ee0b0',
-  price: '#ffcf6a',
-  cs: 'rgba(76,195,255,0.32)',
-  ps: 'rgba(75,227,165,0.32)',
-  dwl: 'rgba(255,107,87,0.55)',
-  axis: 'rgba(244,236,216,0.45)',
-  text: '#e9e0c9',
-  supply: '#ffb37a',
-  shifted: '#ffcf6a',
+  demand: '#22282a',
+  mr: '#3d5fd6',
+  mc: '#1d8a57',
+  price: '#b9790c',
+  cs: 'rgba(47,111,214,0.2)',
+  ps: 'rgba(29,138,87,0.22)',
+  dwl: 'rgba(217,58,43,0.38)',
+  axis: 'rgba(34,40,42,0.45)',
+  text: '#3a4244',
+  supply: '#d9772b',
+  shifted: '#b9790c',
 };
 
 function Frame({ w, h, children, label }: { w: number; h: number; children: ReactNode; label: string }) {
@@ -207,12 +207,12 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
         <>
           {S}
           {D}
-          {line(0, 0.32, 1, 0.32, '#ff8a7a', '7 5', 2)}
+          {line(0, 0.32, 1, 0.32, '#c8402f', '7 5', 2)}
           {dot(0.32, 0.32, C.supply)}
           {dot(0.68, 0.32, C.demand)}
-          <rect x={X(0.32)} y={Y(0.32) - 3} width={X(0.68) - X(0.32)} height={6} fill="rgba(255,107,87,0.6)" />
-          {lab(0.5, 0.26, 'Shortage', '#ffb0a6', 'middle')}
-          {lab(0.98, 0.36, 'Price ceiling', '#ff8a7a', 'end')}
+          <rect x={X(0.32)} y={Y(0.32) - 3} width={X(0.68) - X(0.32)} height={6} fill="rgba(217,58,43,0.45)" />
+          {lab(0.5, 0.26, 'Shortage', '#b8382b', 'middle')}
+          {lab(0.98, 0.36, 'Price ceiling', '#c8402f', 'end')}
           {lab(0.92, 0.85, 'S', C.supply, 'end')}
           {lab(0.06, 0.88, 'D', C.demand)}
         </>
@@ -223,12 +223,12 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
         <>
           {S}
           {D}
-          {line(0, 0.7, 1, 0.7, '#ff8a7a', '7 5', 2)}
+          {line(0, 0.7, 1, 0.7, '#c8402f', '7 5', 2)}
           {dot(0.3, 0.7, C.demand)}
           {dot(0.7, 0.7, C.supply)}
-          <rect x={X(0.3)} y={Y(0.7) - 3} width={X(0.7) - X(0.3)} height={6} fill="rgba(255,107,87,0.6)" />
-          {lab(0.5, 0.76, 'Surplus', '#ffb0a6', 'middle')}
-          {lab(0.98, 0.64, 'Price floor', '#ff8a7a', 'end')}
+          <rect x={X(0.3)} y={Y(0.7) - 3} width={X(0.7) - X(0.3)} height={6} fill="rgba(217,58,43,0.45)" />
+          {lab(0.5, 0.76, 'Surplus', '#b8382b', 'middle')}
+          {lab(0.98, 0.64, 'Price floor', '#c8402f', 'end')}
           {lab(0.92, 0.85, 'S', C.supply, 'end')}
           {lab(0.06, 0.88, 'D', C.demand)}
         </>
@@ -245,7 +245,7 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {dot(0.375, 0.375, C.supply)}
           {lab(0.36, 0.66, 'Buyers pay', C.text, 'end')}
           {lab(0.36, 0.3, 'Sellers keep', C.text, 'end')}
-          {lab(0.53, 0.52, 'Deadweight loss', '#ffb0a6')}
+          {lab(0.53, 0.52, 'Deadweight loss', '#b8382b')}
           {lab(0.72, 0.97, 'S + tax', C.shifted, 'end')}
           {lab(0.92, 0.85, 'S', C.supply, 'end')}
         </>
@@ -256,12 +256,12 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
         <>
           {S}
           {D}
-          {line(0.05, 0.35, 0.65, 0.95, '#ff8a7a', '6 5')}
+          {line(0.05, 0.35, 0.65, 0.95, '#c8402f', '6 5')}
           {dot(0.5, 0.5, C.supply)}
-          {dot(0.35, 0.65, '#ff8a7a')}
+          {dot(0.35, 0.65, '#c8402f')}
           {arrow(0.5, 0.5, 0.39, 0.61)}
           {lab(0.92, 0.85, 'Private cost', C.supply, 'end')}
-          {lab(0.62, 0.97, 'Social cost', '#ff8a7a', 'end')}
+          {lab(0.62, 0.97, 'Social cost', '#c8402f', 'end')}
           {lab(0.06, 0.88, 'D', C.demand)}
           {lab(0.53, 0.44, 'Market overproduces')}
         </>
@@ -383,7 +383,7 @@ export function WorthChart({ series, height = 220 }: { series: { name: string; c
       <Frame w={w} h={h} label="Net worth by round">
         {[0, 0.5, 1].map((f) => (
           <g key={f}>
-            <line x1={pad.l} x2={w - pad.r} y1={Y(max * f)} y2={Y(max * f)} stroke="rgba(244,236,216,0.12)" />
+            <line x1={pad.l} x2={w - pad.r} y1={Y(max * f)} y2={Y(max * f)} stroke="rgba(34,40,42,0.1)" />
             <Txt x={pad.l - 6} y={Y(max * f) + 4} anchor="end" size={12} color={C.axis}>
               {`$${Math.round((max * f) / 100) / 10}k`}
             </Txt>

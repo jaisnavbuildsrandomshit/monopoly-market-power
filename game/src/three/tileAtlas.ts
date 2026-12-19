@@ -9,8 +9,7 @@ const CW = 256; // regular cell width (tile along-edge)
 const CH = 363; // regular cell height (tile depth), 2.4 : 3.4
 const CC = 363; // corner cell
 const INK = '#1d2a26';
-const PAPER_A = '#f7f1e3';
-const PAPER_B = '#ebe1cb';
+const PAPER_B = '#cfcbc3';
 
 export interface Cell {
   x: number;
@@ -28,25 +27,75 @@ export function cellOf(i: number): Cell {
 type Ctx = CanvasRenderingContext2D;
 
 const FONT = '"Inter Variable", "Inter", system-ui, sans-serif';
-const DISPLAY = '"Unbounded", "Inter Variable", system-ui, sans-serif';
+const DISPLAY = '"Bricolage Grotesque", "Inter Variable", system-ui, sans-serif';
 
-function paper(c: Ctx, r: Cell) {
-  const g = c.createLinearGradient(r.x, r.y, r.x, r.y + r.h);
-  g.addColorStop(0, PAPER_A);
-  g.addColorStop(1, PAPER_B);
-  c.fillStyle = g;
+/** A cell reads, from the board centre outward: the lot, the curb, the sidewalk, then the printed sign. */
+const LOT = 120; // px from the inner edge (1.12 units)
+const WALK = 100; // sidewalk depth (0.94 units)
+
+function noiseFill(c: Ctx, r: Cell, base: string, specks: string[], count: number, size = 1.6) {
+  c.fillStyle = base;
   c.fillRect(r.x, r.y, r.w, r.h);
-  // Fine grain so the enamel does not look flat up close.
-  c.save();
-  c.globalAlpha = 0.05;
-  for (let n = 0; n < 220; n++) {
-    c.fillStyle = n % 2 ? '#000' : '#7a5a2a';
-    c.fillRect(r.x + Math.random() * r.w, r.y + Math.random() * r.h, 1.4, 1.4);
+  for (let n = 0; n < count; n++) {
+    c.fillStyle = specks[n % specks.length];
+    c.globalAlpha = 0.18 + Math.random() * 0.25;
+    const s = size * (0.6 + Math.random());
+    c.fillRect(r.x + Math.random() * r.w, r.y + Math.random() * r.h, s, s);
   }
-  c.restore();
-  c.strokeStyle = 'rgba(80,60,30,0.35)';
-  c.lineWidth = 3;
-  c.strokeRect(r.x + 5, r.y + 5, r.w - 10, r.h - 10);
+  c.globalAlpha = 1;
+}
+
+/** Grass with a gravel margin: an empty plot. */
+function lot(c: Ctx, r: Cell) {
+  noiseFill(c, r, '#b9b2a2', ['#8f8878', '#d8d2c4', '#a49c8a'], 900, 2.2);
+  const g: Cell = { x: r.x + 12, y: r.y + 12, w: r.w - 24, h: r.h - 20 };
+  noiseFill(c, g, '#6fa84e', ['#5b9440', '#86bd60', '#4f8a38', '#9ccc72'], 1500, 2.4);
+}
+
+/** Paved plaza for landmarks. */
+function plaza(c: Ctx, r: Cell, tone = '#d2cec6') {
+  c.fillStyle = tone;
+  c.fillRect(r.x, r.y, r.w, r.h);
+  c.strokeStyle = 'rgba(120,112,100,0.35)';
+  c.lineWidth = 1.5;
+  for (let y = r.y + 26; y < r.y + r.h; y += 26) {
+    c.beginPath();
+    c.moveTo(r.x, y);
+    c.lineTo(r.x + r.w, y);
+    c.stroke();
+  }
+  for (let x = r.x + 26; x < r.x + r.w; x += 26) {
+    c.beginPath();
+    c.moveTo(x, r.y);
+    c.lineTo(x, r.y + r.h);
+    c.stroke();
+  }
+}
+
+/** Sidewalk pavers in a running bond, with a curb toward the lot. */
+function sidewalk(c: Ctx, r: Cell) {
+  noiseFill(c, r, '#dedbd4', ['#c4c0b7', '#ebe8e2'], 500, 1.6);
+  c.strokeStyle = 'rgba(140,132,120,0.45)';
+  c.lineWidth = 1.4;
+  const rows = Math.round(r.h / 24);
+  for (let k = 0; k <= rows; k++) {
+    const y = r.y + (k * r.h) / rows;
+    c.beginPath();
+    c.moveTo(r.x, y);
+    c.lineTo(r.x + r.w, y);
+    c.stroke();
+    for (let x = r.x + (k % 2 ? 18 : 0); x < r.x + r.w; x += 36) {
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(x, y + r.h / rows);
+      c.stroke();
+    }
+  }
+  // The curb: a lit top edge and a shadowed face.
+  c.fillStyle = '#f2f0ea';
+  c.fillRect(r.x, r.y, r.w, 5);
+  c.fillStyle = 'rgba(60,55,48,0.45)';
+  c.fillRect(r.x, r.y + 5, r.w, 3);
 }
 
 function wrap(c: Ctx, text: string, maxW: number): string[] {
@@ -64,36 +113,45 @@ function wrap(c: Ctx, text: string, maxW: number): string[] {
   return lines;
 }
 
-function title(c: Ctx, text: string, cx: number, y: number, maxW: number, size = 30) {
-  c.fillStyle = INK;
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  let s = size;
-  c.font = `700 ${s}px ${FONT}`;
-  let lines = wrap(c, text, maxW);
-  while ((lines.length > 2 || lines.some((l) => c.measureText(l).width > maxW)) && s > 18) {
-    s -= 2;
-    c.font = `700 ${s}px ${FONT}`;
-    lines = wrap(c, text, maxW);
+/** The printed sign on the outer band: an optional colour header, the name, and a price or note. */
+function sign(c: Ctx, r: Cell, name: string, note: string, color?: string) {
+  const x = r.x + 9;
+  const y = r.y + 7;
+  const w = r.w - 18;
+  const h = r.h - 15;
+  c.fillStyle = 'rgba(40,36,30,0.25)';
+  c.fillRect(x + 2, y + 3, w, h);
+  c.fillStyle = '#fbfaf5';
+  c.fillRect(x, y, w, h);
+  let top = y + 10;
+  if (color) {
+    c.fillStyle = color;
+    c.fillRect(x, y, w, 15);
+    c.fillStyle = 'rgba(255,255,255,0.35)';
+    c.fillRect(x, y, w, 3);
+    top = y + 22;
   }
-  lines.forEach((l, k) => c.fillText(l, cx, y + (k - (lines.length - 1) / 2) * s * 1.12));
-}
-
-function small(c: Ctx, text: string, cx: number, y: number, maxW: number, size = 20, color = '#4a564f') {
-  c.fillStyle = color;
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.font = `600 ${size}px ${FONT}`;
-  const lines = wrap(c, text, maxW);
-  lines.forEach((l, k) => c.fillText(l, cx, y + (k - (lines.length - 1) / 2) * size * 1.2));
-}
-
-function price(c: Ctx, text: string, cx: number, y: number) {
+  c.strokeStyle = '#2a2f31';
+  c.lineWidth = 2;
+  c.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  const maxW = w - 18;
   c.fillStyle = INK;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.font = `800 34px ${DISPLAY}`;
-  c.fillText(text, cx, y);
+  let size = 36;
+  c.font = `700 ${size}px ${DISPLAY}`;
+  let lines = wrap(c, name, maxW);
+  while ((lines.length > 2 || lines.some((l) => c.measureText(l).width > maxW)) && size > 15) {
+    size -= 1;
+    c.font = `700 ${size}px ${DISPLAY}`;
+    lines = wrap(c, name, maxW);
+  }
+  const noteY = y + h - 19;
+  const nameMid = (top + noteY - 14) / 2;
+  lines.forEach((l, k) => c.fillText(l, r.x + r.w / 2, nameMid + (k - (lines.length - 1) / 2) * size * 1.02));
+  c.font = `800 ${note.length > 9 ? 19 : 28}px ${FONT}`;
+  c.fillStyle = '#3d4446';
+  c.fillText(note, r.x + r.w / 2, noteY);
 }
 
 // ---------------------------------------------------------------------------
@@ -421,13 +479,6 @@ export const GROUP_ICON: Record<GroupId, string> = {
   luxury: 'gem',
 };
 
-const NETWORK_ICON: Record<string, string> = {
-  'Freight Rail': 'train',
-  'Fiber Network': 'fiber',
-  'Cargo Port': 'ship',
-  'Air Hub': 'plane',
-};
-
 export function drawIcon(c: Ctx, name: string, x: number, y: number, s: number, color: string) {
   ICONS[name]?.(c, x, y, s, color);
 }
@@ -435,80 +486,39 @@ export function drawIcon(c: Ctx, name: string, x: number, y: number, s: number, 
 function drawTile(c: Ctx, i: number) {
   const sp = SPACES[i];
   const r = cellOf(i);
-  const cx = r.x + r.w / 2;
-  paper(c, r);
-  const pad = 22;
-  const maxW = r.w - pad * 2;
+  const corner = i % 9 === 0;
+  // Corners have a deeper landmark plaza and a shorter walk; regular tiles follow LOT and WALK.
+  const lotH = corner ? 168 : LOT;
+  const walkH = corner ? 92 : WALK;
+  const lotCell: Cell = { x: r.x, y: r.y, w: r.w, h: lotH };
+  const walkCell: Cell = { x: r.x, y: r.y + lotH, w: r.w, h: walkH };
+  const signCell: Cell = { x: r.x, y: r.y + lotH + walkH, w: r.w, h: r.h - lotH - walkH };
+  c.fillStyle = '#cfcbc3';
+  c.fillRect(r.x, r.y, r.w, r.h);
 
   if (sp.kind === 'property') {
-    const g = GROUPS[sp.group!];
-    const band = c.createLinearGradient(r.x, r.y, r.x, r.y + 78);
-    band.addColorStop(0, g.color);
-    band.addColorStop(1, shade(g.color, -0.18));
-    c.fillStyle = band;
-    c.fillRect(r.x + 8, r.y + 8, r.w - 16, 74);
-    c.fillStyle = 'rgba(255,255,255,0.28)';
-    c.fillRect(r.x + 8, r.y + 8, r.w - 16, 10);
-    title(c, sp.name, cx, r.y + 140, maxW);
-    drawIcon(c, GROUP_ICON[sp.group!], cx, r.y + 228, 0.72, shade(g.color, -0.25));
-    price(c, `$${sp.price}`, cx, r.y + r.h - 46);
-    return;
+    lot(c, lotCell);
+    // The industry's colour as a painted strip along the back of the lot.
+    c.fillStyle = GROUPS[sp.group!].color;
+    c.fillRect(r.x, r.y, r.w, 9);
+  } else if (sp.kind === 'park') {
+    lot(c, lotCell);
+  } else {
+    plaza(c, lotCell, sp.kind === 'shock' ? '#d9c9bf' : sp.kind === 'policy' ? '#c9d0dc' : '#d2cec6');
   }
-  if (sp.kind === 'network') {
-    title(c, sp.name, cx, r.y + 66, maxW);
-    drawIcon(c, NETWORK_ICON[sp.name], cx, r.y + 172, 1, '#4a5868');
-    small(c, 'Network', cx, r.y + 248, maxW, 20);
-    price(c, `$${sp.price}`, cx, r.y + r.h - 46);
-    return;
-  }
-  if (sp.kind === 'utility') {
-    const power = sp.name === 'Power Grid';
-    title(c, sp.name, cx, r.y + 66, maxW);
-    drawIcon(c, power ? 'bolt' : 'drop', cx, r.y + 172, 1, power ? '#e9a91f' : '#2f8fe0');
-    small(c, 'Utility', cx, r.y + 248, maxW, 20);
-    price(c, `$${sp.price}`, cx, r.y + r.h - 46);
-    return;
-  }
-  if (sp.kind === 'shock') {
-    c.fillStyle = '#ffe2d6';
-    c.fillRect(r.x + 8, r.y + 8, r.w - 16, r.h - 16);
-    title(c, 'Market Shock', cx, r.y + 70, maxW, 30);
-    drawIcon(c, 'chart', cx, r.y + 182, 1.25, '#e2513a');
-    small(c, 'Supply and demand move', cx, r.y + 290, maxW, 19);
-    return;
-  }
-  if (sp.kind === 'policy') {
-    c.fillStyle = '#dde8ff';
-    c.fillRect(r.x + 8, r.y + 8, r.w - 16, r.h - 16);
-    title(c, 'Policy Desk', cx, r.y + 70, maxW, 30);
-    drawIcon(c, 'columns', cx, r.y + 182, 1.2, '#3157c9');
-    small(c, 'The government acts', cx, r.y + 290, maxW, 19);
-    return;
-  }
-  if (sp.kind === 'salesTax') {
-    title(c, 'Sales Tax', cx, r.y + 66, maxW);
-    drawIcon(c, 'tag', cx, r.y + 172, 1.1, '#c1462f');
-    price(c, 'Pay $100', cx, r.y + r.h - 50);
-    return;
-  }
-  if (sp.kind === 'carbonTax') {
-    title(c, 'Carbon Tax', cx, r.y + 66, maxW);
-    drawIcon(c, 'factory', cx, r.y + 182, 1.05, '#5b6b63');
-    small(c, '$50 + $10 per plant', cx, r.y + r.h - 50, maxW, 22, INK);
-    return;
-  }
-  // Corners
-  const corner = (bg: string, name: string, icon: string, iconColor: string, note: string) => {
-    c.fillStyle = bg;
-    c.fillRect(r.x + 8, r.y + 8, r.w - 16, r.h - 16);
-    title(c, name, cx, r.y + 62, r.w - 40, 34);
-    drawIcon(c, icon, cx, r.y + 178, 1.35, iconColor);
-    small(c, note, cx, r.y + r.h - 62, r.w - 50, 22, INK);
-  };
-  if (sp.kind === 'start') corner('#fff1c9', 'Opening Bell', 'bell', '#d29a14', 'Collect your $200 wage and payday profits');
-  else if (sp.kind === 'court') corner('#e6e1f5', 'Antitrust Court', 'scales', '#5a4a9a', 'Under review, or just observing');
-  else if (sp.kind === 'park') corner('#dcf1d4', 'Public Park', 'tree', '#3e9a3a', 'The Public Fund is shared by all');
-  else if (sp.kind === 'raid') corner('#ffd9d2', 'Regulator Raid', 'siren', '#d8432c', 'Go to Antitrust Court');
+  sidewalk(c, walkCell);
+
+  if (sp.kind === 'property') sign(c, signCell, sp.name, `$${sp.price}`, GROUPS[sp.group!].color);
+  else if (sp.kind === 'network') sign(c, signCell, sp.name, `$${sp.price}`, '#58636e');
+  else if (sp.kind === 'utility') sign(c, signCell, sp.name, `$${sp.price}`, sp.name === 'Power Grid' ? '#e9a91f' : '#2f8fe0');
+  else if (sp.kind === 'shock') sign(c, signCell, 'Market Shock', 'Draw a card', '#e2513a');
+  else if (sp.kind === 'policy') sign(c, signCell, 'Policy Desk', 'Draw a card', '#3157c9');
+  else if (sp.kind === 'salesTax') sign(c, signCell, 'Sales Tax', 'Pay $100');
+  else if (sp.kind === 'carbonTax') sign(c, signCell, 'Carbon Tax', '$50 + $10 per plant');
+  else if (sp.kind === 'start') sign(c, signCell, 'Opening Bell', 'Collect $200 wage', '#d29a14');
+  else if (sp.kind === 'court') sign(c, signCell, 'Antitrust Court', 'Just visiting', '#5a4a9a');
+  else if (sp.kind === 'park') sign(c, signCell, 'Public Park', 'Collect the Public Fund', '#3e9a3a');
+  else if (sp.kind === 'raid') sign(c, signCell, 'Regulator Raid', 'Go to court', '#d8432c');
 }
 
 export function shade(hex: string, amt: number): string {

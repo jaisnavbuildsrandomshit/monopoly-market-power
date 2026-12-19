@@ -75,17 +75,26 @@ export function onTile(i: number, u: number, n: number, y = SURFACE_Y): Vector3 
   return new Vector3(p.x + p.along[0] * u + p.inward[0] * n, y, p.z + p.along[1] * u + p.inward[1] * n);
 }
 
-/** Where token `slot` (0–3) stands on space i: the outer half of the tile, a 2×2 grid. */
+/**
+ * A tile reads, from the board centre outward: the building lot, the sidewalk, then the printed sign
+ * (see tileAtlas). Tokens stand on the sidewalk in a 2×2 grid, in front of the building and behind
+ * the sign, so the name stays readable from the player's chair.
+ */
 export function tokenSpot(i: number, slot: number): Vector3 {
   const p = POSES[i];
-  const u = (slot % 2 === 0 ? -1 : 1) * (p.corner ? 0.62 : 0.5);
-  const n = p.corner ? (slot < 2 ? 0.55 : -0.45) : slot < 2 ? -0.35 : -1.1;
+  const u = (slot % 2 === 0 ? -1 : 1) * (p.corner ? 0.62 : 0.52);
+  const n = p.corner ? (slot < 2 ? -0.05 : -0.55) : slot < 2 ? 0.34 : -0.14;
   return onTile(i, u, n);
 }
 
-/** Where plant k (0–3) of a level 1–4 firm stands, or the flagship (k = −1), on the inner band. */
+/** The middle of the building lot on space i (where its shop, tower or landmark stands). */
+export function lotSpot(i: number): Vector3 {
+  return onTile(i, 0, POSES[i].corner ? 0.92 : 1.14);
+}
+
+/** Where plant k (0–3) of a level 1–4 firm stands, or the flagship (k = −1), on the lot. */
 export function plantSpot(i: number, k: number): Vector3 {
-  if (k < 0) return onTile(i, 0, 1.1);
+  if (k < 0) return lotSpot(i);
   return onTile(i, -0.75 + k * 0.5, 1.15);
 }
 
