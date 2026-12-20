@@ -130,6 +130,16 @@ export function effectivePrice(state: CityState, shop: Shop): number {
 /** Fixed cost per day: SIZES fixed, scaled by the market's open cost (openCost / 500). */
 export const fixedCost = (shop: Pick<Shop, 'market' | 'size'>): number => (SIZES[shop.size].fixed * MARKETS[shop.market].openCost) / 500;
 
+/** What one shop will be charged at day end for today so far: unit costs of its sales, its fixed cost and its ads. */
+export const shopCosts = (shop: Shop): number => shop.salesToday * unitCost(shop) + fixedCost(shop) + ADS[shop.ads].cost;
+
+/** What a company owes for today, charged at day end (its cash already holds today's takings). */
+export function accruedCosts(state: CityState, company: number): number {
+  let owed = 0;
+  for (const sh of state.shops) if (sh.owner === company) owed += shopCosts(sh);
+  return owed;
+}
+
 /** What is left of a permit: its price, shrinking day by day to nothing on its last day. */
 export const permitValue = (state: CityState, p: Permit): number =>
   (MARKETS[p.market].openCost * PERMIT_COST_MULT * Math.max(0, Math.min(PERMIT_DAYS, p.until - state.day))) / PERMIT_DAYS;
@@ -417,7 +427,7 @@ function endDay(s: CityState, news: NewsItem[]) {
   const profit: number[] = s.companies.map(() => 0);
   const shopProfit = new Map<number, number>();
   for (const sh of s.shops) {
-    const cost = sh.salesToday * unitCost(sh) + fixedCost(sh) + ADS[sh.ads].cost;
+    const cost = shopCosts(sh);
     s.companies[sh.owner].cash -= cost;
     profit[sh.owner] += sh.revenueToday - cost;
     shopProfit.set(sh.id, sh.revenueToday - cost);
