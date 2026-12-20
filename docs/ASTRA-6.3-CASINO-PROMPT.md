@@ -13,6 +13,7 @@ Your job is to turn the table into a **high-roller casino night**:
 - Seat **six original, hilarious characters** at it, the other players: oddball caricatures with rubbery faces, wobbly bodies and slapstick reactions, who look around, react and gesture.
 - Make **online multiplayer** feel alive: you see where the other people are looking, and they react to you.
 - Keep everything running in the browser and in the Windows desktop app.
+- **Finish it to the polish of a successful commercial indie party game** (Task 7). This matters more than any single feature: cut scope before you cut polish.
 
 The game stays a **board game**: no bluffing and no card game. The gimmick is the atmosphere and the comedy: you sit at the table in first person in a moody, realistic room, surrounded by **funny**, expressive cartoon characters who overreact to every roll. Aim for the comic tone of quirky first-person table games, with our own characters, gags and look.
 
@@ -42,7 +43,8 @@ Work on the branch **`claude/clever-clarke-k9du8w`**, which holds all the latest
 2. **No runtime downloads from other hosts.**
    - Everything ships in `play/`. Generate textures, models and sounds in code, or add small files to `game/src` so Vite bundles them.
    - No CDN HDRIs, no remote fonts, no external model URLs.
-   - Characters are built procedurally from three.js geometry, canvas textures and shaders.
+   - Characters and props are original and made by you. Either author them as files you bundle in `game/src/assets/` (for example, rigged GLB models built by Blender Python scripts that you commit next to them), or build them procedurally in code.
+   - Bundle every decoder too. Prefer meshopt compression (`gltfpack`) with three's bundled `MeshoptDecoder`. drei's `useGLTF` fetches its Draco decoder from a CDN by default, so turn that off or host the decoder in `game/src`.
 3. **The rules engine stays pure and tested.**
    - `game/src/engine/` must not import React, three.js or the DOM.
    - `cd game && npm test` must stay green. There are 133 tests today; 94 are the board game's, and 39 belong to the city sim you will delete.
@@ -141,7 +143,7 @@ Rebuild `Terrace.tsx` and `World.tsx` into an original **high-roller casino loun
 
 They are **our own human caricatures**: no animals, and nothing copied from any existing game. Make them a varied cast of skin tones, ages and genders, and caricature them by personality, never by ethnicity.
 
-The character in a seat is chosen by that player's **token**, so no engine or save-format change is needed. Build them procedurally under `game/src/three/characters/` and mount them from `Stage.tsx`.
+The character in a seat is chosen by that player's **token**, so no engine or save-format change is needed. Put their code under `game/src/three/characters/` and mount them from `Stage.tsx`.
 
 | Token | Character | Funny look | Running gags |
 |---|---|---|---|
@@ -187,10 +189,22 @@ The character in a seat is chosen by that player's **token**, so no engine or sa
   - Build in the seat-0 frame and turn by `SEAT_ANGLE[p.id % 4]`.
   - A character sits behind the table edge at |z| ≈ 34–38, with forearms on the rail and hands on the felt at |z| ≈ 18–26, outside the board footprint.
   - Each seat gets a casino chair: tufted leather or velvet, brass frame, a colour accent. Show empty chairs for unused seats.
-- **Rig and modelling.**
-  - Use a hierarchical rig of `Object3D` groups: hips, spine, chest, neck, head (jaw, brows, lids, eyes), shoulders, upper arm, forearm, hand (a few finger groups).
-  - Build smooth surfaces from `LatheGeometry`, `CapsuleGeometry`, vertex-sculpted spheres and `TubeGeometry`.
-  - Merge static parts per material per bone (see `kit.ts`), aiming for about 20–40 draw calls per character. Share materials and dispose what you create.
+- **Rig and modelling: aim for commercial quality.**
+  - **Best:** if you can run Blender headless, script each character in Blender Python.
+    - Sculpted, subdivided meshes with clean topology around the eyes and mouth.
+    - A real skeleton with weight-painted skinning, so there are no visible seams or floating parts.
+    - Shape keys for the face: blink, brows up/down/angry, smile, frown, jaw open, "O", cheeks puff, eyes wide.
+    - Keyframed animation clips with proper arcs, anticipation, follow-through and overlap: idle variants, every gag, every event reaction, every emote, and the dice throws.
+    - Bake textures: albedo, normal, roughness and AO.
+    - Export compressed GLB, and drive it with three's `AnimationMixer`. Crossfade clips over 0.2–0.4 s so nothing ever pops.
+    - Layer the procedural parts on top: look-at, jiggle springs, blinks, and hand IK that plants palms on the felt.
+  - **Fallback:** build in code with a hierarchical rig of `Object3D` groups: hips, spine, chest, neck, head (jaw, brows, lids, eyes), shoulders, upper arm, forearm, hand (a few finger groups).
+    - Build smooth surfaces from `LatheGeometry`, `CapsuleGeometry`, vertex-sculpted spheres and `TubeGeometry`.
+    - Use `SkinnedMesh` wherever joints would otherwise show seams.
+  - **Either way:**
+    - Aim for about 20–40 draw calls per character.
+    - Share materials and dispose what you create.
+    - Precompile shaders (`renderer.compileAsync`) before the characters first appear, so nothing hitches.
 - **Shading.**
   - **Skin:** `MeshPhysicalMaterial` with sheen, plus a subsurface approximation: wrap lighting with a warm terminator via `onBeforeCompile`.
   - **Eyes:** glossy eyes with a canvas iris and a clearcoat cornea.
@@ -269,6 +283,93 @@ Change the seated framing in `CameraRig.tsx`:
 - Add one line to the top of `docs/superpowers/specs/2026-12-19-city-tycoon-design.md` and `docs/superpowers/plans/2026-12-19-city-tycoon.md`: "Status: cancelled 2026-12-20; the game stays a board game."
 - Update `README.md` with the casino lounge, the characters and the online gaze.
 
+## Task 7: the polish bar, a commercial indie release
+
+The finished game must feel as polished and refined as a successful commercial first-person party game: cohesive, juicy, smooth and bug-free. This is the most important part of the job. Treat every item below as a requirement.
+
+**Art direction**
+- One cohesive look: one lighting language, one palette and the same level of detail on every asset.
+- No placeholder primitives in view. Nothing floats, clips or z-fights.
+- Contact shadows wherever things touch the table.
+- Characters, props and room read as one world: stylised caricatures with rich, realistic materials under moody light.
+
+**Animation and feel**
+- Every animation has easing, arcs and follow-through. No linear tweens, no snaps, no popping between states.
+- Idles never loop visibly: randomise timing and pick from several variants.
+- Hands touch what they touch: chips, dice, glasses, the table edge.
+- **Juice on every action:** visual, audio and camera feedback within 100 ms.
+  - Hovering a tile highlights it.
+  - Buying stamps a deed with a thunk.
+  - Chips clack.
+  - The dice have weighty physics and rattle.
+  - A big win gets a slight FOV punch and a light rise.
+  - Lou's slam gets a camera shake, which respects reduced motion.
+
+**Audio**
+- A full mix:
+  - a lounge ambience bed and a lounge jazz music loop, synthesised or bundled
+  - sidechain ducking under voices
+  - foley for every gesture: chair creaks, glass clinks, cage clangs, trapdoor thuds, cards, chips, coins
+- Each seat's voices and gibberish are positioned in 3D with a `PannerNode`, so they come from the right chair.
+- A limiter on the master bus, with no clipping.
+- Separate volume sliders for master, music, effects and voices.
+
+**Voice chat** (this is a big part of the fun in online table games)
+- Optional voice chat over the existing PeerJS connection (`peer.call` with a mic stream).
+- Mic toggle and push-to-talk, with per-player mute.
+- Each voice is positioned at that player's chair.
+- The speaker's character's mouth flaps with their voice volume (`AnalyserNode`).
+- Ask for the mic only when the player turns voice on.
+
+**Front-end flow, like a shipped game**
+- **Loading screen** with real progress, a tip line, and shader warm-up before first reveal.
+- **Title screen** that shows the lounge live: the cast at the table, slow camera, the logo in neon.
+- **Character select:** the six characters on a turntable under a spotlight, each doing their signature gag. The pick sets the token. Each seat has a name, a colour, and a ready-up.
+- **Online lobby:**
+  - Room code with one-click copy and an invite link (`?room=CODE` joins directly).
+  - Seat list showing each player's character, ready states, kick, bot fill, and host settings (rounds, speed).
+- **In game:**
+  - A minimal, elegant HUD; prefer diegetic UI (place cards, chip stacks, the deed on the felt).
+  - A clear turn indicator: a spotlight on the active player's chair.
+  - A pause menu, and a quit confirmation.
+- **Results screen:**
+  - The winner celebrates while stats count up: net worth, rent earned, monopolies, plus the economics lesson of the game.
+  - Rematch and Lobby buttons.
+- **Onboarding:** a skippable first-game tutorial, voiced in gibberish with subtitles by one of the characters, as a host who points at things.
+- **Settings:**
+  - graphics preset plus individual toggles, FOV, mouse sensitivity, invert look
+  - audio buses
+  - reduced motion, colour-blind-safe player colours, subtitles for barks, text size
+
+**Online robustness**
+- A guest who drops can rejoin their seat by reopening the invite link. Store a seat token in `sessionStorage`.
+- If the host leaves, everyone is told clearly and can keep playing against bots, or return to the lobby.
+- A player who is idle on their turn for 60 s gets a "Hurry up" nudge. At 90 s a bot takes over until they act.
+- Inputs lock with a visible "waiting for …" state; nothing double-submits.
+- Test with simulated packet loss and a closed tab.
+
+**Performance and stability**
+- **Frame rate:** a steady 60 fps on a mid-range desktop at `high`, and 30 fps on a mid-range phone at `medium`.
+- **No hitches:**
+  - Precompile shaders and warm up textures before reveal.
+  - No allocations inside `useFrame` loops.
+  - On-demand shadow updates (`markShadowsDirty`).
+- **Budgets:**
+  - First load under about 8 s on broadband.
+  - Code-split the heavy parts (characters, voice) and keep an eye on bundle size.
+- **Clean runs:**
+  - Zero console errors or warnings in a full game.
+  - No memory growth across five games in a row: dispose everything, and check `renderer.info`.
+- **Browsers:** Chrome, Edge, Firefox and Safari, plus the Windows app, plus a phone.
+
+**Polish passes**
+- Do at least **three full polish passes**: play a whole hot-seat game with bots and a whole two-browser online game.
+- In each pass:
+  - Record screenshots and a short Playwright video of every moment: title, select, lobby, rolls, buys, rent, court cage, trapdoor, results.
+  - Write every rough edge into `docs/POLISH-LOG.md`.
+  - Fix them all, then repeat.
+- Stop only when a pass finds nothing you would be embarrassed to ship.
+
 ## Verification: required before you call it done
 
 1. Run from `game/`:
@@ -304,5 +405,12 @@ Change the seated framing in `CameraRig.tsx`:
 - [ ] The camera keeps the opposite character in shot at rest, leans in for decisions, glances at people, shows your own hands and never ends up inside a head.
 - [ ] Online heads follow real players' gaze, and reactions play as gestures.
 - [ ] The city sim is removed and the README is updated.
+- [ ] The polish bar (Task 7) is met:
+  - loading, title, character select, lobby, pause and results screens
+  - juice and foley on every action
+  - positional voices, and optional voice chat with mouth flaps
+  - rejoin and AFK handling
+  - 60 fps desktop, 30 fps phone, no hitches, zero console errors
+  - three polish passes logged in `docs/POLISH-LOG.md`
 - [ ] Tests, typecheck and build are green; screenshots are checked; the two-browser online test passes.
 - [ ] Pushed; `master` updated; the Windows release is published.
