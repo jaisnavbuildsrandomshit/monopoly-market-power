@@ -1,5 +1,8 @@
 # Market Power: City, a real-time tycoon (design)
 
+> Status: cancelled 2026-12-20. The game stays a board game, now set in a high-roller casino lounge with characters at the table.
+
+
 Date: 2026-12-19. Status: approved by the user ("yes do the city tycoon, make it crazy good").
 
 ## Intent

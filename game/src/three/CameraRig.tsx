@@ -5,6 +5,7 @@ import { GROUPS } from '../engine/board';
 import type { GameEvent, GameState } from '../engine/types';
 import { useOnline } from '../net/online';
 import { isBusy, useGame } from '../store/gameStore';
+import { gazeChanged, toSeatGaze, type Gaze } from './characters/gaze';
 import { FUND_SPOT, HALF, POSES, SURFACE_Y } from './layout';
 
 /** Live token positions, written by <Tokens/> every frame so the head can follow them. */
@@ -146,6 +147,8 @@ export function CameraRig() {
   const orbit = useRef(0);
   const seat = useRef(-1);
   const focusDist = useRef(30);
+  const gazeAt = useRef(0);
+  const lastGaze = useRef<Gaze | null>(null);
   // The player's own head movement on top of the auto look: yaw and pitch (radians) and a lean (0 = seated).
   const user = useRef({ yaw: 0, pitch: 0, lean: 0, dragging: false });
 
@@ -338,6 +341,17 @@ export function CameraRig() {
       sph.phi = MathUtils.clamp(sph.phi - u.pitch, Math.PI / 2 - 0.25, Math.PI - 0.06);
       dir.setFromSpherical(sph);
       camera.lookAt(camera.position.x + dir.x, camera.position.y + dir.y, camera.position.z + dir.z);
+
+      // Online: share where you are looking (about 8 times a second, only when it changes), so your
+      // character's head follows your camera at everyone else's table.
+      if (on.role !== 'local' && on.status === 'playing' && on.mySeat !== null && t - gazeAt.current > 0.12) {
+        const gz = toSeatGaze(dir.x, dir.y, dir.z, SEAT_ANGLE[on.mySeat % 4]);
+        if (gazeChanged(lastGaze.current, gz)) {
+          on.gaze(gz);
+          lastGaze.current = gz;
+          gazeAt.current = t;
+        }
+      }
 
       // The eyes refocus where the gaze meets the table, or on the skyline when looking up.
       let want = 160;

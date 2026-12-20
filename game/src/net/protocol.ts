@@ -32,7 +32,9 @@ export type NetMsg =
   | { t: 'act'; action: Action }
   | { t: 'error'; text: string }
   | { t: 'bye'; text: string }
-  | { t: 'react'; seat: number; id: number };
+  | { t: 'react'; seat: number; id: number }
+  /** Where a player is looking (seat frame, radians), so their character's head follows their camera. */
+  | { t: 'gaze'; seat: number; yaw: number; pitch: number };
 
 /** Quick reactions players can send across the table in an online game. */
 export const REACTIONS = ['Nice move', 'Ouch', 'Hurry up', 'Good game'] as const;

@@ -1,5 +1,8 @@
 # Market Power: City Implementation Plan
 
+> Status: cancelled 2026-12-20. The game stays a board game, now set in a high-roller casino lounge with characters at the table.
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A real-time city tycoon on the model city: companies open shops on plots, set prices, and watch customers choose; market power, permits, patents, collusion and the regulator emerge from play; 12 trading days; solo with bots or online.

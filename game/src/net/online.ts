@@ -4,6 +4,7 @@ import { netHooks, useGame } from '../store/gameStore';
 import { PLAYER_COLORS } from '../ui/Title';
 import { TOKEN_KINDS } from '../three/tokenModels';
 import { GuestNet, HostNet } from './net';
+import { remoteGaze, type Gaze } from '../three/characters/gaze';
 import { REACTIONS, seatMayAct, type LobbySeat, type NetMsg } from './protocol';
 
 export type Role = 'local' | 'host' | 'guest';
@@ -21,6 +22,8 @@ interface OnlineStore {
   host(name: string): Promise<void>;
   /** Send a quick reaction to the table (online games only). */
   react(id: number): void;
+  /** Share where this player is looking (online games only; the caller throttles). */
+  gaze(g: Gaze): void;
   join(code: string, name: string): Promise<void>;
   setSeat(k: number, patch: Partial<LobbySeat>): void;
   start(maxRounds: number | null): void;
@@ -42,6 +45,13 @@ function showReaction(seat: number, id: number) {
   const now = performance.now();
   const keep = useOnline.getState().reactions.filter((r) => now - r.at < 3500 && r.seat !== seat);
   useOnline.setState({ reactions: [...keep, { key: ++reactionKey, seat, id, at: now }] });
+}
+
+const finite = (n: number) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 4;
+
+/** Host: pass a gaze on to every guest except the one it came from. */
+function relayGaze(seat: number, g: Gaze, from: string | null) {
+  for (const peer of seatPeer.values()) if (peer !== from) hostNet?.send(peer, { t: 'gaze', seat, yaw: g.yaw, pitch: g.pitch });
 }
 
 /** Host: pass a reaction on to every guest except the one who sent it. */
@@ -67,6 +77,13 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
     showReaction(mySeat, id);
     if (role === 'guest') guestNet?.send({ t: 'react', seat: mySeat, id });
     else relayReaction(mySeat, id, null);
+  },
+
+  gaze(g) {
+    const { role, mySeat, status } = get();
+    if (role === 'local' || status !== 'playing' || mySeat === null || !finite(g.yaw) || !finite(g.pitch)) return;
+    if (role === 'guest') guestNet?.send({ t: 'gaze', seat: mySeat, yaw: g.yaw, pitch: g.pitch });
+    else relayGaze(mySeat, g, null);
   },
 
   async host(name) {
@@ -131,6 +148,7 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
   },
 
   leave() {
+    remoteGaze.clear();
     hostNet?.close();
     guestNet?.close();
     hostNet = null;
@@ -169,6 +187,13 @@ function onHostMessage(peer: string, msg: NetMsg) {
     if (seat === undefined || !(msg.id in REACTIONS)) return;
     showReaction(seat, msg.id);
     relayReaction(seat, msg.id, peer);
+    return;
+  }
+  if (msg.t === 'gaze') {
+    const seat = [...seatPeer.entries()].find(([, p]) => p === peer)?.[0];
+    if (seat === undefined || !finite(msg.yaw) || !finite(msg.pitch)) return;
+    remoteGaze.set(seat, { yaw: msg.yaw, pitch: msg.pitch });
+    relayGaze(seat, msg, peer);
     return;
   }
   if (msg.t === 'act') {
@@ -221,6 +246,9 @@ function onGuestMessage(msg: NetMsg) {
       break;
     case 'react':
       if (msg.seat !== useOnline.getState().mySeat && msg.id in REACTIONS) showReaction(msg.seat, msg.id);
+      break;
+    case 'gaze':
+      if (msg.seat !== useOnline.getState().mySeat && finite(msg.yaw) && finite(msg.pitch)) remoteGaze.set(msg.seat, { yaw: msg.yaw, pitch: msg.pitch });
       break;
     case 'bye':
       useOnline.setState({ status: 'closed', error: msg.text });

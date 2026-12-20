@@ -341,8 +341,8 @@ function buildBody(skin: string, hair: string, eyeColor: string, over: Partial<B
   b.add(chest, ball(), jacketMat, { s: [cw, ch, cd], p: [0, 4.5, 0.4], c: body.jacket });
   // The shirt shows in a narrow V between the lapels, with a tie in the player's colour down it.
   b.add(chest, ball(), m.cloth, { s: [cw * 0.2, ch * 0.42, 0.5], p: [0, 7.6, -cd + 0.75], r: [-0.12, 0, 0], c: body.shirt });
-  b.add(chest, ball(), m.gloss, { s: [0.75, ch * 0.32, 0.35], p: [0, 6.4, -cd + 0.45], r: [-0.12, 0, 0], c: accent });
-  b.add(chest, ball(), m.gloss, { s: [1.8, 1.2, 1.1], p: [-cw * 0.55, 8, -cd * 0.8], r: [0, 0.3, 0], c: accent }); // pocket square
+  b.add(chest, ball(), m.gloss, { s: [0.55, ch * 0.3, 0.3], p: [0, 6.6, -cd + 0.45], r: [-0.12, 0, 0], c: accent });
+  b.add(chest, ball(), m.gloss, { s: [1.3, 0.8, 0.8], p: [-cw * 0.55, 8, -cd * 0.8], r: [0, 0.3, 0], c: accent }); // pocket square
   b.add(chest, cyl(hr * 0.42 + 0.5, hr * 0.42 + 0.9, 1.6, 20), m.cloth, { p: [0, 10.4, -0.3], c: body.shirt }); // collar
   b.add(neck, cyl(hr * 0.36, hr * 0.42, body.neck + 2, 16), m.skin, { p: [0, body.neck / 2, 0] });
   // Shoulders.
@@ -385,7 +385,7 @@ function buildBody(skin: string, hair: string, eyeColor: string, over: Partial<B
   const mouth = b.bone('mouth', head, 0, mouthY, face + 0.9);
   b.add(mouth, ball(20), m.dark, { s: [1.6, 1, 0.8], c: '#3a0d12' });
   const smile = b.bone('smile', head, 0, mouthY + 0.15, face + 0.55);
-  b.add(smile, torus(2.2, 0.3, Math.PI, 24), m.gloss, { r: [0, 0, Math.PI], c: body.lips });
+  b.add(smile, torus(2.2, 0.42, Math.PI, 24), m.gloss, { r: [0, 0, Math.PI], c: body.lips });
   const teeth = b.bone('teeth', head, 0, mouthY, face + 0.5);
   b.add(teeth, rbox(3.2, 0.9, 0.6, 0.25), m.gloss, { c: '#f7f2e4' });
   b.bone('jaw', head, 0, mouthY, 0);
@@ -500,7 +500,7 @@ function finish(x: Built, jiggleBones: Jiggle[]): Rig {
 // ---------------------------------------------------------------------------
 
 function jet(accent: string): Rig {
-  const x = buildBody('#8d5a3b', '#f2d77a', '#3b2414', { hr: 7.6, head: [0.95, 1.05, 0.95], eyeR: 1.5, eyeX: 2.3, nose: { r: 1.05, s: [1, 0.9, 1], y: -0.5 }, shoulder: 8.6, chest: [8.6, 9, 6], belly: 0, l1: 12.5, l2: 12, jacket: '#f2f0ea', shirt: '#2df5a8', trousers: '#2b2f3a', shoes: '#f5f5f5', lips: '#7a3b33' }, accent);
+  const x = buildBody('#8d5a3b', '#f2d77a', '#3b2414', { hr: 7.6, head: [0.95, 1.05, 0.95], eyeR: 1.75, eyeX: 2.45, nose: { r: 1.05, s: [1, 0.9, 1], y: -0.5 }, shoulder: 8.6, chest: [8.6, 9, 6], belly: 0, l1: 12.5, l2: 12, jacket: '#f2f0ea', shirt: '#2df5a8', trousers: '#2b2f3a', shoes: '#f5f5f5', lips: '#7a3b33' }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // A bleached high-top fade: dark sides, a tall flat-topped block of blond on top.
@@ -535,12 +535,14 @@ function jet(accent: string): Rig {
 }
 
 function vivienne(accent: string): Rig {
-  const x = buildBody('#f1c9b0', '#0e0b10', '#2f7a4c', { hr: 6.8, head: [0.92, 1.08, 0.95], eyeR: 1.45, eyeX: 2.05, nose: { r: 0.6, s: [0.8, 0.9, 1.2], y: -0.3 }, shoulder: 8.2, chest: [8.4, 9.5, 6.5], belly: 0, l1: 12.5, l2: 12.5, hand: 0.9, jacket: '#0f8a55', jacketMat: 'sequin', forearm: 'glove', sleeve: '#f1c9b0', shirt: '#0f8a55', trousers: '#0b5c3a', shoes: '#111111', lips: '#d1132f' }, accent);
+  const x = buildBody('#f1c9b0', '#0e0b10', '#2f7a4c', { hr: 6.8, head: [0.92, 1.08, 0.95], eyeR: 1.7, eyeX: 2.2, nose: { r: 0.6, s: [0.8, 0.9, 1.2], y: -0.3 }, shoulder: 8.2, chest: [8.4, 9.5, 6.5], belly: 0, l1: 12.5, l2: 12.5, hand: 0.9, jacket: '#0f8a55', jacketMat: 'sequin', forearm: 'glove', sleeve: '#f1c9b0', shirt: '#0f8a55', trousers: '#0b5c3a', shoes: '#111111', lips: '#d1132f' }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // A sharp black bob: a helmet of hair cut straight at the jaw, blunt bangs across the brow.
-  b.add(head, new SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.62), m.hair, { s: [7.1, 8, 7.2], p: [hc.x, hc.y + 0.4, hc.z + 0.3] });
-  b.add(head, rbox(11.2, 2.6, 2.4, 1), m.hair, { p: [0, hc.y + 3.6, face + 1.3] });
+  b.add(head, new SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), m.hair, { s: [6.9, 7.9, 7.1], p: [hc.x, hc.y + 0.6, hc.z + 0.3] });
+  // The bob falls to the jaw at the sides and back, open at the front (the gap faces −z).
+  b.add(head, new SphereGeometry(1, 40, 10, Math.PI * 1.9, Math.PI * 1.2, Math.PI * 0.5, Math.PI * 0.2), m.hair, { s: [7.05, 7.9, 7.25], p: [hc.x, hc.y + 0.6, hc.z + 0.3] });
+  b.add(head, rbox(10.4, 2.4, 2.2, 1), m.hair, { p: [0, hc.y + 4.3, face + 1.6] });
   for (const side of [-1, 1]) b.add(head, rbox(2.2, 9, 8, 1), m.hair, { p: [side * 6.3, hc.y - 2.2, hc.z + 0.6] });
   // Arms bare above the opera gloves: upper arms in skin.
   for (const side of ['L', 'R'] as const) b.add(rig.bones[`arm${side}`], capsule(2.2, rig.l1 - 2), m.skin, { p: [0, -rig.l1 / 2, 0] });
@@ -560,7 +562,7 @@ function vivienne(accent: string): Rig {
 }
 
 function lou(accent: string): Rig {
-  const x = buildBody('#e6a988', '#20160f', '#3d2b1d', { hr: 5.2, head: [1.05, 0.95, 1], eyeR: 1.05, eyeX: 1.7, nose: { r: 1.5, s: [1, 0.85, 1.05], y: -0.5, color: '#e2957a' }, ears: 1.5, shoulder: 13.5, chest: [14, 12, 10], belly: 1, torso: 1.05, neck: 1.2, l1: 13.5, l2: 13, hand: 1.25, jacket: '#1d2a4a', jacketMat: 'pinstripe', shirt: '#17151c', trousers: '#1d2a4a', shoes: '#2a1408', lips: '#8a4a42' }, accent);
+  const x = buildBody('#e6a988', '#20160f', '#3d2b1d', { hr: 5.2, head: [1.05, 0.95, 1], eyeR: 1.3, eyeX: 1.85, nose: { r: 1.5, s: [1, 0.85, 1.05], y: -0.5, color: '#e2957a' }, ears: 1.5, shoulder: 13.5, chest: [14, 12, 10], belly: 1, torso: 1.05, neck: 1.2, l1: 13.5, l2: 13, hand: 1.25, jacket: '#1d2a4a', jacketMat: 'pinstripe', shirt: '#17151c', trousers: '#1d2a4a', shoes: '#2a1408', lips: '#8a4a42' }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // Dark pompadour with grey temples.
@@ -595,7 +597,7 @@ function lou(accent: string): Rig {
 const hr0 = (x: Built) => x.body.hr;
 
 function ida(accent: string): Rig {
-  const x = buildBody('#f5d3bd', '#c4501e', '#4c7fbf', { hr: 6.6, head: [1, 1.02, 0.95], eyeR: 1.55, eyeX: 2.15, nose: { r: 0.85, s: [0.8, 1, 1.4], y: -0.2 }, shoulder: 8.6, chest: [8.8, 9.6, 6.6], belly: 0, l1: 12.5, l2: 12, forearm: 'shirt', jacket: '#7a5a3a', jacketMat: 'tweed', sleeve: '#f2efe8', shirt: '#f2efe8', trousers: '#3a3326', shoes: '#4a2d18', lips: '#b0605a' }, accent);
+  const x = buildBody('#f5d3bd', '#c4501e', '#4c7fbf', { hr: 6.6, head: [1, 1.02, 0.95], eyeR: 1.8, eyeX: 2.3, nose: { r: 0.85, s: [0.8, 1, 1.4], y: -0.2 }, shoulder: 8.6, chest: [8.8, 9.6, 6.6], belly: 0, l1: 12.5, l2: 12, forearm: 'shirt', jacket: '#7a5a3a', jacketMat: 'tweed', sleeve: '#f2efe8', shirt: '#f2efe8', trousers: '#3a3326', shoes: '#4a2d18', lips: '#b0605a' }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // Wild copper hair: a cloud of curls, always faintly smoking.
@@ -625,7 +627,7 @@ function ida(accent: string): Rig {
 }
 
 function agatha(accent: string): Rig {
-  const x = buildBody('#f3d6c6', '#b9a6e8', '#5b6f8f', { hr: 6.2, head: [1, 1, 0.95], eyeR: 1.1, eyeX: 1.9, nose: { r: 0.95, s: [0.8, 1.2, 1.1], y: -0.5 }, ears: 1.2, shoulder: 7.6, chest: [8, 8.4, 6.4], belly: 0.3, torso: 0.86, neck: 1.6, l1: 11.5, l2: 11, hand: 0.85, jacket: '#5a3d6e', shirt: '#efe6f5', trousers: '#4a3258', shoes: '#2a1a2e', lips: '#9a4a6a' }, accent);
+  const x = buildBody('#f3d6c6', '#b9a6e8', '#5b6f8f', { hr: 6.2, head: [1, 1, 0.95], eyeR: 1.45, eyeX: 2.05, nose: { r: 0.95, s: [0.8, 1.2, 1.1], y: -0.5 }, ears: 1.2, shoulder: 7.6, chest: [8, 8.4, 6.4], belly: 0.3, torso: 0.86, neck: 1.6, l1: 11.5, l2: 11, hand: 0.85, jacket: '#5a3d6e', shirt: '#efe6f5', trousers: '#4a3258', shoes: '#2a1a2e', lips: '#9a4a6a' }, accent);
   const { b, m, rig, hc } = x;
   const head = rig.bones.head;
   // The towering lilac beehive: taller than she is, and it wobbles like jelly.
@@ -670,7 +672,7 @@ function agatha(accent: string): Rig {
 }
 
 function percival(accent: string): Rig {
-  const x = buildBody('#efc8b2', '#d9dde4', '#6c5a8a', { hr: 6.4, head: [0.9, 1.12, 1], eyeR: 1.2, eyeX: 1.95, nose: { r: 1.25, s: [0.7, 1, 1.7], y: 0 }, shoulder: 9, chest: [9, 10.5, 6.5], belly: 0.1, torso: 1.05, neck: 3.2, l1: 13.5, l2: 13, jacket: '#6e1428', jacketMat: 'velvet', shirt: '#f4efe4', trousers: '#1a1418', shoes: '#0f0a0a', lips: '#a8585e' }, accent);
+  const x = buildBody('#efc8b2', '#d9dde4', '#6c5a8a', { hr: 6.4, head: [0.9, 1.12, 1], eyeR: 1.45, eyeX: 2.05, nose: { r: 1.25, s: [0.7, 1, 1.7], y: 0 }, shoulder: 9, chest: [9, 10.5, 6.5], belly: 0.1, torso: 1.05, neck: 3.2, l1: 13.5, l2: 13, jacket: '#6e1428', jacketMat: 'velvet', shirt: '#f4efe4', trousers: '#1a1418', shoes: '#0f0a0a', lips: '#a8585e' }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // A silver pompadour like a breaking wave.
