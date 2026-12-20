@@ -3,8 +3,45 @@
 // the seeded generator in the state, so a seed and a list of commands replay exactly.
 
 import { nextRandom, seedFrom } from '../../engine/rng';
-import { ADS, DAY_TICKS, DISTRICTS, MARKET_IDS, MARKETS, MAX_DAYS, NEWS_KEEP, SIZES, START_CASH, TICKS_PER_SEC, WALK } from './config';
-import type { Agreement, Cap, CityConfig, CityState, DistrictId, Flow, Ledger, MarketId, NewsItem, Plot, Shop, StepResult, Walkaway } from './types';
+import {
+  ADS,
+  AGREEMENT_DAYS,
+  CLOSE_REFUND,
+  DAY_TICKS,
+  DISTRICTS,
+  MARKET_IDS,
+  MARKETS,
+  MAX_DAYS,
+  NEWS_KEEP,
+  PATENT_COST,
+  PATENT_DAYS,
+  PERMIT_COST_MULT,
+  PERMIT_DAYS,
+  SHOP_NOUN,
+  SIZES,
+  START_CASH,
+  TICKS_PER_SEC,
+  WALK,
+} from './config';
+import type {
+  Agreement,
+  ApplyResult,
+  Cap,
+  CityConfig,
+  CityState,
+  Command,
+  DistrictId,
+  Flow,
+  Ledger,
+  MarketId,
+  NewsItem,
+  Permit,
+  Plot,
+  Shop,
+  ShopSize,
+  StepResult,
+  Walkaway,
+} from './types';
 
 const BOARD_SPACES = 36;
 const SIDE = 9;
@@ -57,10 +94,23 @@ export const capFor = (state: CityState, district: number, market: MarketId): Ca
 export const patentBlocks = (state: CityState, shop: Pick<Shop, 'market' | 'owner'>): boolean =>
   shop.market === 'pharmacy' && state.patent !== null && state.patent.owner !== shop.owner;
 
+export const permitFor = (state: CityState, district: number, market: MarketId): Permit | undefined =>
+  state.permits.find((p) => p.district === district && p.market === market);
+
+/** What it cost to open this shop at its size (upgrades pay the difference, so it is openCost x size). */
+export const openValue = (shop: Pick<Shop, 'market' | 'size'>): number => MARKETS[shop.market].openCost * shop.size;
+
+/** A price held to [0, 2 x pmax]; anything that is not a number counts as the top of the range. */
+export function clampPrice(market: MarketId, price: number): number {
+  const pmax = MARKETS[market].pmax;
+  return Number.isNaN(price) ? 2 * pmax : Math.min(2 * pmax, Math.max(0, price));
+}
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
 /** What customers pay at this shop: the asking price held to [0, 2 x pmax], then any agreement, then any cap. */
 export function effectivePrice(state: CityState, shop: Shop): number {
-  const pmax = MARKETS[shop.market].pmax;
-  let p = Number.isNaN(shop.price) ? 2 * pmax : Math.min(2 * pmax, Math.max(0, shop.price));
+  let p = clampPrice(shop.market, shop.price);
   const deal = agreementFor(state, shop.owner, shop.market);
   if (deal) p = deal.price;
   const cap = capFor(state, shopDistrict(state, shop), shop.market);
@@ -125,6 +175,10 @@ export function createCity(cfg: CityConfig): CityState {
 
 // ---------------------------------------------------------------------------------------------
 // News.
+
+function addNews(s: CityState, list: NewsItem[], text: string, tone: NewsItem['tone'], extra: Omit<NewsItem, 'id' | 'day' | 'text' | 'tone'> = {}) {
+  list.push({ id: s.nextId++, day: s.day, text, tone, ...extra });
+}
 
 function commitNews(s: CityState, list: NewsItem[]) {
   if (!list.length) return;
@@ -326,4 +380,228 @@ export function step(state: CityState, ticks: number): StepResult {
   }
   commitNews(s, news);
   return { state: s, flows: tally.flows, walkaways: tally.walkaways, news };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Commands. checkCommand is pure, so panels can grey out a button with the reason and the host can
+// screen a guest's command before applying it.
+
+const money = (x: number) => `$${x.toFixed(2)}`;
+const marketWord = (m: MarketId) => MARKETS[m].label.toLowerCase();
+const isMarket = (m: unknown): m is MarketId => typeof m === 'string' && Object.prototype.hasOwnProperty.call(MARKETS, m);
+const isSize = (n: unknown): n is ShopSize => n === 1 || n === 2 || n === 3;
+const isDistrict = (n: unknown): n is DistrictId => n === 0 || n === 1 || n === 2 || n === 3;
+const isPrice = (n: unknown): n is number => typeof n === 'number' && !Number.isNaN(n);
+
+/** Companies with a shop of this market in this district. */
+function ownersIn(s: CityState, district: number, market: MarketId): Set<number> {
+  const owners = new Set<number>();
+  for (const sh of s.shops) if (sh.market === market && shopDistrict(s, sh) === district) owners.add(sh.owner);
+  return owners;
+}
+
+/** After shops leave a district market: if a contested market now has one owner, that is news. */
+function monopolyNews(s: CityState, district: number, market: MarketId, before: Set<number>, news: NewsItem[]) {
+  if (before.size < 2) return;
+  const after = ownersIn(s, district, market);
+  if (after.size !== 1) return;
+  const [owner] = after;
+  addNews(s, news, `${s.companies[owner].name} now has every ${SHOP_NOUN[market]} in ${DISTRICTS[district]}: a monopoly.`, 'info', { kind: 'monopoly', company: owner });
+}
+
+/** The price a new shop starts at: the monopoly price (to the nearest 0.5) when no rival sells that market in the district, else the lowest rival price; an agreement or a cap still applies. */
+export function openingPrice(state: CityState, company: number, plot: number, market: MarketId): number {
+  const d = plotDistrict(state, plot);
+  let lowest = Infinity;
+  for (const sh of state.shops) {
+    if (sh.market === market && sh.owner !== company && shopDistrict(state, sh) === d) lowest = Math.min(lowest, effectivePrice(state, sh));
+  }
+  let p = Number.isFinite(lowest) ? lowest : Math.round(monopolyPrice(market) * 2) / 2;
+  const deal = agreementFor(state, company, market);
+  if (deal) p = deal.price;
+  const cap = capFor(state, d, market);
+  if (cap && p > cap.price) p = cap.price;
+  return p;
+}
+
+/** Why this command would be refused, or null if it can be applied. Never changes `state`. */
+export function checkCommand(state: CityState, cmd: Command): string | null {
+  if (!cmd || typeof cmd !== 'object') return 'Unknown command.';
+  if (state.phase === 'over') return 'The game is over.';
+  const who = Number.isInteger(cmd.company) ? state.companies[cmd.company] : undefined;
+  if (!who) return 'There is no such company.';
+  if (who.out) return 'You are out of the game.';
+  const nameOf = (c: number) => state.companies[c]?.name ?? 'A rival';
+  switch (cmd.type) {
+    case 'OPEN': {
+      if (!Number.isInteger(cmd.plot) || !state.plots[cmd.plot]) return 'There is no such plot.';
+      if (!isMarket(cmd.market)) return 'There is no such market.';
+      if (!isSize(cmd.size)) return 'Pick a size from 1 to 3.';
+      if (state.shops.some((sh) => sh.plot === cmd.plot)) return 'That plot is taken.';
+      const d = plotDistrict(state, cmd.plot);
+      const permit = permitFor(state, d, cmd.market);
+      if (permit && permit.owner !== cmd.company) return `${nameOf(permit.owner)} holds the ${marketWord(cmd.market)} permit in ${DISTRICTS[d]}.`;
+      if (cmd.market === 'pharmacy' && state.patent && state.patent.owner !== cmd.company) return `${nameOf(state.patent.owner)} holds the pharmacy patent.`;
+      if (who.cash < MARKETS[cmd.market].openCost * cmd.size) return 'Not enough cash.';
+      return null;
+    }
+    case 'CLOSE':
+    case 'PRICE':
+    case 'ADS':
+    case 'SIZE': {
+      const shop = state.shops.find((sh) => sh.id === cmd.shop);
+      if (!shop) return 'That shop has closed.';
+      if (shop.owner !== cmd.company) return 'That is not your shop.';
+      if (cmd.type === 'PRICE') {
+        if (!isPrice(cmd.price)) return 'Enter a price.';
+        if (agreementFor(state, cmd.company, shop.market)) return 'Locked by your price agreement.';
+        const cap = capFor(state, shopDistrict(state, shop), shop.market);
+        if (cap && round2(clampPrice(shop.market, cmd.price)) > cap.price + EPS) return `Capped at ${money(cap.price)} by the regulator.`;
+      } else if (cmd.type === 'ADS') {
+        if (!(cmd.level === 0 || cmd.level === 1 || cmd.level === 2 || cmd.level === 3)) return 'Pick an ad level from 0 to 3.';
+      } else if (cmd.type === 'SIZE') {
+        if (!isSize(cmd.size)) return 'Pick a size from 1 to 3.';
+        if (cmd.size <= shop.size) return 'Pick a bigger size.';
+        if (who.cash < (cmd.size - shop.size) * MARKETS[shop.market].openCost) return 'Not enough cash.';
+      }
+      return null;
+    }
+    case 'PERMIT': {
+      if (!isDistrict(cmd.district)) return 'There is no such district.';
+      if (!isMarket(cmd.market)) return 'There is no such market.';
+      const held = permitFor(state, cmd.district, cmd.market);
+      if (held) return held.owner === cmd.company ? 'You already hold that permit.' : `${nameOf(held.owner)} holds the ${marketWord(cmd.market)} permit in ${DISTRICTS[cmd.district]}.`;
+      if (who.cash < MARKETS[cmd.market].openCost * PERMIT_COST_MULT) return 'Not enough cash.';
+      return null;
+    }
+    case 'PATENT': {
+      if (state.patent) return state.patent.owner === cmd.company ? 'You already hold the pharmacy patent.' : `${nameOf(state.patent.owner)} holds the pharmacy patent.`;
+      if (who.cash < PATENT_COST) return 'Not enough cash.';
+      return null;
+    }
+    case 'PROPOSE': {
+      const to = Number.isInteger(cmd.to) ? state.companies[cmd.to] : undefined;
+      if (!to || cmd.to === cmd.company) return 'Pick a rival to make the offer to.';
+      if (to.out) return `${to.name} is out of the game.`;
+      if (!isMarket(cmd.market)) return 'There is no such market.';
+      if (!isPrice(cmd.price)) return 'Enter a price.';
+      const word = marketWord(cmd.market);
+      if (agreementFor(state, cmd.company, cmd.market)) return `You already have a price agreement on ${word}.`;
+      if (agreementFor(state, cmd.to, cmd.market)) return `${to.name} already has a price agreement on ${word}.`;
+      if (state.proposals.some((p) => p.from === cmd.company && p.to === cmd.to && p.market === cmd.market)) return `You already have an offer out to ${to.name} on ${word}.`;
+      const price = round2(clampPrice(cmd.market, cmd.price));
+      if (state.offers.some((o) => o.from === cmd.company && o.to === cmd.to && o.market === cmd.market && Math.abs(o.price - price) < EPS)) return `You made ${to.name} that offer today.`;
+      return null;
+    }
+    case 'RESPOND': {
+      const offer = state.proposals.find((p) => p.id === cmd.proposal);
+      if (!offer) return 'That offer has expired.';
+      if (offer.to !== cmd.company) return 'That offer is not for you.';
+      if (typeof cmd.accept !== 'boolean') return 'Answer yes or no.';
+      if (cmd.accept) {
+        const from = state.companies[offer.from];
+        if (!from || from.out) return `${nameOf(offer.from)} is out of the game.`;
+        if (agreementFor(state, offer.from, offer.market) || agreementFor(state, offer.to, offer.market)) return `One of you already has a price agreement on ${marketWord(offer.market)}.`;
+      }
+      return null;
+    }
+    case 'NEXT_DAY':
+      return state.phase === 'recap' ? null : 'The day is still running.';
+    default:
+      return 'Unknown command.';
+  }
+}
+
+/** Apply one command. A refused command returns the same state, the reason, and no news. */
+export function apply(state: CityState, cmd: Command): ApplyResult {
+  const error = checkCommand(state, cmd);
+  if (error) return { state, error, news: [] };
+  const s = structuredClone(state);
+  const news: NewsItem[] = [];
+  execute(s, cmd, news);
+  commitNews(s, news);
+  return { state: s, news };
+}
+
+function execute(s: CityState, cmd: Command, news: NewsItem[]) {
+  const who = s.companies[cmd.company];
+  switch (cmd.type) {
+    case 'OPEN': {
+      const price = openingPrice(s, cmd.company, cmd.plot, cmd.market);
+      who.cash -= MARKETS[cmd.market].openCost * cmd.size;
+      s.shops.push({ id: s.nextId++, plot: cmd.plot, owner: cmd.company, market: cmd.market, size: cmd.size, price, ads: 0, salesToday: 0, revenueToday: 0, capLeft: 0 });
+      addNews(s, news, `${who.name} opened a ${SHOP_NOUN[cmd.market]} in ${DISTRICTS[plotDistrict(s, cmd.plot)]}.`, 'info', { kind: 'open', company: cmd.company, plot: cmd.plot });
+      return;
+    }
+    case 'CLOSE': {
+      const i = s.shops.findIndex((sh) => sh.id === cmd.shop);
+      const shop = s.shops[i];
+      const d = shopDistrict(s, shop);
+      const before = ownersIn(s, d, shop.market);
+      who.cash += CLOSE_REFUND * openValue(shop);
+      s.shops.splice(i, 1);
+      addNews(s, news, `${who.name} closed its ${SHOP_NOUN[shop.market]} in ${DISTRICTS[d]}.`, 'info', { kind: 'close', company: cmd.company, plot: shop.plot });
+      monopolyNews(s, d, shop.market, before, news);
+      return;
+    }
+    case 'PRICE': {
+      const shop = s.shops.find((sh) => sh.id === cmd.shop)!;
+      shop.price = round2(clampPrice(shop.market, cmd.price));
+      return;
+    }
+    case 'ADS': {
+      s.shops.find((sh) => sh.id === cmd.shop)!.ads = cmd.level;
+      return;
+    }
+    case 'SIZE': {
+      const shop = s.shops.find((sh) => sh.id === cmd.shop)!;
+      who.cash -= (cmd.size - shop.size) * MARKETS[shop.market].openCost;
+      shop.size = cmd.size;
+      addNews(s, news, `${who.name} enlarged its ${SHOP_NOUN[shop.market]} in ${DISTRICTS[shopDistrict(s, shop)]}.`, 'info', { kind: 'expand', company: cmd.company, plot: shop.plot });
+      return;
+    }
+    case 'PERMIT': {
+      who.cash -= MARKETS[cmd.market].openCost * PERMIT_COST_MULT;
+      const until = s.day + PERMIT_DAYS;
+      s.permits.push({ district: cmd.district, market: cmd.market, owner: cmd.company, until });
+      addNews(s, news, `${who.name} bought the ${marketWord(cmd.market)} permit in ${DISTRICTS[cmd.district]} until day ${until}.`, 'info', { kind: 'permit', company: cmd.company });
+      return;
+    }
+    case 'PATENT': {
+      who.cash -= PATENT_COST;
+      const until = s.day + PATENT_DAYS;
+      s.patent = { owner: cmd.company, until };
+      addNews(s, news, `${who.name} patented a medicine: rival pharmacies sell nothing until day ${until}.`, 'info', { kind: 'patent', company: cmd.company });
+      return;
+    }
+    case 'PROPOSE': {
+      const price = round2(clampPrice(cmd.market, cmd.price));
+      s.proposals.push({ id: s.nextId++, from: cmd.company, to: cmd.to, market: cmd.market, price });
+      s.offers.push({ from: cmd.company, to: cmd.to, market: cmd.market, price });
+      addNews(s, news, `${who.name} offers to hold ${marketWord(cmd.market)} at ${money(price)}.`, 'info', { kind: 'offer', company: cmd.company, who: [cmd.to] });
+      return;
+    }
+    case 'RESPOND': {
+      const offer = s.proposals.find((p) => p.id === cmd.proposal)!;
+      s.proposals = s.proposals.filter((p) => p.id !== offer.id);
+      const from = s.companies[offer.from];
+      const word = marketWord(offer.market);
+      if (!cmd.accept) {
+        addNews(s, news, `${who.name} turned down your ${word} price agreement.`, 'bad', { kind: 'refused', company: cmd.company, who: [offer.from] });
+        return;
+      }
+      const members: [number, number] = [offer.from, offer.to];
+      const until = s.day + AGREEMENT_DAYS;
+      s.agreements.push({ id: s.nextId++, market: offer.market, members, price: offer.price, until });
+      for (const sh of s.shops) if (sh.market === offer.market && members.includes(sh.owner)) sh.price = offer.price;
+      // Other open offers in this market involving either member could no longer be honoured.
+      s.proposals = s.proposals.filter((p) => !(p.market === offer.market && (members.includes(p.from) || members.includes(p.to))));
+      addNews(s, news, `${from.name} and ${who.name} agreed to hold ${word} at ${money(offer.price)} until day ${until}.`, 'good', { kind: 'deal', company: offer.from, who: members.slice() });
+      return;
+    }
+    case 'NEXT_DAY': {
+      if (!s.ready.includes(cmd.company)) s.ready.push(cmd.company);
+      return;
+    }
+  }
 }
