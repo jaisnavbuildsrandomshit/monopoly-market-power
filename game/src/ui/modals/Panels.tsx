@@ -57,6 +57,7 @@ export function CodexPanel() {
 }
 
 const QUALITIES: { id: Quality; label: string; note: string }[] = [
+  { id: 'insane', label: 'Insane', note: 'Full-resolution light shafts, 8x MSAA, every effect' },
   { id: 'ultra', label: 'Ultra', note: 'Full-resolution AO, 4K shadows' },
   { id: 'high', label: 'High', note: 'Bloom, AO, reflections' },
   { id: 'medium', label: 'Medium', note: 'Bloom, no AO' },

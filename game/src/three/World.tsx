@@ -278,6 +278,7 @@ function Weather({ mood }: { mood: React.MutableRefObject<number> }) {
 // ---------------------------------------------------------------------------
 
 export const QUALITY: Record<Quality, { dpr: [number, number]; shadow: number; ao: boolean; post: boolean }> = {
+  insane: { dpr: [2, 2], shadow: 8192, ao: true, post: true },
   ultra: { dpr: [1.5, 2], shadow: 8192, ao: true, post: true },
   high: { dpr: [1, 2], shadow: 4096, ao: true, post: true },
   medium: { dpr: [1, 1.25], shadow: 2048, ao: false, post: true },

@@ -26,7 +26,7 @@ function Director() {
   return null;
 }
 
-const STEP_DOWN: Record<Quality, Quality> = { ultra: 'high', high: 'medium', medium: 'low', low: 'low' };
+const STEP_DOWN: Record<Quality, Quality> = { insane: 'ultra', ultra: 'high', high: 'medium', medium: 'low', low: 'low' };
 
 export function Stage() {
   const quality = useGame((s) => s.settings.quality);

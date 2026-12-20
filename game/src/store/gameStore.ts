@@ -8,7 +8,7 @@ import type { Action, GameConfig, GameEvent, GameState } from '../engine/types';
 import { eventDuration } from './director';
 import { clearSave, loadGame, loadJSON, saveGame, saveJSON, SETTINGS_KEY } from './persist';
 
-export type Quality = 'ultra' | 'high' | 'medium' | 'low';
+export type Quality = 'insane' | 'ultra' | 'high' | 'medium' | 'low';
 export type Screen = 'title' | 'setup' | 'online' | 'game';
 export type Panel = 'codex' | 'settings' | 'trade' | 'manage' | 'log' | 'help';
 
@@ -89,7 +89,7 @@ const isSmallDevice = () => {
 
 const DEFAULT_SETTINGS: Settings = {
   speed: 1,
-  quality: isSmallDevice() ? 'high' : 'ultra',
+  quality: typeof window !== 'undefined' && 'marketPowerDesktop' in window ? 'insane' : isSmallDevice() ? 'high' : 'ultra',
   autoQuality: true,
   sound: true,
   music: false,
