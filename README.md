@@ -2,6 +2,8 @@
 
 **Play it: https://jaisnavbuildsrandomshit.github.io/monopoly-market-power/play/**
 
+**Download for Windows 11: https://github.com/jaisnavbuildsrandomshit/monopoly-market-power/releases/tag/desktop-latest** (installer or portable .exe; the desktop app runs the heaviest graphics settings by default). The app is not code-signed, so SmartScreen may ask you to choose "More info" and "Run anyway" the first time.
+
 A 3D property-trading board game where every rule is a microeconomics lesson: buy firms, set monopoly prices on a live demand curve, form or break cartels, bid in sealed Vickrey auctions and stay ahead of the antitrust regulator. Play against five AI rivals with different economic personalities, pass one device between friends, or play online: host a room and friends join from their own phones or computers with a five-letter code (peer-to-peer through the free PeerJS matchmaking service). You play first person from your own chair at a rooftop table, like a chess game across a real board: the head turns to follow the dice and tokens, drag to look around, scroll or pinch to lean in, and V stands you up over the table. It is an original game; every model, texture and sound is generated in code.
 
 - Source: `game/` (Vite, TypeScript, React Three Fiber, postprocessing, cannon-es). Build: `cd game && npm install && npm run build` (writes `play/`). Tests: `npm test`.

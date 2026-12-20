@@ -1,0 +1,70 @@
+name: Windows app
+
+# Builds the game into a Windows 11 desktop app (installer and portable .exe) and publishes both on the
+# "Market Power for Windows" release every time the game changes on master. Pushes to the dev branch
+# build too (kept as run artifacts) without publishing.
+on:
+  push:
+    branches: [master, claude/clever-clarke-k9du8w]
+    paths:
+      - 'game/**'
+      - 'desktop/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the game
+        working-directory: game
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Put the game inside the desktop app
+        shell: bash
+        run: |
+          rm -rf desktop/app
+          cp -r play desktop/app
+
+      - name: Package for Windows
+        working-directory: desktop
+        run: |
+          npm install
+          npx electron-builder --win nsis portable --publish never
+
+      - name: Keep the build with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarketPower-Windows
+          path: desktop/dist/*.exe
+
+      - name: Publish the download
+        if: github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-latest
+          name: Market Power for Windows
+          make_latest: true
+          body: |
+            Market Power for Windows 11.
+
+            - MarketPower-Setup.exe installs the game with Start menu and desktop shortcuts.
+            - MarketPower-Portable.exe runs without installing.
+
+            The app is not code-signed, so Windows SmartScreen may warn on first launch: choose
+            "More info" and then "Run anyway". Built from commit ${{ github.sha }}.
+          files: |
+            desktop/dist/MarketPower-Setup.exe
+            desktop/dist/MarketPower-Portable.exe
