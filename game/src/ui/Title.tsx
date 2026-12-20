@@ -4,6 +4,7 @@ import type { PersonalityId, SeatConfig, TokenKind } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { loadGame } from '../store/persist';
 import { TOKEN_KINDS, TOKEN_LABEL } from '../three/tokenModels';
+import { CAST } from '../three/characters/cast';
 import { IconBook, IconHelp, TokenIcon } from './icons';
 import { sfx } from '../audio/sfx';
 
@@ -157,6 +158,9 @@ export function Setup() {
                   </button>
                 ) : null}
               </div>
+              <p className="seat-blurb seat-cast">
+                Plays as <strong>{CAST[seat.token].name}</strong>, {CAST[seat.token].title}.
+              </p>
               {seat.bot ? <p className="seat-blurb">{PERSONALITIES[seat.bot].blurb}</p> : null}
               <div className="seat-row pickers">
                 <div className="picker" role="radiogroup" aria-label="Token">
@@ -165,8 +169,8 @@ export function Setup() {
                       key={t}
                       role="radio"
                       aria-checked={seat.token === t}
-                      aria-label={TOKEN_LABEL[t]}
-                      title={TOKEN_LABEL[t]}
+                      aria-label={`${TOKEN_LABEL[t]}: ${CAST[t].name}`}
+                      title={`${TOKEN_LABEL[t]} · ${CAST[t].name}`}
                       className={`chip ${seat.token === t ? 'on' : ''}`}
                       disabled={used('token', t, seat.key)}
                       onClick={() => update(seat.key, { token: t })}

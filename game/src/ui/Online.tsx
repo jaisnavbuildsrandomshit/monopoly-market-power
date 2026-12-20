@@ -5,6 +5,7 @@ import { useOnline } from '../net/online';
 import { useGame } from '../store/gameStore';
 import { sfx } from '../audio/sfx';
 import { TokenIcon } from './icons';
+import { CAST } from '../three/characters/cast';
 
 const BOTS = Object.keys(PERSONALITIES) as PersonalityId[];
 const LENGTHS: [string, number | null][] = [
@@ -130,6 +131,7 @@ export function OnlineLobby() {
                 <div className="grow">
                   <strong>{s.kind === 'open' ? 'Open seat' : s.name}</strong>
                   <p className="seat-blurb">
+                    {s.kind === 'open' ? '' : `${CAST[s.token].name} · `}
                     {s.kind === 'host' ? 'Host' : s.kind === 'guest' ? (k === o.mySeat && !host ? 'You' : 'Online player') : s.kind === 'bot' ? PERSONALITIES[s.bot ?? 'ada'].title : 'Waiting for a friend'}
                   </p>
                 </div>

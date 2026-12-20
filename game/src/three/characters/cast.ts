@@ -562,7 +562,7 @@ function vivienne(accent: string): Rig {
 }
 
 function lou(accent: string): Rig {
-  const x = buildBody('#e6a988', '#20160f', '#3d2b1d', { hr: 5.2, head: [1.05, 0.95, 1], eyeR: 1.3, eyeX: 1.85, nose: { r: 1.5, s: [1, 0.85, 1.05], y: -0.5, color: '#e2957a' }, ears: 1.5, shoulder: 13.5, chest: [14, 12, 10], belly: 1, torso: 1.05, neck: 1.2, l1: 13.5, l2: 13, hand: 1.25, jacket: '#1d2a4a', jacketMat: 'pinstripe', shirt: '#17151c', trousers: '#1d2a4a', shoes: '#2a1408', lips: '#8a4a42' }, accent);
+  const x = buildBody('#e6a988', '#20160f', '#3d2b1d', { hr: 5.2, head: [1.05, 0.95, 1], eyeR: 1.3, eyeX: 1.85, nose: { r: 1.5, s: [1, 0.85, 1.05], y: -0.5, color: '#e2957a' }, ears: 1.5, shoulder: 13.5, chest: [14, 12, 10], belly: 1, torso: 1.05, neck: 1.2, l1: 13.5, l2: 13, hand: 1.25, jacket: '#1d2a4a', jacketMat: 'pinstripe', shirt: '#8a1a2a', trousers: '#1d2a4a', shoes: '#2a1408', lips: '#8a4a42' }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // Dark pompadour with grey temples.
