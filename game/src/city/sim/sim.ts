@@ -6,9 +6,16 @@ import { nextRandom, seedFrom } from '../../engine/rng';
 import {
   ADS,
   AGREEMENT_DAYS,
+  CAP_DAYS,
+  CAP_MARKUP,
   CLOSE_REFUND,
   DAY_TICKS,
   DISTRICTS,
+  FINE_SHARE,
+  FIRE_SALE,
+  INVESTIGATE_CHANCE,
+  INVESTIGATE_HHI,
+  INVESTIGATE_MARKUP,
   MARKET_IDS,
   MARKETS,
   MAX_DAYS,
@@ -17,7 +24,9 @@ import {
   PATENT_DAYS,
   PERMIT_COST_MULT,
   PERMIT_DAYS,
+  RECAP_TICKS,
   SHOP_NOUN,
+  SHOP_VALUE,
   SIZES,
   START_CASH,
   TICKS_PER_SEC,
@@ -116,6 +125,57 @@ export function effectivePrice(state: CityState, shop: Shop): number {
   const cap = capFor(state, shopDistrict(state, shop), shop.market);
   if (cap && p > cap.price) p = cap.price;
   return p;
+}
+
+/** Fixed cost per day: SIZES fixed, scaled by the market's open cost (openCost / 500). */
+export const fixedCost = (shop: Pick<Shop, 'market' | 'size'>): number => (SIZES[shop.size].fixed * MARKETS[shop.market].openCost) / 500;
+
+/** What is left of a permit: its price, shrinking day by day to nothing on its last day. */
+export const permitValue = (state: CityState, p: Permit): number =>
+  (MARKETS[p.market].openCost * PERMIT_COST_MULT * Math.max(0, Math.min(PERMIT_DAYS, p.until - state.day))) / PERMIT_DAYS;
+
+/** Cash, plus 60% of what its shops cost to open, plus what is left of its permits. */
+export function netWorth(state: CityState, company: number): number {
+  const c = state.companies[company];
+  if (!c) return 0;
+  let worth = c.cash;
+  for (const sh of state.shops) if (sh.owner === company) worth += SHOP_VALUE * openValue(sh);
+  for (const p of state.permits) if (p.owner === company) worth += permitValue(state, p);
+  return worth;
+}
+
+/**
+ * Herfindahl-Hirschman index of one market in one district, 0..10000: the sum of squared company
+ * shares (in percent) of today's sales there, or of shop counts while nothing has sold.
+ */
+export function hhi(state: CityState, district: number, market: MarketId): number {
+  const sales = new Map<number, number>();
+  const shops = new Map<number, number>();
+  let totalSales = 0;
+  let totalShops = 0;
+  for (const sh of state.shops) {
+    if (sh.market !== market || shopDistrict(state, sh) !== district) continue;
+    sales.set(sh.owner, (sales.get(sh.owner) ?? 0) + sh.salesToday);
+    shops.set(sh.owner, (shops.get(sh.owner) ?? 0) + 1);
+    totalSales += sh.salesToday;
+    totalShops++;
+  }
+  if (totalShops === 0) return 0;
+  const [by, total] = totalSales > 0 ? [sales, totalSales] : [shops, totalShops];
+  let h = 0;
+  for (const v of by.values()) {
+    const share = (v / total) * 100;
+    h += share * share;
+  }
+  return h;
+}
+
+/** Company ids in finishing order: companies still in first, then by net worth, then cash. */
+export function standings(state: CityState): number[] {
+  return state.companies
+    .map((c) => ({ id: c.id, out: c.out, worth: netWorth(state, c.id), cash: c.cash }))
+    .sort((a, b) => Number(a.out) - Number(b.out) || b.worth - a.worth || b.cash - a.cash || a.id - b.id)
+    .map((c) => c.id);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -350,9 +410,157 @@ function tradeTick(s: CityState, cache: Cache, tally: Tally) {
 // ---------------------------------------------------------------------------------------------
 // The clock.
 
-function endDay(s: CityState, _news: NewsItem[]) {
+const money0 = (x: number) => `$${Math.round(x).toLocaleString('en-US')}`;
+
+/** Day end: settle costs, let the regulator look at today's sales, book the day, then deal with debts. */
+function endDay(s: CityState, news: NewsItem[]) {
+  const profit: number[] = s.companies.map(() => 0);
+  const shopProfit = new Map<number, number>();
+  for (const sh of s.shops) {
+    const cost = sh.salesToday * unitCost(sh) + fixedCost(sh) + ADS[sh.ads].cost;
+    s.companies[sh.owner].cash -= cost;
+    profit[sh.owner] += sh.revenueToday - cost;
+    shopProfit.set(sh.id, sh.revenueToday - cost);
+  }
+  catchCartels(s, profit, news);
+  investigate(s, news);
+  const entry = { day: s.day, markets: s.today, profit: profit.map(round2), worth: [] as number[] };
+  s.history.push(entry);
+  s.today = emptyLedgers();
+  for (const sh of s.shops) {
+    sh.salesToday = 0;
+    sh.revenueToday = 0;
+  }
+  s.proposals = [];
+  s.offers = [];
+  settleDebts(s, shopProfit, news);
+  for (const c of s.companies) c.cash = round2(c.cash);
+  entry.worth = s.companies.map((c) => round2(netWorth(s, c.id)));
   s.phase = 'recap';
   s.phaseTicks = 0;
+  s.ready = [];
+}
+
+/** Each agreement risks discovery: likelier the further its price sits above cost and the more concentrated its market. */
+function catchCartels(s: CityState, profit: number[], news: NewsItem[]) {
+  for (const deal of s.agreements.slice()) {
+    const { mc } = MARKETS[deal.market];
+    const markup = Math.min(1, (deal.price - mc) / mc);
+    let concentration = 0;
+    for (let d = 0; d < N_DISTRICTS; d++) {
+      const theirs = s.shops.some((sh) => sh.market === deal.market && shopDistrict(s, sh) === d && deal.members.includes(sh.owner));
+      if (theirs) concentration = Math.max(concentration, hhi(s, d, deal.market));
+    }
+    const chance = Math.min(0.9, Math.max(0, 0.1 + 0.5 * markup + (0.3 * concentration) / 10000));
+    let r: number;
+    [r, s.rng] = nextRandom(s.rng);
+    if (r >= chance) continue;
+    const fines = deal.members.map((c) => {
+      const fine = round2(FINE_SHARE * Math.max(0, s.companies[c].cash));
+      s.companies[c].cash -= fine;
+      profit[c] -= fine;
+      return fine;
+    });
+    s.agreements = s.agreements.filter((a) => a.id !== deal.id);
+    const [a, b] = deal.members.map((c) => s.companies[c].name);
+    addNews(s, news, `The regulator caught ${a} and ${b} fixing ${marketWord(deal.market)} prices: fines of ${money0(fines[0])} and ${money0(fines[1])}.`, 'bad', {
+      kind: 'fine',
+      company: deal.members[0],
+    });
+  }
+}
+
+/** A concentrated market with a high average markup may be investigated and capped for a few days. */
+function investigate(s: CityState, news: NewsItem[]) {
+  for (let d = 0; d < N_DISTRICTS; d++) {
+    for (const m of MARKET_IDS) {
+      if (capFor(s, d, m)) continue;
+      const here = s.shops.filter((sh) => sh.market === m && shopDistrict(s, sh) === d);
+      if (!here.length) continue;
+      const { mc } = MARKETS[m];
+      const markup = here.reduce((sum, sh) => sum + (effectivePrice(s, sh) - mc) / mc, 0) / here.length;
+      if (hhi(s, d, m) <= INVESTIGATE_HHI || markup <= INVESTIGATE_MARKUP) continue;
+      let r: number;
+      [r, s.rng] = nextRandom(s.rng);
+      if (r >= INVESTIGATE_CHANCE) continue;
+      const price = round2(mc * CAP_MARKUP);
+      const until = s.day + CAP_DAYS;
+      s.caps.push({ district: d as DistrictId, market: m, price, until });
+      for (const sh of here) if (sh.price > price) sh.price = price;
+      const owners = ownersIn(s, d, m);
+      addNews(s, news, `The regulator capped ${marketWord(m)} prices in ${DISTRICTS[d]} at ${money(price)} until day ${until}.`, 'bad', {
+        kind: 'cap',
+        ...(owners.size === 1 ? { company: [...owners][0] } : {}),
+      });
+    }
+  }
+}
+
+/** Companies in debt sell shops at half their cost, worst first, until solvent; failing that, they are out. */
+function settleDebts(s: CityState, shopProfit: Map<number, number>, news: NewsItem[]) {
+  for (const c of s.companies) {
+    if (c.out || c.cash >= 0) continue;
+    const mine = s.shops.filter((sh) => sh.owner === c.id).sort((a, b) => (shopProfit.get(a.id) ?? 0) - (shopProfit.get(b.id) ?? 0) || a.id - b.id);
+    for (const sh of mine) {
+      if (c.cash >= 0) break;
+      const d = shopDistrict(s, sh);
+      const before = ownersIn(s, d, sh.market);
+      c.cash += FIRE_SALE * openValue(sh);
+      s.shops = s.shops.filter((x) => x.id !== sh.id);
+      addNews(s, news, `${c.name} sold its ${SHOP_NOUN[sh.market]} in ${DISTRICTS[d]} to pay its debts.`, 'bad', { kind: 'sold', company: c.id, plot: sh.plot });
+      monopolyNews(s, d, sh.market, before, news);
+    }
+    if (c.cash >= 0) continue;
+    c.out = true;
+    s.permits = s.permits.filter((p) => p.owner !== c.id);
+    if (s.patent?.owner === c.id) s.patent = null;
+    s.agreements = s.agreements.filter((a) => !a.members.includes(c.id));
+    s.proposals = s.proposals.filter((p) => p.from !== c.id && p.to !== c.id);
+    addNews(s, news, `${c.name} went broke and is out of the game.`, 'bad', { kind: 'broke', company: c.id });
+  }
+}
+
+/** Every person still playing has pressed Next day (a table of bots waits out the recap). */
+function everyoneReady(s: CityState): boolean {
+  const people = s.companies.filter((c) => !c.bot && !c.out);
+  return people.length > 0 && people.every((c) => s.ready.includes(c.id));
+}
+
+/** End of the recap: the next day begins, or the game ends after the last day or with one company left. */
+function startNextDay(s: CityState, news: NewsItem[]) {
+  if (s.day >= s.maxDays || s.companies.filter((c) => !c.out).length <= 1) {
+    s.phase = 'over';
+    s.phaseTicks = 0;
+    s.ready = [];
+    s.winner = s.companies.length ? standings(s)[0] : null;
+    if (s.winner !== null) {
+      const w = s.companies[s.winner];
+      addNews(s, news, `${w.name} wins with a net worth of ${money0(netWorth(s, w.id))}.`, 'good', { kind: 'winner', company: w.id });
+    }
+    return;
+  }
+  s.day++;
+  s.phase = 'trading';
+  s.phaseTicks = 0;
+  s.ready = [];
+  for (const p of s.permits) {
+    if (p.until < s.day) addNews(s, news, `The ${marketWord(p.market)} permit in ${DISTRICTS[p.district]} has run out.`, 'info', { kind: 'expired', company: p.owner });
+  }
+  s.permits = s.permits.filter((p) => p.until >= s.day);
+  if (s.patent && s.patent.until < s.day) {
+    addNews(s, news, 'The pharmacy patent has run out: every pharmacy may sell again.', 'info', { kind: 'expired', company: s.patent.owner });
+    s.patent = null;
+  }
+  for (const c of s.caps) {
+    if (c.until < s.day) addNews(s, news, `The price cap on ${marketWord(c.market)} in ${DISTRICTS[c.district]} has been lifted.`, 'info', { kind: 'expired' });
+  }
+  s.caps = s.caps.filter((c) => c.until >= s.day);
+  for (const a of s.agreements) {
+    if (a.until >= s.day) continue;
+    const [x, y] = a.members.map((c) => s.companies[c].name);
+    addNews(s, news, `The ${marketWord(a.market)} price agreement between ${x} and ${y} has ended.`, 'info', { kind: 'expired', who: a.members.slice() });
+  }
+  s.agreements = s.agreements.filter((a) => a.until >= s.day);
 }
 
 /** Advance the city by whole ticks. Never changes `state`; returns the new state and what happened. */
@@ -376,6 +584,7 @@ export function step(state: CityState, ticks: number): StepResult {
     } else {
       s.tick++;
       s.phaseTicks++;
+      if (s.phaseTicks >= RECAP_TICKS) startNextDay(s, news);
     }
   }
   commitNews(s, news);
@@ -601,6 +810,7 @@ function execute(s: CityState, cmd: Command, news: NewsItem[]) {
     }
     case 'NEXT_DAY': {
       if (!s.ready.includes(cmd.company)) s.ready.push(cmd.company);
+      if (everyoneReady(s)) startNextDay(s, news);
       return;
     }
   }

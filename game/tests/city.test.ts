@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_TICKS, DISTRICTS, MARKETS, PATENT_COST, PATENT_DAYS, PERMIT_COST_MULT, PERMIT_DAYS, SIZES, START_CASH } from '../src/city/sim/config';
-import { apply, checkCommand, createCity, demandShare, effectivePrice, monopolyPrice, step } from '../src/city/sim/sim';
+import { ADS, DAY_TICKS, DISTRICTS, MARKETS, PATENT_COST, PATENT_DAYS, PERMIT_COST_MULT, PERMIT_DAYS, RECAP_TICKS, SIZES, START_CASH } from '../src/city/sim/config';
+import { apply, checkCommand, createCity, demandShare, effectivePrice, hhi, monopolyPrice, netWorth, standings, step } from '../src/city/sim/sim';
 import type { AdLevel, BotId, CityState, Command, Flow, Ledger, MarketId, Shop, ShopSize, Walkaway } from '../src/city/sim/types';
 
 /** A city with the given seats: null is a person, a BotId is a bot. */
@@ -408,5 +408,258 @@ describe('commands', () => {
     });
     expect(apply(out, open(1, 0, 'coffee')).error).toBe('You are out of the game.');
     expect(apply(out, { type: 'PROPOSE', company: 0, to: 1, market: 'coffee', price: 5 }).error).toBe('Ben is out of the game.');
+  });
+});
+
+/** Step until the given day's trading has begun. */
+function toDay(s: CityState, day: number): CityState {
+  let t = s;
+  for (let guard = 0; guard < 400 && !(t.day === day && t.phase === 'trading'); guard++) t = step(t, 50).state;
+  expect(t.day).toBe(day);
+  return t;
+}
+
+describe('day end, regulator, collusion, bankruptcy and the winner', () => {
+  it('day end charges fixed and ad costs', () => {
+    // Priced above the maximum, nothing sells, so the day costs exactly its fixed costs and ads.
+    let s = newCity();
+    s = ok(s, open(0, 0, 'coffee', 2));
+    s = ok(s, open(0, 1, 'pharmacy'));
+    s = ok(s, open(0, 2, 'groceries'));
+    for (const sh of s.shops) s = ok(s, { type: 'PRICE', company: 0, shop: sh.id, price: 2 * MARKETS[sh.market].pmax });
+    s = ok(s, { type: 'ADS', company: 0, shop: s.shops[0].id, level: 2 });
+    const before = s.companies[0].cash;
+    const end = step(s, DAY_TICKS).state;
+    expect(end.phase).toBe('recap');
+    // Fixed cost: SIZES fixed x openCost / 500.
+    const fixed = SIZES[2].fixed * (300 / 500) + SIZES[1].fixed * (800 / 500) + SIZES[1].fixed * (500 / 500);
+    expect(fixed).toBeCloseTo(158, 9);
+    expect(end.companies[0].cash).toBeCloseTo(before - fixed - ADS[2].cost, 2);
+    expect(end.history).toHaveLength(1);
+    expect(end.history[0].day).toBe(1);
+    expect(end.history[0].profit[0]).toBeCloseTo(-fixed - ADS[2].cost, 2);
+    expect(end.history[0].profit[1]).toBe(0);
+
+    // With sales: the day's profit is producer surplus less fixed costs and ads, and the books reset.
+    let t = ok(newCity(), open(0, 0, 'coffee'));
+    t = ok(t, { type: 'ADS', company: 0, shop: t.shops[0].id, level: 1 });
+    const day = step(t, DAY_TICKS).state;
+    const entry = day.history[0];
+    expect(entry.markets.coffee.sales).toBeGreaterThan(0);
+    expect(entry.profit[0]).toBeCloseTo(entry.markets.coffee.ps - 24 - ADS[1].cost, 1);
+    expect(day.companies[0].cash).toBeCloseTo(START_CASH - 300 + entry.profit[0], 1);
+    expect(day.today.coffee).toEqual({ sales: 0, revenue: 0, cs: 0, ps: 0, dwl: 0, pricedOut: 0 });
+    expect(day.shops[0].salesToday).toBe(0);
+    expect(day.shops[0].revenueToday).toBe(0);
+    expect(entry.worth[0]).toBeCloseTo(netWorth(day, 0), 6);
+  });
+
+  it('a monopoly gouging past the threshold can be capped', () => {
+    let capped: CityState | null = null;
+    let fairCapped = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      let s = ok(newCity([null, null], { seed }), open(0, 0, 'coffee'));
+      s = ok(s, { type: 'PRICE', company: 0, shop: s.shops[0].id, price: 7 });
+      // A fair monopoly in the next district is never investigated.
+      s = ok(s, open(1, 9, 'coffee'));
+      s = ok(s, { type: 'PRICE', company: 1, shop: s.shops[1].id, price: 2 });
+      const end = step(s, DAY_TICKS).state;
+      if (end.caps.some((c) => c.district === 1)) fairCapped++;
+      if (!capped && end.caps.some((c) => c.district === 0)) capped = end;
+    }
+    expect(fairCapped).toBe(0);
+    expect(capped).not.toBeNull();
+    const s = capped!;
+    expect(s.caps).toEqual([{ district: 0, market: 'coffee', price: 2.4, until: 4 }]);
+    expect(effectivePrice(s, s.shops[0])).toBe(2.4);
+    expect(s.news.some((n) => n.kind === 'cap')).toBe(true);
+    expect(apply(s, { type: 'PRICE', company: 0, shop: s.shops[0].id, price: 5 }).error).toBe('Capped at $2.40 by the regulator.');
+    // Three trading days under the cap, then it lifts.
+    expect(toDay(s, 4).caps).toHaveLength(1);
+    const lifted = toDay(s, 5);
+    expect(lifted.caps).toEqual([]);
+    expect(lifted.news.some((n) => n.kind === 'expired')).toBe(true);
+  });
+
+  it('an agreement locks prices and detection can fine both members', () => {
+    let found = false;
+    for (let seed = 1; seed <= 10 && !found; seed++) {
+      let s = ok(newCity([null, null], { seed }), open(0, 0, 'coffee'));
+      s = ok(s, open(1, 1, 'coffee'));
+      s = ok(s, { type: 'PROPOSE', company: 0, to: 1, market: 'coffee', price: 6 });
+      s = ok(s, { type: 'RESPOND', company: 1, proposal: s.proposals[0].id, accept: true });
+      expect(s.shops.map((sh) => effectivePrice(s, sh))).toEqual([6, 6]);
+      const before = step(s, DAY_TICKS - 1).state;
+      expect(before.agreements).toHaveLength(1);
+      const r = step(before, 1);
+      if (!r.news.some((n) => n.kind === 'fine')) {
+        expect(r.state.agreements).toHaveLength(1);
+        continue;
+      }
+      found = true;
+      expect(r.state.agreements).toEqual([]);
+      // Each member pays 20% of the cash it had once the day's costs were settled.
+      for (const c of [0, 1]) {
+        const shop = before.shops.find((sh) => sh.owner === c)!;
+        const lastSales = r.flows.filter((f) => f.shop === shop.id).reduce((a, f) => a + f.n, 0);
+        const sales = shop.salesToday + lastSales;
+        const afterCosts = before.companies[c].cash + lastSales * 6 - sales * MARKETS.coffee.mc - 24;
+        expect(r.state.companies[c].cash).toBeCloseTo(afterCosts * 0.8, 1);
+      }
+      expect(r.state.history[0].profit[0]).toBeLessThan(r.state.history[0].markets.coffee.ps);
+      // The agreement is over, so prices are free again.
+      expect(apply(r.state, { type: 'PRICE', company: 0, shop: r.state.shops[0].id, price: 2 }).error).toBeUndefined();
+    }
+    expect(found).toBe(true);
+  });
+
+  it('proposals expire at day end', () => {
+    let s = ok(newCity(), open(0, 0, 'coffee'));
+    s = ok(s, open(1, 1, 'coffee'));
+    s = ok(s, { type: 'PROPOSE', company: 0, to: 1, market: 'coffee', price: 6 });
+    const id = s.proposals[0].id;
+    const recap = step(s, DAY_TICKS).state;
+    expect(recap.phase).toBe('recap');
+    expect(recap.proposals).toEqual([]);
+    const late = apply(recap, { type: 'RESPOND', company: 1, proposal: id, accept: true });
+    expect(late.error).toBe('That offer has expired.');
+    expect(late.state.agreements).toEqual([]);
+    // The same offer may be made again after the day.
+    expect(checkCommand(recap, { type: 'PROPOSE', company: 0, to: 1, market: 'coffee', price: 6 })).toBeNull();
+  });
+
+  it('bankruptcy removes shops and can end the game', () => {
+    // Three companies: one sells a shop and survives, one goes out, and the game goes on.
+    let s = newCity([null, null, null]);
+    s = ok(s, open(0, 0, 'food'));
+    s = ok(s, open(1, 9, 'coffee'));
+    s = ok(s, open(1, 10, 'coffee'));
+    s = ok(s, open(2, 18, 'cinema'));
+    s = ok(s, { type: 'PERMIT', company: 2, district: 3, market: 'groceries' });
+    for (const sh of s.shops) s = ok(s, { type: 'PRICE', company: sh.owner, shop: sh.id, price: 2 * MARKETS[sh.market].pmax });
+    s = step(s, DAY_TICKS - 1).state;
+    s = edit(s, (x) => {
+      x.companies[1].cash = 48 - 100;
+      x.companies[2].cash = -5000;
+    });
+    const r = step(s, 1);
+    const end = r.state;
+    // Company 1: two days' fixed costs (2 x 24) leave it at -100; one coffee shop sold at half its cost (150) clears it.
+    expect(end.companies[1].out).toBe(false);
+    expect(end.shops.filter((sh) => sh.owner === 1)).toHaveLength(1);
+    expect(end.companies[1].cash).toBeCloseTo(50, 6);
+    // Company 2 cannot cover its debts: it is out, with no shops and no permits.
+    expect(end.companies[2].out).toBe(true);
+    expect(end.shops.some((sh) => sh.owner === 2)).toBe(false);
+    expect(end.permits.some((p) => p.owner === 2)).toBe(false);
+    expect(r.news.some((n) => n.kind === 'sold' && n.company === 1)).toBe(true);
+    expect(r.news.some((n) => n.kind === 'broke' && n.company === 2)).toBe(true);
+    expect(apply(end, open(2, 20, 'coffee')).error).toBe('You are out of the game.');
+    const next = step(end, RECAP_TICKS).state;
+    expect(next.phase).toBe('trading');
+    expect(next.day).toBe(2);
+
+    // Two companies: when one goes out the game ends after the recap, and the survivor wins.
+    let t = ok(newCity(), open(0, 0, 'coffee'));
+    t = ok(t, open(1, 9, 'cinema'));
+    t = step(t, DAY_TICKS - 1).state;
+    t = edit(t, (x) => {
+      x.companies[1].cash = -10000;
+    });
+    t = step(t, 1).state;
+    expect(t.companies[1].out).toBe(true);
+    expect(t.shops.map((sh) => sh.owner)).toEqual([0]);
+    expect(t.phase).toBe('recap');
+    const over = step(t, RECAP_TICKS).state;
+    expect(over.phase).toBe('over');
+    expect(over.winner).toBe(0);
+    expect(over.news.some((n) => n.kind === 'winner' && n.company === 0)).toBe(true);
+    // Nothing moves once the game is over.
+    expect(step(over, 50).state).toBe(over);
+  });
+
+  it('the richest company wins after the last day', () => {
+    let s = ok(newCity([null, null], { maxDays: 2 }), open(1, 0, 'coffee'));
+    // Ana gives cinema tickets away; Ben sells coffee.
+    s = ok(s, open(0, 9, 'cinema'));
+    s = ok(s, { type: 'PRICE', company: 0, shop: s.shops[1].id, price: 0 });
+    for (let guard = 0; guard < 100 && s.phase !== 'over'; guard++) s = step(s, 100).state;
+    expect(s.phase).toBe('over');
+    expect(s.day).toBe(2);
+    expect(s.history.map((h) => h.day)).toEqual([1, 2]);
+    expect(s.winner).toBe(1);
+    expect(netWorth(s, 1)).toBeGreaterThan(netWorth(s, 0));
+    expect(standings(s)).toEqual([1, 0]);
+  });
+
+  it('measures concentration by sales (or shops) and net worth by cash, shops and permits', () => {
+    let s = newCity([null, null, null]);
+    s = ok(s, open(0, 0, 'coffee', 2));
+    s = ok(s, open(0, 1, 'coffee'));
+    s = ok(s, open(1, 2, 'coffee'));
+    // No sales yet: shares by shop count, 2 of 3 and 1 of 3.
+    expect(hhi(s, 0, 'coffee')).toBeCloseTo((200 / 3) ** 2 + (100 / 3) ** 2, 6);
+    expect(hhi(s, 1, 'coffee')).toBe(0);
+    const sold = edit(s, (x) => {
+      x.shops[0].salesToday = 20;
+      x.shops[1].salesToday = 10;
+      x.shops[2].salesToday = 10;
+    });
+    expect(hhi(sold, 0, 'coffee')).toBeCloseTo(75 ** 2 + 25 ** 2, 6);
+    expect(hhi(edit(s, (x) => void (x.shops = x.shops.filter((sh) => sh.owner === 0))), 0, 'coffee')).toBe(10000);
+    const w = ok(s, { type: 'PERMIT', company: 1, district: 2, market: 'food' });
+    expect(netWorth(w, 0)).toBeCloseTo(w.companies[0].cash + 0.6 * (600 + 300), 6);
+    expect(netWorth(w, 1)).toBeCloseTo(w.companies[1].cash + 0.6 * 300 + 2 * MARKETS.food.openCost, 6);
+    // A permit loses value as its days run out.
+    const later = edit(w, (x) => void (x.day = 3));
+    expect(netWorth(later, 1)).toBeCloseTo(later.companies[1].cash + 0.6 * 300 + 2 * MARKETS.food.openCost * (2 / 4), 6);
+  });
+
+  it('the next day starts early once every person has pressed Next day', () => {
+    let s = step(newCity([null, null, 'balanced']), DAY_TICKS).state;
+    expect(s.phase).toBe('recap');
+    s = ok(s, { type: 'NEXT_DAY', company: 0 });
+    expect(s.phase).toBe('recap');
+    expect(s.ready).toEqual([0]);
+    s = ok(s, { type: 'NEXT_DAY', company: 0 });
+    s = ok(s, { type: 'NEXT_DAY', company: 1 });
+    expect(s.phase).toBe('trading');
+    expect(s.day).toBe(2);
+    expect(s.phaseTicks).toBe(0);
+    expect(s.ready).toEqual([]);
+    // With nobody at the table, the recap runs its full length.
+    let bots = step(newCity(['balanced', 'undercutter']), DAY_TICKS + RECAP_TICKS - 1).state;
+    expect(bots.phase).toBe('recap');
+    bots = step(bots, 1).state;
+    expect(bots.phase).toBe('trading');
+    expect(bots.day).toBe(2);
+  });
+
+  it('permits, patents, caps and agreements end after their last day', () => {
+    let s = newCity([null, null]);
+    s = ok(s, open(0, 0, 'pharmacy'));
+    s = ok(s, open(1, 1, 'pharmacy'));
+    s = ok(s, { type: 'PERMIT', company: 0, district: 1, market: 'coffee' });
+    s = ok(s, { type: 'PATENT', company: 1 });
+    // An agreement at a price of 0 is never worth the regulator's attention.
+    s = ok(s, { type: 'PROPOSE', company: 0, to: 1, market: 'food', price: 0 });
+    s = ok(s, { type: 'RESPOND', company: 1, proposal: s.proposals[0].id, accept: true });
+    s = edit(s, (x) => void x.caps.push({ district: 2, market: 'cinema', price: 4.8, until: 2 }));
+    expect(s.permits[0].until).toBe(5);
+    expect(s.patent?.until).toBe(4);
+    expect(s.agreements[0].until).toBe(4);
+    expect(toDay(s, 2).caps).toHaveLength(1);
+    const d3 = toDay(s, 3);
+    expect(d3.caps).toEqual([]);
+    const d4 = toDay(d3, 4);
+    expect(d4.patent).not.toBeNull();
+    expect(d4.agreements).toHaveLength(1);
+    const d5 = toDay(d4, 5);
+    expect(d5.patent).toBeNull();
+    expect(d5.agreements).toEqual([]);
+    expect(d5.permits).toHaveLength(1);
+    const d6 = toDay(d5, 6);
+    expect(d6.permits).toEqual([]);
+    expect(d6.news.filter((n) => n.kind === 'expired').length).toBeGreaterThanOrEqual(4);
   });
 });
