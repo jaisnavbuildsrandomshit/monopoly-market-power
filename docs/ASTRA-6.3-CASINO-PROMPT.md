@@ -10,11 +10,11 @@ You are a senior real-time graphics engineer, technical artist, character artist
 
 Your job is to turn the table into a **high-roller casino night**:
 - Build a dim, glamorous casino lounge around the table.
-- Seat **six original, stylised, animated characters** at it, the other players, who look around, react and gesture.
+- Seat **six original, hilarious characters** at it, the other players: oddball caricatures with rubbery faces, wobbly bodies and slapstick reactions, who look around, react and gesture.
 - Make **online multiplayer** feel alive: you see where the other people are looking, and they react to you.
 - Keep everything running in the browser and in the Windows desktop app.
 
-The game stays a **board game**: no bluffing and no card game. The gimmick is the atmosphere: you sit at the table in first person, surrounded by expressive characters.
+The game stays a **board game**: no bluffing and no card game. The gimmick is the atmosphere and the comedy: you sit at the table in first person in a moody, realistic room, surrounded by **funny**, expressive cartoon characters who overreact to every roll. Aim for the comic tone of quirky first-person table games, with our own characters, gags and look.
 
 Work on the branch **`claude/clever-clarke-k9du8w`**, which holds all the latest work. `master` is behind; it is what GitHub Pages serves, and it triggers the Windows release. Start with `git checkout claude/clever-clarke-k9du8w && git pull`.
 
@@ -135,27 +135,54 @@ Rebuild `Terrace.tsx` and `World.tsx` into an original **high-roller casino loun
 - **Alpha masking.** Use `foliage.ts` for the palms, chandelier crystals and rope fringe.
 - **Quality tiers.** Keep the `QUALITY` tiers, including `insane` as the desktop default, and make the lounge scale down cleanly to `low`.
 
-## Task 2: six original high rollers at the table
+## Task 2: six original, funny high rollers at the table
+
+**Funny comes first.** The characters are the comedy of the game: oddball caricatures with exaggerated proportions, rubbery faces and slapstick reactions. They are shaded with the same rich, moody light as the room, so they look like expensive cartoon puppets sitting in a real lounge. Players should laugh when they lose a fortune.
+
+They are **our own human caricatures**: no animals, and nothing copied from any existing game. Make them a varied cast of skin tones, ages and genders, and caricature them by personality, never by ethnicity.
 
 The character in a seat is chosen by that player's **token**, so no engine or save-format change is needed. Build them procedurally under `game/src/three/characters/` and mount them from `Stage.tsx`.
 
-| Token | Character | Look |
-|---|---|---|
-| rocket | **"Jet" Okafor**, the young tech millionaire | White tailored blazer over a neon tee; mirrored aviators; a bleached high-top fade; gold-rimmed headphones round the neck; a smartwatch. Energetic, fidgety, big grin. |
-| diamond | **Vivienne Laurent**, the card-room queen | Emerald sequin gown with a glittering sequin shader; a sleek black bob with blunt bangs; long opera gloves; diamond drop earrings; red lips; a martini glass at her place. Poised, sly half-smile, arched brow. |
-| bars | **"Big Lou" Castellano**, the gold magnate | Barrel-chested, in a navy pinstripe double-breasted suit with an open collar; a gold chain and chunky rings; a dark pompadour with grey temples; an unlit cigar he chews or waves. Loud, expansive gestures. |
-| gear | **Professor Ines Vogt**, the inventor | Tweed waistcoat with rolled sleeves; brass goggles pushed up into a wild copper-red updo; a pencil behind the ear; a pocket watch on a chain. Curious, calculates, peers over her glasses. |
-| piggy | **Dame Agatha Pennywhistle**, the thrifty dowager | Towering lilac beehive; pearls; a fur stole with an alpha-masked fringe; a lorgnette; a coin purse at her place. Shrewd, pursed lips, a delighted cackle when she collects. |
-| crown | **Count Silvio Marchetti**, the dandy aristocrat | Burgundy velvet smoking jacket with satin lapels; a silk cravat; a sweeping silver pompadour; a thin pencil moustache; a signet ring; round tinted spectacles. Theatrical, languid, raises a glass. |
+| Token | Character | Funny look | Running gags |
+|---|---|---|---|
+| rocket | **Jet Moonshot**, the over-caffeinated crypto kid | A bobblehead on a skinny body. Mirrored aviators so big they reflect the whole board, and a bleached high-top fade that bounces. A white blazer with the sleeves shoved up, and a giant gold smartwatch. | One leg never stops jiggling. He checks his phone mid-turn and gasps at "the charts". He blows on the dice for luck. Winning: a ridiculous seated victory dance. Losing: he clutches his chest and slides down his chair until only the hair shows. |
+| diamond | **Vivienne Von Carat**, the melodramatic diva | An emerald sequin gown that glitters, and a black bob as sharp as a helmet. Eyelashes so long they flap when she blinks. A martini with an absurd number of olives. | She swoons onto the table at bad news, the back of her hand to her forehead. She eats an olive after every win. Her raised eyebrow climbs off her face. |
+| bars | **Big Lou Bullion**, the gold magnate | A huge barrel body with a tiny head, and caterpillar eyebrows that move on their own. A pinstripe suit straining at one button, a gold chain thick as an anchor chain, and an unlit cigar the size of a baguette. | He slams the table so hard everything jumps: the cups rattle and the camera shakes. The button pops off when he laughs. He chomps his cigar in half when he pays rent, then pulls out a new one. He spikes the dice like a football. |
+| gear | **Professor Ida Sprocket**, the mad inventor | Wild copper-red hair that is always faintly smoking. Brass goggles that fog up. A tweed waistcoat with a dozen pens, and a hand-cranked calculator. | She cranks the calculator for every rent, and it sparks, smokes and spits out a long paper strip. When shocked, her hair poofs up in a puff of soot. |
+| piggy | **Dame Agatha Pennywhistle**, the tiny thrifty dowager | A tiny old lady whose lilac beehive is taller than she is and wobbles like jelly. Pearls, a fur stole with an alpha-masked fringe, a lorgnette, and a coin purse that snaps shut. | She bites every coin to check it. She dozes off during long turns, snoring with a bubble, and jolts awake when the dice land. She drops the dice from a shaky hand. She cackles and rubs her hands when she collects. |
+| crown | **Lord Percival Swank**, the vain dandy | A burgundy velvet smoking jacket, a silk cravat, and a silver pompadour shaped like a breaking wave. A thin pencil moustache whose tips twirl on their own, and round tinted spectacles. No hat, monocle or cane. | He sprays a perfume atomiser at "the smell of poverty". When he loses, his pompadour slowly deflates. He fans himself with banknotes when he wins, and flicks the dice disdainfully. |
+
+**How to make them funny:**
+- **Caricature proportions.** Bobbleheads, tiny heads on huge bodies, giant hair, huge glasses and lashes. Bold silhouettes that read from across the table.
+- **Rubbery faces.**
+  - Big eyes whose pupils shrink to dots in shock.
+  - Eyebrows that leave the face.
+  - Jaws that drop to the table, and cheeks that puff.
+  - Teeth that clench in a grimace.
+- **Jiggle physics.** Give each bone a damped spring for secondary motion: hair, bellies, beehives, moustaches, earrings, pearls and cigars. Every gesture should wobble and settle.
+- **Cartoon timing.**
+  - Anticipation, then a snappy action, then overshoot and a wobbly settle.
+  - Squash and stretch on big moves.
+  - A held "take": freeze for a beat, then explode into the reaction.
+- **Cartoon effects in 3D.**
+  - Sweat drops that fly off, and steam from the ears.
+  - A little storm cloud over anyone on a bad streak.
+  - Stars circling after a bonk.
+  - Dollar-sign glints in the eyes when someone collects.
+- **Gibberish voices.**
+  - Each character babbles in their own gibberish on reactions and big moments, never real words.
+  - Synthesise it with Web Audio formants: each character gets its own pitch and timbre.
+  - Respect the sound settings.
+- **Idle gags.** Every 10–30 s, at random, someone at the table does one of their running gags, so something funny is always happening.
 
 - **Colour and names.**
   - Each character wears the player's colour as an accent: a pocket square, cravat, glove trim or watch strap.
   - Names stay the player names on the place card.
-  - Show the character's name as a subtitle in the setup token picker (`Title.tsx`) and the online lobby (`Online.tsx`), for example "Rocket · Jet Okafor".
+  - Show the character's name as a subtitle in the setup token picker (`Title.tsx`) and the online lobby (`Online.tsx`), for example "Rocket · Jet Moonshot".
 - **Scale: 1 unit ≈ 2 cm.**
   - The board is 26 units (`layout.ts`: `BOARD = 26`, `HALF = 13`, `SURFACE_Y = 0.07`), and the table is 58 units across.
   - Head about 11–12 units tall, shoulders about 22 wide, seated eye about 20–22 above the table top.
-  - Stylise: heads 1.2–1.35× real size relative to the body, bold silhouettes, readable expressions.
+  - These are the baseline sizes for an average adult. Exaggerate per character, as described above; expressions must read from across the table.
 - **Placement.**
   - Build in the seat-0 frame and turn by `SEAT_ANGLE[p.id % 4]`.
   - A character sits behind the table edge at |z| ≈ 34–38, with forearms on the rail and hands on the felt at |z| ≈ 18–26, outside the board footprint.
@@ -175,24 +202,23 @@ The character in a seat is chosen by that player's **token**, so no engine or sa
 - **Idle life, every frame.**
   - Breathing, weight shifts and micro head motion.
   - Blinks every 2–6 s at random, and eye saccades.
-  - In-character idles: Lou chews the cigar, Vivienne sips, Agatha raises the lorgnette, Jet checks the watch, Ines scribbles, Silvio fixes his cuffs.
+  - The running gags from the table above.
   - Finger-drumming while waiting.
 - **Look-at.**
   - Eyes lead and the head follows, with neck limits and smoothing.
   - Targets: the dice (`diceWorld`), the moving token (`tokenWorld[i]`), the tile of a buy, rent or build, the current player, and sometimes the camera (the viewer).
-- **Event gestures.** Read `playing.event` and its timing.
-  - **dice:** the roller shakes and throws, in sync with `Dice.tsx` so the dice leave their hand.
-  - **buy:** a nod and a slide of chips.
-  - **pay rent:** the payer winces; the owner leans back, smug.
-  - **card:** the drawer reacts.
-  - **court (jail):** head in hands.
-  - **monopoly:** a fist pump; the others glare.
-  - **payday:** rubbing hands.
-  - **auction:** leaning in.
-  - **trade:** a handshake reach.
-  - **bankrupt:** slumps and stays slumped, accent dimmed.
-  - **game end:** the winner celebrates; the others applaud or sulk.
-  - Every gesture is played in each character's own personality.
+- **Slapstick on every event.** Read `playing.event` and its timing.
+  - **dice:** the roller throws in their own style, in sync with `Dice.tsx` so the dice leave their hand.
+  - **buy:** a greedy hand-rub and a slide of chips; the others side-eye.
+  - **pay rent:** the payer hands over the cash with a trembling hand, sweat flying; the owner snatches it and sniffs it.
+  - **card:** a cartoon take: freeze, then the jaw drops or a smug grin.
+  - **court (jail):** a gilded birdcage drops from the ceiling over the character with a clang. They grip the bars and sulk until they are released.
+  - **monopoly:** the owner stands on the chair in a victory pose; the others' jaws hit the table.
+  - **payday:** dollar-sign eyes and a happy wiggle.
+  - **auction:** everyone leans in, eyes narrowing, eyebrows twitching.
+  - **trade:** an exaggerated handshake that goes on too long.
+  - **bankrupt:** a trapdoor opens under the chair and the character drops out of sight with a gibberish yelp. The empty chair spins slowly and the place card falls flat. Nothing violent: no weapons, no injury.
+  - **game end:** a spotlight and a rain of chips on the winner; the others slump or give a sarcastic slow clap.
 - **Mood posture.** Leaning back when rich and winning; hunched when broke.
 
 ## Task 3: the camera must show the people
@@ -221,11 +247,11 @@ Change the seated framing in `CameraRig.tsx`:
 - **Storage.** Keep remote gazes in a mutable module-level map, not React state, so nothing re-renders at 8 Hz.
 - **Heads.** That player's character's head and eyes follow the real person's gaze, smoothed and clamped to neck limits.
 - **Hot-seat and bots** use the procedural look-at.
-- **Reactions become gestures** on the sender's character:
-  - Nice move → thumbs-up and a nod
-  - Ouch → a wince with a hand to the forehead
-  - Hurry up → a wrist-tap or finger-drum toward the current player
-  - Good game → applause or a raised glass
+- **Reactions become funny gestures** on the sender's character, with a gibberish voice line:
+  - Nice move → an exaggerated slow clap
+  - Ouch → eyes pop wide and teeth clench, with a flying sweat drop
+  - Hurry up → taps a comically oversized pocket watch, then snores pointedly
+  - Good game → a bow so deep the head bonks the table, with circling stars
 
   Keep the HUD bubbles.
 - **Tests.** Add unit tests for the pure helpers: throttling and seat-frame conversion.
@@ -274,7 +300,7 @@ Change the seated framing in `CameraRig.tsx`:
 ## Definition of done
 
 - [ ] The casino lounge replaces the workshop, with volumetric pendant light through smoke, neon, chandeliers, a felt table and bull/bear mood.
-- [ ] The six original characters sit at the table in their chairs, alive at idle, looking at the action, gesturing on every event, and keyed to tokens with names in setup and lobby.
+- [ ] The six original, funny characters sit at the table in their chairs. They are alive at idle with running gags, look at the action, and react to every event with slapstick: jiggle physics, cartoon takes, gibberish voices, the birdcage for court and the trapdoor for bankruptcy. They are keyed to tokens, with names in setup and lobby.
 - [ ] The camera keeps the opposite character in shot at rest, leans in for decisions, glances at people, shows your own hands and never ends up inside a head.
 - [ ] Online heads follow real players' gaze, and reactions play as gestures.
 - [ ] The city sim is removed and the README is updated.
