@@ -11,6 +11,12 @@ import { FUND_SPOT, HALF, POSES, SURFACE_Y } from './layout';
 export const tokenWorld: Vector3[] = [0, 1, 2, 3].map(() => new Vector3());
 /** Live midpoint of the two dice, written by <Dice/>. */
 export const diceWorld = new Vector3(0, SURFACE_Y, 0);
+/** The chair the camera sits in right now (−1 while orbiting on the title screen). Characters read it. */
+export const camSeat = { seat: -1 };
+/** Live head positions of the characters in each seat, written by <Characters/>. */
+export const headWorld: Vector3[] = [0, 1, 2, 3].map(() => new Vector3(0, 22, 0));
+/** Camera shake (decays), kicked by table slams. */
+const shake = { amount: 0 };
 /** Where the eyes are focused: on the table under the gaze, or far off at the skyline. Depth of field reads it. */
 export const gazeWorld = new Vector3(0, SURFACE_Y, 0);
 
@@ -61,6 +67,9 @@ function focusOfEvent(e: GameEvent): Focus | null {
       return { p: tile(18), tau: 0.4 };
     case 'payday':
       return { p: tokenWorld[e.player], tau: 0.35 };
+    case 'turn':
+      // Whose turn is it? Look at them for a beat.
+      return e.player === camSeat.seat ? null : { p: headWorld[e.player % 4], tau: 0.3 };
     default:
       return null;
   }
@@ -93,6 +102,16 @@ function seatedPose(aspect: number, top: boolean) {
     const tanH = Math.tan(MathUtils.degToRad(fov / 2)) * aspect * 0.97;
     const R = Math.max(34, HALF / tanH + (HALF - t) * Math.cos(pitch));
     return { fov, pitch, t, R, side: aspect > 1.3 ? -3 : 0 };
+  }
+  if (aspect >= 1.25) {
+    // Sitting back in the chair like a real player: the whole board in the lower part of the frame and
+    // the people across the table, face and shoulders, along the top.
+    const fov = 48;
+    const pitch = 0.4;
+    const eyeY = 27;
+    const eyeZ = 43;
+    const R = eyeY / Math.sin(pitch);
+    return { fov, pitch, t: eyeZ - R * Math.cos(pitch), R, side: aspect > 1.3 ? -2.2 : 0 };
   }
   const portrait = aspect < 0.85;
   const fov = portrait ? 58 : aspect < 1.25 ? 50 : 44;
@@ -194,6 +213,15 @@ export function CameraRig() {
     };
   }, [gl, camera, height]);
 
+  // Table slams shake the camera a little.
+  useEffect(() => {
+    const onShake = (e: Event) => {
+      shake.amount = Math.min(1.2, shake.amount + ((e as CustomEvent<{ amount: number }>).detail?.amount ?? 0.5));
+    };
+    window.addEventListener('mp:shake', onShake);
+    return () => window.removeEventListener('mp:shake', onShake);
+  }, []);
+
   // Recenter from the HUD: sit back down and look at the board.
   useEffect(() => {
     const onRecenter = () => {
@@ -217,9 +245,11 @@ export function CameraRig() {
       // Title and setup: walk slowly around the table.
       seat.current = -1;
       orbit.current += dt * 0.05;
-      const r = aspect < 1 ? 62 : 40;
-      eyeGoal.set(Math.sin(orbit.current) * r, aspect < 1 ? 26 : 13.5, Math.cos(orbit.current) * r);
-      lookGoal.set(0, aspect < 1 ? -2 : 3.2, 0);
+      // Just inside the ring of players, so the ones across the table face the camera.
+      const r = aspect < 1 ? 30 : 26;
+      eyeGoal.set(Math.sin(orbit.current) * r, aspect < 1 ? 30 : 24, Math.cos(orbit.current) * r);
+      lookGoal.set(0, aspect < 1 ? 8 : 15, 0);
+      fov = aspect < 1 ? 56 : 44;
       eye.current.lerp(eyeGoal, damp(reduce ? 8 : 1.6, dt));
       look.current.lerp(lookGoal, damp(reduce ? 8 : 2, dt));
       camera.position.copy(eye.current);
@@ -294,6 +324,11 @@ export function CameraRig() {
       camera.position.y += Math.sin(t * 0.85) * 0.05 * breath;
       camera.position.x += Math.sin(t * 0.37) * 0.04 * breath * cos;
       camera.position.z -= Math.sin(t * 0.37) * 0.04 * breath * sin;
+      if (shake.amount > 0.001 && !reduce) {
+        camera.position.x += (Math.random() - 0.5) * shake.amount * 0.9;
+        camera.position.y += (Math.random() - 0.5) * shake.amount * 0.9;
+        shake.amount *= Math.exp(-dt * 7);
+      }
 
       // Look direction from the head, then the player's own turn of the head on top.
       dir.subVectors(look.current, camera.position).normalize();
@@ -314,6 +349,7 @@ export function CameraRig() {
       gazeWorld.copy(camera.position).addScaledVector(dir, focusDist.current);
     }
 
+    camSeat.seat = seat.current;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov += (fov - camera.fov) * damp(reduce ? 20 : 3, dt);
       camera.updateProjectionMatrix();

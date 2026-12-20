@@ -1,0 +1,424 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
+import { sfx } from '../../audio/sfx';
+import type { GameEvent, Player, TokenKind } from '../../engine/types';
+import { useOnline } from '../../net/online';
+import { useGame } from '../../store/gameStore';
+import { camSeat, diceWorld, headWorld, SEAT_ANGLE, tokenWorld } from '../CameraRig';
+import { FLOOR_Y, TABLE_TOP } from '../lighting';
+import { buildChair, buildCharacter, buildPlaceProp, CAST } from './cast';
+import { CartoonFx, spawn } from './fx';
+import { Actor, setFade, setFirstPerson } from './motion';
+import { remoteGaze } from './gaze';
+
+// The people at the table. Each seat has a casino chair, and each player a character keyed to their
+// token, who idles, looks at the action, reacts to every event with a gesture and a line of gibberish,
+// gets caged for court and drops through a trapdoor when bankrupt.
+
+/** Distance of a character's chair from the table centre, in the seat frame (the table edge is at 29). */
+export const SEAT_Z = 41;
+
+const DEFAULT_CAST: { token: TokenKind; color: string }[] = [
+  { token: 'rocket', color: '#ff6b57' },
+  { token: 'diamond', color: '#4cc3ff' },
+  { token: 'bars', color: '#f5c542' },
+  { token: 'piggy', color: '#4be3a5' },
+];
+
+const REACTION_CLIP = ['clap', 'ouch', 'hurry', 'bow'];
+
+interface SeatInfo {
+  seat: number;
+  token: TokenKind;
+  color: string;
+  player: Player | null;
+}
+
+/** A gilded birdcage that drops from the ceiling over a player sent to court. */
+function makeCage(): Object3D {
+  const gold = new MeshStandardMaterial({ color: '#d4ab55', metalness: 1, roughness: 0.25 });
+  const g = new Group();
+  const R = 15;
+  const H = 62;
+  const bar = new CylinderGeometry(0.32, 0.32, H, 6);
+  for (let k = 0; k < 22; k++) {
+    const a = (k / 22) * Math.PI * 2;
+    const b = new Mesh(bar, gold);
+    b.position.set(Math.cos(a) * R, H / 2, Math.sin(a) * R);
+    b.castShadow = true;
+    g.add(b);
+  }
+  const ring = new TorusGeometry(R, 0.7, 8, 48);
+  for (const y of [0.5, H * 0.5, H]) {
+    const r = new Mesh(ring, gold);
+    r.rotation.x = Math.PI / 2;
+    r.position.y = y;
+    g.add(r);
+  }
+  // The dome: half rings arching over the top, then a hook and a chain up to the ceiling.
+  const arcGeo = new TorusGeometry(R, 0.35, 6, 32, Math.PI);
+  for (let k = 0; k < 6; k++) {
+    const arc = new Mesh(arcGeo, gold);
+    arc.position.y = H;
+    arc.rotation.y = (k / 6) * Math.PI;
+    arc.scale.y = 0.6;
+    g.add(arc);
+  }
+  const hook = new Mesh(new TorusGeometry(2.4, 0.5, 8, 20), gold);
+  hook.position.y = H + R * 0.6 + 2.2;
+  g.add(hook);
+  const chain = new Mesh(new CylinderGeometry(0.25, 0.25, 200, 6), gold);
+  chain.position.y = H + R * 0.6 + 104;
+  g.add(chain);
+  return g;
+}
+
+/** The trapdoor under a chair: two flaps flush with the carpet, trimmed in brass. */
+function makeHatch(): { root: Object3D; flaps: Object3D[] } {
+  const root = new Group();
+  const flapMat = new MeshStandardMaterial({ color: '#2a0a10', roughness: 0.9 });
+  const trim = new MeshStandardMaterial({ color: '#c9a04e', metalness: 1, roughness: 0.3 });
+  const flaps: Object3D[] = [];
+  for (const side of [-1, 1]) {
+    // Each flap hinges on its outer edge and swings down.
+    const pivot = new Group();
+    pivot.position.set(side * 18, 0.15, 0);
+    const board = new Mesh(new BoxGeometry(18, 0.3, 36), flapMat);
+    board.position.set(-side * 9, 0, 0);
+    board.receiveShadow = true;
+    pivot.add(board);
+    root.add(pivot);
+    flaps.push(pivot);
+  }
+  for (const [w, d, x, z] of [
+    [37, 0.8, 0, 18.4],
+    [37, 0.8, 0, -18.4],
+    [0.8, 37, 18.4, 0],
+    [0.8, 37, -18.4, 0],
+  ]) {
+    const t = new Mesh(new BoxGeometry(w, 0.4, d), trim);
+    t.position.set(x, 0.2, z);
+    root.add(t);
+  }
+  return { root, flaps };
+}
+
+interface SeatRuntime {
+  actor: Actor | null;
+  group: Group;
+  body: Group;
+  hatch: { root: Object3D; flaps: Object3D[] };
+  cage: Object3D;
+  cageY: number;
+  drop: { t: number; phase: 'none' | 'falling' | 'rising' | 'done' };
+  fade: number;
+}
+
+export function Characters() {
+  const game = useGame((s) => s.game);
+  const screen = useGame((s) => s.screen);
+  const camera = useThree((s) => s.camera);
+
+  // Who sits where: players in a game, or the default cast on the title screen.
+  const seats: SeatInfo[] = useMemo(() => {
+    const out: SeatInfo[] = [];
+    if (game && screen === 'game') {
+      for (const p of game.players) out.push({ seat: p.id % 4, token: p.token, color: p.color, player: p });
+    } else {
+      DEFAULT_CAST.forEach((c, i) => out.push({ seat: i, token: c.token, color: c.color, player: null }));
+    }
+    return out;
+  }, [game?.players.map((p) => `${p.id}${p.token}${p.color}`).join(','), screen, !!game]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const key = seats.map((s) => `${s.seat}:${s.token}:${s.color}`).join('|');
+  const runtime = useMemo(() => {
+    const list: SeatRuntime[] = [];
+    for (let seat = 0; seat < 4; seat++) {
+      const info = seats.find((s) => s.seat === seat);
+      const group = new Group();
+      group.rotation.y = SEAT_ANGLE[seat];
+      const body = new Group();
+      body.position.set(0, FLOOR_Y, SEAT_Z);
+      group.add(body);
+      body.add(buildChair(info?.color ?? '#6b5a4a'));
+      const hatch = makeHatch();
+      hatch.root.position.set(0, FLOOR_Y + 0.05, SEAT_Z);
+      group.add(hatch.root);
+      const cage = makeCage();
+      cage.position.set(0, 200, SEAT_Z + 1);
+      cage.visible = false;
+      group.add(cage);
+      let actor: Actor | null = null;
+      if (info) {
+        const rig = buildCharacter(info.token, info.color);
+        body.add(rig.root);
+        actor = new Actor(rig, CAST[info.token], seat);
+        const prop = buildPlaceProp(info.token);
+        prop.position.set(-8.5, TABLE_TOP, 18.5);
+        group.add(prop);
+      }
+      list.push({ actor, group, body, hatch, cage, cageY: 200, drop: { t: 0, phase: info?.player?.bankrupt ? 'done' : 'none' }, fade: 1 });
+    }
+    return list;
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A handle for automated visual checks.
+  if (typeof window !== 'undefined') (window as unknown as { __mpSeats?: SeatRuntime[] }).__mpSeats = runtime;
+
+  // Dispose what a cast change leaves behind.
+  useEffect(
+    () => () => {
+      for (const r of runtime) {
+        r.group.traverse((o) => {
+          const m = o as Mesh;
+          if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
+        });
+      }
+    },
+    [runtime],
+  );
+
+  // The winner's spotlight.
+  const spot = useMemo(() => {
+    const s = new SpotLight('#fff1d0', 0, 0, 0.28, 0.5, 2);
+    s.position.set(0, 118, 0);
+    return s;
+  }, []);
+
+  const lastEvent = useRef(-1);
+  const lastReaction = useRef(0);
+  const clock = useRef(0);
+  const rain = useRef({ until: 0, seat: -1 });
+  const tmp = useMemo(() => ({ a: new Vector3(), b: new Vector3(), head: new Vector3() }), []);
+
+  useEffect(() => {
+    const onSlam = () => {
+      sfx.play('bonk', 0, 0.9);
+      window.dispatchEvent(new CustomEvent('mp:shake', { detail: { amount: 0.6 } }));
+    };
+    window.addEventListener('mp:slam', onSlam);
+    return () => window.removeEventListener('mp:slam', onSlam);
+  }, []);
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(0.05, rawDt);
+    clock.current += dt;
+    const t = clock.current;
+    const st = useGame.getState();
+    const g = st.game;
+    const inGame = st.screen === 'game' && !!g;
+    const viewerSeat = inGame && st.settings.view !== 'top' ? camSeat.seat : -1;
+    const actors = runtime.map((r) => r.actor);
+    const actorOf = (i: number | null | undefined) => (typeof i === 'number' ? runtime[i % 4]?.actor ?? null : null);
+    const headOf = (i: number, out: Vector3) => {
+      const a = actorOf(i);
+      if (a) a.rig.bones.head.getWorldPosition(out);
+      else out.set(0, 20, 0);
+      return out;
+    };
+
+    // --- Game events: react once per played event.
+    const play = st.playing;
+    if (inGame && play && play.id !== lastEvent.current) {
+      lastEvent.current = play.id;
+      handleEvent(play.event);
+    }
+
+    function handleEvent(e: GameEvent) {
+      switch (e.t) {
+        case 'dice':
+          actorOf(e.player)?.react('throw');
+          break;
+        case 'buy':
+          actorOf(e.player)?.react('buy');
+          for (const a of actors) if (a && a.seat !== e.player % 4 && Math.random() < 0.5) a.setExpr('glare');
+          break;
+        case 'pay':
+          if (typeof e.from === 'number') actorOf(e.from)?.react('pay');
+          if (typeof e.to === 'number') actorOf(e.to)?.react('collect');
+          break;
+        case 'card':
+          actorOf(e.player)?.react(Math.random() < 0.5 ? 'take' : 'scheme');
+          break;
+        case 'court':
+          actorOf(e.player)?.react('take');
+          sfx.play('gavel', 0.4);
+          break;
+        case 'monopoly':
+          actorOf(e.player)?.react('victory');
+          for (const a of actors) {
+            if (a && a.seat !== e.player % 4) {
+              headOf(e.player, a.actorLook);
+              a.react('jawdrop');
+            }
+          }
+          break;
+        case 'payday':
+          actorOf(e.player)?.react('payday');
+          break;
+        case 'auction':
+          actors.forEach((a, i) => a && window.setTimeout(() => a.react('scheme'), i * 140));
+          break;
+        case 'trade':
+          if (e.accepted) {
+            const a = actorOf(e.offer.from);
+            const b = actorOf(e.offer.to);
+            if (a && b) {
+              headOf(e.offer.to, a.actorLook);
+              headOf(e.offer.from, b.actorLook);
+            }
+            a?.react('handshake');
+            b?.react('handshake');
+          } else actorOf(e.offer.from)?.react('ouch');
+          break;
+        case 'antitrust':
+          actorOf(e.player)?.react('ouch');
+          break;
+        case 'bankrupt': {
+          const r = runtime[e.player % 4];
+          r.actor?.react('yelp');
+          r.drop = { t: 0, phase: 'falling' };
+          sfx.play('trombone', 0.5);
+          break;
+        }
+        case 'gameOver':
+          actors.forEach((a) => {
+            if (!a) return;
+            if (e.winner !== null && a.seat === e.winner % 4) a.react('win');
+            else {
+              if (e.winner !== null) headOf(e.winner, a.actorLook);
+              a.react('slowclap');
+            }
+          });
+          if (e.winner !== null) rain.current = { until: t + 6, seat: e.winner % 4 };
+          break;
+        default:
+          break;
+      }
+    }
+
+    // --- Online quick reactions play as gestures on the sender's character.
+    const reactions = useOnline.getState().reactions;
+    for (const r of reactions) {
+      if (r.key > lastReaction.current) {
+        lastReaction.current = r.key;
+        const a = actorOf(r.seat);
+        const clip = REACTION_CLIP[r.id];
+        if (a && clip) {
+          if (g) headOf(g.current, a.actorLook);
+          a.react(clip);
+        }
+      }
+    }
+
+    // --- Who looks where at rest: the player whose turn it is, the dice, the viewer now and then.
+    const current = g ? g.current % 4 : -1;
+    const ranks = g ? [...g.players].filter((p) => !p.bankrupt).sort((a, b) => b.cash - a.cash) : [];
+    runtime.forEach((r, seat) => {
+      const a = r.actor;
+      if (!a) return;
+      const p = g?.players.find((pp) => pp.id % 4 === seat) ?? null;
+      a.viewer.copy(camera.position);
+      a.dice.copy(diceWorld);
+      a.caged = !!p?.inCourt && r.drop.phase === 'none';
+      if (p) a.fortune = ranks.length > 1 ? 1 - ranks.findIndex((x) => x.id === p.id) / (ranks.length - 1) : 0.5;
+      const rel = ((seat - (viewerSeat < 0 ? 0 : viewerSeat)) % 4 + 4) % 4;
+      a.pan = rel === 1 ? -0.8 : rel === 3 ? 0.8 : 0;
+      // Idle look: the dice while they roll, the active player otherwise, sometimes you.
+      const idle = a.idleLook;
+      const phase = Math.sin(t * 0.21 + seat * 1.7);
+      if (st.playing?.event.t === 'dice' || st.playing?.event.t === 'move') {
+        idle.kind = 'board';
+        if (st.playing.event.t === 'move') idle.point.copy(tokenWorld[st.playing.event.player]);
+        else idle.point.copy(diceWorld);
+      } else if (current >= 0 && current !== seat && phase > -0.3) {
+        idle.kind = 'board';
+        headOf(current, idle.point);
+      } else if (phase < -0.5) {
+        idle.kind = 'viewer';
+      } else {
+        idle.kind = 'board';
+        idle.point.set(Math.sin(t * 0.13 + seat) * 6, 4, Math.cos(t * 0.11 + seat) * 6);
+      }
+      a.remoteGaze = remoteGaze.get(seat) ?? null;
+
+      // Trapdoor: the floor opens, chair and character drop, the empty chair rises back up, spinning.
+      const d = r.drop;
+      if (d.phase !== 'none') {
+        d.t += dt;
+        if (d.phase === 'falling') {
+          const open = Math.min(1, d.t / 0.25);
+          r.hatch.flaps.forEach((f, i) => (f.rotation.z = (i ? -1 : 1) * open * 1.5));
+          if (d.t > 0.25) r.body.position.y = FLOOR_Y - 0.5 * 220 * (d.t - 0.25) ** 2;
+          if (d.t > 1.4) {
+            d.phase = 'rising';
+            d.t = 0;
+            a.gone = true;
+            a.rig.root.visible = false;
+          }
+        } else if (d.phase === 'rising') {
+          const f = Math.min(1, d.t / 1.2);
+          r.body.position.y = FLOOR_Y - 90 * (1 - f) ** 2;
+          r.body.rotation.y = (1 - f) * Math.PI * 4;
+          if (f >= 1) {
+            d.phase = 'done';
+            r.hatch.flaps.forEach((fl) => (fl.rotation.z = 0));
+          }
+        } else {
+          a.gone = true;
+          a.rig.root.visible = false;
+          r.body.position.y = FLOOR_Y;
+        }
+      }
+
+      // The cage: drops with a bounce for court, lifts on release.
+      const want = a.caged ? 0 : 200;
+      const prev = r.cageY;
+      r.cageY += (want - r.cageY) * (1 - Math.exp(-dt * (a.caged ? 7 : 2)));
+      if (a.caged && prev > 12 && r.cageY <= 12) sfx.play('gavel', 0, 0.8);
+      r.cage.position.y = FLOOR_Y + 18 + r.cageY + (a.caged ? Math.sin(t * 9) * Math.max(0, r.cageY) * 0.02 : 0);
+      r.cage.visible = r.cageY < 190;
+
+      // First person and the dithered fade near the camera.
+      const mine = seat === viewerSeat;
+      setFirstPerson(a.rig, mine);
+      a.rig.bones.head.getWorldPosition(tmp.head);
+      headWorld[seat].copy(tmp.head).add(tmp.b.set(0, 6, 0));
+      const dist = tmp.head.distanceTo(camera.position);
+      const goal = mine ? 1 : Math.min(1, Math.max(0, (dist - 9) / 10));
+      r.fade += (goal - r.fade) * (1 - Math.exp(-dt * 10));
+      if (!a.gone) setFade(a.rig, r.fade);
+
+      a.update(dt, t, null);
+    });
+
+    // Chips raining on the winner, under a spotlight.
+    if (t < rain.current.until && rain.current.seat >= 0) {
+      const head = headOf(rain.current.seat, tmp.a);
+      spot.intensity = 9000;
+      spot.target.position.copy(head);
+      spot.target.updateMatrixWorld();
+      if (Math.random() < dt * 30) {
+        spawn('chip', tmp.b.set(head.x + (Math.random() - 0.5) * 30, 70, head.z + (Math.random() - 0.5) * 30), {
+          vel: new Vector3(0, -10, 0),
+          gravity: 60,
+          life: 3,
+          size: 1.1,
+          color: new Color(['#d1142a', '#1a1a1a', '#1d5fd1', '#12a04a', '#f2f2f2'][Math.floor(Math.random() * 5)]),
+        });
+      }
+    } else spot.intensity = 0;
+  });
+
+  return (
+    <group>
+      {runtime.map((r, i) => (
+        <primitive key={`${key}-${i}`} object={r.group} />
+      ))}
+      <primitive object={spot} />
+      <primitive object={spot.target} />
+      <CartoonFx />
+    </group>
+  );
+}

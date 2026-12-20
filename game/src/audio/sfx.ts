@@ -380,6 +380,13 @@ function stopAmbience() {
 }
 
 export const sfx = {
+  /** The running context and the effects bus, for voices made elsewhere; null while muted or locked. */
+  bus(): { ctx: AudioContext; out: AudioNode } | null {
+    if (!enabled) return null;
+    const c = ac();
+    if (!c || c.state !== 'running' || !fxBus) return null;
+    return { ctx: c, out: fxBus };
+  },
   unlock() {
     const c = ac();
     if (!c) return;
