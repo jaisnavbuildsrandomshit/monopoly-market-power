@@ -4,6 +4,38 @@ Copy everything below the line into Astra 6.3 together with this repository. Use
 
 ---
 
+## Status (2026-12-20): what is already built
+
+Read this first; do not redo it. Tasks 1–4 and 6 are built and live on `master`.
+- **Task 1, the lounge:** `game/src/three/Terrace.tsx` (room, casino table, pendants, neon, chandeliers, slots, roulette, bar, palms) and `World.tsx` (lights, mood).
+- **The light beams through smoke:** `volumetric.ts`, wired into `Effects.tsx` along with depth of field, bloom and the film grade.
+- **Task 2, the characters:** `game/src/three/characters/`, made up of:
+  - `cast.ts`: the six characters, their chairs and table props
+  - `rig.ts`: the skeleton, arm IK and springs
+  - `motion.ts`: gestures, faces and look-at
+  - `fx.tsx`: cartoon effects
+  - `voice.ts`: gibberish voices
+  - `Characters.tsx`: event reactions, the birdcage and the trapdoor
+  - `gaze.ts`: online gaze
+
+  The characters are procedural in code.
+- **Task 3:** done in `CameraRig.tsx`.
+- **Task 4:** done; see `net/protocol.ts` and `net/online.ts`.
+- **Task 6:** done.
+- **The interface:** restyled for casino night (the end of `game/src/styles/app.css`).
+- **Tests and checks:** 97 tests pass and the typecheck is clean.
+
+What is left: start with Task 7 (the polish bar) and Task 5, then improve what exists:
+- Rigged GLB characters from Blender, if you can run it, to replace or upgrade the procedural ones.
+- Positional (`PannerNode`) voices, music and ambience for the lounge.
+- Voice chat.
+- Character select with a turntable.
+- Loading, pause and results screens, and the tutorial.
+- Rejoin and AFK handling.
+- Performance budgets, and the three logged polish passes.
+
+`window.__mpSeats` gives scripts the seat runtimes (`actor.play(name)`, `drop`, `cageY`) for visual checks.
+
 ## Your role
 
 You are a senior real-time graphics engineer, technical artist, character artist and game designer. You are finishing **Market Power**, a 3D first-person board game in this repository, written in React Three Fiber.
