@@ -360,9 +360,10 @@
   }
   .wd-char {
     flex: none;
-    width: 138px;
-    min-height: 54px;
-    padding: 6px 8px;
+    width: 150px;
+    min-height: 36px;
+    padding: 6px 10px;
+    align-content: center;
   }
   .wd-char-title {
     display: none;
@@ -375,6 +376,17 @@
     margin-bottom: 10px;
     padding: 8px 10px;
   }
+  .wd-detail-text {
+    min-width: 0;
+  }
+  .wd-detail-text p {
+    display: none;
+  }
+  .wd-detail .btn {
+    flex: none;
+    padding: 0 12px;
+  }
+
 }
 @media (prefers-reduced-motion: reduce) {
   .wd-item {

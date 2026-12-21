@@ -66,7 +66,8 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
   const built = useMemo(() => {
     const rig = buildCharacter(token, color);
     const box = new Box3().setFromObject(rig.root);
-    return { rig, actor: new Actor(rig, CAST[token], 0), top: box.max.y, mid: (box.max.y + box.min.y) / 2, head: new Vector3() };
+    rig.root.position.z = 9; // seated characters reach forward: centre them on the stage
+    return { rig, actor: new Actor(rig, CAST[token], 0), mid: (box.max.y + box.min.y) / 2, head: new Vector3() };
   }, [token, color]);
   const piece = useMemo(() => makePiece(token, color, look), [token, color, look.piece, look.finish]); // eslint-disable-line react-hooks/exhaustive-deps
   const diceObj = useMemo(() => makeDice(look.dice), [look.dice]);
@@ -101,30 +102,29 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
   useFrame((state, dt) => {
     const s = spin.current;
     if (!s.drag && !reduce) s.yaw += dt * 0.35;
-    if (root.current) root.current.rotation.y = s.yaw;
+    if (root.current) root.current.rotation.y = s.yaw + Math.PI; // characters face -z
     built.actor.viewer.copy(camera.position);
     built.actor.update(Math.min(dt, 0.05), state.clock.elapsedTime, null);
     // Ease the camera toward the thing in focus.
     built.rig.bones.head.getWorldPosition(built.head);
-    const h = built.top;
-    const want = { body: [0, built.mid, h * 2.4], face: [0, built.head.y, h * 0.8], piece: [0, 8, 34], dice: [0, 4, 30] }[focus];
+    const want = { body: [0, built.mid + 6, 178], face: [0, built.head.y + 3, 95], piece: [0, 14, 52], dice: [0, 10, 46] }[focus];
     const k = 1 - Math.pow(0.002, dt);
-    camera.position.lerp(aim.set(want[0], want[1] + (focus === 'body' ? h * 0.1 : 0), want[2]), k);
-    camera.lookAt(0, focus === 'face' ? built.head.y : focus === 'body' ? built.mid : 5, 0);
+    camera.position.lerp(aim.set(want[0], want[1], want[2]), k);
+    camera.lookAt(0, focus === 'face' ? built.head.y : focus === 'body' ? built.mid : focus === 'piece' ? 7 : 4, 0);
   });
 
   return (
     <>
       <color attach="background" args={['#14080c']} />
       <hemisphereLight args={['#ffe9c4', '#2a0f18', 0.9]} />
-      <spotLight position={[18, 70, 36]} angle={0.5} penumbra={0.7} intensity={9000} color="#fff0d0" castShadow />
+      <spotLight position={[25, 120, 70]} angle={0.45} penumbra={0.7} intensity={26000} color="#fff0d0" castShadow />
       <pointLight position={[-30, 20, -20]} intensity={900} color="#ff4fa8" />
       <mesh position={[0, -1.2, 0]} receiveShadow>
-        <cylinderGeometry args={[26, 28, 2.4, 64]} />
+        <cylinderGeometry args={[34, 36, 2.4, 64]} />
         <meshStandardMaterial color="#6e1530" roughness={0.9} />
       </mesh>
       <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[24.2, 25.4, 64]} />
+        <ringGeometry args={[32.2, 33.6, 64]} />
         <meshStandardMaterial color="#dcb460" metalness={1} roughness={0.3} />
       </mesh>
       <group ref={root}>
@@ -136,7 +136,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
 
 export function WardrobeStage(props: WardrobeStageProps) {
   return (
-    <Canvas className="wd-canvas" shadows dpr={[1, 1.5]} camera={{ fov: 32, near: 1, far: 600, position: [0, 20, 90] }} gl={{ antialias: true }}>
+    <Canvas className="wd-canvas" shadows dpr={[1, 1.5]} camera={{ fov: 32, near: 1, far: 600, position: [0, 45, 178] }} gl={{ antialias: true }}>
       <Scene {...props} />
     </Canvas>
   );

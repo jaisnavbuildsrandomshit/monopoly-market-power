@@ -25,7 +25,7 @@ describe('lobby dressing', () => {
     expect(nearestFreeToken('crown', ['crown'])).toBe('rocket');
   });
   it('lets an older client join with no token or look', () => {
-    const next = dressSeat(seats(), 2, { name: 'Old' });
+    const next = dressSeat(seats(), 2, {});
     expect(next[2]).toMatchObject({ token: 'bars' });
     expect(next[2].look).toBeUndefined();
   });
