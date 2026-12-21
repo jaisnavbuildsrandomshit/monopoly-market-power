@@ -19,6 +19,13 @@ float skNoise(vec3 p) {
   float b = mix(mix(skHash(i + vec3(0,0,1)), skHash(i + vec3(1,0,1)), f.x), mix(skHash(i + vec3(0,1,1)), skHash(i + vec3(1,1,1)), f.x), f.y);
   return mix(a, b, f.z);
 }
+// A small round point of light in some of the cells (not a square).
+float skStar(vec3 q, float thr, float rad) {
+  vec3 c = floor(q);
+  float h = skHash(c);
+  vec3 o = vec3(skHash(c + 7.1), skHash(c + 13.7), skHash(c + 3.3)) * 0.6 + 0.2;
+  return step(thr, h) * smoothstep(rad, 0.0, length(fract(q) - o));
+}
 `;
 
 interface Patch {
@@ -98,20 +105,20 @@ function build(finish: FinishId, color: string): PieceMats {
     dark: new MeshStandardMaterial({ color: '#15181c', roughness: 0.35, metalness: 0.6 }),
     felt: new MeshStandardMaterial({ color: '#1d4a37', roughness: 1, metalness: 0 }),
   };
-  const gem = (tint = 0.35) =>
+  const gem = (tint = 0.2) =>
     phys({
       color: mix(color, '#ffffff', tint),
       roughness: 0.06,
       metalness: 0.25,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.9,
       iridescence: 1,
       iridescenceIOR: 1.6,
       clearcoat: 1,
       clearcoatRoughness: 0.12,
       envMapIntensity: 2.4,
       emissive: new Color(color),
-      emissiveIntensity: 0.04,
+      emissiveIntensity: 0.12,
     });
   const metal = (c: string, rough: number, extra: object = {}) =>
     phys({ color: c, metalness: 1, roughness: rough, clearcoat: 0.6, clearcoatRoughness: 0.16, ...extra });
@@ -139,16 +146,16 @@ function build(finish: FinishId, color: string): PieceMats {
       };
     case 'jade': {
       const jade = (c: string, rough: number) =>
-        patch(phys({ color: c, roughness: rough, sheen: 0.7, sheenColor: new Color('#b5ffd8'), sheenRoughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.3, emissive: new Color('#0c5a3c'), emissiveIntensity: 0.5 }), 'fin-jade', {
+        patch(phys({ color: c, roughness: rough, sheen: 0.35, sheenColor: new Color('#9fe8c4'), sheenRoughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.3, emissive: new Color('#0a4a30'), emissiveIntensity: 0.28 }), 'fin-jade', {
           color: 'diffuseColor.rgb *= 0.88 + 0.22 * skNoise(vSP * 7.0);',
           emissive: 'totalEmissiveRadiance *= 0.25 + 0.75 * (1.0 - skF) * (0.6 + 0.4 * skNoise(vSP * 4.0));',
         });
       return {
         ...base,
-        body: jade('#2a8a62', 0.36),
+        body: jade('#1b6a49', 0.36),
         trim: metal('#d9c88c', 0.22),
         gold: metal('#e1c36a', 0.22),
-        accent: jade(mix('#1f7a58', color, 0.4), 0.3),
+        accent: jade(mix('#15583b', color, 0.35), 0.3),
         glass: gem(0.2),
       };
     }
@@ -160,7 +167,7 @@ function build(finish: FinishId, color: string): PieceMats {
         });
       return {
         ...base,
-        body: ruby('#a80f2c'),
+        body: ruby('#85091f'),
         trim: metal('#e9d6a0', 0.18),
         gold: metal('#f0c75a', 0.16),
         accent: ruby(mix('#a80f2c', color, 0.35)),
@@ -245,7 +252,7 @@ function build(finish: FinishId, color: string): PieceMats {
               q = q * (7.0 + fi * 6.0) + vec3(pv * (0.35 + fi * 0.3), 0.0);
               vec3 cell = floor(q);
               float h = skHash(cell + fi * 17.0);
-              float star = step(0.955, h) * (0.55 + 0.45 * sin(uTime * 1.5 + h * 60.0));
+              float star = skStar(q, 0.86, 0.2) * (0.55 + 0.45 * sin(uTime * 1.5 + h * 60.0));
               st += star * mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.7), fract(h * 7.0));
             }
             float neb = skNoise(vSP * 2.4 + vec3(0.0, uTime * 0.03, 0.0));
@@ -264,8 +271,8 @@ function build(finish: FinishId, color: string): PieceMats {
       const lava = (c: string, k: number) =>
         patch(phys({ color: c, roughness: 0.75, metalness: 0.1, emissive: new Color('#ff5a10'), emissiveIntensity: 1 }), `fin-lava-${k}`, {
           emissive: `
-            float ln = skNoise(vSP * 5.0 + vec3(0.0, uTime * 0.12, uTime * 0.05));
-            float lc = 1.0 - smoothstep(0.0, 0.075, abs(ln - 0.5));
+            float ln = skNoise(vSP * 6.5 + vec3(0.0, uTime * 0.12, uTime * 0.05));
+            float lc = 1.0 - smoothstep(0.0, 0.04, abs(ln - 0.5));
             totalEmissiveRadiance *= ${k.toFixed(2)} * lc * (1.0 + 0.4 * sin(uTime * 2.2 + ln * 18.0));`,
         });
       return {
@@ -279,20 +286,19 @@ function build(finish: FinishId, color: string): PieceMats {
     }
     case 'ice': {
       const ice = (c: string) =>
-        patch(phys({ color: c, roughness: 0.32, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.2, envMapIntensity: 1.6, emissive: new Color('#63b9ff'), emissiveIntensity: 1 }), 'fin-ice', {
+        patch(phys({ color: c, roughness: 0.28, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.2, envMapIntensity: 1.6, emissive: new Color('#63b9ff'), emissiveIntensity: 1 }), 'fin-ice', {
           color: 'diffuseColor.rgb *= 0.9 + 0.15 * skNoise(vSP * 9.0);',
           emissive: `
-            vec3 cell = floor(vSP * 28.0);
-            float h = skHash(cell);
-            float tw = step(0.992, h) * (0.5 + 0.5 * sin(uTime * 3.0 + h * 80.0));
+            float h = skHash(floor(vSP * 28.0));
+            float tw = skStar(vSP * 28.0, 0.93, 0.2) * (0.5 + 0.5 * sin(uTime * 3.0 + h * 80.0));
             totalEmissiveRadiance = totalEmissiveRadiance * (0.05 + 0.9 * skF * skF) + vec3(0.9, 0.97, 1.0) * tw;`,
         });
       return {
         ...base,
-        body: ice('#c8e9f6'),
+        body: ice('#86c3e2'),
         trim: metal('#dff3fb', 0.18),
         gold: metal('#bfe3f2', 0.2),
-        accent: ice(mix('#b5def0', color, 0.4)),
+        accent: ice(mix('#6fb0d6', color, 0.35)),
         glass: gem(0.5),
       };
     }
@@ -334,7 +340,7 @@ function buildDice(id: DiceId): DiceMats {
     case 'casino':
       // Red cellulose with a deep, glassy look: bright specular, a glow that is stronger away from the edges.
       return {
-        body: patch(phys({ color: '#c4101f', roughness: 0.1, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 2.2, emissive: new Color('#8a0a14'), emissiveIntensity: 0.9 }), 'dice-casino', {
+        body: patch(phys({ color: '#a50a16', roughness: 0.1, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 2.2, emissive: new Color('#8a0a14'), emissiveIntensity: 0.9 }), 'dice-casino', {
           emissive: 'totalEmissiveRadiance *= 0.25 + 0.7 * (1.0 - skF);',
         }),
         pip: pipOf('#fbf7ee', { roughness: 0.3 }),
@@ -346,7 +352,7 @@ function buildDice(id: DiceId): DiceMats {
       };
     case 'emerald':
       return {
-        body: patch(phys({ color: '#0d6d46', roughness: 0.1, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 2.4, emissive: new Color('#0a5a38'), emissiveIntensity: 0.8 }), 'dice-emerald', {
+        body: patch(phys({ color: '#07492e', roughness: 0.1, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 2.4, emissive: new Color('#0a5a38'), emissiveIntensity: 0.5 }), 'dice-emerald', {
           emissive: 'totalEmissiveRadiance *= 0.2 + 0.7 * (1.0 - skF);',
         }),
         pip: pipOf('#f6e7b4', { metalness: 0.5, roughness: 0.25 }),
@@ -363,7 +369,7 @@ function buildDice(id: DiceId): DiceMats {
             vec3 q = vSP * 9.0 + vec3(skV.xy * 0.3, uTime * 0.04);
             vec3 cell = floor(q);
             float h = skHash(cell);
-            float star = step(0.97, h) * (0.5 + 0.5 * sin(uTime * 1.4 + h * 50.0));
+            float star = skStar(q, 0.8, 0.22) * (0.5 + 0.5 * sin(uTime * 1.4 + h * 50.0));
             totalEmissiveRadiance = vec3(0.75, 0.82, 1.0) * star * 0.7 + vec3(0.2, 0.07, 0.36) * skNoise(vSP * 2.0 + uTime * 0.03) * 0.4;`,
         }),
         pip: pipOf('#fffaf0', { roughness: 0.3, emissive: new Color('#fff3d0'), emissiveIntensity: 0.25 }),

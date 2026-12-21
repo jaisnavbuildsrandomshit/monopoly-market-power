@@ -104,13 +104,6 @@ function rocket({ p, m }: Ctx) {
       p.add(new SphereGeometry(0.0085, 8, 6), m.trim, Math.cos(a) * 0.121 * s, y + Math.sin(a) * 0.121 * s, 0.262);
     }
   }
-  // Side thrusters with glass lenses.
-  for (const a of [Math.PI * 0.62, -Math.PI * 0.62]) {
-    const x = Math.sin(a) * 0.255;
-    const z = Math.cos(a) * 0.255;
-    p.add(new CylinderGeometry(0.045, 0.05, 0.12, 20), m.trim, x, 0.4, z, [0, 0, 0], [1, 1, 1]);
-    p.add(new SphereGeometry(0.04, 16, 12), m.glass, x * 1.1, 0.4, z * 1.1);
-  }
   // Three swept fins, bevelled all round.
   const fin = new Shape();
   fin.moveTo(0, 0);

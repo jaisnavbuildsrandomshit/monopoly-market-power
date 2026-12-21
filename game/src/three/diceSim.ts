@@ -40,6 +40,8 @@ export interface Gesture {
   z: number;
   vx: number;
   vz: number;
+  /** Where each die actually was in the hand (position and orientation), so the throw continues from there. */
+  dice?: [{ x: number; z: number; q: [number, number, number, number] }, { x: number; z: number; q: [number, number, number, number] }];
 }
 
 /** The dice stay inside this square (the kerb round it), measured to the centre of a die. */
@@ -121,8 +123,17 @@ export function simulateThrow(seed: number, gesture?: Gesture): Throw {
       const side = (k - 0.5) * 1.15;
       const lim = COURT - 1.3;
       const cl = (v: number) => Math.max(-lim, Math.min(lim, v));
-      b.position.set(cl(gesture.x + px * side + (rnd() - 0.5) * 0.12), HOLD_Y + k * 0.35, cl(gesture.z + pz * side + (rnd() - 0.5) * 0.12));
-      b.quaternion.setFromEuler(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
+      const held = gesture.dice?.[k];
+      if (held) {
+        b.position.set(cl(held.x), HOLD_Y + k * 0.1, cl(held.z));
+        b.quaternion.set(held.q[0], held.q[1], held.q[2], held.q[3]);
+        rnd();
+        rnd();
+        rnd();
+      } else {
+        b.position.set(cl(gesture.x + px * side + (rnd() - 0.5) * 0.12), HOLD_Y + k * 0.35, cl(gesture.z + pz * side + (rnd() - 0.5) * 0.12));
+        b.quaternion.setFromEuler(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
+      }
       b.velocity.set(vx * (0.94 + rnd() * 0.12), 0.5 + rnd() * 1.5, vz * (0.94 + rnd() * 0.12));
       const spin = 8 + want * 1.4;
       b.angularVelocity.set((rnd() - 0.5) * spin * 2, (rnd() - 0.5) * spin * 2, (rnd() - 0.5) * spin * 2);
