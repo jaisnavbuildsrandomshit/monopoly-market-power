@@ -205,28 +205,29 @@ const grubby = (fn: ColorFn, amt = 0.18, seed = 0): ColorFn => (p) => {
 /** The shared finish: ruff round the neck, jaw pivot, assembling the meshes and the face() handler. */
 function assemble(c: Ctx, r: Rig, o: { jawHinge: Vector3; ruffColor: ColorFn; ruffTip?: Color; folds?: boolean; extraUpdate?: (dt: number, t: number, sway: Vector3) => void }): Wearable {
   const { d } = r;
-  // neat ruff of tufts at the neck, over the collar
-  const ny = d.neck.y, nz = d.neck.z;
+  // neat ruff of tufts under the jaw, over the collar; the cover plane cuts the wearer's own neck in the middle of it
+  const R = d.R;
+  const yTop = d.chin.y - 0.1 * R, nz = d.neck.z;
+  const planeY = yTop - 1.0 * d.u;
   const rr = rng(77);
   if (o.folds) {
-    // loose folds of skin instead of fur
     for (let k = 0; k < 2; k++) {
-      const y = ny + (1.2 - k * 0.9) * d.u, rad = 1.25 * d.u + k * 0.35 * d.u;
-      const g = loft([[[d.nrx + 0.6 * d.u, y - 0.7 * d.u], [d.nrx + rad + 0.6 * d.u, y - 0.25 * d.u], [d.nrx + rad + 0.9 * d.u, y + 0.3 * d.u], [d.nrx + 0.9 * d.u, y + 0.8 * d.u]]], { ex: 1, ez: (d.nrz + 1) / (d.nrx + 1), zc: nz, seg: 40, deform: (p, th) => { p.y += 0.25 * d.u * Math.sin(th * 7 + k * 2); } });
+      const y = yTop - 0.4 * d.u - k * 1.0 * d.u, rad = 1.0 * d.u + k * 0.3 * d.u;
+      const g = loft([[[d.nrx + 0.5 * d.u, y - 0.7 * d.u], [d.nrx + rad + 0.5 * d.u, y - 0.25 * d.u], [d.nrx + rad + 0.8 * d.u, y + 0.3 * d.u], [d.nrx + 0.8 * d.u, y + 0.8 * d.u]]], { ex: 1, ez: (d.nrz + 1) / (d.nrx + 1), zc: nz, seg: 40, deform: (p, th) => { p.y += 0.25 * d.u * Math.sin(th * 7 + k * 2); } });
       paint(g, (p) => o.ruffColor(p));
       r.fur.add(r.body, g);
     }
   }
-  for (let ring = 0; ring < (o.folds ? 0 : 2); ring++) {
-    const n = ring ? 54 : 70;
+  for (let ring = 0; ring < (o.folds ? 0 : 3); ring++) {
+    const n = [60, 66, 54][ring];
     for (let i = 0; i < n; i++) {
       const th = (i / n) * TAU + rr() * 0.05;
-      const rad = d.nrx * 1.0 + 1.1 * d.u + ring * 0.5 * d.u;
-      const radz = d.nrz + 1.1 * d.u + ring * 0.5 * d.u;
-      const p = new Vector3(Math.cos(th) * rad, ny + 1.3 * d.u - ring * 0.8 * d.u + rr() * 0.4 * d.u, nz + Math.sin(th) * radz);
-      const out = new Vector3(Math.cos(th), -0.55 - ring * 0.2, Math.sin(th)).add(new Vector3(0, 0, 0));
+      const flare = [1.5, 1.2, 1.0][ring] * d.u;
+      const rad = d.nrx + flare + 0.3 * d.u, radz = d.nrz + flare + 0.3 * d.u;
+      const p = new Vector3(Math.cos(th) * rad, yTop - ring * 1.0 * d.u + rr() * 0.4 * d.u, nz + Math.sin(th) * radz);
+      const out = new Vector3(Math.cos(th), -0.5 - ring * 0.15, Math.sin(th));
       const base = o.ruffColor(p);
-      r.fur.add(r.body, tuftAt((2.2 + rr() * 1.0) * d.u, 0.55 * d.u, p, out, base.clone().multiplyScalar(0.85), o.ruffTip ?? mix(base, col('#ffffff'), 0.3), 0.1));
+      r.fur.add(r.body, tuftAt((2.1 + rr() * 1.0) * d.u, 0.62 * d.u, p, out, base.clone().multiplyScalar(0.85), o.ruffTip ?? mix(base, col('#ffffff'), 0.25), 0.3));
     }
   }
   const group = c.pivot;
@@ -252,7 +253,7 @@ function assemble(c: Ctx, r: Rig, o: { jawHinge: Vector3; ruffColor: ColorFn; ru
     });
   };
   face({ open: 0, blinkL: 0, blinkR: 0, smile: 0, browUp: 0, browDown: 0 });
-  const w = wrap(c, { cover: { point: [0, c.s.cy + d.neck.y + 0.7 * d.u, c.s.cz + d.neck.z], normal: [0, 1, 0] }, face, update: o.extraUpdate }, group);
+  const w = wrap(c, { cover: { point: [0, c.s.cy + planeY, c.s.cz + d.neck.z], normal: [0, 1, 0] }, face, update: o.extraUpdate }, group);
   return w;
 }
 
@@ -348,7 +349,7 @@ function jawShell(r: Rig, cr: ReturnType<typeof cranium>, mouthY: number, color:
   place(g, [0, cr.cy, cr.cz]);
   paint(g, (p) => {
     const rad = radOf(p);
-    if (p.y > mouthY - depth - 0.01 && rad < 0.93) return col(inside).multiplyScalar(0.8 + 0.4 * rad);
+    if (p.y > mouthY - depth - 0.01 && rad < 0.78) return col(inside).multiplyScalar(0.8 + 0.4 * rad);
     return color(p);
   });
   scaleUV(g, 5, 3);

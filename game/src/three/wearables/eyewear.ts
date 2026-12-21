@@ -110,7 +110,7 @@ function frames(c: Ctx, o: { shape: (t: number) => P2; hw: number; hh: number; r
   }
   const inner = F.ex - o.hw * 0.9;
   bridge(c, F, Math.max(0.2, inner + 0.15), y + (o.bridgeY ?? 0.1) * o.hh, o.bridgeR ?? o.rimR * 0.9, o.rimMat);
-  temples(c, F, F.ex + o.hw - o.rimR * 0.5, y + o.hh * 0.25, o.rimR * 0.85, o.rimMat);
+  temples(c, F, F.ex + o.hw - o.rimR * 0.5, y + o.hh * 0.25, o.rimR * 1.15, o.rimMat);
   return F;
 }
 
@@ -128,7 +128,7 @@ const hearts: Fn = (c) => {
 
 const stars: Fn = (c) => {
   const e = c.fit.eyeRadius;
-  frames(c, { shape: starOutline(2.15 * e, 5, 0.52), hw: 1.7 * e, hh: 1.7 * e, rimR: 0.17 * e, rimMat: M.gold(), lensMat: M.glass('#ffd94a', 0.4), yShift: -0.02 * e, bridgeY: 0.1 });
+  frames(c, { shape: starOutline(1.95 * e, 5, 0.55), hw: 1.7 * e, hh: 1.7 * e, rimR: 0.17 * e, rimMat: M.gold(), lensMat: M.glass('#ffd94a', 0.4), yShift: -0.02 * e, bridgeY: 0.1 });
   return wrap(c, {}, c.b.group);
 };
 

@@ -18,7 +18,7 @@ export const M = {
   knit: (c: string): MeshPhysicalMaterial => mat(`knit${c}`, { color: c, roughness: 1, sheen: 1, sheenColor: lighter(c, 0.25), sheenRoughness: 0.6, normalMap: knitNormal(), normalScale: { x: 1.1, y: 1.1 } as never }),
   cotton: (c = '#f4f0e8'): MeshPhysicalMaterial => mat(`cotton${c}`, { color: c, roughness: 0.9, sheen: 1, sheenColor: new Color('#ffffff'), sheenRoughness: 0.5, bumpMap: fuzzBump(), bumpScale: 0.4 }),
   lacquer: (c: string): MeshPhysicalMaterial => mat(`lacquer${c}`, { color: c, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 }),
-  acetate: (c: string): MeshPhysicalMaterial => mat(`acetate${c}`, { color: c, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05, sheen: 0.3, sheenColor: lighter(c, 0.3) }),
+  acetate: (c: string): MeshPhysicalMaterial => mat(`acetate${c}`, { color: c, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.6 }),
   rubber: (c: string): MeshPhysicalMaterial => mat(`rubber${c}`, { color: c, roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.12 }),
   plastic: (c: string): MeshPhysicalMaterial => mat(`plastic${c}`, { color: c, roughness: 0.42, clearcoat: 0.35 }),
   foil: (): MeshPhysicalMaterial => mat('foil', { color: '#ffffff', vertexColors: true, metalness: 0.9, roughness: 0.26, normalMap: foilNormal(), normalScale: { x: 0.7, y: 0.7 } as never, envMapIntensity: 1.2 }),

@@ -157,10 +157,10 @@ ids.forEach((id, i) => {
 });
 
 const tanH = Math.tan((cam.fov * Math.PI) / 360);
-const camDist = only ? (kind === 'neck' || kind === 'aura' ? 56 : kind === 'head' ? 64 : 50) : Math.max((rowsN * cellH) / 2 / tanH, (cols * cellW) / 2 / (tanH * (W / H))) * 1.06;
+const camDist = only ? (kind === 'neck' ? 42 : kind === 'aura' ? 56 : kind === 'head' ? 64 : 50) : Math.max((rowsN * cellH) / 2 / tanH, (cols * cellW) / 2 / (tanH * (W / H))) * 1.06;
 const dirs: Record<string, [number, number, number]> = { front: [0, 0.12, -1], three: [0.55, 0.22, -1], side: [1, 0.1, 0], top: [0, 1, -0.3], back: [0.2, 0.2, 1] };
 const d = new Vector3(...(dirs[view] ?? dirs.three)).normalize();
-const target = new Vector3(0, only ? (kind === 'neck' ? -3 : kind === 'aura' ? -2 : 1) : 0, 0);
+const target = new Vector3(0, only ? (kind === 'neck' ? -9.5 : kind === 'aura' ? -2 : 1) : 0, 0);
 cam.position.copy(target).addScaledVector(d, camDist);
 cam.lookAt(target);
 cam.updateMatrixWorld();

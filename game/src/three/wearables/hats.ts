@@ -71,7 +71,7 @@ const fedora: Fn = (c) => {
   const ys = 0.2 * bb, x0 = snugX(c, ys) + 0.1 * u;
   const top = bb + 1.0 * u, hc = top - ys;
   const crownProfile = spline([[x0, ys - 0.05 * u], [x0 * 1.03, ys + hc * 0.3], [x0 * 1.0, ys + hc * 0.65], [x0 * 0.93, ys + hc * 0.9], [x0 * 0.78, top - 0.05 * u], [x0 * 0.4, top], [0, top]], 22);
-  const felt = M.felt('#7a5238');
+  const felt = M.felt('#4a3329');
   c.b.parts.add(felt, loft([crownProfile], lo(c, {
     seg: 72,
     deform: (p, th, _r, y) => {
@@ -138,8 +138,8 @@ const cowboy: Fn = (c) => {
   const { u, bb } = c;
   const h = tilt(c, 0.06, -0.05);
   const ys = 0.2 * bb, x0 = snugX(c, ys) + 0.1 * u;
-  const top = bb + 1.15 * u, hc = top - ys;
-  const felt = M.felt('#7b4e32');
+  const top = bb + 1.9 * u, hc = top - ys;
+  const felt = M.felt('#b0804f');
   const prof = spline([[x0, ys - 0.05 * u], [x0 * 1.04, ys + hc * 0.3], [x0 * 1.02, ys + hc * 0.65], [x0 * 0.92, ys + hc * 0.92], [x0 * 0.78, top - 0.03 * u], [x0 * 0.4, top], [0, top]], 22);
   c.b.parts.add(felt, loft([prof], lo(c, {
     seg: 72,
@@ -147,11 +147,11 @@ const cowboy: Fn = (c) => {
       const t = smooth(ys + hc * 0.55, top, y);
       const front = Math.max(0, -Math.sin(th));
       p.x *= 1 - 0.14 * smooth(ys + hc * 0.2, top, y) * front * front;
-      p.y -= 0.6 * u * t * Math.exp(-((p.x / (x0 * 0.45)) ** 2));
+      p.y -= 0.95 * u * t * t * Math.exp(-((p.x / (x0 * 0.45)) ** 2));
     },
   })));
   // wide brim, rolled up hard at the sides and flicked at the front
-  c.b.parts.add(felt, brim(c, x0, ys - 0.05 * u, 4.3 * u, 0.28 * u, (th, e) => e * (2.0 * u * Math.cos(th) ** 2 - 0.5 * u * Math.max(0, -Math.sin(th)) ** 2 + 0.5 * u * Math.max(0, Math.sin(th))), 96));
+  c.b.parts.add(felt, brim(c, x0, ys - 0.05 * u, 4.4 * u, 0.3 * u, (th, e) => e * (3.2 * u * Math.cos(th) ** 2 - 0.9 * u * Math.max(0, -Math.sin(th)) ** 2 + 0.6 * u * Math.max(0, Math.sin(th))), 96));
   // twisted rope band and a small brass star
   const rope = M.rope('#d8c08a');
   const path = ringPath(x0 * 1.04 + 0.12 * u, (x0 * 1.04 + 0.12 * u) * (c.c / c.a), ys + 0.5 * u, c.s.backPad / 2, 28);
@@ -166,12 +166,12 @@ const party: Fn = (c) => {
   const ys = 0.4 * bb, x0 = snugX(c, ys) + 0.1 * u;
   const hh = 5.2 * u;
   const prof = spline([[0, ys], [x0, ys], [x0 * 0.98, ys + 0.2 * u], [x0 * 0.7, ys + hh * 0.35], [x0 * 0.38, ys + hh * 0.7], [x0 * 0.08, ys + hh * 0.97], [0, ys + hh]], 30);
-  const tints = [new Color(c.accent), new Color('#f6e7b4'), new Color('#ffffff')];
+  const tints = [new Color(c.accent), new Color('#ffd34d'), new Color('#ffffff'), new Color(c.accent), new Color('#2fb6a6'), new Color('#ffffff')];
   const geo = loft([prof], lo(c, { seg: 56, uRep: 8, vRep: 3 }));
   paint(geo, (p) => {
     const a = Math.atan2(p.z, p.x);
-    const k = Math.floor(((a / TAU + 1) * 6 + (p.y - ys) / (2.2 * u)) % 3);
-    return tints[(k + 3) % 3];
+    const k = Math.floor(((a / TAU + 1) * 6 + (p.y - ys) / (1.4 * u)) % 6);
+    return tints[(k + 6) % 6];
   });
   c.b.parts.add(M.foil(), geo);
   c.b.parts.add(M.gold(), loft([roundEdge(x0, ys + 0.08 * u, 0.12 * u, 0.12 * u, 8, -Math.PI / 2, (3 * Math.PI) / 2)], lo(c, { seg: 56 })));
@@ -193,12 +193,12 @@ const beanie: Fn = (c) => {
   const h = tilt(c, 0.1, 0.04);
   const ys = 0.2 * bb, x0 = snugX(c, ys) + 0.12 * u;
   const knit = M.knit(c.accent);
-  const cuffH = 1.5 * u;
+  const cuffH = 1.3 * u;
   // body: hugs the skull, slightly slouched at the back
-  const body = capProfile(c, ys + cuffH * 0.5, 0.2 * u, 0.55 * u, 14);
+  const body = capProfile(c, ys + cuffH * 0.5, 0.2 * u, 1.0 * u, 14);
   c.b.parts.add(knit, scaleUV(loft([body], lo(c, {
     seg: 72,
-    deform: (p, _th, _r, y) => { const t = smooth(0, bb + 0.5 * u, y); if (p.z > 0) p.z += 0.9 * u * t * t; p.y -= 0.0; },
+    deform: (p, _th, _r, y) => { const t = smooth(0, bb + 0.5 * u, y); p.z += 0.7 * u * t * t * t; p.y -= 0.2 * u * t * t; },
   })), 3, 3));
   // folded cuff: a thick rolled band, ribs running down
   const cuff = loft([[[x0 - 0.02 * u, ys - 0.02 * u], [x0 + 0.35 * u, ys + 0.1 * u], [x0 + 0.5 * u, ys + cuffH * 0.5], [x0 + 0.35 * u, ys + cuffH - 0.1 * u], [x0 * 1.0, ys + cuffH + 0.05 * u]]], lo(c, { seg: 72 }));
@@ -212,12 +212,12 @@ const halo: Fn = (c) => {
   const { u, bb } = c;
   const g = new Group();
   c.pivot.add(g);
-  const R = c.a * 0.78;
+  const R = c.a * 0.82;
   // slightly bent ring: the height wobbles round it
   const path = ringPath(R, R * 0.92, 0, 0, 40, (th) => 0.16 * u * Math.sin(th * 2 + 0.6) + 0.1 * u * Math.cos(th));
-  c.b.parts.add(M.glow('#ffd666', 1.6), sweep(path, 0.28 * u, { closed: true, sides: 12, samples: 90 }));
-  c.b.parts.add(M.glowSoft('#ffd666'), sweep(path, 0.5 * u, { closed: true, sides: 12, samples: 90 }));
-  g.position.set(0, bb + 1.9 * u, 0);
+  c.b.parts.add(M.glow('#ffd666', 1.6), sweep(path, 0.42 * u, { closed: true, sides: 12, samples: 90 }));
+  c.b.parts.add(M.glowSoft('#ffd666'), sweep(path, 0.85 * u, { closed: true, sides: 12, samples: 90 }));
+  g.position.set(0, bb + 2.2 * u, 0);
   g.rotation.set(0.12, 0, -0.1);
   const base = g.position.y;
   c.b.updaters.push((_dt, t, sway) => {
@@ -233,10 +233,10 @@ const horns: Fn = (c) => {
   const h = tilt(c, 0, 0);
   const lac = M.lacquer('#c4202c');
   for (const s of [-1, 1]) {
-    const bx = s * c.a * 0.5, by = c.bb * 0.7, bz = -c.c * 0.32 * 0.55;
-    const path = [new Vector3(bx, by - 0.45 * u, bz), new Vector3(bx + s * 0.5 * u, by + 0.7 * u, bz - 0.2 * u), new Vector3(bx + s * 1.3 * u, by + 1.9 * u, bz - 0.55 * u), new Vector3(bx + s * 1.5 * u, by + 3.0 * u, bz - 1.2 * u), new Vector3(bx + s * 1.05 * u, by + 3.7 * u, bz - 1.9 * u)];
-    c.b.parts.add(lac, spike(path, 0.62 * u, 0.0, { sides: 14 }));
-    c.b.parts.add(M.lacquer('#2a0c10'), loft([roundEdge(0, 0, 0.72 * u, 0.2 * u, 8, -Math.PI / 2, (3 * Math.PI) / 2)], { ex: 1, ez: 1, seg: 18 }).translate(bx, by - 0.35 * u, bz));
+    const bx = s * c.a * 0.52, by = c.bb * 0.68, bz = -c.c * 0.2;
+    const path = [new Vector3(bx, by - 0.5 * u, bz), new Vector3(bx + s * 0.6 * u, by + 1.0 * u, bz - 0.3 * u), new Vector3(bx + s * 1.6 * u, by + 2.6 * u, bz - 0.7 * u), new Vector3(bx + s * 1.9 * u, by + 4.2 * u, bz - 1.5 * u), new Vector3(bx + s * 1.3 * u, by + 5.2 * u, bz - 2.4 * u)];
+    c.b.parts.add(lac, spike(path, 0.95 * u, 0.0, { sides: 14 }));
+    c.b.parts.add(M.lacquer('#2a0c10'), loft([roundEdge(0, 0, 1.08 * u, 0.28 * u, 8, -Math.PI / 2, (3 * Math.PI) / 2)], { ex: 1, ez: 1, seg: 18 }).translate(bx, by - 0.4 * u, bz));
   }
   return wrap(c, {}, h);
 };
@@ -304,8 +304,8 @@ const viking: Fn = (c) => {
 const cone: Fn = (c) => {
   const { u, bb } = c;
   const h = tilt(c, 0.16, -0.12);
-  const ys = 0.42 * bb, bR = snugX(c, ys) + 0.15 * u, ht = 5.8 * u;
-  const pts: P2[] = [[bR, ys + 0.3 * u], [bR * 0.8, ys + ht * 0.28], [bR * 0.5, ys + ht * 0.65], [0.42 * u, ys + ht * 0.98], [0.38 * u, ys + ht]];
+  const ys = 0.42 * bb, bR = (snugX(c, ys) + 0.15 * u) * 0.86, ht = 7.0 * u;
+  const pts: P2[] = [[bR, ys + 0.3 * u], [bR * 0.82, ys + ht * 0.3], [bR * 0.52, ys + ht * 0.66], [0.5 * u, ys + ht * 0.98], [0.46 * u, ys + ht]];
   const prof = spline(pts, 24);
   const rAt = (y: number) => { for (let i = 0; i < prof.length - 1; i++) if (prof[i][1] <= y && prof[i + 1][1] >= y) return prof[i][0] + ((prof[i + 1][0] - prof[i][0]) * (y - prof[i][1])) / (prof[i + 1][1] - prof[i][1] || 1); return 0.4 * u; };
   const orange = M.plastic('#ff6a1c');
@@ -319,12 +319,12 @@ const cone: Fn = (c) => {
   }
   void refl;
   // heavy square base with rounded corners
-  const bw = bR * 1.28;
+  const bw = bR * 1.22;
   const sh = new Shape();
   const rr = 0.5 * u;
   sh.moveTo(-bw + rr, -bw); sh.lineTo(bw - rr, -bw); sh.quadraticCurveTo(bw, -bw, bw, -bw + rr); sh.lineTo(bw, bw - rr); sh.quadraticCurveTo(bw, bw, bw - rr, bw);
   sh.lineTo(-bw + rr, bw); sh.quadraticCurveTo(-bw, bw, -bw, bw - rr); sh.lineTo(-bw, -bw + rr); sh.quadraticCurveTo(-bw, -bw, -bw + rr, -bw);
-  c.b.parts.add(orange, place(slab(sh, 0.3 * u, 0.1 * u), [0, ys + 0.12 * u, c.s.backPad / 2], [Math.PI / 2, 0, 0]));
+  c.b.parts.add(orange, place(slab(sh, 0.5 * u, 0.14 * u), [0, ys + 0.05 * u, c.s.backPad / 2], [Math.PI / 2, 0, 0]));
   return wrap(c, { cover: coverAt(c, h, ys - 0.1 * u) }, h);
 };
 
@@ -344,13 +344,13 @@ const propeller: Fn = (c) => {
   c.b.parts.add(M.plastic('#ffcf3f'), place(blob(0.55 * u, 0.4 * u, 0.55 * u, { w: 14, h: 8 }), [0, bb + 0.4 * u, 0]));
   // the propeller: stem plus two twisted blades that spin
   const prop = new Group();
-  prop.position.set(0, bb + 0.95 * u, 0);
+  prop.position.set(0, bb + 1.3 * u, 0);
   h.add(prop);
   const pp = new Parts();
-  pp.add(M.polished('#d0d4da'), place(blob(0.16 * u, 0.55 * u, 0.16 * u, { w: 8, h: 6 }), [0, -0.2 * u, 0]));
+  pp.add(M.polished('#d0d4da'), place(blob(0.22 * u, 0.8 * u, 0.22 * u, { w: 8, h: 6 }), [0, -0.3 * u, 0]));
   for (let i = 0; i < 2; i++) {
     const sh = new Shape();
-    const L = 2.3 * u, W = 0.62 * u;
+    const L = 3.4 * u, W = 0.95 * u;
     sh.moveTo(0.15 * u, -W * 0.4); sh.quadraticCurveTo(L * 0.55, -W * 0.7, L, -W * 0.35); sh.quadraticCurveTo(L * 1.06, 0, L, W * 0.35); sh.quadraticCurveTo(L * 0.55, W * 0.7, 0.15 * u, W * 0.4); sh.closePath();
     const bl = slab(sh, 0.05 * u, 0.04 * u, 10);
     // twist: pitch grows towards the tip
@@ -371,10 +371,10 @@ const propeller: Fn = (c) => {
 const duck: Fn = (c) => {
   const { u, bb } = c;
   const g = new Group();
-  g.position.set(0, bb + 0.9 * u, c.s.backPad / 2);
+  g.position.set(0, bb + 1.5 * u, c.s.backPad / 2);
   c.pivot.add(g);
-  const yel = M.rubber('#ffd21f'), org = M.rubber('#ff8a1c'), blk = M.wet('#1a1214');
-  const S = 0.92;
+  const yel = M.rubber('#ffbe0a'), org = M.rubber('#ff8a1c'), blk = M.wet('#1a1214');
+  const S = 1.45;
   const body = blob(2.3 * u * S, 1.6 * u * S, 3.0 * u * S, { w: 28, h: 18, shape: (p) => { if (p.z > 0) p.y += 0.5 * u * smooth(0.5 * u, 3 * u, p.z) * S; } });
   c.b.parts.add(yel, place(body, [0, 0, 0.2 * u]));
   c.b.parts.add(yel, place(blob(1.45 * u * S, 1.4 * u * S, 1.4 * u * S, { w: 24, h: 16 }), [0, 1.9 * u * S, -1.6 * u * S]));

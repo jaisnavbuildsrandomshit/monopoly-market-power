@@ -49,14 +49,14 @@ const boa: Fn = (c) => {
       const dir = out.clone().multiplyScalar(0.8 + rr() * 0.3).add(new Vector3(0, -0.6 + lift + (rr() - 0.5) * 0.5, 0)).add(new Vector3(-Math.sin(t), 0, Math.cos(t)).multiplyScalar((rr() - 0.5) * 0.9)).normalize();
       const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), dir);
       const roll = new Quaternion().setFromAxisAngle(dir, rr() * TAU);
-      const fe = feather(len * (0.8 + rr() * 0.4), 0.5 * u * (0.8 + rr() * 0.4), 0.3 + rr() * 0.5, base.clone().multiplyScalar(0.8 + rr() * 0.25).getStyle(), tip.getStyle(), seed * 100 + i, 6);
+      const fe = feather(len * (0.8 + rr() * 0.4), 0.62 * u * (0.8 + rr() * 0.4), 0.3 + rr() * 0.5, base.clone().multiplyScalar(0.8 + rr() * 0.25).getStyle(), tip.getStyle(), seed * 100 + i, 6);
       fe.applyQuaternion(roll.premultiply(q));
       fe.translate(p.x, p.y, p.z);
       c.b.parts.add(M.feather(), fe);
     }
   };
-  ring(64, 0.9 * u, 0.7 * u, 3.0 * u, 0.0, 3);
-  ring(52, 1.3 * u, 1.2 * u, 3.5 * u, -0.25, 7);
+  ring(70, 0.9 * u, 0.7 * u, 3.6 * u, 0.0, 3);
+  ring(56, 1.3 * u, 1.3 * u, 4.2 * u, -0.25, 7);
   return wrap(c, {}, c.b.group);
 };
 
@@ -65,7 +65,7 @@ const chain: Fn = (c) => {
   const gold = M.gold();
   const pts = loopPts(n, 0.95 * u, 3.4 * u, 48, 0.4);
   // chunky links, alternately turned, spaced along the loop
-  const link = (roll: number) => new TorusGeometry(0.46 * u, 0.17 * u, 7, 12).scale(1.35, 1, 0.9).rotateZ(Math.PI / 2).rotateX(roll);
+  const link = (roll: number) => new TorusGeometry(0.55 * u, 0.2 * u, 7, 12).scale(1.35, 1, 0.9).rotateZ(Math.PI / 2).rotateX(roll);
   const count = 44;
   const spaced = spacedPoints(pts, count);
   spaced.forEach((p, i) => {
