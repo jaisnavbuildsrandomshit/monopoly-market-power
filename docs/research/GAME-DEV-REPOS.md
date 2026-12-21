@@ -64,3 +64,98 @@ directly in the code instead. To add one yourself, read its `SKILL.md`, then cop
 | [greensock/GSAP](https://github.com/greensock/GSAP) | 32.5k | Great tweening, but a small damping helper plus camera-controls cover it |
 | [theatre-js/theatre](https://github.com/theatre-js/theatre) | 13.3k | Motion editor; last push Aug 2024 |
 | [kaplayjs/kaplay](https://github.com/kaplayjs/kaplay), [excaliburjs/Excalibur](https://github.com/excaliburjs/Excalibur) | 1.9k / 2.4k | 2D web game libraries |
+
+---
+
+## D. Update of 2026-12-21: characters, casino, look, mechanics, sound
+
+Searched on 2026-12-21 with web search and the npm registry (publish dates are npm "modified" dates). The GitHub API was not reachable, so stars are left out and "last activity" is the last npm publish. Verdicts: **use** (use now), **technique** (borrow the idea, write our own), **skip**. Entries marked "(own knowledge)" are from memory, not from a page read in this pass. The last column marks what is "planned"; the controller corrects it at the end.
+Our characters are procedural meshes with their own jiggle springs, not skinned glTF, which decides many verdicts.
+
+### D1. Characters: skin, eyes, hair, cloth
+
+| Name and link | Licence | Last activity | Best at | Works with three 0.187 | Size cost | Verdict | What it does in this game |
+|---|---|---|---|---|---|---|---|
+| [three.js `SubsurfaceScatteringShader`](https://threejs.org/docs/pages/module-SubsurfaceScatteringShader.html) | MIT | ships with three 0.187 | The GDC 2011 translucency approximation (thickness map, distortion, power, scale) | Yes (WebGL) | none | **technique**: read its terms, patch them into `MeshPhysicalMaterial` | planned: skin ear, nose and finger glow |
+| [three.js `MeshSSSNodeMaterial` and `SSGINode`](https://threejs.org/docs/pages/MeshSSSNodeMaterial.html) | MIT | in three 0.187 | Node-material SSS and screen-space GI | No: TSL needs WebGPURenderer | none | **skip**: we render with WebGL | not used |
+| [three.js `CCDIKSolver`](https://threejs.org/docs/pages/CCDIKSolver.html) | MIT | in three | Inverse kinematics on a `SkinnedMesh` | Yes, but needs skinned bones | none | **skip**: our rig is unskinned; use rotation-only look-at | not used |
+| [pixiv/three-vrm](https://www.npmjs.com/package/@pixiv/three-vrm) (3.6.1) | MIT | npm 2026-12-01 | VRM loader: MToon, expressions, look-at, spring bones, constraints | Yes (peer three >= 0.137) | 2.7 MB unpacked | **skip**: needs VRM files; **technique** for expression presets and spring maths | not used |
+| [@pixiv/three-vrm-springbone](https://www.npmjs.com/package/@pixiv/three-vrm-springbone) | MIT | with three-vrm | Verlet spring bones with stiffness, drag, gravity, colliders | Yes (peer three >= 0.137) | 0.6 MB unpacked | **skip**: our `makeJiggle` already does this; **technique** for colliders if hair meets shoulders | not used |
+| [aespinosadev/three-hair](https://github.com/aespinosadev/three-hair) | MIT | unknown | Hair-card demo for WebGL | No: README says it needs a private fork of three, "work in progress" | n/a | **skip** | not used |
+| Kajiya-Kay / Scheuermann hair shading (SIGGRAPH 2004 talk, [PDF](https://history.siggraph.org/wp-content/uploads/2022/12/2004-Talks-Scheuermann_Practical-Real-Time-Hair-Rendering-and-Shading.pdf)) | paper | 2004 | Two-lobe anisotropic hair highlight with shifted tangents | Needs a shader patch | a few lines | **technique** | planned: second hair lobe |
+| [Scthe/WebFX](https://github.com/Scthe/WebFX) (TressFX viewer) | check repo | unknown | Kajiya-Kay strands in WebGL | Not three.js | n/a | **technique** (reference only) | not used |
+| [pmndrs/three-custom-shader-material](https://www.npmjs.com/package/three-custom-shader-material) (6.4.0) | MIT | npm 2025-10 | Patch any three material with your own GLSL, keeping lights and shadows | Yes (peer three >= 0.159, R3F >= 8) | 145 kB unpacked | **technique**: our `onBeforeCompile` patches in `foliage.ts` do the same with no dependency | not used |
+| [pmndrs/lamina](https://www.npmjs.com/package/lamina) (1.2.2) | MIT | npm 2025-06 | Layered materials | Old | 331 kB | **skip**: old | not used |
+| [three-glitter-material](https://www.npmjs.com/package/three-glitter-material) | not checked | unknown | Glitter on a Phong material | Phong only, tiny user base | small | **skip**: write a per-cell sparkle patch in `MeshPhysicalMaterial` | planned: sequin jacket glints |
+| MeshPhysicalMaterial `sheen`, `iridescence`, `anisotropy`, `clearcoat` (three docs) | MIT | in three | Velvet, satin, pearls, hair | Yes | none | **use** (already in `cast.ts`) | skin, cloth, hair, pearls |
+
+### D2. Models, assets and tools
+
+| Name and link | Licence | Last activity | Best at | Works with our stack | Size cost | Verdict | What it does in this game |
+|---|---|---|---|---|---|---|---|
+| [MakeHuman / MPFB](https://github.com/makehumancommunity/mpfb2) | CC0 outputs (AGPL tool, own knowledge) | not checked | Parametric human bases and clothing | glTF export | per model | **use** (already chosen) | planned |
+| [Poly Haven](https://polyhaven.com/license) (models, textures, HDRIs) | CC0 | live | Photoscanned PBR textures and props, free API | glTF and maps | per asset | **use** by vendoring files into the repo once, never fetching at run time | planned: leather, wood, brass, fabric maps |
+| [Kenney](https://kenney.nl/assets/playing-cards-pack) | CC0 | live | Playing Cards and Boardgame packs (2D); a 3D furniture kit was not confirmed | PNG | small | **technique**: check each pack page before use | not used |
+| [OpenGameArt poker pack](https://opengameart.org/content/poker-pack) | CC0 per page; verify | not checked | Low-poly table, 11 chips, 1 card (.blend, .obj) | needs conversion | small | **skip**: our chips are procedural | not used |
+| Paid casino packs (CGTrader, Unity Asset Store) | commercial; one forbids gambling-game use | n/a | Casino sets | n/a | n/a | **skip**: licence | not used |
+| [gltf-transform](https://www.npmjs.com/package/@gltf-transform/core) (4.5.1) | MIT | npm 2026-09 | `optimize`, `simplify`, texture compression at build time | Yes (files only) | dev tool | **use** for base models | planned |
+| [zeux/meshoptimizer](https://www.npmjs.com/package/meshoptimizer) (1.3.0) | MIT | npm 2026-09 | Mesh simplification and compression | Yes | 313 kB dev | **use** with gltf-transform | planned |
+| [gkjohnson/three-mesh-bvh](https://www.npmjs.com/package/three-mesh-bvh) (0.10.1) | MIT | npm 2026-12-09 | Fast raycasts and BVH queries | Yes (peer three >= 0.159) | 2.6 MB unpacked, tree-shakes | **skip** now; **use** if picking on dense meshes gets slow | not used |
+| [gkjohnson/three-bvh-csg](https://www.npmjs.com/package/three-bvh-csg) (0.0.19) | MIT | npm 2026-11-24 | Boolean cut and join of meshes | Yes | 1.4 MB unpacked | **technique**: for build-time props (rail notches, ashtrays) | not used |
+| [elalish/manifold](https://www.npmjs.com/package/manifold-3d) (4.0.0) | Apache-2.0 | npm 2026-12-09 | Robust mesh booleans in WASM | Yes (build time) | 841 kB, WASM | **skip**: more than we need | not used |
+| [jpcy/xatlas](https://github.com/jpcy/xatlas) | MIT (own knowledge) | not checked | UV unwrapping for baking | build tool | n/a | **skip** unless we bake lightmaps | not used |
+| [mikedh/trimesh](https://github.com/mikedh/trimesh) | MIT (own knowledge) | not checked | Python mesh processing and baking | build tool | n/a | **skip** | not used |
+| [fogleman/sdf](https://github.com/fogleman/sdf) | MIT (own knowledge) | not checked | Python signed-distance modelling to meshes | build tool | n/a | **technique**: smooth organic props (glasses, vases) | not used |
+
+### D3. Lighting and image
+
+| Name and link | Licence | Last activity | Best at | Works with three 0.187 + postprocessing 6 | Size cost | Verdict | What it does in this game |
+|---|---|---|---|---|---|---|---|
+| [pmndrs/postprocessing `LUT3DEffect`](https://github.com/pmndrs/postprocessing) (6.39.6) | Zlib | npm 2026-11-01 | One-pass colour look-up grade | Yes (installed) | none | **use** | planned: split-toned film grade |
+| [N8python/n8ao](https://www.npmjs.com/package/n8ao) (2.1.2) | CC0 | npm 2026-12-17 | Ambient occlusion | Yes (peer postprocessing >= 6.30) | in use | **use** (already) | contact shading |
+| [0beqz/realism-effects](https://github.com/0beqz/realism-effects) (1.1.2) | MIT | npm 2023-05 | SSGI, screen-space reflections | Not shown; no version pin, v2 "in the works" | 540 kB | **skip**: stale | not used |
+| [gkjohnson/three-gpu-pathtracer](https://www.npmjs.com/package/three-gpu-pathtracer) (0.0.31) | MIT | npm 2026-12-09 | Reference path-traced renders | Yes | 749 kB | **technique**: compare our look to a path-traced frame; bake offline | not used |
+| [@react-three/lightmap](https://www.npmjs.com/package/@react-three/lightmap) (0.0.8) | MIT | npm 2026-08 | In-browser lightmap bake for R3F | Alpha | 726 kB | **skip** | not used |
+| [drei `AccumulativeShadows`](https://github.com/pmndrs/drei) | MIT | in drei 10.7.9 | Progressive soft baked shadows | Yes | none | **use** | planned: soft shadows under table and bar |
+| three `CubeCamera` + `PMREMGenerator.fromCubemap` | MIT | in three | A one-off local reflection probe | Yes | one 256 px cube | **use** | planned: brass, glass, chips reflect the room |
+| [MONOGRID/gainmap-js](https://www.npmjs.com/package/@monogrid/gainmap-js) (3.7.5) | MIT | npm 2026-12-09 | JPEG gain-map HDR for small HDRIs | Yes | 886 kB | **skip**: our environment is procedural | not used |
+| [LYGIA shader library](https://github.com/patriciogonzalezvivo/lygia) | **Prosperity (non-commercial) licence; commercial use needs a paid licence** (own knowledge, check) | not checked | Large GLSL function library | GLSL | per use | **skip**: restrictive licence; write the few functions we need | not used |
+| [pmndrs/maath](https://www.npmjs.com/package/maath) (0.10.8) | MIT | npm 2026-08 | Damped springs, easing, random | Yes (peer three >= 0.134) | 305 kB unpacked | **use** if camera damping needs it | planned: camera feel |
+
+### D4. Effects and feel
+
+| Name and link | Licence | Last activity | Best at | Works with three 0.187 | Size cost | Verdict | What it does in this game |
+|---|---|---|---|---|---|---|---|
+| [Alchemist0823/three.quarks](https://www.npmjs.com/package/three.quarks) (0.18.0) | MIT | npm 2026-11-17 | General particle system, editor, instancing | Yes (peer three >= 0.182) | 1.3 MB unpacked | **technique**: use only if `fx.tsx` cannot do cigar smoke | not used |
+| [wass08/wawa-vfx](https://www.npmjs.com/package/wawa-vfx) (1.2.10) | MIT | npm 2025-09 | Simple R3F particles | Yes | 44 kB | **skip**: small, idle | not used |
+| [creativelifeform/three-nebula](https://www.npmjs.com/package/three-nebula) (13.3.0) | MIT | npm 2026-09 | Emitters, initialisers and behaviours | README names an old three | 1.8 MB | **skip** | not used |
+| [pmndrs/cannon-es](https://github.com/pmndrs/cannon-es) | MIT | in use | Dice physics | Yes | in use | **use** (already) | dice |
+| [pmndrs/react-three-rapier](https://www.npmjs.com/package/@react-three/rapier) (2.2.0) | check | npm 2026-08 | Rapier physics for R3F | Yes | WASM, large | **skip**: cannon-es is enough | not used |
+| Hit-stop, squash and stretch, camera shake ([awesome-gamedev-agent-skills `game-feel`](https://github.com/gamedev-skills/awesome-gamedev-agent-skills)) | Apache-2.0 | see section B | Game-feel recipes | n/a | none | **technique** | planned |
+
+### D5. Sound
+
+| Name and link | Licence | Last activity | Best at | Verdict | What it does in this game |
+|---|---|---|---|---|---|
+| [Tonejs/Tone.js](https://www.npmjs.com/package/tone) (15.1.22) | MIT | npm 2026-12-21 | Scheduling, synths, sampler, effects | **technique**: 5.4 MB unpacked; our own `audio/` already uses Web Audio | not used |
+| [generative.fm](https://github.com/generative-music/generative.fm) | check repo | not checked | Generative ambient music in the browser on Tone.js | **technique** (reference only) | not used |
+| Lounge jazz recipe: swing 2:1, band-pass noise brushes, sine + triangle walking bass through a low-pass at 600 Hz | n/a | n/a | Built from synthesis, no samples | **use** the recipe in our own code | planned: lounge band |
+
+### D6. Mechanics: ideas only (own knowledge, no code or content copied)
+
+| Source | Licence | Idea worth learning from | Verdict |
+|---|---|---|---|
+| [boardgame.io](https://github.com/boardgameio/boardgame.io) | MIT | Phases, moves and a replayable event log; already our model | **technique** (in use) |
+| Card-roguelike scoring games (a genre, no one title) | n/a | Modifiers that stack and a score that visibly builds; fits "market power" perks | **technique**: our own perks, our own names |
+| Party-board games (a genre) | n/a | Every character has one signature ability and one weakness; short, readable | **technique** |
+| Casino table games | n/a | Side bets as optional, capped extras beside the main game | **technique**: a small "table bet" on the next roll |
+| Cosmetic progression (a genre) | n/a | Unlock chips, felt colours and emotes by playing, never by paying | **technique** |
+| Tactile dice | n/a | Pick up, shake (hold to charge), throw with a flick; the sim is replayed so the rules number lands | **technique** (already the shape of `diceSim.ts`) |
+
+### What to do first
+
+1. Skin SSS patch and hair second lobe (shading maths in `cast.ts`).
+2. Eye life: blink, lid-follow, saccades, head lag.
+3. LUT grade in `Effects.tsx`, one reflection probe, `AccumulativeShadows` under table and bar.
+4. Build-time `gltf-transform optimize` for any MPFB base.
+5. Keep everything else off the dependency list: no new package is needed for these.
