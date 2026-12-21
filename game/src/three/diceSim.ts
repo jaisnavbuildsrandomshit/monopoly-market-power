@@ -31,7 +31,44 @@ export interface Throw {
   impacts: { t: number; strength: number }[];
 }
 
-export function simulateThrow(seed: number): Throw {
+/**
+ * How the roller threw, in the frame of their own seat (seat 0 sits at +z looking toward −z, +x is to their right):
+ * where the dice left the hand on the table, and how fast they were moving (table units per second).
+ */
+export interface Gesture {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  /** Where each die actually was in the hand (position and orientation), so the throw continues from there. */
+  dice?: [{ x: number; z: number; q: [number, number, number, number] }, { x: number; z: number; q: [number, number, number, number] }];
+}
+
+/** The dice stay inside this square (the kerb round it), measured to the centre of a die. */
+export const COURT = 6.8;
+/** Where a hand holds the dice above the table. */
+export const HOLD_Y = SURFACE_Y + 1.9;
+export const MAX_THROW_SPEED = 19;
+export const MIN_THROW_SPEED = 3.2;
+const SIM_SECONDS = 3.6;
+
+/** Turns a die so its nearest face is flat on the table (used only if physics leaves it leaning). */
+function flatten(q: Quaternion): Quaternion {
+  let best = AXES[0];
+  let bestY = -Infinity;
+  for (const ax of AXES) {
+    tmp.copy(ax).applyQuaternion(q);
+    if (tmp.y > bestY) {
+      bestY = tmp.y;
+      best = ax;
+    }
+  }
+  tmp.copy(best).applyQuaternion(q);
+  return new Quaternion().setFromUnitVectors(tmp, UP).multiply(q);
+}
+const UP = new Vector3(0, 1, 0);
+
+export function simulateThrow(seed: number, gesture?: Gesture): Throw {
   let s = seed >>> 0 || 1;
   const rnd = () => {
     const [v, n] = nextRandom(s);
@@ -68,10 +105,44 @@ export function simulateThrow(seed: number): Throw {
   for (let k = 0; k < 2; k++) {
     const b = new Body({ mass: 1, material: ivory, linearDamping: 0.08, angularDamping: 0.12, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.25 });
     b.addShape(new Box(new Vec3(HALF, HALF, HALF)));
-    b.position.set(-4.6 + k * 1.3 + rnd() * 0.5, 2.6 + k * 0.6, 4.8 - k * 0.5 + rnd() * 0.4);
-    b.quaternion.setFromEuler(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
-    b.velocity.set(7 + rnd() * 3, 1.5 + rnd() * 2, -7.5 - rnd() * 3);
-    b.angularVelocity.set((rnd() - 0.5) * 30, (rnd() - 0.5) * 30, (rnd() - 0.5) * 30);
+    if (gesture) {
+      // Leaves the hand where it was let go, along the way it was moving, side by side.
+      let vx = gesture.vx;
+      let vz = gesture.vz;
+      let sp = Math.hypot(vx, vz);
+      if (!(sp > 1e-3)) {
+        vx = 0;
+        vz = -1;
+        sp = 1;
+      }
+      const want = Math.min(MAX_THROW_SPEED, Math.max(MIN_THROW_SPEED, sp));
+      vx = (vx / sp) * want;
+      vz = (vz / sp) * want;
+      const px = -vz / want;
+      const pz = vx / want;
+      const side = (k - 0.5) * 1.15;
+      const lim = COURT - 1.3;
+      const cl = (v: number) => Math.max(-lim, Math.min(lim, v));
+      const held = gesture.dice?.[k];
+      if (held) {
+        b.position.set(cl(held.x), HOLD_Y + k * 0.1, cl(held.z));
+        b.quaternion.set(held.q[0], held.q[1], held.q[2], held.q[3]);
+        rnd();
+        rnd();
+        rnd();
+      } else {
+        b.position.set(cl(gesture.x + px * side + (rnd() - 0.5) * 0.12), HOLD_Y + k * 0.35, cl(gesture.z + pz * side + (rnd() - 0.5) * 0.12));
+        b.quaternion.setFromEuler(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
+      }
+      b.velocity.set(vx * (0.94 + rnd() * 0.12), 0.5 + rnd() * 1.5, vz * (0.94 + rnd() * 0.12));
+      const spin = 8 + want * 1.4;
+      b.angularVelocity.set((rnd() - 0.5) * spin * 2, (rnd() - 0.5) * spin * 2, (rnd() - 0.5) * spin * 2);
+    } else {
+      b.position.set(-4.6 + k * 1.3 + rnd() * 0.5, 2.6 + k * 0.6, 4.8 - k * 0.5 + rnd() * 0.4);
+      b.quaternion.setFromEuler(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
+      b.velocity.set(7 + rnd() * 3, 1.5 + rnd() * 2, -7.5 - rnd() * 3);
+      b.angularVelocity.set((rnd() - 0.5) * 30, (rnd() - 0.5) * 30, (rnd() - 0.5) * 30);
+    }
     world.addBody(b);
     dice.push(b);
   }
@@ -88,15 +159,42 @@ export function simulateThrow(seed: number): Throw {
       out.impacts.push({ t: time, strength: Math.min(1, v / 9) });
     });
   }
-  for (let step = 0; step < 120 * 3.2; step++) {
+  const flat = (d: Body) => {
+    const q = new Quaternion(d.quaternion.x, d.quaternion.y, d.quaternion.z, d.quaternion.w);
+    let top = -1;
+    for (const ax of AXES) top = Math.max(top, tmp.copy(ax).applyQuaternion(q).y);
+    return top > 0.985;
+  };
+  const record = () => {
+    out.pos.push(dice.map((d) => [d.position.x, d.position.y, d.position.z] as [number, number, number]));
+    out.rot.push(dice.map((d) => [d.quaternion.x, d.quaternion.y, d.quaternion.z, d.quaternion.w] as [number, number, number, number]));
+  };
+  const steps = Math.round(120 * SIM_SECONDS);
+  for (let step = 0; step < steps; step++) {
     world.step(dt);
     time += dt;
-    if (step % 2 === 0) {
-      out.pos.push(dice.map((d) => [d.position.x, d.position.y, d.position.z] as [number, number, number]));
-      out.rot.push(dice.map((d) => [d.quaternion.x, d.quaternion.y, d.quaternion.z, d.quaternion.w] as [number, number, number, number]));
-    }
+    if (step % 2 === 0) record();
     if (step > 60 && dice.every((d) => d.sleepState === Body.SLEEPING)) break;
+    // Past the time limit, anything still leaning or rolling gets a nudge so it lies down.
+    if (step > steps * 0.7 && step % 24 === 0) {
+      for (const d of dice) {
+        if (!flat(d) || d.velocity.length() > 0.6) {
+          d.wakeUp();
+          d.angularVelocity.set((rnd() - 0.5) * 6, 0, (rnd() - 0.5) * 6);
+          d.velocity.scale(0.5, d.velocity);
+        }
+      }
+    }
   }
+  // The last frame is always a tidy one: flat on the table, inside the kerb.
+  const lim = COURT - HALF - 0.05;
+  const lastRot = out.rot[out.rot.length - 1];
+  const lastPos = out.pos[out.pos.length - 1];
+  dice.forEach((_d, k) => {
+    const q = flatten(new Quaternion(lastRot[k][0], lastRot[k][1], lastRot[k][2], lastRot[k][3]));
+    lastRot[k] = [q.x, q.y, q.z, q.w];
+    lastPos[k] = [Math.max(-lim, Math.min(lim, lastPos[k][0])), SURFACE_Y + HALF, Math.max(-lim, Math.min(lim, lastPos[k][2]))];
+  });
   out.seconds = out.pos.length / 60;
   return out;
 }
