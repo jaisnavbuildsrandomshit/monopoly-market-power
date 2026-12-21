@@ -1,0 +1,416 @@
+/* The dressing room: a grand casino changing room. Velvet, gold leaf, a little neon. */
+.wd {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(380px, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  background: radial-gradient(ellipse at 28% 40%, #4a1424 0%, #240a12 55%, #0b0507 100%);
+  color: var(--ink);
+}
+.wd-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 22px;
+  border-bottom: 1px solid #5c4024;
+  background: linear-gradient(180deg, rgba(10, 4, 6, 0.9), rgba(26, 13, 17, 0.75));
+}
+.wd-heading {
+  flex: 1;
+  min-width: 0;
+}
+.wd-heading .kicker {
+  color: var(--brass);
+  font: 700 11px/1 var(--ui);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.wd-heading h2 {
+  margin: 2px 0 0;
+  font: 800 28px/1.1 var(--display);
+  color: #fff3dc;
+  text-shadow: 0 0 10px rgba(255, 179, 71, 0.55), 0 0 26px rgba(255, 61, 154, 0.35);
+}
+.wd-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  background: #120a0d;
+  border: 1px solid #8a6634;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.6);
+}
+.wd-chips strong {
+  min-width: 3ch;
+  text-align: right;
+  font: 800 20px/1 var(--display);
+  color: var(--brass-2);
+  font-variant-numeric: tabular-nums;
+}
+.wd-chips span:last-child {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.wd-chip-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#d0342a 0 20deg, #f4ead6 20deg 40deg);
+  box-shadow: 0 0 0 2px #7a1812, inset 0 0 0 5px #d0342a, inset 0 0 0 7px #f4ead6;
+}
+.wd-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.wd-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.wd-canvas {
+  position: absolute !important;
+  inset: 0;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.wd-canvas:active {
+  cursor: grabbing;
+}
+.wd-caption {
+  position: absolute;
+  left: 22px;
+  bottom: 18px;
+  display: grid;
+  gap: 2px;
+  padding: 8px 14px 9px;
+  border-radius: 8px;
+  background: rgba(14, 6, 9, 0.78);
+  border: 1px solid #8a6634;
+  pointer-events: none;
+}
+.wd-caption strong {
+  font: 700 18px/1.2 var(--display);
+  color: var(--brass-2);
+}
+.wd-caption span {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.wd-hint {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.wd-side {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px 0 6px;
+}
+.wd-cast {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.wd-char {
+  display: grid;
+  gap: 1px;
+  align-content: start;
+  text-align: left;
+  min-height: 62px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #4c3221;
+  background: linear-gradient(180deg, #2c1a1f, #1d1015);
+  cursor: pointer;
+}
+.wd-char:hover {
+  border-color: #9a7438;
+}
+.wd-char.on {
+  border-color: var(--brass-2);
+  background: linear-gradient(180deg, #3b2124, #26141a);
+  box-shadow: 0 0 0 1px var(--brass), 0 0 18px -6px var(--brass);
+}
+.wd-char-name {
+  font: 700 13px/1.2 var(--display);
+  color: var(--brass-2);
+}
+.wd-char-title {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--ink-3);
+}
+.wd-char-perk {
+  font-size: 11.5px;
+  color: var(--mint);
+}
+.wd-char-perk:empty {
+  display: none;
+}
+
+.wd-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+  border-bottom: 1px solid #5c4024;
+}
+.wd-tabs button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+.wd-tabs button:hover {
+  color: var(--ink);
+  background: #2a171d;
+}
+.wd-tabs button.on {
+  color: #2a1408;
+  background: var(--gold-leaf);
+}
+
+.wd-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 4px 10px 0;
+  scrollbar-width: thin;
+}
+.wd-group h3 {
+  margin: 10px 0 6px;
+  font: 700 12px/1 var(--ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+.wd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: 8px;
+}
+.wd-item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 10px 6px 8px;
+  border-radius: 12px;
+  border: 2px solid var(--edge, #4c3221);
+  background: linear-gradient(180deg, #2a171d, #1a0d11);
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.wd-item[data-rarity='rare'] {
+  --edge: #5aa8e8;
+}
+.wd-item[data-rarity='legendary'] {
+  --edge: #f2c14e;
+  box-shadow: 0 0 14px -4px #f2c14e;
+}
+.wd-item:hover {
+  transform: translateY(-2px);
+}
+.wd-item.locked .wd-icon {
+  opacity: 0.78;
+}
+.wd-item.on {
+  background: linear-gradient(180deg, #17503a, #0e3626);
+  box-shadow: 0 0 0 2px var(--brass-2), 0 0 20px -4px var(--brass);
+}
+.wd-icon {
+  width: 44px;
+  height: 44px;
+  background: rgba(244, 234, 214, 0.07);
+  border-radius: 10px;
+  padding: 2px;
+}
+.wd-item-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.wd-item-price {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.wd-item.locked .wd-item-price {
+  color: var(--brass-2);
+}
+.wd-item.on .wd-item-price {
+  color: var(--mint);
+}
+
+.wd-detail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-height: 76px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #120a0d;
+  border: 1px solid #5c4024;
+}
+.wd-detail-text {
+  flex: 1;
+  min-width: 160px;
+}
+.wd-detail-text strong {
+  font: 700 16px/1.2 var(--display);
+  color: var(--brass-2);
+}
+.wd-detail-text p,
+.wd-note {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.wd-rarity {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 5px;
+  font: 700 10.5px/1.6 var(--ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: #4c3221;
+  color: var(--ink);
+}
+.wd-rarity.rare {
+  background: #1d4f80;
+}
+.wd-rarity.legendary {
+  background: var(--gold-leaf);
+  color: #2a1408;
+}
+.wd-why {
+  flex-basis: 100%;
+  font-size: 12.5px;
+  color: var(--coral);
+}
+
+@media (max-width: 860px) {
+  .wd {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 40% minmax(0, 1fr);
+  }
+  .wd-bar {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 8px 12px;
+  }
+  .wd-heading h2 {
+    font-size: 21px;
+  }
+  .wd-heading .kicker {
+    display: none;
+  }
+  .wd-actions {
+    flex: 1 0 100%;
+    order: 3;
+  }
+  .wd-actions .btn {
+    flex: 1;
+    min-height: 42px;
+    padding: 0 8px;
+  }
+  .wd-hint {
+    display: none;
+  }
+  .wd-caption {
+    left: 10px;
+    bottom: 8px;
+    padding: 5px 10px 6px;
+  }
+  .wd-caption strong {
+    font-size: 14px;
+  }
+  .wd-caption span {
+    font-size: 11.5px;
+  }
+  .wd-side {
+    padding: 8px 10px 0;
+    gap: 8px;
+  }
+  .wd-cast {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .wd-char {
+    flex: none;
+    width: 138px;
+    min-height: 54px;
+    padding: 6px 8px;
+  }
+  .wd-char-title {
+    display: none;
+  }
+  .wd-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+  .wd-detail {
+    min-height: 0;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd-item {
+    transition: none;
+  }
+  .wd-item:hover {
+    transform: none;
+  }
+}
+
+/* Chips earned, on the game-over screen. */
+.chips-earned {
+  margin: 10px 0 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #120a0d;
+  border: 1px solid #8a6634;
+}
+.chips-earned strong {
+  font: 700 16px/1.3 var(--display);
+  color: var(--brass-2);
+}
+.chips-earned ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.chips-earned li {
+  display: flex;
+  gap: 8px;
+}
+.chips-earned b {
+  color: var(--mint);
+}

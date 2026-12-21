@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PERSONALITIES } from '../../engine/ai';
+import { awardBreakdown, awardInputFor, awardKey, localSeatOf, useProfile } from '../../cosmetics/profile';
+import { useOnline } from '../../net/online';
 import { GROUP_IDS } from '../../engine/board';
 import { CONCEPT_IDS, CONCEPTS } from '../../engine/concepts';
 import { netWorth, ownsGroup } from '../../engine/engine';
@@ -234,6 +236,20 @@ export function GameOver({ game }: { game: GameState }) {
   const ranked = [...game.players].sort((a, b) => netWorth(game, b.id) - netWorth(game, a.id) || Number(a.bankrupt) - Number(b.bankrupt));
   const winner = game.winner !== null ? game.players[game.winner] : ranked[0];
   const reason = [...game.log].reverse().find((l) => l.text.includes('wins'))?.text ?? '';
+  // Chips for the person at this device, paid once per game.
+  const online = useOnline((s) => s.mySeat);
+  const role = useOnline((s) => s.role);
+  const favourite = useProfile((s) => s.favourite);
+  const mine = localSeatOf(game, favourite, role === 'local' ? null : online);
+  const input = mine === null ? null : awardInputFor(game, mine, winner.id === mine);
+  const breakdown = input ? awardBreakdown(input) : null;
+  const [counted, setCounted] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (input) {
+      const paid = useProfile.getState().award(awardKey(game), input) !== null;
+      setCounted((was) => was === true || paid);
+    }
+  }, [game.seed, game.round]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="modal-backdrop">
       <section className="modal wide gameover" role="dialog" aria-modal="true" aria-labelledby="go-title" style={{ ['--tone' as string]: winner.color }}>
@@ -263,6 +279,21 @@ export function GameOver({ game }: { game: GameState }) {
             </div>
           ))}
         </div>
+        {breakdown && breakdown.total > 0 ? (
+          <div className="chips-earned" aria-label="Chips earned">
+            <strong>
+              {counted !== false ? `You earned ${breakdown.total} chips` : `${breakdown.total} chips, already in your wardrobe`}
+            </strong>
+            <ul>
+              {breakdown.lines.map((l) => (
+                <li key={l.label}>
+                  <span>{l.label}</span>
+                  <b>+{l.amount}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <p className="note">
           You met {game.concepts.length} of {CONCEPT_IDS.length} economics concepts this game.{' '}
           <button className="link" onClick={() => openPanel('codex')}>

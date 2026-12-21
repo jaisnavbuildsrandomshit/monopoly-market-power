@@ -6,6 +6,7 @@ import { useGame } from '../store/gameStore';
 import { sfx } from '../audio/sfx';
 import { TokenIcon } from './icons';
 import { CAST } from '../three/characters/cast';
+import { openWardrobe } from '../cosmetics/nav';
 
 const BOTS = Object.keys(PERSONALITIES) as PersonalityId[];
 const LENGTHS: [string, number | null][] = [
@@ -23,12 +24,18 @@ function joinCodeFromUrl(): string {
   }
 }
 
+const kept = { name: '', code: '', length: 1 };
+
 export function OnlineLobby() {
   const o = useOnline();
   const goto = useGame((s) => s.goto);
-  const [name, setName] = useState('');
-  const [code, setCode] = useState(joinCodeFromUrl);
-  const [length, setLength] = useState(1);
+  const [name, setName] = useState(kept.name);
+  const [code, setCode] = useState(kept.code || joinCodeFromUrl);
+  const [length, setLength] = useState(kept.length);
+  // Keep the form while the dressing room is open.
+  kept.name = name;
+  kept.code = code;
+  kept.length = length;
   const [copied, setCopied] = useState(false);
   const link = o.code ? `${location.origin}${location.pathname}?join=${o.code}` : '';
 
@@ -89,6 +96,9 @@ export function OnlineLobby() {
             <button className="btn ghost" onClick={back}>
               Back
             </button>
+            <button className="btn" onClick={() => openWardrobe('online')}>
+              Wardrobe
+            </button>
           </footer>
         </section>
       </main>
@@ -135,6 +145,16 @@ export function OnlineLobby() {
                     {s.kind === 'host' ? 'Host' : s.kind === 'guest' ? (k === o.mySeat && !host ? 'You' : 'Online player') : s.kind === 'bot' ? PERSONALITIES[s.bot ?? 'ada'].title : 'Waiting for a friend'}
                   </p>
                 </div>
+                {k === o.mySeat ? (
+                  <button className="btn small" onClick={() => openWardrobe('online')}>
+                    Dress up
+                  </button>
+                ) : null}
+                {k === o.mySeat ? (
+                  <button className="btn small" onClick={() => openWardrobe('online')}>
+                    Dress up
+                  </button>
+                ) : null}
                 {host && (s.kind === 'open' || s.kind === 'bot') ? (
                   <label className="field">
                     <span>Seat</span>

@@ -1,7 +1,10 @@
 import { create } from 'zustand';
-import type { GameState, PersonalityId } from '../engine/types';
+import type { GameState, PersonalityId, SeatConfig, TokenKind } from '../engine/types';
 import { netHooks, useGame } from '../store/gameStore';
 import { PLAYER_COLORS } from '../ui/Title';
+import { claimToken, dressSeat, TOKEN_ORDER } from '../cosmetics/lobby';
+import { botLook, useProfile } from '../cosmetics/profile';
+import type { Look } from '../cosmetics/types';
 import { TOKEN_KINDS } from '../three/tokenModels';
 import { GuestNet, HostNet } from './net';
 import { remoteGaze, type Gaze } from '../three/characters/gaze';
@@ -25,6 +28,8 @@ interface OnlineStore {
   /** Share where this player is looking (online games only; the caller throttles). */
   gaze(g: Gaze): void;
   join(code: string, name: string): Promise<void>;
+  /** Change this player's token and look in the lobby (the host updates its own seat; a guest asks the host). */
+  dress(token: TokenKind, look: Look): void;
   setSeat(k: number, patch: Partial<LobbySeat>): void;
   start(maxRounds: number | null): void;
   leave(): void;
@@ -36,6 +41,12 @@ let guestNet: GuestNet | null = null;
 const seatPeer = new Map<number, string>();
 
 const seatDefaults = (k: number) => ({ color: PLAYER_COLORS[k], token: TOKEN_KINDS[k] });
+
+/** The host's own token first (from their profile), then the rest in order for the other seats. */
+function hostSeatTokens(): TokenKind[] {
+  const mine = useProfile.getState().favourite;
+  return [mine, ...TOKEN_ORDER.filter((t) => t !== mine)];
+}
 
 let lastSent = 0;
 let reactionKey = 0;
@@ -94,11 +105,13 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
       set({ status: 'error', error: (e as Error).message });
       return;
     }
+    const tokens = hostSeatTokens();
+    const mine = useProfile.getState();
     const seats: LobbySeat[] = [
-      { kind: 'host', name: name || 'Host', ...seatDefaults(0) },
-      { kind: 'open', name: 'Open seat', ...seatDefaults(1) },
-      { kind: 'open', name: 'Open seat', ...seatDefaults(2) },
-      { kind: 'bot', name: 'Ada', bot: 'ada', ...seatDefaults(3) },
+      { kind: 'host', name: name || 'Host', ...seatDefaults(0), token: tokens[0], look: mine.looks[tokens[0]] },
+      { kind: 'open', name: 'Open seat', ...seatDefaults(1), token: tokens[1] },
+      { kind: 'open', name: 'Open seat', ...seatDefaults(2), token: tokens[2] },
+      { kind: 'bot', name: 'Ada', bot: 'ada', ...seatDefaults(3), token: tokens[3] },
     ];
     set({ role: 'host', status: 'lobby', code: hostNet.code, seats, mySeat: 0 });
     hostNet.onMessage = onHostMessage;
@@ -120,7 +133,17 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
       set({ status: 'closed', error: 'The connection to the host was lost.' });
       useGame.getState().toast({ kind: 'error', title: 'Disconnected', text: 'The connection to the host was lost.', ttl: 8000 });
     };
-    guestNet.send({ t: 'hello', name: name || 'Guest' });
+    const mine = useProfile.getState();
+    guestNet.send({ t: 'hello', name: name || 'Guest', token: mine.favourite, look: mine.looks[mine.favourite] });
+  },
+
+  dress(token, look) {
+    const { role, seats, mySeat } = get();
+    if (role === 'guest') guestNet?.send({ t: 'dress', token, look });
+    else if (role === 'host' && mySeat !== null && seats[mySeat]) {
+      set({ seats: claimToken(seats, mySeat, token).map((s, i) => (i === mySeat ? { ...s, look } : s)) });
+      broadcastLobby();
+    }
   },
 
   setSeat(k, patch) {
@@ -137,8 +160,17 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
     playing.forEach((s, k) => {
       if (s.kind === 'guest' && s.peer) seatPeer.set(k, s.peer);
     });
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    const seatConfigs: (SeatConfig & { look?: Look })[] = playing.map((s, k) => ({
+      name: s.name,
+      color: s.color,
+      token: s.token,
+      bot: s.kind === 'bot' ? s.bot ?? 'ada' : null,
+      look: s.kind === 'bot' ? botLook(s.token, seed + k * 7919) : s.look,
+    }));
     useGame.getState().newGame({
-      seats: playing.map((s) => ({ name: s.name, color: s.color, token: s.token, bot: s.kind === 'bot' ? s.bot ?? 'ada' : null })),
+      seats: seatConfigs,
+      seed,
       maxRounds,
       simple: true,
     });
@@ -178,7 +210,16 @@ function onHostMessage(peer: string, msg: NetMsg) {
       hostNet?.send(peer, { t: 'error', text: 'The room is full.' });
       return;
     }
-    st.setSeat(k, { kind: 'guest', name: msg.name.slice(0, 14) || 'Guest', peer });
+    // Older clients send no token or look: they keep the seat's token and get the default look.
+    const dressed = dressSeat(st.seats, k, msg)[k];
+    st.setSeat(k, { kind: 'guest', name: String(msg.name ?? '').slice(0, 14) || 'Guest', peer, token: dressed.token, look: dressed.look });
+    return;
+  }
+  if (msg.t === 'dress') {
+    const k = st.seats.findIndex((s) => s.peer === peer);
+    if (st.status !== 'lobby' || k < 0) return;
+    useOnline.setState({ seats: dressSeat(st.seats, k, msg) });
+    broadcastLobby();
     return;
   }
   if (msg.t === 'react') {
@@ -213,7 +254,7 @@ function onGuestLeft(peer: string) {
   const st = useOnline.getState();
   if (st.status === 'lobby') {
     const k = st.seats.findIndex((s) => s.peer === peer);
-    if (k >= 0) st.setSeat(k, { kind: 'open', name: 'Open seat', peer: undefined });
+    if (k >= 0) st.setSeat(k, { kind: 'open', name: 'Open seat', peer: undefined, look: undefined });
     return;
   }
   const seat = [...seatPeer.entries()].find(([, p]) => p === peer)?.[0];
