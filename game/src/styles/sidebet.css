@@ -1,0 +1,99 @@
+/* Side bet button and popover. */
+.sidebet {
+  position: relative;
+  display: inline-flex;
+}
+.sidebet .btn.on {
+  border-color: var(--gold-leaf, var(--brass));
+}
+.sidebet-pop {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  z-index: 20;
+  width: min(340px, calc(100vw - 24px));
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--panel-solid, #fff);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.sidebet-bets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.sidebet-opt {
+  display: grid;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.sidebet-opt strong {
+  font-size: 14px;
+}
+.sidebet-opt span {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.sidebet-opt.on {
+  border-color: var(--gold-leaf, var(--brass));
+  background: color-mix(in srgb, var(--gold-leaf, var(--brass)) 16%, transparent);
+}
+.sidebet-opt:focus-visible,
+.sidebet .btn:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+.sidebet-stake {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sidebet-stake span {
+  margin-right: auto;
+  font-weight: 600;
+}
+.sidebet-stake output {
+  min-width: 52px;
+  text-align: center;
+  font-weight: 700;
+}
+.sidebet-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.sidebet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .sidebet {
+    flex: 1 1 auto;
+  }
+  .sidebet > .btn {
+    flex: 1 1 auto;
+  }
+  .sidebet-pop {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    position: fixed;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 96px);
+  }
+}
+.perk-name {
+  font-style: normal;
+  color: var(--brass-2, var(--ink-3));
+}

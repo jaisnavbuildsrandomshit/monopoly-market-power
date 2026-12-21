@@ -28,7 +28,9 @@ import {
 } from './board';
 import { cardById, deckIds, type CardDef, type CardEffect } from './cards';
 import { demandQ, surplus } from './econ';
-import { nextInt, shuffled } from './rng';
+import { fineFor, hasVolatileWage, interestFor, plantCostFor as perkPlantCost, rentPerk, startBonus, volatileWage } from './perks';
+import { betPayout, betWins, validStake, STAKE_STEP, type BetKind } from './sidebet';
+import { nextInt, nextRandom, shuffled } from './rng';
 import type {
   Action,
   ActionResult,
@@ -81,7 +83,7 @@ export function createGame(cfg: GameConfig): GameState {
     color: seat.color,
     token: seat.token,
     bot: seat.bot,
-    cash: cfg.startCash ?? START_CASH,
+    cash: (cfg.startCash ?? START_CASH) + startBonus(cfg.perks, seat.token),
     pos: 0,
     inCourt: false,
     courtTries: 0,
@@ -123,6 +125,8 @@ export function createGame(cfg: GameConfig): GameState {
     turn: 1,
     tips: cfg.tips ?? true,
     simple: cfg.simple ?? false,
+    perks: cfg.perks ?? false,
+    sideBet: null,
     forcedDice: cfg.dice ? cfg.dice.map((d) => [d[0], d[1]] as [number, number]) : [],
   };
   for (const d of ['shock', 'policy'] as const) {
@@ -149,10 +153,12 @@ function handle(ctx: Ctx, a: Action): string | void {
       return me.inCourt ? rollInCourt(ctx) : rollAndMove(ctx);
     case 'PAY_BAIL':
       if (s.phase !== 'preRoll' || !me.inCourt) return 'You are not in Antitrust Court.';
-      if (me.cash < BAIL) return 'You cannot afford the settlement.';
-      transfer(ctx, me.id, 'fund', BAIL, 'Court settlement');
+      if (me.cash < fineFor(s, me.id, BAIL)) return 'You cannot afford the settlement.';
+      transfer(ctx, me.id, 'fund', fineFor(s, me.id, BAIL), 'Court settlement');
       release(ctx, me, 'paid the settlement');
       return;
+    case 'SIDE_BET':
+      return placeSideBet(ctx, a.bet, a.stake);
     case 'END_TURN':
       if (s.phase !== 'postRoll' || s.pending) return 'Finish your turn first.';
       return endTurn(ctx);
@@ -221,6 +227,7 @@ function rollAndMove(ctx: Ctx): string | void {
   const { s } = ctx;
   const me = s.players[s.current];
   const [a, b] = rollDice(ctx);
+  resolveSideBet(ctx, a + b);
   const doubles = a === b;
   if (doubles) {
     s.doublesInRow += 1;
@@ -242,6 +249,7 @@ function rollInCourt(ctx: Ctx): string | void {
   const { s } = ctx;
   const me = s.players[s.current];
   const [a, b] = rollDice(ctx);
+  s.sideBet = null; // no bets from court
   s.extraRoll = false;
   if (a === b) {
     release(ctx, me, 'rolled doubles');
@@ -334,24 +342,34 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
     return;
   }
   const dice = s.lastRoll ? s.lastRoll[0] + s.lastRoll[1] : 7;
-  const rent = rentFor(s, i, dice);
+  const rent = rentFor(s, i, dice, me.id);
+  const perkTags = s.perks ? rentPerk(s, pr.owner, me.id).tags : [];
   const kind = SPACES[i].kind;
   if (kind === 'network') learn(ctx, 'network-effects');
   else if (kind === 'utility') learn(ctx, 'natural-monopoly');
   else learn(ctx, structureOf(s, SPACES[i].group!) === 'open' ? 'supply-demand' : 'monopoly');
   const owner = s.players[pr.owner];
   log(s, me.id, `${me.name} owes ${owner.name} $${rent} at ${SPACES[i].name}.`);
-  charge(ctx, me, owner.id, rent, `Rent at ${SPACES[i].name}`);
+  charge(ctx, me, owner.id, rent, `Rent at ${SPACES[i].name}${perkTags.length ? ` (${perkTags.join(', ')})` : ''}`);
 }
 
-/** What a visitor pays on space i (before checking mortgages). */
-export function rentFor(s: GameState, i: number, diceTotal: number): number {
-  const sp = SPACES[i];
+/**
+ * What a visitor pays on space i (before checking mortgages), perks included. The payer
+ * defaults to the player whose turn it is, so the numbers the interface shows are the real ones.
+ */
+export function rentFor(s: GameState, i: number, diceTotal: number, payer: number | null = s.current): number {
   const pr = s.props[i];
   if (pr.owner === null) return 0;
+  const perk = s.perks ? rentPerk(s, pr.owner, payer).mult : 1;
+  return roundMoney(baseRent(s, i, diceTotal) * perk);
+}
+
+function baseRent(s: GameState, i: number, diceTotal: number): number {
+  const sp = SPACES[i];
+  const pr = s.props[i];
   if (sp.kind === 'network') {
     const n = NETWORKS.filter((k) => s.props[k].owner === pr.owner).length;
-    return roundMoney(NETWORK_RENT[Math.max(0, n - 1)] * rentMultFor(s, 'networks'));
+    return NETWORK_RENT[Math.max(0, n - 1)] * rentMultFor(s, 'networks');
   }
   if (sp.kind === 'utility') {
     const n = UTILITIES.filter((k) => s.props[k].owner === pr.owner).length;
@@ -360,7 +378,7 @@ export function rentFor(s: GameState, i: number, diceTotal: number): number {
   const g = sp.group!;
   let pi = effectivePi(s, g);
   if (s.effects.some((e) => e.kind === 'patent' && e.space === i && e.player === pr.owner)) pi = Math.max(pi, GROUPS[g].piM);
-  return roundMoney((sp.rent ?? 0) * pi * CAP_MULT[pr.level] * rentMultFor(s, g));
+  return (sp.rent ?? 0) * pi * CAP_MULT[pr.level] * rentMultFor(s, g);
 }
 
 export function rentMultFor(s: GameState, target: GroupId | 'networks'): number {
@@ -440,6 +458,13 @@ export function transfer(ctx: Ctx, from: Party, to: Party, amount: number, reaso
 /** Charge the current player; if they cannot pay, open a debt they must settle. */
 export function charge(ctx: Ctx, me: Player, to: Party, amount: number, reason: string) {
   const { s } = ctx;
+  if (to === 'fund' && s.perks) {
+    const less = fineFor(s, me.id, amount);
+    if (less !== amount) {
+      amount = less;
+      reason += ' (old money)';
+    }
+  }
   if (amount <= 0) return;
   if (me.cash >= amount) {
     settle(ctx, me, to, amount, reason);
@@ -473,6 +498,8 @@ export function paydayFor(s: GameState, player: number): PaydayBreakdown {
     if (pr.owner === player && g && pr.level > 0) costs += pr.level * GROUPS[g].plantCost * MAINTENANCE_RATE;
   }
   const items: PaydayBreakdown['items'] = [];
+  const interest = interestFor(s, player);
+  if (interest > 0) items.push({ label: 'Compound interest', amount: interest });
   for (const g of GROUP_IDS) {
     const st = structureOf(s, g);
     if (st === 'monopoly' && s.props[GROUPS[g].members[0]].owner === player) {
@@ -494,6 +521,12 @@ export function paydayFor(s: GameState, player: number): PaydayBreakdown {
 function payday(ctx: Ctx, me: Player) {
   const { s } = ctx;
   const b = paydayFor(s, me.id);
+  if (hasVolatileWage(s, me.id)) {
+    let r: number;
+    [r, s.rng] = nextRandom(s.rng);
+    b.wage = volatileWage(r);
+    b.net += b.wage - WAGE;
+  }
   const income = b.wage + b.items.reduce((t, x) => t + x.amount, 0);
   if (me.cash + income < b.costs) {
     // Upkeep beyond what the firm can pay is written off rather than opening a debt mid-move.
@@ -502,9 +535,10 @@ function payday(ctx: Ctx, me: Player) {
   }
   ctx.ev.push({ t: 'payday', player: me.id, ...b });
   me.cash += b.net;
-  me.stats.dividends += b.items.reduce((t, x) => t + x.amount, 0);
-  if (b.items.some((x) => x.amount > 0)) learn(ctx, 'economic-profit');
+  me.stats.dividends += b.items.reduce((t, x) => (x.label === 'Compound interest' ? t : t + x.amount), 0);
+  if (b.items.some((x) => x.amount > 0 && x.label !== 'Compound interest')) learn(ctx, 'economic-profit');
   if (b.costs > 0) learn(ctx, 'fixed-variable-costs');
+  if (b.items.some((x) => x.label === 'Compound interest')) learn(ctx, 'interest');
   if (GROUP_IDS.some((g) => structureOf(s, g) === 'open' && GROUPS[g].members.some((m) => s.props[m].owner === me.id))) {
     learn(ctx, 'perfect-competition');
   }
@@ -564,6 +598,7 @@ function endTurn(ctx: Ctx): string | void {
     if (!s.players[next].bankrupt) break;
   }
   s.current = next;
+  s.sideBet = null;
   s.doublesInRow = 0;
   s.extraRoll = false;
   s.turn += 1;
@@ -609,7 +644,7 @@ export function heatGain(s: GameState, player: number): number {
 
 function antitrustAction(ctx: Ctx, me: Player) {
   const { s } = ctx;
-  const fine = Math.max(50, Math.round(me.cash * 0.1));
+  const fine = fineFor(s, me.id, Math.max(50, Math.round(me.cash * 0.1)));
   const paid = Math.min(fine, me.cash);
   transfer(ctx, me.id, 'fund', paid, 'Antitrust fine');
   me.stats.taxesPaid += paid;
@@ -645,6 +680,42 @@ export function log(s: GameState, player: number | null, text: string) {
 }
 
 export const groupOf = (space: number): GroupId | undefined => SPACES[space]?.group;
+
+// ---------------------------------------------------------------------------
+// Side bets: the house always wins
+// ---------------------------------------------------------------------------
+
+function placeSideBet(ctx: Ctx, bet: BetKind, stake: number): string | void {
+  const { s } = ctx;
+  const me = s.players[s.current];
+  if (s.phase !== 'preRoll' || s.pending || me.inCourt) return 'Side bets are placed before you roll.';
+  if (stake === 0) {
+    s.sideBet = null;
+    return;
+  }
+  if (bet !== 'under' && bet !== 'seven' && bet !== 'over') return 'Pick under 7, exactly 7 or over 7.';
+  if (!validStake(stake)) return 'Stakes run from $10 to $100, in tens.';
+  if (stake > me.cash) return 'You cannot stake more cash than you have.';
+  s.sideBet = { player: me.id, bet, stake };
+}
+
+/** Settle the open bet against the roll just made. The stake leaves when the dice do. */
+function resolveSideBet(ctx: Ctx, total: number) {
+  const { s } = ctx;
+  const sb = s.sideBet;
+  s.sideBet = null;
+  if (!sb || sb.player !== s.current) return;
+  const me = s.players[s.current];
+  const stake = Math.min(sb.stake, Math.floor(me.cash / STAKE_STEP) * STAKE_STEP);
+  if (stake <= 0) return;
+  const won = betWins(sb.bet, total);
+  const payout = won ? stake * betPayout(sb.bet) : 0;
+  ctx.ev.push({ t: 'sidebet', player: me.id, bet: sb.bet, stake, won, payout });
+  if (won) transfer(ctx, 'bank', me.id, payout, 'Side bet won');
+  else transfer(ctx, me.id, 'fund', stake, 'Side bet lost');
+  learn(ctx, 'expected-value');
+  log(s, me.id, won ? `${me.name} won $${payout} on a side bet.` : `${me.name} lost a $${stake} side bet to the Public Fund.`);
+}
 
 // ---------------------------------------------------------------------------
 // Buying and the Vickrey auction
@@ -741,6 +812,11 @@ export function ownsGroup(s: GameState, player: number, g: GroupId): boolean {
   return GROUPS[g].members.every((m) => s.props[m].owner === player);
 }
 
+/** What a plant in group g really costs this player (perks included). */
+export function plantCostFor(s: GameState, player: number, g: GroupId): number {
+  return s.perks ? perkPlantCost(s, player, GROUPS[g].plantCost) : GROUPS[g].plantCost;
+}
+
 export function canBuild(s: GameState, player: number, i: number): string | null {
   const g = SPACES[i].group;
   if (!g || s.props[i]?.owner !== player) return 'You can only build on your own industry properties.';
@@ -750,7 +826,7 @@ export function canBuild(s: GameState, player: number, i: number): string | null
   const pr = s.props[i];
   if (pr.level >= MAX_LEVEL) return 'This firm already has its flagship.';
   if (pr.level > Math.min(...members.map((m) => m.level))) return 'Build evenly across the group.';
-  if (s.players[player].cash < GROUPS[g].plantCost) return `A plant costs $${GROUPS[g].plantCost}.`;
+  if (s.players[player].cash < plantCostFor(s, player, g)) return `A plant costs $${plantCostFor(s, player, g)}.`;
   return null;
 }
 
@@ -761,7 +837,7 @@ function build(ctx: Ctx, i: number): string | void {
   if (why) return why;
   const g = SPACES[i].group!;
   const me = s.players[s.current];
-  transfer(ctx, me.id, 'bank', GROUPS[g].plantCost, `Plant at ${SPACES[i].name}`, i);
+  transfer(ctx, me.id, 'bank', plantCostFor(s, me.id, g), `Plant at ${SPACES[i].name}`, i);
   s.props[i].level += 1;
   ctx.ev.push({ t: 'build', player: me.id, space: i, level: s.props[i].level });
   learn(ctx, 'marginal');
@@ -877,6 +953,7 @@ export function bankrupt(ctx: Ctx, me: Player) {
   for (const g of GROUP_IDS) delete s.groups[g].strategy[me.id];
   me.bankrupt = true;
   me.inCourt = false;
+  s.sideBet = null;
   s.pending = null;
   ctx.ev.push({ t: 'bankrupt', player: me.id, creditor });
   log(s, me.id, `${me.name} is bankrupt.`);
@@ -1078,7 +1155,7 @@ function applyCardEffect(ctx: Ctx, me: Player, eff: CardEffect, card: CardDef) {
       return;
     case 'fundLevy':
       for (const p of activePlayers(s)) {
-        const paid = Math.min(p.cash, eff.amount);
+        const paid = Math.min(p.cash, fineFor(s, p.id, eff.amount));
         transfer(ctx, p.id, 'fund', paid, card.title);
         p.stats.taxesPaid += paid;
       }
