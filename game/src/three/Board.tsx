@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import {
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   SRGBColorSpace,
   CanvasTexture,
@@ -131,34 +132,34 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
     return mergeGeometries(parts)!;
   }, []);
 
-  // A model-maker's base: a walnut frame and plinth, asphalt between the plots, concrete paving slabs.
+  // A casino edition: a black lacquer frame on a brass plinth, dark marble between the plots, gold
+  // kerbs round the square.
   const maps = useMemo(() => ({ walnut: walnutTexture(), rough: surfaces.smudge(3), wear: surfaces.wear(2) }), []);
   const slabMats = useMemo(() => {
-    const wood = new MeshStandardMaterial({ map: maps.walnut, roughness: 0.5, roughnessMap: maps.wear });
-    const asphalt = new MeshStandardMaterial({ color: '#4a4c4e', roughness: 0.92 });
+    const lacquer = new MeshPhysicalMaterial({ color: '#120b0e', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08, roughnessMap: maps.wear });
+    const top = new MeshStandardMaterial({ color: '#1a1215', roughness: 0.5 });
     // Box faces: +x, −x, +y (top), −y, +z, −z.
-    return [wood, wood, asphalt, wood, wood, wood];
+    return [lacquer, lacquer, top, lacquer, lacquer, lacquer];
   }, [maps]);
+  const brass = useMemo(() => new MeshStandardMaterial({ color: '#c9a04e', metalness: 1, roughness: 0.26 }), []);
+  const faceMat = useMemo(() => {
+    const ormTex = texture.userData.orm as CanvasTexture | undefined;
+    return new MeshStandardMaterial({ map: texture, roughness: 1, metalness: ormTex ? 1 : 0, roughnessMap: ormTex ?? maps.rough, metalnessMap: ormTex ?? null, envMapIntensity: 1.3 });
+  }, [texture, maps]);
 
   useEffect(() => () => texture.dispose(), [texture]);
 
   return (
     <group>
       <mesh geometry={slab} material={slabMats} position={[0, -0.55, 0]} receiveShadow castShadow />
-      {/* Plinth under the frame. */}
-      <mesh geometry={rim} position={[0, -1.05, 0]} receiveShadow castShadow>
-        <meshStandardMaterial color="#2b231d" roughness={0.45} roughnessMap={maps.wear} />
-      </mesh>
-      {/* Stone kerb around the town square. */}
-      <mesh geometry={inlay} receiveShadow castShadow>
-        <meshStandardMaterial color="#c9c5bc" roughness={0.85} />
-      </mesh>
+      {/* A brass plinth under the frame. */}
+      <mesh geometry={rim} position={[0, -1.05, 0]} material={brass} receiveShadow castShadow />
+      {/* Gold kerb around the square. */}
+      <mesh geometry={inlay} material={brass} receiveShadow castShadow />
       <mesh geometry={bodies} receiveShadow castShadow>
-        <meshStandardMaterial color="#c6c1b7" roughness={0.9} />
+        <meshPhysicalMaterial color="#1c1316" roughness={0.3} clearcoat={0.8} clearcoatRoughness={0.15} />
       </mesh>
-      <mesh geometry={faces} receiveShadow>
-        <meshStandardMaterial map={texture} roughness={0.88} roughnessMap={maps.rough} />
-      </mesh>
+      <mesh geometry={faces} material={faceMat} receiveShadow />
       <Park />
       <OwnerStrips />
       <MortgageVeils />

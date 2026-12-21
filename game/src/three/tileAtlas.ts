@@ -8,8 +8,31 @@ export const ATLAS = 2048;
 const CW = 256; // regular cell width (tile along-edge)
 const CH = 363; // regular cell height (tile depth), 2.4 : 3.4
 const CC = 363; // corner cell
-const INK = '#1d2a26';
-const PAPER_B = '#cfcbc3';
+const INK = '#24140c';
+const PAPER_B = '#140d10';
+const IVORY = '#f4ead4';
+const GOLD = '#c9a04e';
+
+/**
+ * A second canvas carries roughness (green) and metalness (blue) for the same cells, so the gold leaf on
+ * the board is real metal under the lamps and the ivory cards have a soft lacquer sheen.
+ */
+let orm: Ctx | null = null;
+const ORM_FELT = 'rgb(0,235,0)';
+const ORM_CARD = 'rgb(0,140,0)';
+const ORM_MARBLE = 'rgb(0,70,0)';
+const ORM_GOLD = 'rgb(0,72,255)';
+const ormRect = (fill: string, x: number, y: number, w: number, h: number) => {
+  if (!orm) return;
+  orm.fillStyle = fill;
+  orm.fillRect(x, y, w, h);
+};
+const ormStroke = (x: number, y: number, w: number, h: number, width: number) => {
+  if (!orm) return;
+  orm.strokeStyle = ORM_GOLD;
+  orm.lineWidth = width;
+  orm.strokeRect(x, y, w, h);
+};
 
 export interface Cell {
   x: number;
@@ -47,35 +70,48 @@ function noiseFill(c: Ctx, r: Cell, base: string, specks: string[], count: numbe
 
 /** Grass with a gravel margin: an empty plot. */
 function lot(c: Ctx, r: Cell) {
-  noiseFill(c, r, '#b9b2a2', ['#8f8878', '#d8d2c4', '#a49c8a'], 900, 2.2);
-  const g: Cell = { x: r.x + 12, y: r.y + 12, w: r.w - 24, h: r.h - 20 };
-  noiseFill(c, g, '#6fa84e', ['#5b9440', '#86bd60', '#4f8a38', '#9ccc72'], 1500, 2.4);
+  noiseFill(c, r, '#0f3326', ['#0a281d', '#154533', '#0c2e22'], 1400, 1.8);
+  ormRect(ORM_FELT, r.x, r.y, r.w, r.h);
+  // A fine gold line round the lot.
+  c.strokeStyle = GOLD;
+  c.lineWidth = 2;
+  c.strokeRect(r.x + 8, r.y + 8, r.w - 16, r.h - 12);
+  ormStroke(r.x + 8, r.y + 8, r.w - 16, r.h - 12, 2.5);
 }
 
 /** Paved plaza for landmarks. */
 function plaza(c: Ctx, r: Cell, tone = '#d2cec6') {
-  c.fillStyle = tone;
-  c.fillRect(r.x, r.y, r.w, r.h);
-  c.strokeStyle = 'rgba(120,112,100,0.35)';
-  c.lineWidth = 1.5;
-  for (let y = r.y + 26; y < r.y + r.h; y += 26) {
+  // Checkered marble, tinted toward the space's tone.
+  const t = 32;
+  for (let y = r.y; y < r.y + r.h; y += t) {
+    for (let x = r.x; x < r.x + r.w; x += t) {
+      const dark = (Math.floor((x - r.x) / t) + Math.floor((y - r.y) / t)) % 2 === 0;
+      c.fillStyle = dark ? '#1b1416' : tone;
+      c.fillRect(x, y, Math.min(t, r.x + r.w - x), Math.min(t, r.y + r.h - y));
+    }
+  }
+  c.strokeStyle = 'rgba(201,160,78,0.6)';
+  c.lineWidth = 1.2;
+  for (let y = r.y + t; y < r.y + r.h; y += t) {
     c.beginPath();
     c.moveTo(r.x, y);
     c.lineTo(r.x + r.w, y);
     c.stroke();
   }
-  for (let x = r.x + 26; x < r.x + r.w; x += 26) {
+  for (let x = r.x + t; x < r.x + r.w; x += t) {
     c.beginPath();
     c.moveTo(x, r.y);
     c.lineTo(x, r.y + r.h);
     c.stroke();
   }
+  ormRect(ORM_MARBLE, r.x, r.y, r.w, r.h);
 }
 
 /** Sidewalk pavers in a running bond, with a curb toward the lot. */
 function sidewalk(c: Ctx, r: Cell) {
-  noiseFill(c, r, '#dedbd4', ['#c4c0b7', '#ebe8e2'], 500, 1.6);
-  c.strokeStyle = 'rgba(140,132,120,0.45)';
+  noiseFill(c, r, '#2a2125', ['#3a2e33', '#1c1518', '#4a3a40'], 500, 2.2);
+  ormRect(ORM_MARBLE, r.x, r.y, r.w, r.h);
+  c.strokeStyle = 'rgba(201,160,78,0.28)';
   c.lineWidth = 1.4;
   const rows = Math.round(r.h / 24);
   for (let k = 0; k <= rows; k++) {
@@ -91,10 +127,11 @@ function sidewalk(c: Ctx, r: Cell) {
       c.stroke();
     }
   }
-  // The curb: a lit top edge and a shadowed face.
-  c.fillStyle = '#f2f0ea';
+  // A gold curb.
+  c.fillStyle = GOLD;
   c.fillRect(r.x, r.y, r.w, 5);
-  c.fillStyle = 'rgba(60,55,48,0.45)';
+  ormRect(ORM_GOLD, r.x, r.y, r.w, 5);
+  c.fillStyle = 'rgba(0,0,0,0.45)';
   c.fillRect(r.x, r.y + 5, r.w, 3);
 }
 
@@ -119,26 +156,35 @@ function sign(c: Ctx, r: Cell, name: string, note: string, color?: string) {
   const y = r.y + 7;
   const w = r.w - 18;
   const h = r.h - 15;
-  c.fillStyle = 'rgba(40,36,30,0.25)';
+  c.fillStyle = 'rgba(0,0,0,0.5)';
   c.fillRect(x + 2, y + 3, w, h);
-  c.fillStyle = '#fbfaf5';
+  c.fillStyle = IVORY;
   c.fillRect(x, y, w, h);
+  ormRect(ORM_CARD, x, y, w, h);
   let top = y + 10;
   if (color) {
     c.fillStyle = color;
-    c.fillRect(x, y, w, 15);
-    c.fillStyle = 'rgba(255,255,255,0.35)';
-    c.fillRect(x, y, w, 3);
-    top = y + 22;
+    c.fillRect(x, y, w, 22);
+    c.fillStyle = 'rgba(255,255,255,0.28)';
+    c.fillRect(x, y, w, 4);
+    c.fillStyle = GOLD;
+    c.fillRect(x, y + 22, w, 3);
+    ormRect(ORM_GOLD, x, y + 22, w, 3);
+    top = y + 30;
   }
-  c.strokeStyle = '#2a2f31';
-  c.lineWidth = 2;
-  c.strokeRect(x + 1, y + 1, w - 2, h - 2);
-  const maxW = w - 18;
+  // A double gold border.
+  c.strokeStyle = GOLD;
+  c.lineWidth = 4;
+  c.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  ormStroke(x + 2, y + 2, w - 4, h - 4, 4.5);
+  c.lineWidth = 1.5;
+  c.strokeRect(x + 8, y + 8, w - 16, h - 16);
+  ormStroke(x + 8, y + 8, w - 16, h - 16, 2);
+  const maxW = w - 22;
   c.fillStyle = INK;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  let size = 36;
+  let size = 40;
   c.font = `700 ${size}px ${DISPLAY}`;
   let lines = wrap(c, name, maxW);
   while ((lines.length > 2 || lines.some((l) => c.measureText(l).width > maxW)) && size > 15) {
@@ -149,8 +195,8 @@ function sign(c: Ctx, r: Cell, name: string, note: string, color?: string) {
   const noteY = y + h - 19;
   const nameMid = (top + noteY - 14) / 2;
   lines.forEach((l, k) => c.fillText(l, r.x + r.w / 2, nameMid + (k - (lines.length - 1) / 2) * size * 1.02));
-  c.font = `800 ${note.length > 9 ? 19 : 28}px ${FONT}`;
-  c.fillStyle = '#3d4446';
+  c.font = `800 ${note.length > 9 ? 20 : 31}px ${FONT}`;
+  c.fillStyle = '#8a1c22';
   c.fillText(note, r.x + r.w / 2, noteY);
 }
 
@@ -493,14 +539,19 @@ function drawTile(c: Ctx, i: number) {
   const lotCell: Cell = { x: r.x, y: r.y, w: r.w, h: lotH };
   const walkCell: Cell = { x: r.x, y: r.y + lotH, w: r.w, h: walkH };
   const signCell: Cell = { x: r.x, y: r.y + lotH + walkH, w: r.w, h: r.h - lotH - walkH };
-  c.fillStyle = '#cfcbc3';
+  c.fillStyle = PAPER_B;
   c.fillRect(r.x, r.y, r.w, r.h);
+  ormRect(ORM_MARBLE, r.x, r.y, r.w, r.h);
 
   if (sp.kind === 'property') {
     lot(c, lotCell);
-    // The industry's colour as a painted strip along the back of the lot.
+    // The industry's colour as a lacquered band along the back of the lot, edged in gold.
     c.fillStyle = GROUPS[sp.group!].color;
-    c.fillRect(r.x, r.y, r.w, 9);
+    c.fillRect(r.x, r.y, r.w, 14);
+    c.fillStyle = GOLD;
+    c.fillRect(r.x, r.y + 14, r.w, 3);
+    ormRect(ORM_CARD, r.x, r.y, r.w, 14);
+    ormRect(ORM_GOLD, r.x, r.y + 14, r.w, 3);
   } else if (sp.kind === 'park') {
     lot(c, lotCell);
   } else {
@@ -538,11 +589,23 @@ export function buildAtlas(scale = 1): CanvasTexture {
   c.scale(scale, scale);
   c.fillStyle = PAPER_B;
   c.fillRect(0, 0, ATLAS, ATLAS);
+  // The roughness and metalness canvas, at half the resolution (sheen does not need the fine print).
+  const ormCanvas = document.createElement('canvas');
+  ormCanvas.width = ATLAS * scale * 0.5;
+  ormCanvas.height = ATLAS * scale * 0.5;
+  orm = ormCanvas.getContext('2d')!;
+  orm.scale(scale * 0.5, scale * 0.5);
+  orm.fillStyle = ORM_MARBLE;
+  orm.fillRect(0, 0, ATLAS, ATLAS);
   for (let i = 0; i < 36; i++) drawTile(c, i);
+  orm = null;
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = 8;
   tex.minFilter = LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
+  const ormTex = new CanvasTexture(ormCanvas);
+  ormTex.anisotropy = 8;
+  tex.userData.orm = ormTex;
   return tex;
 }

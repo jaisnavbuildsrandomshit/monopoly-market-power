@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { INNER } from './layout';
 
-// The middle of the board: a paved town square (the dice land here, so it is flat) with a compass-rose
-// inlay, ringed by grass, gravel paths and a row of trees.
+// The middle of the board: a black marble square framed in gold (the dice land here, so it is flat),
+// with a roulette-ring medallion and the name in gold, set in lawns of green felt with marble paths.
 
 const SQUARE = 6.9;
 
@@ -19,72 +19,112 @@ function squareTexture(): CanvasTexture {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-  // Grass.
-  g.fillStyle = '#6aa64b';
+  // Lawns of deep green felt.
+  g.fillStyle = '#0f3a2a';
   g.fillRect(0, 0, S, S);
-  const greens = ['#5b9741', '#7cb85a', '#4f8b39', '#8fc66a'];
-  for (let n = 0; n < 26000; n++) {
-    g.fillStyle = greens[n % 4];
-    g.globalAlpha = 0.25 + rnd() * 0.35;
-    g.fillRect(rnd() * S, rnd() * S, 2 + rnd() * 3, 2 + rnd() * 3);
+  for (let n = 0; n < 30000; n++) {
+    g.fillStyle = rnd() < 0.5 ? 'rgba(0,20,12,0.35)' : 'rgba(60,140,100,0.12)';
+    g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2.5, 1);
   }
-  g.globalAlpha = 1;
   const mid = S / 2;
   const sq = SQUARE * k;
-  // Gravel paths from the square to the kerb on each side.
-  g.fillStyle = '#cbbfa6';
+  // Gold-edged paths of cream marble from the medallion to each side.
   const pw = 0.9 * k;
+  g.fillStyle = '#e9dfca';
   g.fillRect(mid - pw / 2, 0, pw, S);
   g.fillRect(0, mid - pw / 2, S, pw);
-  for (let n = 0; n < 9000; n++) {
-    const along = rnd() * S;
-    const across = (rnd() - 0.5) * pw;
-    g.fillStyle = rnd() < 0.5 ? '#b3a68b' : '#ddd3bd';
-    g.globalAlpha = 0.5;
-    if (n % 2) g.fillRect(mid + across, along, 2, 2);
-    else g.fillRect(along, mid + across, 2, 2);
+  g.fillStyle = '#c9a04e';
+  for (const off of [-pw / 2, pw / 2 - 4]) {
+    g.fillRect(mid + off, 0, 4, S);
+    g.fillRect(0, mid + off, S, 4);
   }
-  g.globalAlpha = 1;
-  // The paved square: flagstones with a darker border.
-  g.fillStyle = '#9c9488';
+  // The square: black marble with white veining inside a gold frame.
+  g.fillStyle = '#c9a04e';
   g.fillRect(mid - sq, mid - sq, sq * 2, sq * 2);
-  const inner = sq - 0.28 * k;
-  const stone = 0.92 * k;
-  for (let y = mid - inner; y < mid + inner; y += stone) {
-    for (let x = mid - inner; x < mid + inner; x += stone) {
-      const t = 186 + Math.round(rnd() * 22);
-      g.fillStyle = `rgb(${t},${t - 6},${t - 16})`;
-      g.fillRect(x + 1.5, y + 1.5, Math.min(stone, mid + inner - x) - 3, Math.min(stone, mid + inner - y) - 3);
+  g.fillStyle = '#141012';
+  g.fillRect(mid - sq + 10, mid - sq + 10, sq * 2 - 20, sq * 2 - 20);
+  g.strokeStyle = 'rgba(255,255,255,0.08)';
+  for (let n = 0; n < 40; n++) {
+    g.lineWidth = 1 + rnd() * 2.5;
+    g.beginPath();
+    let x = mid - sq + rnd() * sq * 2;
+    let y = mid - sq + rnd() * sq * 2;
+    g.moveTo(x, y);
+    for (let j = 0; j < 8; j++) {
+      x += (rnd() - 0.3) * 120;
+      y += (rnd() - 0.5) * 120;
+      g.lineTo(x, y);
     }
+    g.stroke();
   }
-  // Compass rose.
+  // The medallion: a roulette ring of red and black pockets round a gold rose, the name in gold.
   g.save();
   g.translate(mid, mid);
-  g.fillStyle = '#b9b1a3';
+  const R = 3.05 * k;
+  g.fillStyle = '#c9a04e';
   g.beginPath();
-  g.arc(0, 0, 2.2 * k, 0, Math.PI * 2);
+  g.arc(0, 0, R + 18, 0, Math.PI * 2);
   g.fill();
-  g.strokeStyle = '#7d7466';
-  g.lineWidth = 6;
+  const n = 36;
+  for (let i = 0; i < n; i++) {
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.arc(0, 0, R, (i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2);
+    g.closePath();
+    g.fillStyle = i % 2 ? '#a3121e' : '#151012';
+    g.fill();
+  }
+  g.strokeStyle = '#c9a04e';
+  g.lineWidth = 4;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(Math.cos(a) * R * 0.72, Math.sin(a) * R * 0.72);
+    g.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+    g.stroke();
+  }
+  g.fillStyle = '#0e2c20';
   g.beginPath();
-  g.arc(0, 0, 2.05 * k, 0, Math.PI * 2);
+  g.arc(0, 0, R * 0.72, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#c9a04e';
+  g.lineWidth = 8;
   g.stroke();
+  // The name round the inside of the ring.
+  g.fillStyle = '#e6c272';
+  g.font = `800 ${Math.round(0.36 * k)}px "Bricolage Grotesque", system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const text = 'MARKET POWER  \u2605  HIGH ROLLERS  \u2605  ';
+  const r2 = R * 0.6;
+  let a = -Math.PI / 2 - 0.9;
+  for (const ch of text) {
+    const w = g.measureText(ch).width;
+    const da = (w + 6) / r2;
+    g.save();
+    g.rotate(a + da / 2);
+    g.translate(0, -r2);
+    g.fillText(ch, 0, 0);
+    g.restore();
+    a += da;
+  }
+  // A gold compass rose at the heart.
   for (let p = 0; p < 8; p++) {
     const long = p % 2 === 0;
-    const r = (long ? 1.95 : 1.25) * k;
+    const r = (long ? 1.05 : 0.7) * k;
     g.rotate(Math.PI / 4);
-    g.fillStyle = p % 2 ? '#e8e2d6' : '#6f665a';
+    g.fillStyle = p % 2 ? '#f4dc96' : '#b58a36';
     g.beginPath();
     g.moveTo(0, -r);
-    g.lineTo(0.26 * k, 0);
-    g.lineTo(0, 0.2 * k);
-    g.lineTo(-0.26 * k, 0);
+    g.lineTo(0.18 * k, 0);
+    g.lineTo(0, 0.14 * k);
+    g.lineTo(-0.18 * k, 0);
     g.closePath();
     g.fill();
   }
-  g.fillStyle = '#d4a84f';
+  g.fillStyle = '#f4dc96';
   g.beginPath();
-  g.arc(0, 0, 0.22 * k, 0, Math.PI * 2);
+  g.arc(0, 0, 0.16 * k, 0, Math.PI * 2);
   g.fill();
   g.restore();
   const t = new CanvasTexture(c);
@@ -99,7 +139,7 @@ export function Park() {
   return (
     <mesh rotation-x={-Math.PI / 2} position={[0, 0.035, 0]} receiveShadow>
       <planeGeometry args={[INNER * 2 - 0.3, INNER * 2 - 0.3]} />
-      <meshStandardMaterial map={tex} roughness={0.92} />
+      <meshStandardMaterial map={tex} roughness={0.6} envMapIntensity={1.2} />
     </mesh>
   );
 }
