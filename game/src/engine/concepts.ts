@@ -209,6 +209,12 @@ export const CONCEPTS: Record<string, ConceptDef> = {
     inGame: 'Payday market dividends are economic profit: zero in open markets, positive with market power.',
     graph: 'none',
   },
+  'expected-value': {
+    title: 'Expected value',
+    body: 'The expected value of a gamble is the average result if you could repeat it many times: each outcome times its chance, added up. A fair bet has an expected value of zero; a bet with a house edge has a negative one.',
+    inGame: 'Every side bet loses about 17 cents per dollar on average, so the Public Fund grows. People still bet because the thrill of a win feels bigger than the small, steady loss.',
+    graph: 'none',
+  },
   tariffs: {
     title: 'Tariffs',
     body: 'A tariff is a tax on imports. It shields domestic producers, raises prices for consumers and creates deadweight loss.',
