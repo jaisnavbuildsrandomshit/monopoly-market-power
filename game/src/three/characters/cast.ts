@@ -53,7 +53,7 @@ export interface CastMember {
 
 export const CAST: Record<TokenKind, CastMember> = {
   rocket: { id: 'jet', token: 'rocket', name: 'Jet Moonshot', title: 'the over-caffeinated crypto kid', voice: { f0: 235, wave: 'square', rate: 9.5, vibrato: 0.02, bright: 1.15 }, gags: ['phone', 'watch', 'legs'], scale: 1, lean: 0.16 },
-  diamond: { id: 'vivienne', token: 'diamond', name: 'Vivienne Von Carat', title: 'the melodramatic diva', voice: { f0: 310, wave: 'triangle', rate: 6, vibrato: 0.05, bright: 1.1 }, gags: ['olive', 'brow', 'fan'], scale: 1, lean: 0.06 },
+  diamond: { id: 'vivienne', token: 'diamond', name: 'Vivienne Von Carat', title: 'the femme fatale of the card room', voice: { f0: 255, wave: 'triangle', rate: 5, vibrato: 0.06, bright: 1.05 }, gags: ['olive', 'wink', 'kiss', 'hairflip', 'fan'], scale: 1, lean: 0.04 },
   bars: { id: 'lou', token: 'bars', name: 'Big Lou Bullion', title: 'the gold magnate', voice: { f0: 92, wave: 'sawtooth', rate: 6.5, vibrato: 0.03, bright: 0.8 }, gags: ['cigar', 'laugh', 'slam'], scale: 1.08, lean: 0.1 },
   gear: { id: 'ida', token: 'gear', name: 'Professor Ida Sprocket', title: 'the mad inventor', voice: { f0: 265, wave: 'sawtooth', rate: 10, vibrato: 0.03, bright: 1.25 }, gags: ['calculate', 'scribble', 'goggles'], scale: 0.98, lean: 0.2 },
   piggy: { id: 'agatha', token: 'piggy', name: 'Dame Agatha Pennywhistle', title: 'the tiny thrifty dowager', voice: { f0: 345, wave: 'triangle', rate: 7, vibrato: 0.09, bright: 1.05 }, gags: ['doze', 'bite', 'lorgnette'], scale: 0.82, lean: 0.12 },
@@ -201,6 +201,127 @@ const irisTexture = (color: string) =>
     }),
   );
 
+/** Painted complexion for the skull: blush, shadow round the eyes, freckles, laugh lines, a beauty mark. */
+export interface Complexion {
+  blush: string;
+  blushAmt: number;
+  /** Shadow under the eyes (0..1). */
+  under?: number;
+  freckles?: boolean;
+  wrinkles?: boolean;
+  mole?: boolean;
+  /** Rouge circles, as an old dowager paints them. */
+  rouge?: boolean;
+}
+
+/**
+ * The face map is an equirectangular paint over the head sphere: the front of the face (−z) sits at
+ * u = 0.75, the eye line a little above the middle.
+ */
+const faceTexture = (skin: string, c: Complexion) =>
+  once('face' + skin + JSON.stringify(c), () =>
+    tex(512, 256, (g) => {
+      const base = new Color(skin);
+      g.fillStyle = skin;
+      g.fillRect(0, 0, 512, 256);
+      const cx = 384;
+      // Soft modelling: a touch darker toward the temples and the back of the head.
+      const side = g.createLinearGradient(cx - 190, 0, cx, 0);
+      side.addColorStop(0, 'rgba(60,20,20,0.16)');
+      side.addColorStop(1, 'rgba(60,20,20,0)');
+      g.fillStyle = side;
+      g.fillRect(cx - 190, 0, 190, 256);
+      const side2 = g.createLinearGradient(cx, 0, cx + 128, 0);
+      side2.addColorStop(0, 'rgba(60,20,20,0)');
+      side2.addColorStop(1, 'rgba(60,20,20,0.16)');
+      g.fillStyle = side2;
+      g.fillRect(cx, 0, 128, 256);
+      const blob = (x: number, y: number, rx: number, ry: number, color: string, a: number) => {
+        const gr = g.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry));
+        const col = new Color(color);
+        const rgb = `${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)}`;
+        gr.addColorStop(0, `rgba(${rgb},${a})`);
+        gr.addColorStop(1, `rgba(${rgb},0)`);
+        g.save();
+        g.translate(x, y);
+        g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry));
+        g.translate(-x, -y);
+        g.fillStyle = gr;
+        g.fillRect(x - Math.max(rx, ry), y - Math.max(rx, ry), Math.max(rx, ry) * 2, Math.max(rx, ry) * 2);
+        g.restore();
+      };
+      // Cheeks and the tip of the nose catch colour.
+      for (const sx of [-1, 1]) blob(cx + sx * 46, 146, 30, 22, c.blush, c.blushAmt);
+      blob(cx, 140, 16, 14, c.blush, c.blushAmt * 0.5);
+      if (c.rouge) for (const sx of [-1, 1]) blob(cx + sx * 46, 146, 16, 14, '#e0406a', 0.75);
+      if (c.under) for (const sx of [-1, 1]) blob(cx + sx * 30, 130, 22, 8, '#5a3048', c.under);
+      if (c.freckles) {
+        for (let k = 0; k < 140; k++) {
+          const a = rand() * Math.PI * 2;
+          const r = Math.sqrt(rand());
+          g.fillStyle = `rgba(150,70,35,${0.25 + rand() * 0.35})`;
+          g.beginPath();
+          g.arc(cx + Math.cos(a) * r * 70, 140 + Math.sin(a) * r * 22, 0.9 + rand() * 1.4, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      if (c.wrinkles) {
+        g.strokeStyle = 'rgba(110,60,55,0.35)';
+        g.lineWidth = 1.6;
+        for (let k = 0; k < 3; k++) {
+          g.beginPath();
+          g.moveTo(cx - 40, 92 + k * 7);
+          g.quadraticCurveTo(cx, 86 + k * 7, cx + 40, 92 + k * 7);
+          g.stroke();
+        }
+        for (const sx of [-1, 1]) {
+          g.beginPath();
+          g.moveTo(cx + sx * 24, 146);
+          g.quadraticCurveTo(cx + sx * 32, 160, cx + sx * 24, 172);
+          g.stroke();
+          for (let k = 0; k < 3; k++) {
+            g.beginPath();
+            g.moveTo(cx + sx * 58, 120 + k * 5);
+            g.lineTo(cx + sx * 68, 116 + k * 7);
+            g.stroke();
+          }
+        }
+      }
+      if (c.mole) {
+        g.fillStyle = '#2a1410';
+        g.beginPath();
+        g.arc(cx + 22, 160, 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+      // Fine skin grain.
+      for (let k = 0; k < 2500; k++) {
+        g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.04)' : `rgba(${Math.round(base.r * 120)},40,40,0.05)`;
+        g.fillRect(rand() * 512, rand() * 256, 1.2, 1.2);
+      }
+    }),
+  );
+
+/** Five o'clock shadow: dark stubble speckled over skin. */
+const stubbleTexture = (skin: string) =>
+  once('stubble' + skin, () =>
+    tex(
+      128,
+      128,
+      (g) => {
+        g.fillStyle = skin;
+        g.fillRect(0, 0, 128, 128);
+        g.fillStyle = 'rgba(40,30,28,0.22)';
+        g.fillRect(0, 0, 128, 128);
+        for (let k = 0; k < 2200; k++) {
+          g.fillStyle = `rgba(25,18,15,${0.25 + rand() * 0.4})`;
+          g.fillRect(rand() * 128, rand() * 128, 1, 1);
+        }
+      },
+      true,
+      [3, 2],
+    ),
+  );
+
 // ---------------------------------------------------------------------------
 // Shapes.
 // ---------------------------------------------------------------------------
@@ -268,6 +389,20 @@ interface Body {
   trousers: string;
   shoes: string;
   lips: string;
+  /** Waist width relative to the shoulders (an hourglass is narrow). */
+  waist?: number;
+  /** Arm thickness multiplier (slender arms below 1). */
+  armR?: number;
+  /** A gown: no shirt, tie or pocket square; bare shoulders and arms. */
+  dress?: boolean;
+  bareArms?: boolean;
+  bareShoulders?: boolean;
+  complexion?: Complexion;
+  /** Eyelid colour (eyeshadow); defaults to a shade darker than the skin. */
+  lidColor?: string;
+  /** Brow thickness relative to the eye. */
+  browR?: number;
+  stubble?: boolean;
 }
 
 const DEFAULT_BODY: Body = {
@@ -336,31 +471,61 @@ function buildBody(skin: string, hair: string, eyeColor: string, over: Partial<B
 
   // --- Body: hips, belly, chest, shirt front, collar and an accent in the player's colour.
   b.add(hips, ball(), m.cloth, { s: [body.shoulder * 0.82, 6, 7.5], p: [0, 1, 0.5], c: body.trousers });
-  b.add(spine, ball(), jacketMat, { s: [body.shoulder * 0.86, 8, 7.2 + body.belly * 6], p: [0, 3, -body.belly * 3.5], c: body.jacket });
+  b.add(spine, ball(), jacketMat, { s: [body.shoulder * (body.waist ?? 0.86), 8, 7.2 + body.belly * 6], p: [0, 3, -body.belly * 3.5], c: body.jacket });
   const [cw, ch, cd] = body.chest;
   b.add(chest, ball(), jacketMat, { s: [cw, ch, cd], p: [0, 4.5, 0.4], c: body.jacket });
-  // The shirt shows in a narrow V between the lapels, with a tie in the player's colour down it.
-  b.add(chest, ball(), m.cloth, { s: [cw * 0.2, ch * 0.42, 0.5], p: [0, 7.6, -cd + 0.75], r: [-0.12, 0, 0], c: body.shirt });
-  b.add(chest, ball(), m.gloss, { s: [0.55, ch * 0.3, 0.3], p: [0, 6.6, -cd + 0.45], r: [-0.12, 0, 0], c: accent });
-  b.add(chest, ball(), m.gloss, { s: [1.3, 0.8, 0.8], p: [-cw * 0.55, 8, -cd * 0.8], r: [0, 0.3, 0], c: accent }); // pocket square
-  b.add(chest, cyl(hr * 0.42 + 0.5, hr * 0.42 + 0.9, 1.6, 20), m.cloth, { p: [0, 10.4, -0.3], c: body.shirt }); // collar
+  if (!body.dress) {
+    // The shirt shows in a narrow V between the lapels, with a tie in the player's colour down it.
+    b.add(chest, ball(), m.cloth, { s: [cw * 0.2, ch * 0.42, 0.5], p: [0, 7.6, -cd + 0.75], r: [-0.12, 0, 0], c: body.shirt });
+    b.add(chest, ball(), m.gloss, { s: [0.55, ch * 0.3, 0.3], p: [0, 6.6, -cd + 0.45], r: [-0.12, 0, 0], c: accent });
+    b.add(chest, ball(), m.gloss, { s: [1.3, 0.8, 0.8], p: [-cw * 0.55, 8, -cd * 0.8], r: [0, 0.3, 0], c: accent }); // pocket square
+  }
+  if (!body.dress) b.add(chest, cyl(hr * 0.42 + 0.5, hr * 0.42 + 0.9, 1.6, 20), m.cloth, { p: [0, 10.4, -0.3], c: body.shirt }); // collar
   b.add(neck, cyl(hr * 0.36, hr * 0.42, body.neck + 2, 16), m.skin, { p: [0, body.neck / 2, 0] });
   // Shoulders.
   const shL = b.bone('shoulderL', chest, -body.shoulder, 8, 0.2);
   const shR = b.bone('shoulderR', chest, body.shoulder, 8, 0.2);
-  b.add(shL, ball(), jacketMat, { s: [4.4, 4, 4.6], c: body.jacket });
-  b.add(shR, ball(), jacketMat, { s: [4.4, 4, 4.6], c: body.jacket });
+  const shoulderMat = body.bareShoulders ? m.skin : jacketMat;
+  const ar = body.armR ?? 1;
+  b.add(shL, ball(), shoulderMat, { s: body.bareShoulders ? [2.5 * ar + 0.4, 2.3 * ar + 0.4, 2.6 * ar + 0.4] : [4.4, 4, 4.6], c: body.jacket });
+  b.add(shR, ball(), shoulderMat, { s: body.bareShoulders ? [2.5 * ar + 0.4, 2.3 * ar + 0.4, 2.6 * ar + 0.4] : [4.4, 4, 4.6], c: body.jacket });
 
   // --- Head: skull, cheeks and chin, nose, ears.
-  b.add(head, ball(40), m.skin, { s: [hr * sx, hr * sy, hr * sz], p: [hc.x, hc.y, hc.z] });
-  b.add(head, ball(28), m.skin, { s: [hr * sx * 0.78, hr * sy * 0.55, hr * sz * 0.8], p: [0, hc.y - hr * 0.42, hc.z - hr * 0.12] });
+  // The skull carries the painted complexion; the jaw can carry stubble.
+  const complexion = body.complexion ?? { blush: '#e8806a', blushAmt: 0.22, under: 0.06 };
+  const faceMat = m.skin.clone();
+  faceMat.map = faceTexture('#' + m.skin.color.getHexString(), complexion);
+  faceMat.color.set('#ffffff');
+  extraMats.push(faceMat);
+  b.add(head, ball(48), faceMat, { s: [hr * sx, hr * sy, hr * sz], p: [hc.x, hc.y, hc.z] });
+  let jawMat: Material = m.skin;
+  if (body.stubble) {
+    const st = m.skin.clone();
+    st.map = stubbleTexture('#' + m.skin.color.getHexString());
+    st.color.set('#ffffff');
+    extraMats.push(st);
+    jawMat = st;
+  }
+  b.add(head, ball(28), jawMat, { s: [hr * sx * 0.78, hr * sy * 0.55, hr * sz * 0.8], p: [0, hc.y - hr * 0.42, hc.z - hr * 0.12] });
   const ns = body.nose.s;
   b.add(head, ball(24), m.skin, { s: [body.nose.r * ns[0], body.nose.r * ns[1], body.nose.r * ns[2]], p: [0, hc.y + body.nose.y, face - body.nose.r * ns[2] * 0.55], c: body.nose.color });
+  // Nostrils.
+  for (const side of [-1, 1]) {
+    b.add(head, ball(10), m.dark, { s: [body.nose.r * 0.22, body.nose.r * 0.14, body.nose.r * 0.2], p: [side * body.nose.r * 0.32, hc.y + body.nose.y - body.nose.r * ns[1] * 0.72, face - body.nose.r * ns[2] * 0.9], c: '#2a1210' });
+  }
   for (const side of [-1, 1]) {
     b.add(head, ball(20), m.skin, { s: [body.ears * 0.55, body.ears, body.ears * 0.9], p: [side * hr * sx * 0.98, hc.y - 0.2, hc.z + 0.6], r: [0, side * 0.3, 0] });
   }
 
   // --- Eyes: eyeball (with the iris painted on), a pupil that can shrink in shock, a glint, lids, brows.
+  const lidMat = m.skin.clone();
+  if (body.lidColor) {
+    lidMat.color.set(body.lidColor);
+    lidMat.sheen = 1;
+    lidMat.sheenColor = new Color('#ffd0f0');
+    lidMat.roughness = 0.35;
+  } else lidMat.color.multiplyScalar(0.9);
+  extraMats.push(lidMat);
   const eyeY = hc.y + hr * 0.12;
   const eyeZ = face + body.eyeR * 0.75;
   const eyes: Object3D[] = [];
@@ -375,9 +540,9 @@ function buildBody(skin: string, hair: string, eyeColor: string, over: Partial<B
     b.add(pupil, ball(16), m.dark, { s: [body.eyeR * 0.36, body.eyeR * 0.36, body.eyeR * 0.12], c: '#050305' });
     b.add(pupil, ball(10), m.glint, { s: body.eyeR * 0.11, p: [body.eyeR * 0.14, body.eyeR * 0.16, -body.eyeR * 0.08] });
     const lid = b.bone(`lid${name}`, head, side * body.eyeX, eyeY, eyeZ);
-    b.add(lid, new SphereGeometry(body.eyeR * 1.1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), m.skin, {});
+    b.add(lid, new SphereGeometry(body.eyeR * 1.1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), lidMat, {});
     const brow = b.bone(`brow${name}`, head, side * body.eyeX, eyeY + body.eyeR * 1.55, face + 0.35);
-    b.add(brow, capsule(body.eyeR * 0.3, body.eyeR * 1.5), m.hair, { r: [0, 0, Math.PI / 2] });
+    b.add(brow, capsule(body.eyeR * (body.browR ?? 0.3), body.eyeR * 1.5), m.hair, { r: [0, 0, Math.PI / 2] });
   }
 
   // --- Mouth: the dark open mouth, the lips' smile line and teeth for grins and grimaces.
@@ -408,10 +573,11 @@ function buildBody(skin: string, hair: string, eyeColor: string, over: Partial<B
     ['R', 1, shR],
   ] as const) {
     const arm = b.bone(`arm${name}`, sh, 0, 0, 0);
-    b.add(arm, capsule(2.5, body.l1 - 2), jacketMat, { p: [0, -body.l1 / 2, 0], c: body.sleeve ?? body.jacket });
+    if (body.bareArms) b.add(arm, capsule(2.05 * ar, body.l1 - 2), m.skin, { p: [0, -body.l1 / 2, 0] });
+    else b.add(arm, capsule(2.5 * ar, body.l1 - 2), jacketMat, { p: [0, -body.l1 / 2, 0], c: body.sleeve ?? body.jacket });
     const fore = b.bone(`fore${name}`, arm, 0, -body.l1, 0);
     const foreMat = body.forearm === 'skin' ? m.skin : body.forearm === 'glove' ? handMat : body.forearm === 'shirt' ? m.cloth : jacketMat;
-    b.add(fore, capsule(2.1, body.l2 - 2), foreMat, { p: [0, -body.l2 / 2, 0], c: body.forearm === 'shirt' ? body.shirt : body.sleeve ?? body.jacket });
+    b.add(fore, capsule(2.1 * ar, body.l2 - 2), foreMat, { p: [0, -body.l2 / 2, 0], c: body.forearm === 'shirt' ? body.shirt : body.sleeve ?? body.jacket });
     if (body.forearm === 'sleeve') b.add(fore, cyl(2.05, 2.05, 1.2, 16), m.cloth, { p: [0, -body.l2 + 0.9, 0], c: body.shirt });
     const hand = b.bone(`hand${name}`, fore, 0, -body.l2, 0);
     const hs = body.hand;
@@ -500,7 +666,7 @@ function finish(x: Built, jiggleBones: Jiggle[]): Rig {
 // ---------------------------------------------------------------------------
 
 function jet(accent: string): Rig {
-  const x = buildBody('#8d5a3b', '#f2d77a', '#3b2414', { hr: 7.6, head: [0.95, 1.05, 0.95], eyeR: 1.75, eyeX: 2.45, nose: { r: 1.05, s: [1, 0.9, 1], y: -0.5 }, shoulder: 8.6, chest: [8.6, 9, 6], belly: 0, l1: 12.5, l2: 12, jacket: '#f2f0ea', shirt: '#2df5a8', trousers: '#2b2f3a', shoes: '#f5f5f5', lips: '#7a3b33' }, accent);
+  const x = buildBody('#8d5a3b', '#f2d77a', '#3b2414', { hr: 7.6, head: [0.95, 1.05, 0.95], eyeR: 1.75, eyeX: 2.45, nose: { r: 1.05, s: [1, 0.9, 1], y: -0.5 }, shoulder: 8.6, chest: [8.6, 9, 6], belly: 0, l1: 12.5, l2: 12, jacket: '#f2f0ea', shirt: '#2df5a8', trousers: '#2b2f3a', shoes: '#f5f5f5', lips: '#7a3b33', complexion: { blush: '#b0503a', blushAmt: 0.2, under: 0.12 } }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // A bleached high-top fade: dark sides, a tall flat-topped block of blond on top.
@@ -535,34 +701,101 @@ function jet(accent: string): Rig {
 }
 
 function vivienne(accent: string): Rig {
-  const x = buildBody('#f1c9b0', '#0e0b10', '#2f7a4c', { hr: 6.8, head: [0.92, 1.08, 0.95], eyeR: 1.7, eyeX: 2.2, nose: { r: 0.6, s: [0.8, 0.9, 1.2], y: -0.3 }, shoulder: 8.2, chest: [8.4, 9.5, 6.5], belly: 0, l1: 12.5, l2: 12.5, hand: 0.9, jacket: '#0f8a55', jacketMat: 'sequin', forearm: 'glove', sleeve: '#f1c9b0', shirt: '#0f8a55', trousers: '#0b5c3a', shoes: '#111111', lips: '#d1132f' }, accent);
+  const x = buildBody('#f3cdb6', '#0b080d', '#3f8a5c', {
+    hr: 6.5,
+    head: [0.9, 1.08, 0.94],
+    eyeR: 1.75,
+    eyeX: 2.12,
+    nose: { r: 0.55, s: [0.75, 0.85, 1.15], y: -0.3 },
+    ears: 1.05,
+    shoulder: 7.0,
+    chest: [7.0, 8.8, 5.8],
+    belly: 0,
+    waist: 0.6,
+    armR: 0.68,
+    torso: 1.02,
+    neck: 3.5,
+    l1: 12.5,
+    l2: 12.5,
+    hand: 0.85,
+    jacket: '#0e8a55',
+    jacketMat: 'sequin',
+    forearm: 'glove',
+    dress: true,
+    bareArms: true,
+    bareShoulders: true,
+    shirt: '#0e8a55',
+    trousers: '#0c7247',
+    shoes: '#111111',
+    lips: '#d1132f',
+    lidColor: '#d39a9c',
+    browR: 0.18,
+    complexion: { blush: '#ec5f7d', blushAmt: 0.32, under: 0.05, mole: true },
+  }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
-  // A sharp black bob: a helmet of hair cut straight at the jaw, blunt bangs across the brow.
-  b.add(head, new SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), m.hair, { s: [6.9, 7.9, 7.1], p: [hc.x, hc.y + 0.6, hc.z + 0.3] });
-  // The bob falls to the jaw at the sides and back, open at the front (the gap faces −z).
-  b.add(head, new SphereGeometry(1, 40, 10, Math.PI * 1.9, Math.PI * 1.2, Math.PI * 0.5, Math.PI * 0.2), m.hair, { s: [7.05, 7.9, 7.25], p: [hc.x, hc.y + 0.6, hc.z + 0.3] });
-  b.add(head, rbox(10.4, 2.4, 2.2, 1), m.hair, { p: [0, hc.y + 4.3, face + 1.6] });
-  for (const side of [-1, 1]) b.add(head, rbox(2.2, 9, 8, 1), m.hair, { p: [side * 6.3, hc.y - 2.2, hc.z + 0.6] });
-  // Arms bare above the opera gloves: upper arms in skin.
-  for (const side of ['L', 'R'] as const) b.add(rig.bones[`arm${side}`], capsule(2.2, rig.l1 - 2), m.skin, { p: [0, -rig.l1 / 2, 0] });
-  // Diamond drop earrings and long lashes (they flap when she blinks).
+  const chest = rig.bones.chest;
+  // A glossy black bob with a deep side part: a cap to the ears, the bob falling to the jaw at the sides
+  // and back (open at the front), a side-swept fringe and one kiss curl on the forehead.
+  b.add(head, new SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), m.hair, { s: [6.75, 7.7, 6.9], p: [hc.x, hc.y + 0.55, hc.z + 0.3] });
+  b.add(head, new SphereGeometry(1, 40, 10, Math.PI * 1.9, Math.PI * 1.2, Math.PI * 0.5, Math.PI * 0.21), m.hair, { s: [6.9, 7.7, 7.1], p: [hc.x, hc.y + 0.55, hc.z + 0.3] });
+  b.add(head, tube([[-5.6, hc.y + 1.2, face + 2.6], [-4.2, hc.y + 4.2, face + 1.4], [-1.2, hc.y + 5.4, face + 1.5], [2.2, hc.y + 5.6, face + 2.2], [5, hc.y + 4.6, face + 3.4]], 1.25, 28), m.hair, {});
+  b.add(head, torus(0.9, 0.28, Math.PI * 1.6, 20), m.hair, { p: [1.6, hc.y + 3.0, face + 0.9], r: [0, 0, 0.6] });
+  for (const side of [-1, 1]) b.add(head, rbox(2, 8.6, 7.6, 1), m.hair, { p: [side * 6.1, hc.y - 2.1, hc.z + 0.7] });
+  // Chandelier earrings that swing, and a velvet choker with a diamond.
   const diamond = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0, metalness: 0.2, iridescence: 1, envMapIntensity: 4, clearcoat: 1 });
   x.extraMats.push(diamond);
+  const drops: Object3D[] = [];
   for (const side of [-1, 1]) {
-    b.add(head, new OctahedronGeometry(0.9, 0), diamond, { s: [0.8, 1.4, 0.8], p: [side * 6.5, hc.y - 3.4, hc.z + 0.6] });
-    for (let k = 0; k < 3; k++) b.add(rig.bones[side < 0 ? 'lidL' : 'lidR'], new BoxGeometry(0.16, 1.6, 0.1), m.dark, { p: [(k - 1) * 0.8 + side * 0.3, 1.45, -1.25], r: [-0.9, 0, (k - 1) * -0.35 - side * 0.25], c: '#050505' });
+    const drop = new Object3D();
+    drop.position.set(side * 6.1, hc.y - 2.6, hc.z + 0.6);
+    head.add(drop);
+    b.add(drop, new OctahedronGeometry(0.55, 0), diamond, { s: [0.8, 1.2, 0.8], p: [0, -0.6, 0] });
+    b.add(drop, new OctahedronGeometry(0.75, 0), diamond, { s: [0.8, 1.5, 0.8], p: [0, -2.2, 0] });
+    drops.push(drop);
+    // Long lashes on the lids (they flap when she blinks or winks).
+    for (let k = 0; k < 5; k++) b.add(rig.bones[side < 0 ? 'lidL' : 'lidR'], new BoxGeometry(0.14, 1.7, 0.08), m.dark, { p: [(k - 2) * 0.55 + side * 0.35, 1.55, -1.3], r: [-0.95, 0, (k - 2) * -0.22 - side * 0.3], c: '#050505' });
   }
-  // Red lips, fuller.
-  b.add(rig.bones.smile, torus(2.0, 0.55, Math.PI, 24), m.gloss, { r: [0, 0, Math.PI], c: '#d1132f' });
-  // Bare shoulders and a sweetheart neckline: skin over the top of the chest.
-  b.add(rig.bones.chest, ball(), m.skin, { s: [7.4, 4, 5.4], p: [0, 9.2, 0] });
-  // Her martini, with an absurd number of olives (on the table: see the place props).
-  return finish(x, [makeJiggle(rig.bones.browL, 0.4, 140, 10, 0.2)]);
+  b.add(rig.bones.neck, torus(2.5, 0.42, Math.PI * 2, 32), m.cloth, { r: [Math.PI / 2, 0, 0], p: [0, 1.4, 0], c: '#120a10' });
+  b.add(rig.bones.neck, new OctahedronGeometry(0.7, 0), diamond, { s: [0.9, 1.3, 0.9], p: [0, 0.4, -2.6] });
+  // Full red lips.
+  b.add(rig.bones.smile, torus(1.9, 0.62, Math.PI, 24), m.gloss, { r: [0, 0, Math.PI], c: '#d1132f' });
+  // A strapless sequin gown: bare shoulders and décolletage, a sweetheart bodice and a nipped waist.
+  b.add(chest, ball(), m.skin, { s: [5.7, 4.3, 4.7], p: [0, 9.3, 0.3] });
+  // Winged eyeliner at the outer corners.
+  for (const side of [-1, 1]) b.add(head, rbox(1.7, 0.22, 0.2, 0.08), m.dark, { p: [side * (2.12 + 1.75 * 0.95), hc.y + 6.5 * 0.12 + 0.55, face + 1.05], r: [0, -side * 0.5, side * 0.35], c: '#070507' });
+  for (const side of [-1, 1]) b.add(chest, ball(), x.extraMats.find((mm) => (mm as MeshPhysicalMaterial).normalMap) ?? m.cloth, { s: [3.4, 3.2, 2.9], p: [side * 2.6, 6.3, -3.4], c: '#0e8a55' });
+  // A pink feather boa round the shoulders: a fluffy rope of soft tufts.
+  const boa = new MeshPhysicalMaterial({ vertexColors: true, roughness: 1, sheen: 1, sheenRoughness: 0.3, sheenColor: new Color('#ffe0f0') });
+  x.extraMats.push(boa);
+  const path: [number, number, number][] = [
+    [-7.6, 3.6, -1.6],
+    [-7.2, 7.2, 0.2],
+    [-5.4, 9.5, 2.4],
+    [-2.6, 10.6, 3.6],
+    [0, 10.9, 4],
+    [2.6, 10.6, 3.6],
+    [5.4, 9.5, 2.4],
+    [7.2, 7.2, 0.2],
+    [7.6, 3.6, -1.6],
+  ];
+  for (let k = 0; k < path.length - 1; k++) {
+    for (let j = 0; j < 7; j++) {
+      const f = j / 7;
+      const a = path[k];
+      const c2 = path[k + 1];
+      const pt: [number, number, number] = [a[0] + (c2[0] - a[0]) * f + (rand() - 0.5) * 1.2, a[1] + (c2[1] - a[1]) * f + (rand() - 0.5) * 1.2, a[2] + (c2[2] - a[2]) * f + (rand() - 0.5) * 1.2];
+      b.add(chest, ball(10), boa, { s: 1 + rand() * 0.6, p: pt, c: rand() < 0.5 ? '#ff8fc4' : '#ffb3d6' });
+    }
+  }
+  // A diamond bracelet over each glove.
+  for (const side of ['L', 'R'] as const) b.add(rig.bones[`fore${side}`], torus(1.62, 0.28, Math.PI * 2, 24), diamond, { r: [Math.PI / 2, 0, 0], p: [0, -rig.l2 + 3.2, 0] });
+  // Her martini, with an absurd number of olives, waits on the table (see the place props).
+  return finish(x, [makeJiggle(drops[0], 1.4, 90, 5, 0.5), makeJiggle(drops[1], 1.4, 85, 5, 0.5), makeJiggle(rig.bones.browL, 0.4, 140, 10, 0.2)]);
 }
 
 function lou(accent: string): Rig {
-  const x = buildBody('#e6a988', '#20160f', '#3d2b1d', { hr: 5.2, head: [1.05, 0.95, 1], eyeR: 1.3, eyeX: 1.85, nose: { r: 1.5, s: [1, 0.85, 1.05], y: -0.5, color: '#e2957a' }, ears: 1.5, shoulder: 13.5, chest: [14, 12, 10], belly: 1, torso: 1.05, neck: 1.2, l1: 13.5, l2: 13, hand: 1.25, jacket: '#1d2a4a', jacketMat: 'pinstripe', shirt: '#8a1a2a', trousers: '#1d2a4a', shoes: '#2a1408', lips: '#8a4a42' }, accent);
+  const x = buildBody('#e6a988', '#20160f', '#3d2b1d', { hr: 5.2, head: [1.05, 0.95, 1], eyeR: 1.3, eyeX: 1.85, nose: { r: 1.5, s: [1, 0.85, 1.05], y: -0.5, color: '#e2957a' }, ears: 1.5, shoulder: 13.5, chest: [14, 12, 10], belly: 1, torso: 1.05, neck: 1.2, l1: 13.5, l2: 13, hand: 1.25, jacket: '#1d2a4a', jacketMat: 'pinstripe', shirt: '#8a1a2a', trousers: '#1d2a4a', shoes: '#2a1408', lips: '#8a4a42', stubble: true, complexion: { blush: '#d8453a', blushAmt: 0.45, under: 0.12 } }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // Dark pompadour with grey temples.
@@ -597,7 +830,7 @@ function lou(accent: string): Rig {
 const hr0 = (x: Built) => x.body.hr;
 
 function ida(accent: string): Rig {
-  const x = buildBody('#f5d3bd', '#c4501e', '#4c7fbf', { hr: 6.6, head: [1, 1.02, 0.95], eyeR: 1.8, eyeX: 2.3, nose: { r: 0.85, s: [0.8, 1, 1.4], y: -0.2 }, shoulder: 8.6, chest: [8.8, 9.6, 6.6], belly: 0, l1: 12.5, l2: 12, forearm: 'shirt', jacket: '#7a5a3a', jacketMat: 'tweed', sleeve: '#f2efe8', shirt: '#f2efe8', trousers: '#3a3326', shoes: '#4a2d18', lips: '#b0605a' }, accent);
+  const x = buildBody('#f5d3bd', '#c4501e', '#4c7fbf', { hr: 6.6, head: [1, 1.02, 0.95], eyeR: 1.8, eyeX: 2.3, nose: { r: 0.85, s: [0.8, 1, 1.4], y: -0.2 }, shoulder: 8.6, chest: [8.8, 9.6, 6.6], belly: 0, l1: 12.5, l2: 12, forearm: 'shirt', jacket: '#7a5a3a', jacketMat: 'tweed', sleeve: '#f2efe8', shirt: '#f2efe8', trousers: '#3a3326', shoes: '#4a2d18', lips: '#b0605a', complexion: { blush: '#f07a6a', blushAmt: 0.3, under: 0.06, freckles: true } }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // Wild copper hair: a cloud of curls, always faintly smoking.
@@ -627,7 +860,7 @@ function ida(accent: string): Rig {
 }
 
 function agatha(accent: string): Rig {
-  const x = buildBody('#f3d6c6', '#b9a6e8', '#5b6f8f', { hr: 6.2, head: [1, 1, 0.95], eyeR: 1.45, eyeX: 2.05, nose: { r: 0.95, s: [0.8, 1.2, 1.1], y: -0.5 }, ears: 1.2, shoulder: 7.6, chest: [8, 8.4, 6.4], belly: 0.3, torso: 0.86, neck: 1.6, l1: 11.5, l2: 11, hand: 0.85, jacket: '#5a3d6e', shirt: '#efe6f5', trousers: '#4a3258', shoes: '#2a1a2e', lips: '#9a4a6a' }, accent);
+  const x = buildBody('#f3d6c6', '#b9a6e8', '#5b6f8f', { hr: 6.2, head: [1, 1, 0.95], eyeR: 1.45, eyeX: 2.05, nose: { r: 0.95, s: [0.8, 1.2, 1.1], y: -0.5 }, ears: 1.2, shoulder: 7.6, chest: [8, 8.4, 6.4], belly: 0.3, torso: 0.86, neck: 1.6, l1: 11.5, l2: 11, hand: 0.85, jacket: '#5a3d6e', shirt: '#efe6f5', trousers: '#4a3258', shoes: '#2a1a2e', lips: '#9a4a6a', lidColor: '#8f7ab8', complexion: { blush: '#e8607a', blushAmt: 0.2, under: 0.1, wrinkles: true, rouge: true } }, accent);
   const { b, m, rig, hc } = x;
   const head = rig.bones.head;
   // The towering lilac beehive: taller than she is, and it wobbles like jelly.
@@ -672,7 +905,7 @@ function agatha(accent: string): Rig {
 }
 
 function percival(accent: string): Rig {
-  const x = buildBody('#efc8b2', '#d9dde4', '#6c5a8a', { hr: 6.4, head: [0.9, 1.12, 1], eyeR: 1.45, eyeX: 2.05, nose: { r: 1.25, s: [0.7, 1, 1.7], y: 0 }, shoulder: 9, chest: [9, 10.5, 6.5], belly: 0.1, torso: 1.05, neck: 3.2, l1: 13.5, l2: 13, jacket: '#6e1428', jacketMat: 'velvet', shirt: '#f4efe4', trousers: '#1a1418', shoes: '#0f0a0a', lips: '#a8585e' }, accent);
+  const x = buildBody('#efc8b2', '#d9dde4', '#6c5a8a', { hr: 6.4, head: [0.9, 1.12, 1], eyeR: 1.45, eyeX: 2.05, nose: { r: 1.25, s: [0.7, 1, 1.7], y: 0 }, shoulder: 9, chest: [9, 10.5, 6.5], belly: 0.1, torso: 1.05, neck: 3.2, l1: 13.5, l2: 13, jacket: '#6e1428', jacketMat: 'velvet', shirt: '#f4efe4', trousers: '#1a1418', shoes: '#0f0a0a', lips: '#a8585e', complexion: { blush: '#e87080', blushAmt: 0.28, under: 0.1 } }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // A silver pompadour like a breaking wave.

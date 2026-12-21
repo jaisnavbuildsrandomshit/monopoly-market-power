@@ -33,7 +33,9 @@ export type Expr =
   | 'worried'
   | 'glare'
   | 'disdain'
-  | 'talk';
+  | 'talk'
+  | 'sultry'
+  | 'pucker';
 
 export type Cue =
   | { fx: FxKind; at: BoneName; count?: number; up?: number; spread?: number }
@@ -42,7 +44,8 @@ export type Cue =
   | { prop: string; show: boolean }
   | { slam: true }
   | { bubble: true }
-  | { popButton: true };
+  | { popButton: true }
+  | { hearts: true };
 
 export interface Clip {
   dur: number;
@@ -58,6 +61,8 @@ export interface Clip {
   hips?: Key<V3>[];
   stand?: Key<number>[];
   brow?: Key<number>[];
+  /** Close the right eye only (0..1). */
+  wink?: Key<number>[];
   face?: [number, Expr][];
   cues?: [number, Cue][];
   /** Shake added to the right hand (amplitude over time). */
@@ -85,6 +90,8 @@ interface Face {
 const EXPR: Record<Expr, Face> = {
   neutral: { lid: 0.12, browY: 0, browTilt: 0, browAsym: 0, mouthOpen: 0, mouthW: 1, smile: 0.25, teeth: 0, pupil: 1 },
   talk: { lid: 0.12, browY: 0.15, browTilt: 0, browAsym: 0, mouthOpen: 0, mouthW: 1, smile: 0.35, teeth: 0, pupil: 1 },
+  sultry: { lid: 0.42, browY: 0.25, browTilt: -0.15, browAsym: 0.45, mouthOpen: 0.04, mouthW: 0.95, smile: 0.6, teeth: 0, pupil: 1.12 },
+  pucker: { lid: 0.62, browY: 0.35, browTilt: -0.1, browAsym: 0.3, mouthOpen: 0.32, mouthW: 0.5, smile: 0.1, teeth: 0, pupil: 1.1 },
   grin: { lid: 0.2, browY: 0.35, browTilt: 0, browAsym: 0, mouthOpen: 0.25, mouthW: 1.25, smile: 1, teeth: 1, pupil: 1.05 },
   smug: { lid: 0.48, browY: 0.15, browTilt: 0.15, browAsym: 0.7, mouthOpen: 0, mouthW: 1.05, smile: 0.7, teeth: 0, pupil: 0.95 },
   shock: { lid: -0.7, browY: 1.1, browTilt: -0.2, browAsym: 0, mouthOpen: 1, mouthW: 0.85, smile: 0, teeth: 0, pupil: 0.42 },
@@ -351,6 +358,45 @@ export const CLIPS: Record<string, Clip> = {
     look: 'up',
   },
 
+  // Vivienne's flirting.
+  wink: {
+    dur: 1.7,
+    wink: [[0, 0], [0.25, 1, 'o'], [0.75, 1], [1.0, 0]],
+    head: [[0, [0, 0, 0]], [0.25, [0.06, 0.12, 0.2]], [1.2, [0.06, 0.12, 0.2]], [1.7, [0, 0, 0]]],
+    face: [[0, 'sultry'], [0.3, 'smug'], [1.1, 'sultry']],
+    cues: [[0.3, { hearts: true }], [0.3, { say: 'hmm' }]],
+    look: 'viewer',
+  },
+  kiss: {
+    dur: 2.4,
+    handR: [[0, R], [0.4, [1.4, 57.4, -10.6]], [0.9, [1.4, 57.4, -10.6]], [1.15, [6, 54, -26], 'o'], [1.7, [6, 52, -24]], [2.4, R]],
+    wristR: [[0, PALM_DOWN], [0.4, [0.2, Math.PI, 0]], [0.9, [0.2, Math.PI, 0]], [1.15, [-0.6, Math.PI, 0]], [1.8, [-0.6, Math.PI, 0]], [2.4, PALM_DOWN]],
+    gripR: [[0, 0.35], [0.35, 0.7], [0.95, 0.7], [1.1, 0.05], [2.4, 0.35]],
+    head: [[0, [0, 0, 0]], [0.5, [-0.05, 0, 0.12]], [1.1, [0.08, 0, -0.06]], [2.4, [0, 0, 0]]],
+    face: [[0, 'sultry'], [0.45, 'pucker'], [1.15, 'sultry']],
+    cues: [[1.1, { hearts: true }], [1.1, { say: 'ooh' }]],
+    look: 'viewer',
+  },
+  hairflip: {
+    dur: 1.9,
+    handL: [[0, L], [0.4, [-7.4, 60, -3]], [0.65, [-9.5, 63, 2.5], 'o'], [1.1, [-9.5, 62, 2]], [1.9, L]],
+    wristL: [[0, PALM_DOWN], [0.4, [0, Math.PI / 2, 0]], [1.1, [0, Math.PI / 2, 0.5]], [1.9, PALM_DOWN]],
+    gripL: [[0, 0.35], [0.35, 0.1], [1.1, 0.1], [1.9, 0.35]],
+    head: [[0, [0, 0, 0]], [0.45, [0.05, 0.25, -0.15]], [0.7, [0.18, -0.3, 0.2], 'b'], [1.4, [0.1, -0.2, 0.1]], [1.9, [0, 0, 0]]],
+    face: [[0, 'sultry'], [0.7, 'smug']],
+    cues: [[0.7, { say: 'hmm' }]],
+    look: 'free',
+  },
+  shimmy: {
+    dur: 2.4,
+    chest: [[0, [0, 0, 0]], [0.2, [0, 0.14, 0.1]], [0.4, [0, -0.14, -0.1]], [0.6, [0, 0.14, 0.1]], [0.8, [0, -0.14, -0.1]], [1.0, [0, 0.14, 0.1]], [1.2, [0, -0.14, -0.1]], [1.5, [0, 0, 0]]],
+    handR: [[0, R], [0.3, [8, 52, -10]], [1.6, [8, 52, -10]], [2.4, R]],
+    handL: [[0, L], [0.3, [-8, 52, -10]], [1.6, [-8, 52, -10]], [2.4, L]],
+    face: [[0, 'joy'], [1.5, 'sultry']],
+    cues: [[0.2, { say: 'laugh' }], [1.4, { hearts: true }]],
+    look: 'viewer',
+  },
+
   // Idle gags.
   phone: {
     dur: 3.2,
@@ -508,6 +554,11 @@ export const CLIPS: Record<string, Clip> = {
   },
 };
 
+/** How some characters play a common reaction their own way. */
+const STYLE: Partial<Record<string, Record<string, string>>> = {
+  vivienne: { collect: 'kiss', buy: 'wink', payday: 'shimmy', scheme: 'hairflip' },
+};
+
 // ---------------------------------------------------------------------------
 // Sampling.
 // ---------------------------------------------------------------------------
@@ -608,6 +659,7 @@ export class Actor {
     this.rig = rig;
     this.member = member;
     this.seat = seat;
+    if (member.id === 'vivienne') this.baseExpr = 'sultry';
   }
 
   get busy() {
@@ -644,6 +696,16 @@ export class Actor {
     else if ('bubble' in c) spawn('bubble', new Vector3(), { follow: b.mouth, life: 1.3, size: 1.5 });
     else if ('slam' in c) {
       window.dispatchEvent(new CustomEvent('mp:slam', { detail: { seat: this.seat } }));
+    } else if ('hearts' in c) {
+      // Hearts float from her lips toward whoever she is flirting with (the viewer).
+      b.mouth.getWorldPosition(at);
+      const toward = new Vector3().subVectors(this.viewer, at).normalize();
+      // Start beside the face, not over it, then drift up and across the table.
+      const side = new Vector3(-toward.z, 0, toward.x).normalize();
+      for (let k = 0; k < 3; k++) {
+        const from = at.clone().addScaledVector(toward, 3).addScaledVector(side, (k - 1) * 2.4 + 3).add(new Vector3(0, 2.5, 0));
+        spawn('heart', from, { vel: toward.clone().multiplyScalar(9 + k * 2).add(new Vector3((Math.random() - 0.5) * 3, 6 + k * 2, (Math.random() - 0.5) * 3)), life: 2.3, size: 0.55 + k * 0.15, spin: new Vector3(0, 2.4, 0) });
+      }
     } else if ('popButton' in c) {
       const btn = this.rig.props.button;
       if (btn) {
@@ -668,16 +730,17 @@ export class Actor {
         chip: { gravity: 60, life: 2.5, size: 1, vel: vel.set(0, up * 6, -10) },
         star: { life: 2, size: 1 },
         bubble: { life: 1.2, size: 1 },
+        heart: { life: 2, size: 1, vel: vel.set(0, up * 2, 0) },
       }[kind];
       spawn(kind, at, { ...o, count: c.count ?? 1, spread: c.spread ?? 0.5 });
     }
   }
 
-  /** Called when the game wants this character to react: picks the clip and maybe a line. */
+  /** Called when the game wants this character to react: picks the clip (in this character's own style). */
   react(kind: string) {
     const id = this.member.id;
     if (kind === 'throw') this.play(CLIPS[`throw_${id}`] ? `throw_${id}` : 'throw', true);
-    else this.play(kind, true);
+    else this.play(STYLE[id]?.[kind] ?? kind, true);
   }
 
   update(dt: number, t: number, viewerLookAt: Vector3 | null) {
@@ -896,6 +959,7 @@ export class Actor {
     // Lids follow the eyes' pitch a little, as real ones do.
     b.lidL.rotation.x += this.eyePitch * 0.3;
     b.lidR.rotation.x += this.eyePitch * 0.3;
+    if (c?.wink) b.lidR.rotation.x = MathUtils.lerp(b.lidR.rotation.x, -1.55, sampleN(c.wink, ct) * w);
     const er = 1.3;
     const browLift = c?.brow ? sampleN(c.brow, ct) * w * 2.2 : 0;
     for (const [s, side] of [

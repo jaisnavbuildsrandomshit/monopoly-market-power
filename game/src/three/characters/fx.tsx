@@ -23,7 +23,7 @@ import {
 // overworked calculator, stars circling a bonked head, a snore bubble, perfume mist and a rain of chips.
 // Each kind is one instanced mesh drawn from a fixed pool.
 
-export type FxKind = 'sweat' | 'puff' | 'spark' | 'star' | 'bubble' | 'chip' | 'mist' | 'coin' | 'paper';
+export type FxKind = 'sweat' | 'puff' | 'spark' | 'star' | 'bubble' | 'chip' | 'mist' | 'coin' | 'paper' | 'heart';
 
 interface P {
   kind: FxKind;
@@ -41,7 +41,7 @@ interface P {
   color: Color | null;
 }
 
-const MAX: Record<FxKind, number> = { sweat: 40, puff: 60, spark: 80, star: 24, bubble: 6, chip: 120, mist: 40, coin: 10, paper: 8 };
+const MAX: Record<FxKind, number> = { sweat: 40, puff: 60, spark: 80, star: 24, bubble: 6, chip: 120, mist: 40, coin: 10, paper: 8, heart: 24 };
 const live: P[] = [];
 
 const tmp = new Vector3();
@@ -56,7 +56,7 @@ export function spawn(kind: FxKind, at: Vector3, o: Partial<Omit<P, 'kind' | 'po
       kind,
       pos: at.clone().add(tmp.set((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s)),
       vel: o.vel ? o.vel.clone().add(tmp.set((Math.random() - 0.5) * s * 2, Math.random() * s, (Math.random() - 0.5) * s * 2)) : new Vector3(),
-      rot: new Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+      rot: kind === 'heart' ? new Vector3(0, (Math.random() - 0.5) * 0.6, 0) : new Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
       spin: o.spin ?? new Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8),
       age: 0,
       life: o.life ?? 1,
@@ -73,6 +73,18 @@ export function spawn(kind: FxKind, at: Vector3, o: Partial<Omit<P, 'kind' | 'po
 /** Stars circling above a head (follow the head bone). */
 export function stars(head: Object3D, life = 2.4) {
   spawn('star', new Vector3(), { follow: head, life, count: 5, size: 1 });
+}
+
+function heartGeometry(): BufferGeometry {
+  const s = new Shape();
+  s.moveTo(0, -1);
+  s.bezierCurveTo(-0.2, -0.75, -1.1, -0.35, -1.05, 0.25);
+  s.bezierCurveTo(-1, 0.8, -0.35, 1.05, 0, 0.55);
+  s.bezierCurveTo(0.35, 1.05, 1, 0.8, 1.05, 0.25);
+  s.bezierCurveTo(1.1, -0.35, 0.2, -0.75, 0, -1);
+  const g = new ExtrudeGeometry(s, { depth: 0.35, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.1, bevelSegments: 3, curveSegments: 16 });
+  g.center();
+  return g;
 }
 
 function starGeometry(): BufferGeometry {
@@ -115,6 +127,7 @@ export function CartoonFx() {
       make('mist', new SphereGeometry(1, 12, 8), new MeshStandardMaterial({ color: '#f3a8d0', roughness: 1, transparent: true, opacity: 0.4, depthWrite: false })),
       make('coin', new CylinderGeometry(1, 1, 0.22, 20), new MeshStandardMaterial({ color: '#f0c24a', metalness: 1, roughness: 0.25 })),
       make('paper', new CylinderGeometry(0.01, 0.01, 1, 3), new MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.9 })),
+      make('heart', heartGeometry(), new MeshBasicMaterial({ color: new Color('#ff4f8f').multiplyScalar(2.2), toneMapped: false })),
     ]);
   }, []);
   const chipColors = useMemo(() => ['#d1142a', '#1a1a1a', '#1d5fd1', '#12a04a', '#f2f2f2'].map((c) => new Color(c)), []);
@@ -154,6 +167,10 @@ export function CartoonFx() {
       }
       if (p.kind === 'sweat' || p.kind === 'spark') size *= 1 - f * 0.6;
       if (p.kind === 'puff' || p.kind === 'mist') size *= f < 0.2 ? f / 0.2 : 1;
+      if (p.kind === 'heart') {
+        size *= (f < 0.15 ? f / 0.15 : 1) * (f > 0.75 ? (1 - f) / 0.25 : 1) * (1 + Math.sin(p.age * 12) * 0.08);
+        p.vel.multiplyScalar(1 - dt * 0.8);
+      }
       p.rot.addScaledVector(p.spin, dt);
       const m = meshes.get(p.kind)!;
       const k = counts.get(p.kind) ?? 0;
