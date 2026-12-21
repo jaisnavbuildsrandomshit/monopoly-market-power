@@ -55,6 +55,8 @@ function flicker(t: number, seed: number, badness: number): number {
 export function World() {
   const quality = useGame((s) => s.settings.quality);
   const q = QUALITY[quality];
+  // The chandeliers' and bar's own lights only on the richer tiers; their glow stays everywhere.
+  const rich = quality === 'insane' || quality === 'ultra' || quality === 'high';
   const game = useGame((s) => s.game);
   const target = moodOf(game);
   const mood = useRef(target);
@@ -124,7 +126,7 @@ export function World() {
       {/* Light thrown back up off the felt: it lights the faces of the players leaning over the table. */}
       <rectAreaLight args={['#ffdcae', 2.6, 46, 46]} position={[0, TABLE_TOP + 0.6, 0]} rotation-x={Math.PI / 2} />
       {/* Each neon sign spills its colour into the room in front of it. */}
-      {NEONS.map((n, i) => (
+      {quality !== 'low' && NEONS.map((n, i) => (
         <pointLight
           key={n.text}
           ref={(l) => {
@@ -136,10 +138,10 @@ export function World() {
           position={[n.x + Math.sin(n.ry) * 22, n.y - 6, n.z + Math.cos(n.ry) * 22]}
         />
       ))}
-      {CHANDELIERS.map((c, i) => (
+      {rich && CHANDELIERS.map((c, i) => (
         <pointLight key={i} color="#ffd8a0" intensity={1700} decay={2} position={[c.x, c.y - 8, c.z]} />
       ))}
-      <pointLight color="#ff9b52" intensity={1400} decay={2} position={[0, 24, -178]} />
+      {rich ? <pointLight color="#ff9b52" intensity={1400} decay={2} position={[0, 24, -178]} /> : null}
       <Environment resolution={256} frames={1} environmentIntensity={0.45}>
         <Lightformer form="circle" intensity={6} color="#ffd9a6" position={[0, 60, 0]} rotation-x={Math.PI / 2} scale={[40, 40, 1]} />
         <Lightformer form="rect" intensity={3} color="#ffb347" position={[0, 70, -190]} scale={[120, 24, 1]} />

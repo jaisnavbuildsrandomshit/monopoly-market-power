@@ -391,10 +391,14 @@ interface Body {
   lips: string;
   /** Waist width relative to the shoulders (an hourglass is narrow). */
   waist?: number;
+  /** Hip width relative to the shoulders (an hourglass is wider at the hip than the waist). */
+  hips?: number;
   /** Arm thickness multiplier (slender arms below 1). */
   armR?: number;
   /** A gown: no shirt, tie or pocket square; bare shoulders and arms. */
   dress?: boolean;
+  /** Open collar: no tie, the shirt V open on the chest. */
+  openCollar?: boolean;
   bareArms?: boolean;
   bareShoulders?: boolean;
   complexion?: Complexion;
@@ -470,14 +474,18 @@ function buildBody(skin: string, hair: string, eyeColor: string, over: Partial<B
   if (jacketMat !== m.cloth) extraMats.push(jacketMat);
 
   // --- Body: hips, belly, chest, shirt front, collar and an accent in the player's colour.
-  b.add(hips, ball(), m.cloth, { s: [body.shoulder * 0.82, 6, 7.5], p: [0, 1, 0.5], c: body.trousers });
+  b.add(hips, ball(), m.cloth, { s: [body.shoulder * (body.hips ?? 0.82), 6, 7.5], p: [0, 1, 0.5], c: body.trousers });
   b.add(spine, ball(), jacketMat, { s: [body.shoulder * (body.waist ?? 0.86), 8, 7.2 + body.belly * 6], p: [0, 3, -body.belly * 3.5], c: body.jacket });
   const [cw, ch, cd] = body.chest;
   b.add(chest, ball(), jacketMat, { s: [cw, ch, cd], p: [0, 4.5, 0.4], c: body.jacket });
   if (!body.dress) {
     // The shirt shows in a narrow V between the lapels, with a tie in the player's colour down it.
-    b.add(chest, ball(), m.cloth, { s: [cw * 0.2, ch * 0.42, 0.5], p: [0, 7.6, -cd + 0.75], r: [-0.12, 0, 0], c: body.shirt });
-    b.add(chest, ball(), m.gloss, { s: [0.55, ch * 0.3, 0.3], p: [0, 6.6, -cd + 0.45], r: [-0.12, 0, 0], c: accent });
+    b.add(chest, ball(), m.cloth, { s: body.openCollar ? [cw * 0.12, ch * 0.3, 0.45] : [cw * 0.2, ch * 0.42, 0.5], p: [0, body.openCollar ? 8.6 : 7.6, -cd + 0.75], r: [-0.12, 0, 0], c: body.shirt });
+    if (!body.openCollar) b.add(chest, ball(), m.gloss, { s: [0.55, ch * 0.3, 0.3], p: [0, 6.6, -cd + 0.45], r: [-0.12, 0, 0], c: accent });
+    else {
+      // The collar falls open: skin in the V, and a tuft of chest hair.
+      b.add(chest, ball(), m.skin, { s: [cw * 0.07, ch * 0.2, 0.35], p: [0, 9.2, -cd + 0.55], r: [-0.12, 0, 0] });
+    }
     b.add(chest, ball(), m.gloss, { s: [1.3, 0.8, 0.8], p: [-cw * 0.55, 8, -cd * 0.8], r: [0, 0.3, 0], c: accent }); // pocket square
   }
   if (!body.dress) b.add(chest, cyl(hr * 0.42 + 0.5, hr * 0.42 + 0.9, 1.6, 20), m.cloth, { p: [0, 10.4, -0.3], c: body.shirt }); // collar
@@ -686,8 +694,11 @@ function jet(accent: string): Rig {
   }
   b.add(head, cyl(0.15, 0.15, 1.6, 6), m.metal, { r: [0, 0, Math.PI / 2], p: [0, hc.y + 1.6, face - 0.3], c: '#e9c766' });
   // Gold headphones round the neck.
-  b.add(rig.bones.chest, torus(4.6, 0.55, Math.PI * 1.25, 32), m.metal, { r: [Math.PI / 2, 0, Math.PI * 0.62], p: [0, 11.6, 0], c: '#e0b84a' });
-  for (const side of [-1, 1]) b.add(rig.bones.chest, cyl(1.9, 1.9, 1.4, 20), m.gloss, { r: [0, 0, Math.PI / 2], p: [side * 4.6, 11.2, -1.2], c: '#151515' });
+  const phones = new Object3D();
+  phones.position.set(0, 11.6, 0);
+  rig.bones.chest.add(phones);
+  b.add(phones, torus(4.6, 0.55, Math.PI * 1.25, 32), m.metal, { r: [Math.PI / 2, 0, Math.PI * 0.62], c: '#e0b84a' });
+  for (const side of [-1, 1]) b.add(phones, cyl(1.9, 1.9, 1.4, 20), m.gloss, { r: [0, 0, Math.PI / 2], p: [side * 4.6, -0.4, -1.2], c: '#151515' });
   // A giant gold smartwatch on the left wrist.
   b.add(rig.bones.foreL, rbox(3.4, 3.4, 1.6, 0.6), m.metal, { p: [0, -rig.l2 + 2.2, -2], c: '#f0c24a' });
   // The phone he keeps checking (shown by the gag).
@@ -697,7 +708,7 @@ function jet(accent: string): Rig {
   b.add(phone, rbox(3.1, 5.9, 0.1, 0.4), new MeshBasicMaterial({ color: new Color('#58d6ff').multiplyScalar(1.4), toneMapped: false }), { p: [0, -4, -1.82] });
   phone.visible = false;
   rig.props.phone = phone;
-  return finish(x, [makeJiggle(top, 2.2, 110, 8, 0.35)]);
+  return finish(x, [makeJiggle(top, 2.2, 110, 8, 0.35), makeJiggle(phones, 1.1, 95, 6, 0.3)]);
 }
 
 function vivienne(accent: string): Rig {
@@ -711,7 +722,8 @@ function vivienne(accent: string): Rig {
     shoulder: 7.0,
     chest: [7.0, 8.8, 5.8],
     belly: 0,
-    waist: 0.6,
+    waist: 0.52,
+    hips: 1.02,
     armR: 0.68,
     torso: 1.02,
     neck: 3.5,
@@ -738,10 +750,13 @@ function vivienne(accent: string): Rig {
   // A glossy black bob with a deep side part: a cap to the ears, the bob falling to the jaw at the sides
   // and back (open at the front), a side-swept fringe and one kiss curl on the forehead.
   b.add(head, new SphereGeometry(1, 40, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), m.hair, { s: [6.75, 7.7, 6.9], p: [hc.x, hc.y + 0.55, hc.z + 0.3] });
-  b.add(head, new SphereGeometry(1, 40, 10, Math.PI * 1.9, Math.PI * 1.2, Math.PI * 0.5, Math.PI * 0.21), m.hair, { s: [6.9, 7.7, 7.1], p: [hc.x, hc.y + 0.55, hc.z + 0.3] });
+  const bob = new Object3D();
+  bob.position.set(hc.x, hc.y + 5, hc.z + 0.3);
+  head.add(bob);
+  b.add(bob, new SphereGeometry(1, 40, 10, Math.PI * 1.9, Math.PI * 1.2, Math.PI * 0.5, Math.PI * 0.21), m.hair, { s: [6.9, 7.7, 7.1], p: [0, -4.45, 0] });
   b.add(head, tube([[-5.6, hc.y + 1.2, face + 2.6], [-4.2, hc.y + 4.2, face + 1.4], [-1.2, hc.y + 5.4, face + 1.5], [2.2, hc.y + 5.6, face + 2.2], [5, hc.y + 4.6, face + 3.4]], 1.25, 28), m.hair, {});
   b.add(head, torus(0.9, 0.28, Math.PI * 1.6, 20), m.hair, { p: [1.6, hc.y + 3.0, face + 0.9], r: [0, 0, 0.6] });
-  for (const side of [-1, 1]) b.add(head, rbox(2, 8.6, 7.6, 1), m.hair, { p: [side * 6.1, hc.y - 2.1, hc.z + 0.7] });
+  for (const side of [-1, 1]) b.add(bob, rbox(2, 8.6, 7.6, 1), m.hair, { p: [side * 6.1, -7.1, 0.4] });
   // Chandelier earrings that swing, and a velvet choker with a diamond.
   const diamond = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0, metalness: 0.2, iridescence: 1, envMapIntensity: 4, clearcoat: 1 });
   x.extraMats.push(diamond);
@@ -764,7 +779,7 @@ function vivienne(accent: string): Rig {
   b.add(chest, ball(), m.skin, { s: [5.7, 4.3, 4.7], p: [0, 9.3, 0.3] });
   // Winged eyeliner at the outer corners.
   for (const side of [-1, 1]) b.add(head, rbox(1.7, 0.22, 0.2, 0.08), m.dark, { p: [side * (2.12 + 1.75 * 0.95), hc.y + 6.5 * 0.12 + 0.55, face + 1.05], r: [0, -side * 0.5, side * 0.35], c: '#070507' });
-  for (const side of [-1, 1]) b.add(chest, ball(), x.extraMats.find((mm) => (mm as MeshPhysicalMaterial).normalMap) ?? m.cloth, { s: [3.4, 3.2, 2.9], p: [side * 2.6, 6.3, -3.4], c: '#0e8a55' });
+  for (const side of [-1, 1]) b.add(chest, ball(), x.extraMats.find((mm) => (mm as MeshPhysicalMaterial).normalMap) ?? m.cloth, { s: [3.7, 3.4, 3.1], p: [side * 2.65, 6.2, -3.5], c: '#0e8a55' });
   // A pink feather boa round the shoulders: a fluffy rope of soft tufts.
   const boa = new MeshPhysicalMaterial({ vertexColors: true, roughness: 1, sheen: 1, sheenRoughness: 0.3, sheenColor: new Color('#ffe0f0') });
   x.extraMats.push(boa);
@@ -779,23 +794,26 @@ function vivienne(accent: string): Rig {
     [7.2, 7.2, 0.2],
     [7.6, 3.6, -1.6],
   ];
+  const boaPivot = new Object3D();
+  boaPivot.position.set(0, 10, 2);
+  chest.add(boaPivot);
   for (let k = 0; k < path.length - 1; k++) {
     for (let j = 0; j < 7; j++) {
       const f = j / 7;
       const a = path[k];
       const c2 = path[k + 1];
       const pt: [number, number, number] = [a[0] + (c2[0] - a[0]) * f + (rand() - 0.5) * 1.2, a[1] + (c2[1] - a[1]) * f + (rand() - 0.5) * 1.2, a[2] + (c2[2] - a[2]) * f + (rand() - 0.5) * 1.2];
-      b.add(chest, ball(10), boa, { s: 1 + rand() * 0.6, p: pt, c: rand() < 0.5 ? '#ff8fc4' : '#ffb3d6' });
+      b.add(boaPivot, ball(10), boa, { s: 1 + rand() * 0.6, p: [pt[0], pt[1] - 10, pt[2] - 2], c: rand() < 0.5 ? '#ff8fc4' : '#ffb3d6' });
     }
   }
   // A diamond bracelet over each glove.
   for (const side of ['L', 'R'] as const) b.add(rig.bones[`fore${side}`], torus(1.62, 0.28, Math.PI * 2, 24), diamond, { r: [Math.PI / 2, 0, 0], p: [0, -rig.l2 + 3.2, 0] });
   // Her martini, with an absurd number of olives, waits on the table (see the place props).
-  return finish(x, [makeJiggle(drops[0], 1.4, 90, 5, 0.5), makeJiggle(drops[1], 1.4, 85, 5, 0.5), makeJiggle(rig.bones.browL, 0.4, 140, 10, 0.2)]);
+  return finish(x, [makeJiggle(drops[0], 1.4, 90, 5, 0.5), makeJiggle(drops[1], 1.4, 85, 5, 0.5), makeJiggle(rig.bones.browL, 0.4, 140, 10, 0.2), makeJiggle(bob, 0.9, 105, 6, 0.16), makeJiggle(boaPivot, 1.3, 80, 5, 0.22)]);
 }
 
 function lou(accent: string): Rig {
-  const x = buildBody('#e6a988', '#20160f', '#3d2b1d', { hr: 5.2, head: [1.05, 0.95, 1], eyeR: 1.3, eyeX: 1.85, nose: { r: 1.5, s: [1, 0.85, 1.05], y: -0.5, color: '#e2957a' }, ears: 1.5, shoulder: 13.5, chest: [14, 12, 10], belly: 1, torso: 1.05, neck: 1.2, l1: 13.5, l2: 13, hand: 1.25, jacket: '#1d2a4a', jacketMat: 'pinstripe', shirt: '#8a1a2a', trousers: '#1d2a4a', shoes: '#2a1408', lips: '#8a4a42', stubble: true, complexion: { blush: '#d8453a', blushAmt: 0.45, under: 0.12 } }, accent);
+  const x = buildBody('#e6a988', '#20160f', '#3d2b1d', { hr: 5.2, head: [1.05, 0.95, 1], eyeR: 1.3, eyeX: 1.85, nose: { r: 1.5, s: [1, 0.85, 1.05], y: -0.5, color: '#e2957a' }, ears: 1.5, shoulder: 13.5, chest: [14, 12, 10], belly: 1, torso: 1.05, neck: 1.2, l1: 13.5, l2: 13, hand: 1.25, jacket: '#1d2a4a', jacketMat: 'pinstripe', shirt: '#cdbb98', openCollar: true, trousers: '#1d2a4a', shoes: '#2a1408', lips: '#8a4a42', stubble: true, complexion: { blush: '#d8453a', blushAmt: 0.45, under: 0.12 } }, accent);
   const { b, m, rig, hc, face } = x;
   const head = rig.bones.head;
   // Dark pompadour with grey temples.
@@ -815,7 +833,15 @@ function lou(accent: string): Rig {
   b.add(cigar, cyl(0.66, 0.66, 0.8, 12), m.gloss, { r: [Math.PI / 2 - 0.25, 0.4, 0], p: [0.5, -0.1, -1.5], c: '#c9a04e' });
   rig.props.cigar = cigar;
   // A gold chain thick as an anchor's, and the one button straining over the belly.
-  b.add(rig.bones.chest, torus(5.2, 0.7, Math.PI * 2, 40), m.metal, { r: [1.25, 0, 0], p: [0, 8.8, -2.4], c: '#f0c24a' });
+  const chain = new Object3D();
+  chain.position.set(0, 10.4, -1.2);
+  rig.bones.chest.add(chain);
+  b.add(chain, torus(5.2, 0.7, Math.PI * 2, 40), m.metal, { r: [1.25, 0, 0], p: [0, -1.6, -1.2], c: '#f0c24a' });
+  // Jowls that wobble when he laughs or slams the table.
+  const jowls = new Object3D();
+  jowls.position.set(0, hc.y - 1.2, face + 2.2);
+  head.add(jowls);
+  for (const side of [-1, 1]) b.add(jowls, ball(18), m.skin, { s: [2.1, 1.7, 1.7], p: [side * 2.6, -1.6, 0.2] });
   const button = new Object3D();
   button.position.set(0, 3, -16.4);
   rig.bones.spine.add(button);
@@ -823,7 +849,7 @@ function lou(accent: string): Rig {
   rig.props.button = button;
   // Chunky rings.
   for (const side of ['L', 'R'] as const) b.add(rig.bones[`hand${side}`], torus(0.85, 0.35, Math.PI * 2, 16), m.metal, { r: [Math.PI / 2, 0, 0], p: [0, -3.6, 0], c: '#f0c24a' });
-  return finish(x, [makeJiggle(pomp, 1.2, 120, 9, 0.3), makeJiggle(rig.bones.spine, 0.35, 160, 9, 0.08), makeJiggle(rig.bones.browL, 0.6, 120, 8, 0.25), makeJiggle(rig.bones.browR, 0.6, 115, 8, 0.25)]);
+  return finish(x, [makeJiggle(pomp, 1.2, 120, 9, 0.3), makeJiggle(rig.bones.spine, 0.5, 150, 8, 0.1), makeJiggle(chain, 1.4, 90, 5, 0.3), makeJiggle(jowls, 1.2, 120, 6, 0.2), makeJiggle(rig.bones.browL, 0.6, 120, 8, 0.25), makeJiggle(rig.bones.browR, 0.6, 115, 8, 0.25)]);
 }
 
 /** Head radius of a built body (for props placed on the face). */
@@ -854,9 +880,12 @@ function ida(accent: string): Rig {
   b.add(head, torus(6.6, 0.4, Math.PI * 2, 40), m.cloth, { r: [Math.PI / 2 + 0.25, 0, 0], p: [0, hc.y + 3.8, hc.z + 0.6], c: '#3a2a1c' });
   // Round spectacles on the nose, a pencil behind the ear, a dozen pens in the waistcoat.
   for (const side of [-1, 1]) b.add(head, torus(1.5, 0.12, Math.PI * 2, 24), brass, { p: [side * 2.1, hc.y - 0.3, face - 0.9] });
-  b.add(head, capsule(0.3, 6, 8), m.gloss, { r: [0.2, 0, 1.2], p: [6.4, hc.y + 1.5, hc.z], c: '#f2c230' });
+  const pencil = new Object3D();
+  pencil.position.set(6.4, hc.y + 1.5, hc.z);
+  head.add(pencil);
+  b.add(pencil, capsule(0.3, 6, 8), m.gloss, { r: [0.2, 0, 1.2], c: '#f2c230' });
   for (let k = 0; k < 6; k++) b.add(rig.bones.chest, capsule(0.28, 3.2, 6), m.gloss, { p: [-5.5 + k * 0.6, 8.8, -5.6], c: ['#d93b3b', '#3b7bd9', '#1a1a1a', '#e6b422', '#3bb36b', '#b33bb3'][k] });
-  return finish(x, [makeJiggle(poof, 1.6, 85, 6, 0.4)]);
+  return finish(x, [makeJiggle(poof, 1.6, 85, 6, 0.4), makeJiggle(pencil, 2, 120, 6, 0.4)]);
 }
 
 function agatha(accent: string): Rig {
@@ -881,13 +910,19 @@ function agatha(accent: string): Rig {
   // Pearls, a fur stole, and a lorgnette she raises to glare.
   const pearl = new MeshPhysicalMaterial({ color: '#f6f0e6', roughness: 0.15, clearcoat: 1, iridescence: 0.9, iridescenceIOR: 1.5, sheen: 0.4 });
   x.extraMats.push(pearl);
+  const pearls = new Object3D();
+  pearls.position.set(0, 9.6, -1.4);
+  rig.bones.chest.add(pearls);
+  const stole = new Object3D();
+  stole.position.set(0, 8.2, 0.6);
+  rig.bones.chest.add(stole);
   for (let k = 0; k < 22; k++) {
     const a = (k / 22) * Math.PI * 2;
-    b.add(rig.bones.chest, ball(10), pearl, { s: 0.62, p: [Math.cos(a) * 3.6, 9.6 - Math.max(0, Math.sin(a)) * 3.2, Math.sin(a) * 2.4 - 1.4] });
+    b.add(pearls, ball(10), pearl, { s: 0.62, p: [Math.cos(a) * 3.6, -Math.max(0, Math.sin(a)) * 3.2, Math.sin(a) * 2.4] });
   }
   for (let k = 0; k < 34; k++) {
     const a = (k / 34) * Math.PI * 2;
-    b.add(rig.bones.chest, ball(12), m.cloth, { s: [2.4, 2, 2.4], p: [Math.cos(a) * 7.4, 8.2 + Math.sin(k * 2.1) * 0.5, Math.sin(a) * 5.6 + 0.6], c: k % 2 ? '#e8e0d4' : '#d8cec0' });
+    b.add(stole, ball(12), m.cloth, { s: [2.4, 2, 2.4], p: [Math.cos(a) * 7.4, Math.sin(k * 2.1) * 0.5, Math.sin(a) * 5.6], c: k % 2 ? '#e8e0d4' : '#d8cec0' });
   }
   const lorg = new Object3D();
   rig.bones.handR.add(lorg);
@@ -901,7 +936,7 @@ function agatha(accent: string): Rig {
   b.add(coin, cyl(1.2, 1.2, 0.3, 20), m.metal, { r: [Math.PI / 2, 0, 0], p: [0, -5.2, -1.2], c: '#f2c84b' });
   coin.visible = false;
   rig.props.coin = coin;
-  return finish(x, [makeJiggle(hive, 1.6, 70, 4.5, 0.4), makeJiggle(hive2, 1.4, 60, 4, 0.45), makeJiggle(hive3, 1.2, 55, 3.5, 0.5)]);
+  return finish(x, [makeJiggle(hive, 1.6, 70, 4.5, 0.4), makeJiggle(hive2, 1.4, 60, 4, 0.45), makeJiggle(hive3, 1.2, 55, 3.5, 0.5), makeJiggle(pearls, 1.6, 85, 5, 0.35), makeJiggle(stole, 0.8, 100, 7, 0.15)]);
 }
 
 function percival(accent: string): Rig {
@@ -946,7 +981,7 @@ function percival(accent: string): Rig {
   b.add(atom, ball(12), m.gloss, { s: [1, 1.2, 1], p: [0, -2.6, -1.5], c: '#f2a8c8' });
   atom.visible = false;
   rig.props.atomiser = atom;
-  return finish(x, [makeJiggle(wave, 1.3, 95, 7, 0.35)]);
+  return finish(x, [makeJiggle(wave, 1.3, 95, 7, 0.35), makeJiggle(stache, 1.5, 130, 7, 0.25)]);
 }
 
 const MAKERS: Record<CharId, (accent: string) => Rig> = { jet, vivienne, lou, ida, agatha, percival };
