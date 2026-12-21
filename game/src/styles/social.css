@@ -1,0 +1,224 @@
+/* The social wheel (emotes and throws) and the splat on your own screen. Cut from the same mountboard
+   as the rest of the interface: cards with a core edge, a cutting-mat hub, masking-tape highlights. */
+.social-btn {
+  flex: none;
+}
+.social-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(24, 38, 33, 0.34);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+}
+.social-wheel {
+  --r: clamp(100px, 30vw, 150px);
+  --pod-w: clamp(66px, 19vw, 86px);
+  --pod-h: clamp(58px, 16vw, 70px);
+  position: relative;
+  width: calc(var(--r) * 2 + var(--pod-w) + 10px);
+  height: calc(var(--r) * 2 + var(--pod-h) + 10px);
+  animation: wheel-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.social-wheel.still {
+  animation: none;
+}
+@keyframes wheel-in {
+  from {
+    opacity: 0;
+    transform: scale(0.82) rotate(-14deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.wheel-ring {
+  position: absolute;
+  inset: 0;
+}
+.pod {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--pod-w);
+  min-height: var(--pod-h);
+  --pc: var(--mat);
+  transform-origin: 0 0;
+  transform: rotate(var(--a)) translateY(calc(var(--r) * -1)) rotate(calc(var(--a) * -1)) translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 14px;
+  background: var(--panel-solid);
+  border: 1px solid var(--core);
+  box-shadow: 0 2px 0 var(--core), 6px 9px 16px -9px rgba(26, 44, 38, 0.55);
+  color: var(--ink);
+  font: 700 11.5px/1.1 var(--display);
+  text-align: center;
+  cursor: pointer;
+}
+.pod span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.pod-glyph,
+.pod-token {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  color: var(--mat-deep);
+}
+.pod:hover {
+  border-color: var(--mat);
+  background: #ffffff;
+}
+.pod:focus-visible,
+.wheel-tabs button:focus-visible,
+.wheel-hub .btn:focus-visible,
+.wheel-close:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 2px;
+  z-index: 2;
+}
+.pod:active {
+  background: var(--panel-2);
+}
+.pod.rival {
+  --pod-w: clamp(92px, 26vw, 116px);
+  width: var(--pod-w);
+  border-color: var(--pc);
+  box-shadow: 0 2px 0 var(--pc), 6px 9px 16px -9px rgba(26, 44, 38, 0.55);
+  font-size: 13px;
+}
+.pod.rival .pod-token {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pc) 22%, #ffffff);
+  color: var(--ink);
+  border: 2px solid var(--pc);
+}
+.pod.pre {
+  background: color-mix(in srgb, var(--pc) 16%, #ffffff);
+  outline: 2px dashed var(--pc);
+  outline-offset: 3px;
+}
+.wheel-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--r) * 2 - var(--pod-h) - 10px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, var(--mat-2), var(--mat) 55%, var(--mat-deep));
+  color: #ffffff;
+  box-shadow: 0 3px 0 var(--mat-deep), 8px 12px 22px -10px rgba(10, 30, 24, 0.6);
+  text-align: center;
+  font: 700 13px/1.25 var(--display);
+}
+.wheel-hub strong {
+  font-size: 14px;
+}
+.wheel-tabs {
+  display: grid;
+  gap: 6px;
+  width: 82%;
+}
+.wheel-tabs button {
+  padding: 6px 8px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: transparent;
+  color: #ffffff;
+  font: 700 13px/1 var(--display);
+  cursor: pointer;
+}
+.wheel-tabs button.on {
+  background: var(--tape);
+  border-color: var(--tape);
+  color: var(--ink);
+}
+.wheel-tabs button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.wheel-note {
+  max-width: 90%;
+  font: 600 11px/1.25 var(--ui);
+  color: #e8f6ef;
+}
+.wheel-close {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+/* Something thrown at you: the splat slides down the glass and fades; it never blocks a click. */
+.social-hits {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  overflow: hidden;
+}
+.social-hits .splat {
+  position: absolute;
+  top: 10%;
+  width: clamp(170px, 34vw, 310px);
+  translate: -50% 0;
+  filter: drop-shadow(0 6px 8px rgba(80, 10, 6, 0.4));
+  animation: splat-slide 2.5s cubic-bezier(0.45, 0, 0.9, 0.6) forwards;
+}
+@keyframes splat-slide {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  7% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  14% {
+    transform: scale(1);
+  }
+  60% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(36vh) scaleY(1.18);
+  }
+}
+.social-hits.still .splat {
+  animation: splat-fade 2.5s linear forwards;
+}
+@keyframes splat-fade {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .social-wheel {
+    animation: none;
+  }
+  .social-hits .splat {
+    animation: splat-fade 2.5s linear forwards;
+  }
+}

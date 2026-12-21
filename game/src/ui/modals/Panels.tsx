@@ -152,6 +152,10 @@ export function SettingsPanel() {
         <span>Mouse look (your head follows the mouse)</span>
       </label>
       <label className="toggle">
+        <input id="set-pranks" type="checkbox" checked={settings.pranks !== false} onChange={(e) => update({ pranks: e.target.checked })} />
+        <span>Table pranks (throwing things at each other)</span>
+      </label>
+      <label className="toggle">
         <input id="set-motion" type="checkbox" checked={settings.reduceMotion} onChange={(e) => update({ reduceMotion: e.target.checked })} />
         <span>Reduce motion</span>
       </label>

@@ -33,11 +33,19 @@ export type NetMsg =
   | { t: 'error'; text: string }
   | { t: 'bye'; text: string }
   | { t: 'react'; seat: number; id: number }
+  /** A table prank (cosmetic only). The host replaces `from` with the sender's real seat. */
+  | { t: 'prank'; kind: PrankKind; from: number; to: number }
   /** Where a player is looking (seat frame, radians), so their character's head follows their camera. */
   | { t: 'gaze'; seat: number; yaw: number; pitch: number };
 
-/** Quick reactions players can send across the table in an online game. */
-export const REACTIONS = ['Nice move', 'Ouch', 'Hurry up', 'Good game'] as const;
+/** Quick reactions players can send across the table. Ids 0 to 3 are the original four: keep them first. */
+export const REACTIONS = ['Nice move', 'Ouch', 'Hurry up', 'Good game', 'Ha!', 'Slow clap', 'Unbelievable!', 'Wink', 'Wake me up'] as const;
+
+/** Things to throw across the table. */
+export const PRANK_KINDS = ['tomato', 'plane', 'cork', 'chips', 'rose'] as const;
+export type PrankKind = (typeof PRANK_KINDS)[number];
+
+export const isPrankKind = (k: unknown): k is PrankKind => typeof k === 'string' && (PRANK_KINDS as readonly string[]).includes(k);
 
 /** Whether the player in `seat` is the one this action belongs to right now. */
 export function seatMayAct(game: GameState, seat: number, action: Action): boolean {

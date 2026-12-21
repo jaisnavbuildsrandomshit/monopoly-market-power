@@ -28,6 +28,8 @@ export interface Settings {
   mouseLook: boolean;
   /** First-game coach: a short tip the first time each thing happens. */
   coach: boolean;
+  /** Table pranks: throwing things at each other. Off means you neither send nor see them. */
+  pranks: boolean;
 }
 
 export interface Toast {
@@ -104,6 +106,7 @@ const DEFAULT_SETTINGS: Settings = {
   view: 'fpv',
   mouseLook: typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches,
   coach: true,
+  pranks: true,
 };
 
 export function visualFrom(g: GameState): Visual {

@@ -14,6 +14,7 @@ import { Money } from './Money';
 import { Dice } from './Dice';
 import { Seats } from './Seats';
 import { Characters } from './characters/Characters';
+import { Pranks } from './Pranks';
 import { Street } from './Street';
 import { Life } from './Life';
 import { Effects } from './Effects';
@@ -82,6 +83,7 @@ export function Stage() {
         <Money />
         <Seats />
         <Characters />
+        <Pranks />
         <Confetti />
         <Effects />
       </Suspense>
