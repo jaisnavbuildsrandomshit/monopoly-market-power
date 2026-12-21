@@ -1,3 +1,4 @@
+import type { Look } from '../cosmetics/types';
 import type { Action, GameEvent, GameState, PersonalityId, TokenKind } from '../engine/types';
 
 // Online play is host-authoritative: the host's browser runs the rules engine and sends
@@ -22,10 +23,15 @@ export interface LobbySeat {
   token: TokenKind;
   bot?: PersonalityId;
   peer?: string;
+  /** How this player is dressed (guests and the host). Bots get theirs when the game starts. */
+  look?: Look;
 }
 
 export type NetMsg =
-  | { t: 'hello'; name: string }
+  /** A guest says hello. Older clients send only the name; the host then keeps the seat's token and a default look. */
+  | { t: 'hello'; name: string; token?: TokenKind; look?: Look }
+  /** A guest changes their token or look in the lobby. */
+  | { t: 'dress'; token: TokenKind; look: Look }
   | { t: 'lobby'; seats: LobbySeat[]; you: number }
   | { t: 'start'; game: GameState; you: number }
   | { t: 'state'; game: GameState; events: GameEvent[] }
