@@ -5,15 +5,21 @@ import type { TokenKind } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { tokenWorld } from './CameraRig';
 import { POSES, tokenSpot } from './layout';
-import { makeToken } from './tokenModels';
+import { DEFAULT_LOOK, type FinishId, type Look } from '../cosmetics/types';
+import { makePiece } from './tokenModels';
+import { SKIN_TIME } from './skins';
 
 export function Tokens() {
   const players = useGame((s) => s.game?.players);
+  // One clock for every animated finish.
+  useFrame((state) => {
+    SKIN_TIME.value = state.clock.elapsedTime % 3600;
+  });
   if (!players) return null;
   return (
     <>
       {players.map((p) => (
-        <Token key={`${p.id}-${p.token}-${p.color}`} id={p.id} kind={p.token} color={p.color} />
+        <Token key={`${p.id}-${p.token}-${p.color}-${p.look?.piece}-${p.look?.finish}`} id={p.id} kind={p.token} color={p.color} look={p.look ?? DEFAULT_LOOK} />
       ))}
     </>
   );
@@ -34,8 +40,9 @@ function slotOf(id: number, at: number): number {
   return Math.max(0, here.indexOf(id));
 }
 
-function Token({ id, kind, color }: { id: number; kind: TokenKind; color: string }) {
-  const object = useMemo(() => makeToken(kind, color), [kind, color]);
+function Token({ id, kind, color, look }: { id: number; kind: TokenKind; color: string; look: Look }) {
+  const finish: FinishId = look.finish;
+  const object = useMemo(() => makePiece(kind, color, finish, look), [kind, color, finish, look.piece]) // eslint-disable-line react-hooks/exhaustive-deps;
   const ref = useRef<Group>(null);
   const shock = useRef<Mesh>(null);
   const pos = useRef<Vector3 | null>(null);
