@@ -24,6 +24,8 @@ export interface Settings {
   reduceMotion: boolean;
   /** First person from your chair, or standing over the table. */
   view: 'fpv' | 'top';
+  /** Desktop: your head follows the mouse, as in a seated first-person game. */
+  mouseLook: boolean;
 }
 
 export interface Toast {
@@ -98,6 +100,7 @@ const DEFAULT_SETTINGS: Settings = {
   tips: true,
   reduceMotion: prefersReducedMotion(),
   view: 'fpv',
+  mouseLook: typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches,
 };
 
 export function visualFrom(g: GameState): Visual {

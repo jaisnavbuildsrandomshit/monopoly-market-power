@@ -144,6 +144,10 @@ export function SettingsPanel() {
         <span>Teaching tips</span>
       </label>
       <label className="toggle">
+        <input id="set-mouselook" type="checkbox" checked={settings.mouseLook} onChange={(e) => update({ mouseLook: e.target.checked })} />
+        <span>Mouse look (your head follows the mouse)</span>
+      </label>
+      <label className="toggle">
         <input id="set-motion" type="checkbox" checked={settings.reduceMotion} onChange={(e) => update({ reduceMotion: e.target.checked })} />
         <span>Reduce motion</span>
       </label>

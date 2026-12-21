@@ -151,6 +151,8 @@ export function CameraRig() {
   const lastGaze = useRef<Gaze | null>(null);
   // The player's own head movement on top of the auto look: yaw and pitch (radians) and a lean (0 = seated).
   const user = useRef({ yaw: 0, pitch: 0, lean: 0, dragging: false });
+  // Mouse look: where the cursor asks the head to turn (set by hovering over the scene).
+  const mouse = useRef({ yaw: 0, pitch: 0 });
 
   // Drag to look, wheel or pinch to lean in. Clicks on tiles still work: Board ignores drags.
   useEffect(() => {
@@ -172,6 +174,16 @@ export function CameraRig() {
     };
     const move = (e: PointerEvent) => {
       const p = pts.get(e.pointerId);
+      // Mouse look: hovering over the scene turns the head toward the cursor (a dead zone in the middle
+      // keeps the board steady). Over the interface the head stays where it was.
+      if (!p && e.pointerType === 'mouse' && e.buttons === 0 && e.target === el) {
+        const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+        const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+        const curve = (v: number) => (Math.sign(v) * Math.max(0, Math.abs(v) - 0.12)) / 0.88;
+        mouse.current.yaw = -curve(nx) * 1.15;
+        mouse.current.pitch = -curve(ny) * (ny < 0 ? 0.6 : 0.4);
+        return;
+      }
       if (!p) return;
       const dx = e.clientX - p.x;
       const dy = e.clientY - p.y;
@@ -232,6 +244,8 @@ export function CameraRig() {
       u.yaw = 0;
       u.pitch = 0;
       u.lean = 0;
+      mouse.current.yaw = 0;
+      mouse.current.pitch = 0;
     };
     window.addEventListener('mp:recenter', onRecenter);
     return () => window.removeEventListener('mp:recenter', onRecenter);
@@ -305,12 +319,19 @@ export function CameraRig() {
           eyeGoal.lerp(focus.p, lean);
           eyeGoal.y = Math.max(eyeGoal.y, 7.5);
         }
-        // New action pulls your gaze back from wherever you were looking.
-        if (!u.dragging) {
+        // New action pulls your gaze back from wherever you were looking (unless the mouse is steering).
+        if (!u.dragging && !st.settings.mouseLook) {
           const k = damp(reduce ? 20 : 3, dt);
           u.yaw -= u.yaw * k;
           u.pitch -= u.pitch * k;
         }
+      }
+
+      // Mouse look steers the head smoothly toward the cursor.
+      if (st.settings.mouseLook && !top && !u.dragging) {
+        const k = damp(reduce ? 20 : 5, dt);
+        u.yaw += (mouse.current.yaw - u.yaw) * k;
+        u.pitch += (mouse.current.pitch - u.pitch) * k;
       }
 
       // The player's own lean: toward the look point, or back in the chair.
