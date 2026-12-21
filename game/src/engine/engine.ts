@@ -92,6 +92,7 @@ export function createGame(cfg: GameConfig): GameState {
     history: [],
     stats: emptyStats(),
     memory: {},
+    ...(seat.look ? { look: seat.look } : {}),
   }));
   const props: GameState['props'] = {};
   for (const i of OWNABLE) props[i] = { owner: null, level: 0, mortgaged: false };

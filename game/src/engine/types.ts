@@ -1,3 +1,4 @@
+import type { Look } from '../cosmetics/types';
 // Plain-JSON game model. Nothing in the engine touches the DOM, React or three.js,
 // so the whole game state can be saved, restored and replayed deterministically.
 
@@ -85,6 +86,8 @@ export interface Player {
   stats: PlayerStats;
   /** Bot memory: betrayals in oligopolies (grim trigger) and recent trade offers. */
   memory: Record<string, string>;
+  /** How the player dressed their character and pieces. Carried along for the scene; the rules ignore it. */
+  look?: Look;
 }
 
 export interface PropState {
@@ -173,6 +176,7 @@ export interface SeatConfig {
   color: string;
   token: TokenKind;
   bot: PersonalityId | null;
+  look?: Look;
 }
 
 export interface GameConfig {
