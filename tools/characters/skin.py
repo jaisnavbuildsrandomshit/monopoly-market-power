@@ -270,6 +270,15 @@ def normal_map(height, du, dv):
 # Complexion.
 # ---------------------------------------------------------------------------
 
+_LINE = np.array([[0, 8.03], [22, 8.00], [38, 7.86], [50, 7.66], [57, 7.36], [66, 7.12], [76, 7.10], [82, 7.36], [100, 7.42], [112, 7.10], [128, 6.72], [150, 6.50], [180, 6.42]])
+
+
+def hairline(p):
+    """Height above the hairline on the neutral head (decimetres): positive where hair grows."""
+    az = np.degrees(np.arctan2(np.abs(p[..., 0]), p[..., 2] - 0.35))
+    return p[..., 1] - np.interp(az, _LINE[:, 0], _LINE[:, 1])
+
+
 def paint(T, c):
     """Returns colour (linear), roughness and height for a complexion description."""
     p = T.p
@@ -349,9 +358,9 @@ def paint(T, c):
     d, r = cells(p, 34, 5)
     pores = np.clip(1 - d * 2.6, 0, 1) * (0.5 + 0.5 * r)
     zone = np.clip(both(p, [0.32, 6.95, 1.42], [0.40, 0.42, 0.5]) + spot(p, [0, 6.95, 1.65], [0.3, 0.35, 0.4]) + 0.35 * spot(p, [0, 7.8, 1.4], [0.7, 0.4, 0.7]), 0, 1)
-    height -= pores * (0.0020 + 0.0065 * zone * c.get('pores', 1.0))
-    mul(pores * zone * 0.28 * c.get('pores', 1.0), [0.72, 0.62, 0.6])
-    height += 0.0024 * fbm(p, 60, 2, 31) + 0.004 * fbm(p, 18, 2, 37) * (0.4 + age)
+    height -= pores * (0.0006 + 0.0024 * zone * c.get('pores', 1.0))
+    mul(pores * zone * 0.16 * c.get('pores', 1.0), [0.78, 0.68, 0.66])
+    height += 0.0005 * fbm(p, 60, 2, 31) + 0.0016 * fbm(p, 18, 2, 37) * (0.25 + age)
 
     if c.get('freckles'):
         zoneF = np.clip(both(p, [0.36, 7.02, 1.38], [0.42, 0.30, 0.6]) + spot(p, [0, 7.05, 1.6], [0.3, 0.3, 0.4]) + 0.35 * spot(p, [0, 7.7, 1.4], [0.8, 0.4, 0.8]) + np.where(hand, 0.35, 0), 0, 1)
@@ -380,10 +389,10 @@ def paint(T, c):
         lipm = smoothstep(0.2, 0.6, T.mask('lips'))
         beard = np.clip(np.maximum(np.maximum(jaw, upper), side), 0, 1) * (1 - lipm) * (p[..., 1] > 5.7)
         mul(beard * 0.55 * c['stubble'], [0.62, 0.66, 0.74])
-        d, r = cells(p, 46, 67)
-        hairs = np.clip((0.42 - d) * 6, 0, 1) * (r > 0.25)
+        d, r = cells(p, 78, 67)
+        hairs = np.clip((0.44 - d) * 5, 0, 1) * (r > 0.12)
         tint(hairs * beard, c.get('stubble_color', '#2a2320'), 0.72 * c['stubble'])
-        height += hairs * beard * 0.007
+        height += hairs * beard * 0.0022
         rough += beard * 0.1
 
     # Lips.
@@ -395,7 +404,7 @@ def paint(T, c):
     else:
         tint(lips, c.get('lips', '#b9675f'), 0.55)
         rough = rough * (1 - lips) + lips * 0.36
-    height -= lips * np.clip(lipnoise, 0, 1) * 0.009
+    height -= lips * np.clip(lipnoise, 0, 1) * 0.0045
     mul(lips * np.clip(lipnoise, 0, 1) * 0.35, [0.8, 0.7, 0.7])
     mul(stroke(p, [[-0.27, 6.74, 1.40], [-0.12, 6.755, 1.56], [0, 6.75, 1.60], [0.12, 6.755, 1.56], [0.27, 6.74, 1.40]], 0.018) * 0.6, [0.45, 0.25, 0.25])
 
@@ -429,8 +438,17 @@ def paint(T, c):
     rough = rough * (1 - inside) + 0.25 * inside
     # Scalp under the hair.
     if c.get('scalp'):
-        s = smoothstep(7.72, 8.02, p[..., 1] + (1.45 - p[..., 2]) * 0.35 - 0.12) * head
-        tint(s * (0.75 + 0.3 * n3), c['scalp'], 0.8)
+        s = smoothstep(-0.05, 0.10, hairline(p) + 0.03 * noise(p, 12, 83)) * head
+        if c.get('fade'):  # clippered sides: darkest at the top, gone by the ears
+            d, r = cells(p, 60, 89)
+            s = s * smoothstep(7.10, 8.0, p[..., 1]) * (0.35 + 0.65 * np.clip((0.55 - d) * 5, 0, 1))
+        tint(s * (0.85 + 0.2 * n3), c['scalp'], c.get('scalp_amt', 0.9))
+    if c.get('brow'):
+        color, width, path = c['brow']
+        for s in (1, -1):
+            pts = [[s * x, y, 1.62 - 0.55 * (x / 0.62) ** 2] for x, y in path]
+            flat = p * np.array([1, 1, 0.35], np.float32)
+            tint(stroke(flat, np.asarray(pts) * [1, 1, 0.35], width * 0.9) * (0.75 + 0.35 * n3), color, 0.55)
     return np.clip(col, 0, 1), np.clip(rough, 0.12, 0.95), height
 
 
@@ -444,6 +462,8 @@ def bake(T, c, out):
     """Writes colour, normal and roughness images and returns their paths."""
     col, rough, height = paint(T, c)
     n = normal_map(ndimage.gaussian_filter(height, 0.6), T.du, T.dv)
+    idx = ndimage.distance_transform_edt(~ndimage.binary_erosion(T.cover, iterations=2), return_distances=False, return_indices=True)
+    n = n[idx[0], idx[1]]
     paths = [out + '_color.png', out + '_normal.png', out + '_rough.png']
     save(srgb(col), paths[0])
     save(n * 0.5 + 0.5, paths[1])

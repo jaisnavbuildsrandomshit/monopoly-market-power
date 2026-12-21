@@ -88,7 +88,7 @@ def apply_modifiers(ob):
         bpy.ops.object.modifier_apply(modifier=m.name)
 
 
-def studio(center, size, warm=True):
+def studio(center, size, flip=False):
     """A lounge-like portrait set: warm key from above, cool and pink rims, a dark backdrop."""
     w = bpy.data.worlds.new('w')
     bpy.context.scene.world = w
@@ -103,15 +103,16 @@ def studio(center, size, warm=True):
         d.size = sz * size
         d.color = color
         o = bpy.data.objects.new('a', d)
-        o.location = (cx + loc[0] * size, cy + loc[1] * size, cz + loc[2] * size)
+        k = -1 if flip else 1  # characters in game space face the other way
+        o.location = (cx + k * loc[0] * size, cy + k * loc[1] * size, cz + loc[2] * size)
         bpy.context.scene.collection.objects.link(o)
         direction = np.array(center) - np.array(o.location)
         o.rotation_euler = _look(direction)
 
-    area((0.5, -1.6, 1.5), 42, 1.0, (1.0, 0.86, 0.7))
-    area((-1.6, -1.2, 0.3), 14, 1.4, (1.0, 0.75, 0.6))
-    area((1.7, 1.2, 0.9), 40, 0.7, (0.45, 0.75, 1.0))
-    area((-1.7, 1.3, 1.0), 36, 0.7, (1.0, 0.4, 0.75))
+    area((-0.9, -1.7, 1.2), 46, 0.9, (1.0, 0.90, 0.78))
+    area((1.5, -1.6, 0.2), 13, 1.6, (1.0, 0.80, 0.70))
+    area((1.6, 1.3, 0.9), 34, 0.7, (0.50, 0.76, 1.0))
+    area((-1.7, 1.3, 1.0), 26, 0.7, (1.0, 0.45, 0.72))
 
 
 def _look(d):
