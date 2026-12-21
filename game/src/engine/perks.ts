@@ -4,21 +4,21 @@
 import type { GameState, Player, TokenKind } from './types';
 
 /** Rocket: payday wage is a gamble between these, in these steps. */
-export const VOLATILE_MIN = 100;
-export const VOLATILE_MAX = 340;
+export const VOLATILE_MIN = 120;
+export const VOLATILE_MAX = 360;
 export const VOLATILE_STEP = 20;
 /** Diamond: share taken off rent she pays. */
-export const CHARM_DISCOUNT = 0.15;
+export const CHARM_DISCOUNT = 0.2;
 /** Bars: share added to rent he collects. */
 export const MUSCLE_MARKUP = 0.1;
 /** Gear: share taken off the cost of a plant. */
 export const TINKERER_DISCOUNT = 0.2;
 /** Piggy: interest on cash at payday, and its cap in dollars. */
 export const INTEREST_RATE = 0.05;
-export const INTEREST_CAP = 90;
+export const INTEREST_CAP = 50;
 /** Crown: extra starting cash, and the share off taxes and fines. */
-export const OLD_MONEY_CASH = 150;
-export const OLD_MONEY_DISCOUNT = 0.3;
+export const OLD_MONEY_CASH = 100;
+export const OLD_MONEY_DISCOUNT = 0.2;
 
 export interface PerkDef {
   id: string;
