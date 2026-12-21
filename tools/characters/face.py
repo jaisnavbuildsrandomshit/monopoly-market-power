@@ -23,6 +23,8 @@ class Body:
         self.neutral, self.faces, self.fuv, self.g = base, faces, fuv, g
         self.vg = H.vertex_groups()
         v = H.shape(dict(**spec['macro'], race=spec['race']), spec['details'])
+        if 'style' in spec:
+            v = S.stylise(v, **spec['style'])
         self.shaped = v
         self.k = np.asarray(spec['props'].get('head', 1.0)) * spec['scale']  # how much the head was enlarged
         v = S.proportions(v, spec['props']) * spec['scale']
@@ -38,6 +40,15 @@ class Body:
         self.front = BVHTree.FromPolygons([tuple(x) for x in base], self._hf)
         self.surface = BVHTree.FromPolygons([tuple(x) for x in self.v], [faces[i] for i in self.body_faces])
         self.morphs = self._morphs()
+        self._rest(spec.get('rest', {}))
+
+    def _rest(self, rest):
+        """The resting look (relaxed lids, a hint of a smile) becomes the bind face; closing still closes fully."""
+        for k, x in rest.items():
+            self.v = self.v + self.morphs[k] * x
+        for k in ('blinkL', 'blinkR'):
+            self.morphs[k] = self.morphs[k] * (1 - rest.get(k, 0)) - self.morphs['squint'] * 0
+        self.surface = BVHTree.FromPolygons([tuple(x) for x in self.v], [self.faces[i] for i in self.body_faces])
 
     # ---- Anchors: a point on the neutral face, followed onto this character's face -----------------
 
@@ -150,23 +161,12 @@ class Body:
 
     def _closure(self, side, d):
         """How much to scale the closing shape so the upper lid meets the lower one on this face."""
-        lash = self.vg['helper-l-eyelashes-2' if side == 'left' else 'helper-r-eyelashes-2']
-        low = self.vg['helper-l-eyelashes-1' if side == 'left' else 'helper-r-eyelashes-1']
+        up, lo = H.lid_line(side[0], True)[0], H.lid_line(side[0], False)[0]
         v = self.shaped
-        eye = self.vg['helper-l-eye' if side == 'left' else 'helper-r-eye']
-        cx = v[eye][:, 0].mean()
-
-        def edge(ids, top):
-            ids = np.asarray(ids)
-            near = ids[np.abs(v[ids][:, 0] - cx) < 0.09]
-            z = v[near][:, 2]
-            root = near[z < np.quantile(z, 0.4)]
-            return root
-
-        up, lo = edge(lash, True), edge(low, False)
-        gap = v[up][:, 1].mean() - v[lo][:, 1].mean()
-        move = -d[up][:, 1].mean()
-        return float(np.clip(gap / max(move, 1e-3), 0.8, 2.2)) if move > 1e-3 else 1.0
+        up = up[len(up) // 3: -len(up) // 4]
+        gap = v[up][:, 1] - np.interp(np.abs(v[up][:, 0]), np.abs(v[lo][:, 0]), v[lo][:, 1])
+        move = np.interp(np.abs(v[up][:, 0]), np.abs(v[lo][:, 0]), d[lo][:, 1]) - d[up][:, 1]
+        return float(np.clip((gap / np.maximum(move, 1e-3)).max(), 0.8, 2.4))
 
     # ---- The skin surface ----------------------------------------------------------------------------
 
@@ -315,7 +315,7 @@ def brows(body, rng):
                 L *= 0.5
             r1 = r0 + dirv * L
             a0, a1 = body.anchor(s * r0[0], r0[1]), body.anchor(s * r1[0], r1[1])
-            wd = 0.0135 * sc * b['thick'] * rng.uniform(0.7, 1.15)
+            wd = 0.0135 * sc * b['thick'] * rng.uniform(0.7, 1.15) * np.clip(0.45 + t * 3.2, 0, 1)
             v, f, uv = blade(a0[2] - a0[3] * 0.03 * sc / 5, a1[2] + a1[3] * 0.012 * sc, a0[3], wd, 0.9, 3, 0.45)
             items.append((v, f, uv))
             m = np.repeat(np.arange(4), 3)  # rings along the hair
@@ -331,49 +331,36 @@ def brows(body, rng):
 def lashes(body, rng):
     """Curved lashes fanned along the lid edges; they close with the lids."""
     amt = body.spec.get('lashes', 0.5)
-    base_uv = H.base_mesh()[1]
     items, deltas = [], {k: [] for k in ('blinkL', 'blinkR', 'wide', 'squint')}
     for s in ('l', 'r'):
-        for which, upper in (('2', True), ('1', False)):
-            ids = body.vg[f'helper-{s}-eyelashes-{which}']
-            fs = [(body.faces[i], body.fuv[i]) for i in range(len(body.faces)) if body.g[i] == f'helper-{s}-eyelashes-{which}']
-            uv = {}
-            for f, fu in fs:
-                for a, b in zip(f, fu):
-                    uv[a] = base_uv[b]
-            U = np.array([uv[i] for i in ids])
-            c, r = body.eye_ball(s)
-            q = body.v[ids]
-            # Rows run along the lid; the row nearest the eyeball is the root.
-            rows = {}
-            key = 1 if np.ptp(U[:, 0]) > np.ptp(U[:, 1]) else 0
-            order = np.argsort(U[:, key])
-            lev = np.split(order, np.where(np.diff(U[order, key]) > np.ptp(U[:, key]) * 0.1)[0] + 1)
-            lev = [l[np.argsort(q[l][:, 0])] for l in lev if len(l) > 5]
-            dist = [np.linalg.norm(q[l] - c, axis=1).mean() for l in lev]
-            root, tip = lev[int(np.argmin(dist))], lev[int(np.argmax(dist))]
-            a, b = q[root], q[tip]
-            n = int((46 if upper else 26) * (0.55 + 0.45 * amt))
+        c, r = body.eye_ball(s)
+        for upper in (True, False):
+            root, _ = H.lid_line(s, upper)
+            a = body.v[root]
+            L0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))])
+            n = int((36 if upper else 15) * (0.55 + 0.45 * amt))
             for i in range(n):
-                t = (i + 0.5 + rng.uniform(-0.25, 0.25)) / n
-                x = t * (len(root) - 1)
-                p0 = np.array([np.interp(x, range(len(root)), a[:, k]) for k in range(3)])
+                t = (i + 0.5 + rng.uniform(-0.2, 0.2)) / n
+                if not upper and t < 0.25:
+                    continue
+                x = np.interp(t * L0[-1], L0, np.arange(len(root)))
+                at = lambda q: np.array([np.interp(x, np.arange(len(root)), q[:, k]) for k in range(3)])
+                p0 = at(a)
                 out = p0 - c
-                out[1] *= 0.55
+                out[1] *= 0.5
                 out = out / np.linalg.norm(out)
-                corner = abs(t - 0.5) * 2
-                outer = t if (a[-1, 0] - a[0, 0]) * np.sign(c[0]) > 0 else 1 - t
-                L = r * (0.52 if upper else 0.24) * (0.45 + 0.75 * outer) * (0.5 + 0.7 * amt) * rng.uniform(0.85, 1.1)
-                fan = np.array([np.sign(c[0]) * (outer - 0.35) * 0.9, 0, 0])
-                up = np.array([0, 1.0 if upper else -0.75, 0])
-                tipv = p0 + (out * 0.8 + fan * 0.55 + up * (0.52 if upper else 0.35)) * L
-                w = r * 0.020 * (0.6 + 0.9 * amt) * (1.0 if upper else 0.7)
-                v, f, uv2 = blade(p0 - out * r * 0.015, tipv, -up * 0.6 + out * 0.8, w, 0.8, 3, 0.55)
+                # Longest past the middle: the lifted, winged fan.
+                size = 0.42 + 0.75 * np.sin(np.pi * np.clip(t * 0.78 + 0.05, 0, 1)) ** 1.2 if upper else 0.5 + 0.5 * t
+                size *= 1.0 if t < 0.9 else 0.8
+                L = r * (0.56 if upper else 0.17) * size * (0.8 + 0.2 * (i % 3 == 0)) * (0.45 + 0.75 * amt) * rng.uniform(0.9, 1.08)
+                fan = np.array([np.sign(c[0]) * (t - 0.22) * 1.7, 0, 0])
+                up = np.array([0, 1.0 if upper else -0.8, 0])
+                tipv = p0 + (out * 0.75 + fan * 0.6 + up * (0.50 if upper else 0.35)) * L
+                w = r * 0.027 * (0.5 + 0.8 * amt) * (1.0 if upper else 0.55)
+                v, f, uv2 = blade(p0 - out * r * 0.015, tipv, -up * 0.55 + out * 0.8, w, 0.8, 3, 0.6)
                 items.append((v, f, uv2))
                 for k in deltas:
-                    d = body.morphs[k][ids[root]]
-                    dd = np.array([np.interp(x, range(len(root)), d[:, j]) for j in range(3)])
-                    deltas[k].append(np.repeat(dd[None], len(v), 0))
+                    deltas[k].append(np.repeat(at(body.morphs[k][root])[None], len(v), 0))
     p = _collect('lashes', items, 'lash')
     p.morphs = {k: np.concatenate(x) for k, x in deltas.items()}
     p.bone = 'head'

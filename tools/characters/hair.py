@@ -12,6 +12,7 @@ class Head:
 
     def __init__(self, body, rng):
         self.b, self.rng = body, rng
+        self.low = body.spec['skin'].get('hair_low', 0.0)
         n = body.neutral
         ids = body.vg['body']
         head = ids[(n[ids][:, 1] > 6.9) & (np.abs(n[ids][:, 0]) < 0.9)]
@@ -24,7 +25,7 @@ class Head:
         tri = []
         for f in body._hf:
             c = n[list(f)].mean(0)
-            if K.hairline(c[None])[0] > -0.05:
+            if K.hairline(c[None], self.low)[0] > -0.05:
                 tri += [(f[0], f[1], f[2]), (f[0], f[2], f[3])]
         self.tri = np.array(tri)
         a, b, c = (n[self.tri[:, k]] for k in range(3))
@@ -40,7 +41,7 @@ class Head:
         u[k], v[k] = 1 - u[k], 1 - v[k]
         w = np.stack([1 - u - v, u, v], 1)
         p0 = np.einsum('ij,ijk->ik', w, self.b.neutral[self.tri[t]])
-        ok = (K.hairline(p0) > 0.0) & where(p0)
+        ok = (K.hairline(p0, self.low) > 0.0) & where(p0)
         t, w, p0 = t[ok], w[ok], p0[ok]
         if len(p0) == 0:
             return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3))
@@ -138,6 +139,29 @@ def lock(path, width, thick=0.24, sides=4, taper=2.4, out=None, root=0.55, seg=N
     return pts, f, uv, col
 
 
+def guide(hd, pts, jitter=0.0, wave=0.0, turns=0.0, phase=0.0, start=0.35, lift=0.06, seg=26):
+    """A lock from control points in head units, waved along its length and kept off the skin."""
+    P = np.asarray(pts, float)
+    if jitter:
+        k = np.linspace(0, 1, len(P))[:, None]
+        P = P + hd.rng.normal(0, jitter, (1, 3)) * np.clip(k * 2.5, 0, 1) + hd.rng.normal(0, jitter * 0.35, P.shape) * np.clip(k * 2, 0, 1)
+    P = spline(P, seg) * hd.r + hd.c
+    if wave:
+        tan, S, U = frames(P)
+        t = np.linspace(0, 1, seg)
+        out = P - hd.c
+        out[:, 1] = 0
+        out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+        sd = np.cross(tan, out)
+        a = phase + 2 * np.pi * turns * t
+        g = np.clip((t - start) / 0.25, 0, 1)
+        P = P + (np.cos(a)[:, None] * out * 0.7 + np.sin(a)[:, None] * sd) * (wave * hd.r * g * (1 + 0.35 * t))[:, None]
+    for i in range(1, seg):
+        q, _ = hd.clear(P[i], lift * hd.r * min(1, 0.4 + 3 * i / seg))
+        P[i] = q
+    return P
+
+
 def collect(name, locks, mat='hair', bone='head'):
     v, f, uv, col, off = [], [], [], [], 0
     for a, b, c, d in locks:
@@ -158,44 +182,58 @@ def unit(v):
 # ---------------------------------------------------------------------------
 
 def vivienne(hd):
-    """Long brushed-out waves from a deep side part, one side swept back, the other falling forward."""
+    """Long glossy layers from a soft off-centre part, curtain bangs, and warm lights round the face."""
     rng, R = hd.rng, hd.r
-    part = 0.30  # her right
-    lam, amp = 1.15, 0.15
-    out = []
+    part = 0.16
+    base, front = [], []
 
-    def build(n, lo, hi, wid, lift, where, shade=(0.6, 1.0)):
+    def long(n, where, lo, hi, wid, lift, shade):
         p0, q, nn = hd.roots(n, where)
         for a, p, m in zip(p0, q, nn):
             h = hd.h(p)
-            right = h[0] > part
-            s = 1.0 if right else -1.0
-            back = np.clip((h[2] + 0.30) * 1.1, 0, 1)
+            s = 1.0 if h[0] > part else -1.0
+            back = np.clip((h[2] + 0.35) * 1.0, 0, 1)
             L = R * rng.uniform(lo, hi)
             jit = rng.normal(0, 0.05)
 
             def field(x, t):
-                over = np.clip((x[1] - 0.05) * 1.3, 0, 1)
-                # Off the part: lift, then round the skull; the heavy side sweeps across the brow and down.
-                top = np.array([s * 1.2, 0.15, 0.55 * back + (0.35 if right else 0.02) + 0.2 * np.clip(x[2], 0, 1)])
+                over = np.clip((x[1] - 0.0) * 1.3, 0, 1)
+                top = np.array([s * 1.2, 0.10, 0.55 * back + 0.10 + 0.2 * np.clip(x[2], 0, 1)])
                 y = x[1]
-                wave = np.cos(2 * np.pi * (y / lam + 0.10)) * amp * 2 * np.pi / lam * np.clip(0.55 - y, 0, 1)
-                pull = -np.clip(abs(x[0]) - 1.12, 0, 1) * np.sign(x[0]) * 1.6
-                fwd = (0.55 if right else -0.10) * (1 - back) * np.clip(1.2 + y, 0, 1)
-                if not right and y < -1.05:
-                    fwd = -0.35 * (1 - back)
-                down = np.array([s * wave * 0.8 + pull + jit, -1.0, fwd - 0.22 * wave * (1 - 0.5 * back)])
+                wave = np.cos(2 * np.pi * (y / 1.25 + 0.05)) * 0.62 * np.clip(-0.35 - y, 0, 1)
+                pull = -np.clip(abs(x[0]) - 1.10, 0, 1) * np.sign(x[0]) * 1.6
+                down = np.array([s * wave * 0.9 + pull + jit, -1.0, 0.30 * np.clip(-0.35 - x[2], 0, 1) - 0.30 * wave * (1 - back) - 0.20 * back * np.clip(-1.2 - y, 0, 1)])
                 return top * over + down * (1 - over)
 
-            path = hd.grow(p, unit(m * 0.9 + np.array([s * 0.8, 0.35, 0.1 + 0.5 * back])), field, L, 20, lift[0] * R, 0.35, lift[1] * R, hug=0.55, hug_to=0.62)
+            path = hd.grow(p, unit(m * 0.9 + np.array([s * 0.8, 0.35, 0.15 + 0.5 * back])), field, L, 20, lift[0] * R, 0.35, lift[1] * R, hug=0.55, hug_to=0.55)
             o = path - hd.c
             o[:, 1] *= 0.2
-            out.append(lock(path, wid * R * rng.uniform(0.75, 1.25), 0.22, 4, 3.4, o, seg=24, rng=rng, shade=shade))
+            base.append(lock(path, wid * R * rng.uniform(0.8, 1.25), 0.24, 4, 3.0, o, seg=24, rng=rng, shade=shade))
 
-    build(130, 3.1, 3.6, 0.150, (0.06, 0.14), lambda p: p[:, 1] > 6.5, (0.35, 0.7))
-    build(210, 3.0, 3.7, 0.115, (0.12, 0.24), lambda p: p[:, 1] > 7.0)
-    build(130, 2.7, 3.5, 0.050, (0.16, 0.30), lambda p: p[:, 1] > 7.2)
-    return [collect('hair', out)]
+    behind = lambda p: p[:, 2] < 0.80
+    long(120, lambda p: (p[:, 1] > 6.5) & behind(p), 3.3, 3.8, 0.180, (0.06, 0.14), (0.30, 0.55))
+    long(190, lambda p: (p[:, 1] > 6.9) & behind(p), 3.2, 3.9, 0.135, (0.12, 0.22), (0.55, 1.0))
+    long(40, lambda p: (p[:, 1] > 7.4) & behind(p), 3.0, 3.7, 0.060, (0.17, 0.28), (0.6, 1.0))
+    # The part line, the lengths in front of the shoulders and the bangs are placed by hand.
+    for s in (1, -1):
+        for k in range(46):
+            u = rng.random()
+            z0 = -0.80 + 0.95 * u
+            y0 = np.interp(z0, [-0.9, -0.6, 0.0, 0.3], [0.80, 0.95, 1.02, 1.0])
+            w = 0.96 + 0.10 * rng.random()
+            zf = -0.58 + 0.62 * u
+            pts = [(part, y0, z0), (part + s * 0.30, y0 + 0.10, z0 - 0.02), (s * 0.80 * w, 0.62, zf - 0.02), (s * 1.06 * w, -0.05, zf + 0.10), (s * 1.08 * w, -0.80, zf + 0.12), (s * 0.98 * w, -1.55, zf + 0.02), (s * (0.92 + 0.12 * rng.random()), -2.35 - 0.6 * rng.random(), zf - 0.10)]
+            P_ = guide(hd, pts, 0.05, 0.085, 2.3, 0.6 + 0.4 * s + 0.5 * rng.normal(), 0.42, 0.10, 30)
+            front.append(lock(P_, R * rng.uniform(0.085, 0.150), 0.24, 4, 3.0, (P_ - hd.c) * [1, 0.2, 1], seg=30, rng=rng, shade=(0.6, 1.0)))
+        for k in range(26):  # curtain bangs
+            u = rng.random()
+            z0 = -0.84 + 0.22 * u
+            y0 = np.interp(z0, [-0.9, -0.6], [0.80, 0.95])
+            d = rng.random()
+            pts = [(part, y0, z0), (part + s * 0.17, y0 + 0.10, z0 - 0.10), (s * (0.42 + 0.10 * d), 0.52, -1.02 + 0.06 * d), (s * (0.74 + 0.10 * d), 0.10 - 0.05 * d, -0.92 + 0.05 * d), (s * (0.98 + 0.06 * d), -0.30 - 0.30 * d, -0.74 + 0.05 * d), (s * (1.16 + 0.06 * d), -0.55 - 0.45 * d, -0.62)]
+            P_ = guide(hd, pts, 0.03, 0, lift=0.07, seg=22)
+            front.append(lock(P_, R * rng.uniform(0.050, 0.100), 0.24, 4, 3.0, P_ - hd.c, seg=22, rng=rng, shade=(0.7, 1.0)))
+    return [collect('hair', base), collect('hair_front', front, 'hair2')]
 
 
 def jet(hd):
@@ -314,60 +352,55 @@ def ida(hd):
 
 
 def agatha(hd):
-    """A lilac sixties beehive: smooth sections wound up into a tall, slightly tilted dome."""
+    """Lilac hair pulled up into a high, bouncy ponytail, two long strands left loose by the face."""
     rng, R = hd.rng, hd.r
-    out = []
-    H_ = 1.15  # how far the hive rises above the skull, in head radii
-
-    def hive(a, y):
-        """Radius of the dome at height y (0 at brow level, 1 at the tip)."""
-        prof = np.interp(y, [0, 0.12, 0.3, 0.5, 0.7, 0.85, 0.95, 1.0], [1.02, 1.09, 1.13, 1.09, 0.93, 0.68, 0.38, 0.02])
-        return prof
-
-    base, tip = -0.05, 1.0 + H_
-    n = 88
-    for ring, (y0, cnt, w) in enumerate([(0.00, 46, 0.150), (0.22, 40, 0.155), (0.45, 32, 0.150), (0.66, 22, 0.135)]):
-        for k in range(cnt):
-            a0 = 2 * np.pi * (k + rng.uniform(-0.2, 0.2)) / cnt
-            t = np.linspace(0, 1, 16)
-            y = y0 + t * rng.uniform(0.34, 0.42)
-            y = np.minimum(y, 1.0)
-            a = a0 + t * (0.95 + 0.25 * ring)
-            r = np.array([hive(b, c) for b, c in zip(a, y)]) * (0.985 + 0.035 * np.sin(np.pi * t)) + 0.02 * rng.random()
-            yy = base + (tip - base) * y
-            tilt = 0.30 * np.clip(yy - 0.6, 0, 3)
-            P_ = hd.c + R * np.stack([np.sin(a) * r * 0.90, yy, -np.cos(a) * r * 0.98 + tilt * 0.55 + 0.05], 1)
-            # The first ring starts at the hairline: lift it off the forehead and tuck it in behind the ears.
-            o = np.stack([np.sin(a), np.zeros(16), -np.cos(a)], 1)
-            out.append(lock(P_, w * R * rng.uniform(0.9, 1.15), 0.30, 6, 5.0, o, seg=16, rng=rng, shade=(0.7, 1.0), root=0.8))
-
-    def up(x, t):
-        # Up and back off the face, turning into the dome.
-        return np.array([0.35 - 0.30 * x[0], 1.0, 0.45 - 0.35 * np.clip(x[2], 0, 1)])
-
-    # From the hairline up into the dome.
-    for cnt, wid, lift in ((190, 0.095, 0.05), (110, 0.050, 0.09)):
-        p0, q, nn = hd.roots(cnt, lambda p: K.hairline(p) < 0.34)
+    tie = np.array([0.0, 1.08, 0.62])
+    cap, tail, loose = [], [], []
+    for cnt, wid, lift, shade in ((230, 0.115, 0.045, (0.55, 0.8)), (230, 0.070, 0.075, (0.8, 1.0)), (90, 0.035, 0.095, (0.9, 1.0))):
+        p0, q, nn = hd.roots(cnt)
         for a, p, m in zip(p0, q, nn):
-            L = R * rng.uniform(0.85, 1.15)
-            path = hd.grow(p, unit(m * 0.4 + np.array([0, 0.9, 0.3])), up, L, 10, lift * R, 0.4, 0.17 * R, hug=0.8)
-            out.append(lock(path, wid * R * rng.uniform(0.8, 1.25), 0.24, 4, 5.0, path - hd.c, seg=13, rng=rng, shade=(0.75, 1.0)))
-    # Two loose tendrils by the ears.
+            h = hd.h(p)
+            L = np.linalg.norm(h - tie) * R * 1.22
+
+            def field(x, t):
+                d = tie + np.array([0, 0.02, 0]) - x
+                return d / max(np.linalg.norm(d), 1e-6)
+
+            path = hd.grow(p, unit(m * 0.35 + unit(tie - h)), field, L, 11, lift * R, 0.25, (lift + 0.05) * R, hug=0.75)
+            path[-1] = hd.c + tie * R + rng.normal(0, 0.05, 3) * R
+            cap.append(lock(path, wid * R * rng.uniform(0.8, 1.2), 0.24, 4, 9.0, path - hd.c, seg=12, rng=rng, shade=shade))
+    for k in range(150):
+        a = 2 * np.pi * rng.random()
+        r = 0.10 * np.sqrt(rng.random())
+        o = np.array([np.cos(a) * r, np.sin(a) * r * 0.6, np.sin(a) * r * 0.8])
+        f = 0.16 + 0.24 * rng.random()
+        e = np.array([np.cos(a), 0, np.sin(a)]) * f
+        L = rng.uniform(0.85, 1.1)
+        pts = [tie + o, tie + o * 1.5 + [e[0] * 0.3, 0.32, 0.22], tie + [e[0] * 0.9, 0.36 + 0.10 * np.sin(a), 0.62 + e[2] * 0.4], tie + [e[0] * 1.2, -0.25, 1.02 + e[2] * 0.8], tie + [e[0] * 1.5, -1.15 * L, 1.05 + e[2]], tie + [e[0] * 1.4, -2.05 * L, 0.90 + e[2]], tie + [e[0] * 0.8, -2.85 * L, 0.98 + e[2] * 0.6]]
+        P_ = guide(hd, pts, 0.03, 0.10, 2.2, 0.4 * rng.normal(), 0.30, 0.08, 30)
+        tail.append(lock(P_, R * rng.uniform(0.08, 0.15), 0.26, 4, 3.0, P_ - (hd.c + (tie + [0, 0, 0.9]) * R) * [1, 0, 1] - P_ * [0, 1, 0], seg=30, rng=rng, shade=(0.7, 1.0)))
     for s in (1, -1):
-        for k in range(3):
-            p0_, q_, n_ = hd.roots(1, lambda p, s=s: (np.sign(p[:, 0]) == -s) & (p[:, 1] < 7.42) & (p[:, 1] > 7.12) & (p[:, 2] > 0.45))
-            if len(q_):
-                t = np.linspace(0, 1, 30)
-                st = q_[0] + n_[0] * 0.05 * R
-                core = st + np.stack([np.sign(st[0]) * 0.10 * R * np.sin(t * 3), -t * R * 1.25, -0.05 * R * t], 1)
-                a_ = t * 2 * np.pi * 2.2 + k
-                path = core + np.stack([np.cos(a_), 0 * t, np.sin(a_)], 1) * (R * 0.07 * np.clip(t * 4, 0, 1))[:, None]
-                out.append(lock(path, 0.035 * R, 0.5, 5, 4.0, None, seg=30, rng=rng))
-    return [collect('hair', out)]
+        for k in range(9):
+            d = rng.random()
+            pts = [(s * 0.52, 0.72, -0.74), (s * 0.66, 0.78, -0.86), (s * (0.90 + 0.05 * d), 0.25, -0.86 + 0.04 * d), (s * (1.00 + 0.05 * d), -0.40, -0.70 + 0.05 * d), (s * (0.93 + 0.05 * d), -1.00, -0.62), (s * (0.98 + 0.05 * d), -1.45 - 0.3 * d, -0.66)]
+            P_ = guide(hd, pts, 0.02, 0.05, 1.6, 0.3, 0.4, 0.07, 26)
+            loose.append(lock(P_, R * rng.uniform(0.035, 0.070), 0.26, 4, 3.0, P_ - hd.c, seg=26, rng=rng, shade=(0.8, 1.0)))
+    # A gold cuff hides the tie.
+    t = np.linspace(0, 2 * np.pi, 33)
+    ax = unit([0, 0.62, 0.45])
+    sx = np.array([1.0, 0, 0])
+    sy = np.cross(ax, sx)
+    rings = []
+    for k, (off, rad) in enumerate([(-0.09, 0.155), (-0.075, 0.185), (0.075, 0.185), (0.09, 0.155)]):
+        rings.append(hd.c + R * (tie + ax * (off + 0.04) + (np.cos(t[:-1])[:, None] * sx + np.sin(t[:-1])[:, None] * sy) * rad))
+    from parts import grid
+    v, f, uv = grid(np.array(rings), close_u=True)
+    cuff = Part('cuff', v, f, 'gold', uv, bone='head')
+    return [collect('hair', cap + loose), collect('hair_tail', tail), cuff]
 
 
 STYLES = dict(vivienne=vivienne, jet=jet, lou=lou, percival=percival, ida=ida, agatha=agatha)
-COLORS = dict(vivienne=('#1b1013', '#1b1013'), jet=('#e8cf8a', '#2a1a12'), lou=('#2a1d17', '#a9a7a6'), percival=('#dcd8d2', '#b8b4b0'), ida=('#b84a1a', '#8a3412'), agatha=('#b9a4e0', '#a48dd0'))
+COLORS = dict(vivienne=('#1c1214', '#3a2119'), jet=('#e8cf8a', '#2a1a12'), lou=('#2a1d17', '#a9a7a6'), percival=('#efe6d2', '#cfc6b4'), ida=('#b84a1a', '#8a3412'), agatha=('#b7a0e2', '#a48dd0'))
 
 
 def build(name, body, rng):

@@ -146,3 +146,43 @@ def joints(verts):
                 pos.append(np.array([d[0], d[2], -d[1]]) * 10)
         out[name] = (pos[0], pos[1])
     return out
+
+
+@lru_cache(None)
+def lid_line(side='l', upper=True):
+    """The lash strip's root and tip edges as vertex indices, ordered from the inner corner outward."""
+    v, _, faces, _, g = base_mesh()
+    name = f"helper-{side}-eyelashes-{'2' if upper else '1'}"
+    fs = [faces[i] for i in range(len(faces)) if g[i] == name]
+    edges, uses = {}, {}
+    for f in fs:
+        for a, b in zip(f, (*f[1:], f[0])):
+            edges[frozenset((a, b))] = edges.get(frozenset((a, b)), 0) + 1
+        for a in f:
+            uses[a] = uses.get(a, 0) + 1
+    nxt = {}
+    for e, n in edges.items():
+        if n == 1:
+            a, b = tuple(e)
+            nxt.setdefault(a, []).append(b)
+            nxt.setdefault(b, []).append(a)
+    start = next(k for k, n in uses.items() if n == 1)
+    loop, prev, cur = [start], None, start
+    while True:
+        step = [k for k in nxt[cur] if k != prev][0]
+        if step == start:
+            break
+        loop.append(step)
+        prev, cur = cur, step
+    corners = [i for i, k in enumerate(loop) if uses[k] == 1]
+    sides = []
+    for a, b in zip(corners, (*corners[1:], corners[0] + len(loop))):
+        sides.append([loop[i % len(loop)] for i in range(a, b + 1)])
+    eye = v[vertex_groups()[f'helper-{side}-eye']]
+    c = (eye.min(0) + eye.max(0)) / 2
+    long = sorted(sides, key=len)[-2:]
+    long.sort(key=lambda s: np.linalg.norm(v[s] - c, axis=1).mean())
+    out = []
+    for s in long:
+        out.append(np.array(s if abs(v[s[0]][0]) < abs(v[s[-1]][0]) else s[::-1]))
+    return out[0], out[1]

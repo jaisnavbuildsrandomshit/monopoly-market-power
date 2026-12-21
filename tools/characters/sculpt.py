@@ -125,3 +125,77 @@ class Landmarks:
         lm['eyeR'] = v[vg['helper-r-eye']].mean(0)
         lm['mouth'] = v[vg['joint-mouth']].mean(0)
         return lm
+
+
+# ---------------------------------------------------------------------------
+# The house style: slightly larger eyes and clearer shapes than life, on adult faces.
+# ---------------------------------------------------------------------------
+
+def _soft(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def stylise(v, eye=1.0, tilt=0.0, spread=0.0, nose=1.0, mouth=(1.0, 1.0), jaw=1.0, cheek=0.0, temple=0.0, drop=0.0, brow=0.0):
+    """Reshapes a standing head. Masks come from the neutral mesh, so they land on the same features of every face.
+
+    eye: scale; tilt: outer corners up (radians); spread/drop: move the eyes apart/down; nose, jaw: width;
+    mouth: (width, height); cheek: fullness of the apples; temple: width at the temples; brow: lift.
+    """
+    n = H.base_mesh()[0]
+    vg = H.vertex_groups()
+    out = v.copy()
+    x, y, z = n[:, 0], n[:, 1], n[:, 2]
+    face = (y > 6.2) & (np.abs(x) < 1.1)
+
+    def scale_about(c, s, w):
+        nonlocal out
+        out = out + ((out - c) * (np.asarray(s, float) - 1)) * w[:, None]
+
+    if jaw != 1.0:
+        w = _soft((7.0 - y) / 0.45) * _soft((y - 6.0) / 0.3) * _soft((z - 0.1) / 0.5) * face
+        scale_about(np.array([0, 0, 0]), [jaw, 1, 1], w)
+    if temple:
+        w = _soft(1 - np.abs(y - 7.55) / 0.45) * face
+        scale_about(np.array([0, 0, 0]), [1 + temple, 1, 1], w)
+    if cheek:
+        for s in (1, -1):
+            d = np.linalg.norm((n - [s * 0.42, 6.96, 1.33]) / [0.33, 0.30, 0.45], axis=1)
+            out += (_soft(1 - d) * cheek)[:, None] * np.array([s * 0.35, 0.10, 0.75])
+    if nose != 1.0:
+        d = np.linalg.norm((n - [0, 7.03, 1.58]) / [0.30, 0.34, 0.45], axis=1)
+        w = _soft((1 - d) * 1.6) * face
+        scale_about(np.array([0, 0, 0]), [nose, 1, 1], w)
+    if tuple(mouth) != (1.0, 1.0):
+        d = np.sqrt((x / 0.50) ** 2 + ((y - 6.74) / 0.24) ** 2)
+        w = _soft((1 - d) * 1.7) * (z > 0.75) * face
+        c = v[np.asarray(vg['helper-upper-teeth'])].mean(0)
+        c = np.array([0, np.interp(6.74, *_line(n, v, 1)), c[2]])
+        scale_about(c, [mouth[0], mouth[1], 1], w)
+    if brow:
+        d = np.sqrt(((np.abs(x) - 0.36) / 0.42) ** 2 + ((y - 7.52) / 0.24) ** 2)
+        out[:, 1] += _soft((1 - d) * 1.4) * (z > 0.8) * brow
+    if eye != 1.0 or tilt or spread or drop:
+        for s, name in ((1, 'l'), (-1, 'r')):
+            ball = np.asarray(vg[f'helper-{name}-eye'])
+            lash = np.concatenate([vg[f'helper-{name}-eyelashes-1'], vg[f'helper-{name}-eyelashes-2']])
+            c = (out[ball].min(0) + out[ball].max(0)) / 2
+            cn = (n[ball].min(0) + n[ball].max(0)) / 2
+            d = np.sqrt(((x - cn[0] - s * 0.03) / 0.36) ** 2 + ((y - cn[1] - 0.02) / 0.27) ** 2)
+            w = _soft((1 - d) * 2.1) * _soft((z - 0.75) / 0.25) * face
+            w[ball] = 1
+            w[lash] = 1
+            q = out - c
+            a = tilt * s
+            r = np.stack([q[:, 0] * np.cos(a) - q[:, 1] * np.sin(a), q[:, 0] * np.sin(a) + q[:, 1] * np.cos(a), q[:, 2]], 1)
+            rad = np.ptp(out[ball][:, 0]) / 2
+            move = np.array([s * spread, -drop, -(eye - 1) * rad * 0.75])
+            out = out + (r * eye - q + move) * w[:, None]
+    return out
+
+
+def _line(n, v, k):
+    """Maps a neutral height to this face's height along the front of the face."""
+    m = (np.abs(n[:, 0]) < 0.08) & (n[:, 2] > 1.2) & (n[:, 1] > 6.2) & (n[:, 1] < 8.0)
+    o = np.argsort(n[m][:, k])
+    return n[m][:, k][o], v[m][:, k][o]
