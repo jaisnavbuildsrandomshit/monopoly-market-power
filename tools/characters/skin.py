@@ -480,7 +480,7 @@ def paint(T, c):
         s = smoothstep(-0.05, 0.10, hairline(p, c.get('hair_low', 0)) + 0.03 * noise(p, 12, 83)) * head
         if c.get('fade'):  # clippered sides: darkest at the top, gone by the ears
             d, r = cells(p, 60, 89)
-            s = s * smoothstep(7.10, 8.0, p[..., 1]) * (0.35 + 0.65 * np.clip((0.55 - d) * 5, 0, 1))
+            s = s * smoothstep(6.95, 7.65, p[..., 1]) * (0.55 + 0.45 * np.clip((0.55 - d) * 5, 0, 1))
         tint(s * (0.85 + 0.2 * n3), c['scalp'], c.get('scalp_amt', 0.9))
     if c.get('brow'):
         color, width, path = c['brow']

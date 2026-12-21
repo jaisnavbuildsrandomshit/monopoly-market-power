@@ -140,10 +140,15 @@ class Seated:
                 return np.stack([x, y, np.cross(x, y)], 1)
 
             C_thigh = rot([0, 1, 0], -sign * splay) @ rot([1, 0, 0], np.pi / 2)
-            C_shin = rot([0, 1, 0], -sign * splay)
+            # Long shins tuck back under the chair, so every foot rests on the floor.
+            knee_y = hips_y + (H0 - P['pelvis'])[1]
+            ankle = abs(A0[1] - X[:, 1].min()) if False else (A0[1] - X[H.vertex_groups()['body']][:, 1].min())
+            tuck = np.arccos(np.clip((knee_y - ankle) / np.linalg.norm(K0 - A0), -1, 1)) if knee_y - ankle < np.linalg.norm(K0 - A0) else 0.0
+            C_shin = rot([0, 1, 0], -sign * splay) @ rot([1, 0, 0], -tuck)
+            C_foot = rot([0, 1, 0], -sign * splay)
             R[f'thigh_{s}'] = C_thigh @ leg(H0, K0).T
             R[f'calf_{s}'] = C_shin @ leg(K0, A0).T
-            R[f'foot_{s}'] = R[f'ball_{s}'] = C_shin
+            R[f'foot_{s}'] = R[f'ball_{s}'] = C_foot
             control[f'thigh{s.upper()}'] = C_thigh
             control[f'shin{s.upper()}'] = C_shin
         for k in order:
