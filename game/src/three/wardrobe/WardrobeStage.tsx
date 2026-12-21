@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
-import type { Look } from '../../cosmetics/types';
+import { Group, MathUtils, PMREMGenerator, Vector3 } from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { DiceId, Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
-import { buildCharacter, CAST } from '../characters/cast';
-import { Actor } from '../characters/motion';
-import { makeToken } from '../tokenModels';
+import { CAST } from '../characters/cast';
+import { dress, type Dressed } from '../characters/dress';
+import { addProps, buildChair } from '../characters/furniture';
+import { attachBody, buildControl, type Detail, loadModel } from '../characters/model';
+import { Actor, setFade } from '../characters/motion';
+import { makeDie } from '../Dice';
+import { SKIN_TIME } from '../skins';
+import { useMini } from '../Tokens';
+import { makePiece } from '../tokenModels';
 
-// The dressing-room stage: a round velvet platform under a spotlight. The controller replaces this file
-// with one that also dresses the character; this first version shows the character, the piece and the dice.
+// The dressing-room stage: a velvet platform under theatre lights. The character sits in their own chair and
+// wears every choice at once; the camera moves to whatever is being changed.
 
 export interface WardrobeStageProps {
   token: TokenKind;
@@ -18,117 +25,188 @@ export interface WardrobeStageProps {
   focus: 'body' | 'face' | 'piece' | 'dice';
 }
 
-const DICE: Record<Look['dice'], [string, number]> = { ivory: ['#f1e8d4', 0], casino: ['#b3202a', 0], onyx: ['#17171c', 0], emerald: ['#14825a', 0], gold: ['#e0b13c', 0.9], galaxy: ['#2a1a6a', 0.3], neon: ['#20f0c0', 0.1], wood: ['#8a5a2b', 0] };
-const FINISH: Record<Look['finish'], [string, number]> = { classic: ['', 0.3], gold: ['#e0b13c', 1], chrome: ['#d8dde4', 1], jade: ['#2f9a6c', 0.2], ruby: ['#b3162f', 0.3], obsidian: ['#14141a', 0.6], neon: ['#2af0c8', 0.1], holo: ['#b9a8ff', 0.8], candy: ['#ff7ab6', 0.1], galaxy: ['#2a1a6a', 0.5], lava: ['#ff5a1f', 0.2], ice: ['#a8e4ff', 0.2] };
+const POSES = ['bow', 'wink', 'shimmy', 'hairflip', 'shades'];
 
-/** A pair of dice in the chosen colour. */
-function makeDice(kind: Look['dice']): Group {
-  const [c, metal] = DICE[kind];
-  const mat = new MeshStandardMaterial({ color: c, metalness: metal, roughness: 0.3, emissive: kind === 'neon' ? c : '#000000', emissiveIntensity: 0.5 });
+/** A pair of dice, enlarged, resting on two different faces. */
+function dicePair(skin: DiceId) {
   const g = new Group();
-  for (const [x, ry] of [[-4, 0.5], [4, -0.4]] as const) {
-    const cube = new Mesh(new BoxGeometry(5, 5, 5), mat);
-    cube.position.set(x, 3.5, 0);
-    cube.rotation.set(0.5, ry, 0.3);
-    cube.castShadow = true;
-    g.add(cube);
+  for (const [x, z, ry, rx] of [
+    [-4.4, 1, 0.5, 0],
+    [4.2, -1.5, -0.35, Math.PI / 2],
+  ]) {
+    const d = makeDie(skin);
+    d.position.set(x, 3.15, z);
+    d.rotation.set(rx, 0, ry === 0.5 ? 0 : ry);
+    if (ry === 0.5) d.rotation.y = ry;
+    d.scale.setScalar(7);
+    g.add(d);
   }
   return g;
 }
 
-/** The piece on the board: the token in the chosen finish, or a small version of the character. */
-function makePiece(token: TokenKind, color: string, look: Look): Group {
-  const g = new Group();
-  if (look.piece === 'mini') {
-    const mini = buildCharacter(token, color).root;
-    mini.scale.multiplyScalar(0.35);
-    g.add(mini);
-    return g;
-  }
-  const t = makeToken(token, color);
-  const [tint, metal] = FINISH[look.finish];
-  if (tint) {
-    const mat = new MeshStandardMaterial({ color: tint, metalness: metal, roughness: 0.25, emissive: look.finish === 'neon' || look.finish === 'lava' ? tint : '#000000', emissiveIntensity: 0.4 });
-    t.traverse((o) => {
-      if ((o as Mesh).isMesh && o.name !== 'ring') (o as Mesh).material = mat;
-    });
-  }
-  t.scale.setScalar(16);
-  g.add(t);
-  return g;
+/** Soft studio reflections: jewellery, satin and eyes need something to mirror. */
+function Reflections() {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    const p = new PMREMGenerator(gl);
+    const t = p.fromScene(new RoomEnvironment(), 0.03).texture;
+    scene.environment = t;
+    scene.environmentIntensity = 0.4;
+    return () => {
+      scene.environment = null;
+      t.dispose();
+      p.dispose();
+    };
+  }, [gl, scene]);
+  return null;
 }
 
 function Scene({ token, color, look, focus }: WardrobeStageProps) {
   const camera = useThree((s) => s.camera);
+  const canvas = useThree((s) => s.gl.domElement);
   const reduce = useGame((s) => s.settings.reduceMotion);
-  const spin = useRef({ yaw: 0.35, vel: 0, drag: false, lastX: 0 });
-  const root = useRef<Group>(null);
-  const built = useMemo(() => {
-    const rig = buildCharacter(token, color);
-    const box = new Box3().setFromObject(rig.root);
-    rig.root.position.z = 9; // seated characters reach forward: centre them on the stage
-    return { rig, actor: new Actor(rig, CAST[token], 0), mid: (box.max.y + box.min.y) / 2, head: new Vector3() };
-  }, [token, color]);
-  const piece = useMemo(() => makePiece(token, color, look), [token, color, look.piece, look.finish]); // eslint-disable-line react-hooks/exhaustive-deps
-  const diceObj = useMemo(() => makeDice(look.dice), [look.dice]);
+  const detail: Detail = useGame((s) => s.settings.quality === 'low' || s.settings.quality === 'medium') ? 'lite' : 'full';
+  const spin = useRef({ yaw: 0.35, drag: false, lastX: 0, idle: 9 });
+  const turn = useRef<Group | null>(null);
+
+  // The character: posed at once, visible when the sculpted body has arrived.
+  const seat = useMemo(() => {
+    const rig = buildControl(token);
+    addProps(rig, CAST[token].id);
+    const actor = new Actor(rig, CAST[token], 0);
+    actor.lap = true;
+    const chair = buildChair('#d9b45c');
+    return { rig, actor, chair, head: new Vector3(), born: -1 };
+  }, [token]);
+  const latest = useRef(look);
+  latest.current = look;
+  useEffect(() => {
+    let live = true;
+    loadModel(token, detail).then(
+      (m) => {
+        if (!live) return;
+        attachBody(seat.rig, m, latest.current);
+        seat.born = 0;
+      },
+      (e) => console.error('Could not load a character', e),
+    );
+    return () => {
+      live = false;
+      seat.rig.dispose();
+      seat.born = -1;
+    };
+  }, [seat, token, detail]);
+  // New colours swap materials; new things to wear are built fresh.
+  useEffect(() => seat.rig.model?.restyle(look), [seat, look.outfit, look.hair, look.skin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const worn = useRef<Dressed | null>(null);
+  useEffect(() => {
+    const d = dress(seat.rig, token, look, color);
+    worn.current = d;
+    return () => {
+      worn.current = null;
+      d.dispose();
+    };
+  }, [seat, token, color, look.head, look.hat, look.eyewear, look.neck, look.aura]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const mini = useMini(token, look.piece === 'mini');
+  const piece = useMemo(() => {
+    const p = makePiece(token, color, look.finish, look);
+    p.scale.setScalar(16);
+    return p;
+  }, [token, color, look, mini]);
+  const dice = useMemo(() => dicePair(look.dice), [look.dice]);
 
   // A short gesture whenever something changes.
   const key = JSON.stringify(look);
+  const nth = useRef(0);
   useEffect(() => {
-    built.actor.play(['bow', 'wink', 'shimmy'][key.length % 3]);
-  }, [key, built]);
+    if (nth.current++) seat.actor.play(POSES[nth.current % POSES.length]);
+  }, [key, seat]);
 
   // Drag to turn.
   useEffect(() => {
-    const el = document.querySelector('.wd-stage canvas') as HTMLElement | null;
-    if (!el) return;
     const s = spin.current;
-    const down = (e: PointerEvent) => ((s.drag = true), (s.lastX = e.clientX), el.setPointerCapture(e.pointerId));
-    const move = (e: PointerEvent) => s.drag && ((s.yaw += (e.clientX - s.lastX) * 0.012), (s.vel = 0), (s.lastX = e.clientX));
-    const up = () => (s.drag = false);
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    return () => {
-      el.removeEventListener('pointerdown', down);
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', up);
+    const down = (e: PointerEvent) => {
+      s.drag = true;
+      s.lastX = e.clientX;
+      canvas.setPointerCapture(e.pointerId);
     };
-  }, []);
+    const move = (e: PointerEvent) => {
+      if (!s.drag) return;
+      s.yaw += (e.clientX - s.lastX) * 0.012;
+      s.lastX = e.clientX;
+      s.idle = 0;
+    };
+    const up = () => (s.drag = false);
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    return () => {
+      canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', up);
+    };
+  }, [canvas]);
 
   const aim = useMemo(() => new Vector3(), []);
-  useFrame((state, dt) => {
+  const eye = useMemo(() => new Vector3(0, 0, 0), []);
+  const person = focus === 'body' || focus === 'face';
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const time = state.clock.elapsedTime;
+    SKIN_TIME.value = time % 3600;
     const s = spin.current;
-    if (!s.drag && !reduce) s.yaw += dt * 0.35;
-    if (root.current) root.current.rotation.y = s.yaw + Math.PI; // characters face -z
-    built.actor.viewer.copy(camera.position);
-    built.actor.update(Math.min(dt, 0.05), state.clock.elapsedTime, null);
-    // Ease the camera toward the thing in focus.
-    built.rig.bones.head.getWorldPosition(built.head);
-    const want = { body: [0, built.mid + 6, 178], face: [0, built.head.y + 3, 95], piece: [0, 14, 52], dice: [0, 10, 46] }[focus];
+    s.idle += dt;
+    if (person) {
+      // People sway gently toward the camera after a while; objects keep turning.
+      if (!s.drag && s.idle > 2.5 && !reduce) s.yaw += (Math.sin(time * 0.35) * 0.42 - Math.atan2(Math.sin(s.yaw), Math.cos(s.yaw))) * Math.min(1, dt * 0.9);
+    } else if (!s.drag && !reduce) s.yaw += dt * 0.5;
+    if (turn.current) turn.current.rotation.y = s.yaw + (person ? Math.PI : 0); // characters face −z
+    if (person) {
+      seat.actor.viewer.copy(camera.position);
+      seat.actor.update(dt, time, null);
+      worn.current?.update(dt, time);
+      if (seat.born >= 0) seat.born += dt;
+      const shown = MathUtils.clamp(seat.born / 0.5, 0, 1);
+      setFade(seat.actor.rig, shown);
+      worn.current?.show(shown > 0.5);
+      seat.rig.bones.head.getWorldPosition(seat.head);
+    }
+    const y = seat.head.y || 62;
+    const want = focus === 'face' ? [0, y + 2, 74, y + 1.5] : focus === 'body' ? [0, 58, 176, 39] : focus === 'piece' ? [0, 20, 48, 8] : [0, 22, 40, 4];
     const k = 1 - Math.pow(0.002, dt);
     camera.position.lerp(aim.set(want[0], want[1], want[2]), k);
-    camera.lookAt(0, focus === 'face' ? built.head.y : focus === 'body' ? built.mid : focus === 'piece' ? 7 : 4, 0);
+    eye.lerp(aim.set(0, want[3], 0), k);
+    camera.lookAt(eye);
   });
 
   return (
     <>
       <color attach="background" args={['#14080c']} />
-      <hemisphereLight args={['#ffe9c4', '#2a0f18', 0.9]} />
-      <spotLight position={[25, 120, 70]} angle={0.45} penumbra={0.7} intensity={26000} color="#fff0d0" castShadow />
-      <pointLight position={[-30, 20, -20]} intensity={900} color="#ff4fa8" />
+      <Reflections />
+      <hemisphereLight args={['#ffe3cf', '#2a0f18', 0.7]} />
+      <spotLight position={[42, 116, 88]} angle={0.42} penumbra={0.7} intensity={38000} color="#ffe2bd" castShadow shadow-mapSize={[2048, 2048]} shadow-normalBias={0.06} shadow-bias={-0.0004} shadow-camera-near={40} shadow-camera-far={260} />
+      <pointLight position={[-58, 62, -40]} intensity={5200} color="#ff4fa8" />
+      <pointLight position={[60, 70, -46]} intensity={4600} color="#55d8ff" />
       <mesh position={[0, -1.2, 0]} receiveShadow>
-        <cylinderGeometry args={[34, 36, 2.4, 64]} />
-        <meshStandardMaterial color="#6e1530" roughness={0.9} />
+        <cylinderGeometry args={[37, 39, 2.4, 96]} />
+        <meshStandardMaterial color="#5d1029" roughness={0.92} />
       </mesh>
-      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[32.2, 33.6, 64]} />
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[34.6, 36.2, 96]} />
         <meshStandardMaterial color="#dcb460" metalness={1} roughness={0.3} />
       </mesh>
-      <group ref={root}>
-        {focus === 'piece' ? <primitive object={piece} /> : focus === 'dice' ? <primitive object={diceObj} /> : <primitive object={built.rig.root} />}
+      <group ref={turn}>
+        {person ? (
+          <group position={[0, 0, 6]}>
+            <primitive object={seat.rig.root} />
+            <primitive object={seat.chair} />
+          </group>
+        ) : (
+          <primitive object={focus === 'piece' ? piece : dice} />
+        )}
       </group>
     </>
   );
@@ -136,7 +214,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
 
 export function WardrobeStage(props: WardrobeStageProps) {
   return (
-    <Canvas className="wd-canvas" shadows dpr={[1, 1.5]} camera={{ fov: 32, near: 1, far: 600, position: [0, 45, 178] }} gl={{ antialias: true }}>
+    <Canvas className="wd-canvas" shadows dpr={[1, 1.75]} camera={{ fov: 26, near: 1, far: 600, position: [0, 58, 176] }} gl={{ antialias: true }}>
       <Scene {...props} />
     </Canvas>
   );

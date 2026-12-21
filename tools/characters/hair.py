@@ -93,11 +93,14 @@ class Head:
                 elif t <= hug_to and self.h(q)[1] > low:
                     q = q - n * (s - L) * hug
             if within is not None:  # nothing sticks out sideways above the shoulders
-                o = (q - self.c) * [1, 0, 1]
-                far = np.linalg.norm(o) / self.r
+                o = q - self.c
+                far = np.hypot(o[0], o[2] * 0.70) / self.r  # skulls are deeper than they are wide
                 lim = within + 0.35 * np.clip(-0.6 - self.h(q)[1], 0, 1)
                 if far > lim:
-                    q = q - o * (1 - lim / far)
+                    q = q - o * [1, 0, 1] * (1 - lim / far)
+                    hit, n, _, _ = self.b.surface.find_nearest(tuple(q))
+                    if (q - np.array(hit)) @ np.array(n) < L:
+                        q = np.array(hit) + np.array(n) * L
             nd = q - pts[-1]
             d = nd / max(np.linalg.norm(nd), 1e-9)
             pts.append(q)
@@ -206,20 +209,22 @@ def vivienne(hd):
                 over = np.clip((x[1] - 0.0) * 1.3, 0, 1)
                 top = np.array([s * 1.2, 0.10, 0.55 * back + 0.10 + 0.2 * np.clip(x[2], 0, 1)])
                 y = x[1]
-                wave = np.cos(2 * np.pi * (y / 1.25 + 0.05)) * 0.62 * np.clip(-0.35 - y, 0, 1)
+                wave = np.cos(2 * np.pi * (y / 1.25 + 0.05)) * 0.80 * np.clip(-0.35 - y, 0, 1)
                 pull = -np.clip(abs(x[0]) - 1.10, 0, 1) * np.sign(x[0]) * 1.6
                 down = np.array([s * wave * 0.9 + pull + jit, -1.0, 0.30 * np.clip(-0.35 - x[2], 0, 1) - 0.30 * wave * (1 - back) - 0.20 * back * np.clip(-1.2 - y, 0, 1)])
                 return top * over + down * (1 - over)
 
-            path = hd.grow(p, unit(m * 0.9 + np.array([s * 0.8, 0.35, 0.15 + 0.5 * back])), field, L, 20, lift[0] * R, 0.35, lift[1] * R, hug=0.55, hug_to=0.55, within=1.0 + 0.30 * rng.random() + 0.10 * back)
+            path = hd.grow(p, unit(m * 0.9 + np.array([s * 0.8, 0.35, 0.15 + 0.5 * back])), field, L, 20, lift[0] * R, 0.35, lift[1] * R, hug=0.55, hug_to=0.55, within=1.10 + 0.34 * rng.random() + 0.10 * back)
+            if (hd.h(path)[:, 1] > 1.42).any():
+                continue
             o = path - hd.c
             o[:, 1] *= 0.2
             base.append(lock(path, wid * R * rng.uniform(0.8, 1.25), 0.24, 4, 6.0, o, seg=26, rng=rng, shade=shade))
 
     behind = lambda p: p[:, 2] < 0.80
-    long(120, lambda p: (p[:, 1] > 6.5) & behind(p), 4.1, 4.7, 0.230, (0.06, 0.16), (0.30, 0.55))
-    long(210, lambda p: (p[:, 1] > 6.9) & behind(p), 4.0, 4.8, 0.175, (0.12, 0.26), (0.55, 1.0))
-    long(50, lambda p: (p[:, 1] > 7.4) & behind(p), 3.8, 4.6, 0.070, (0.17, 0.32), (0.6, 1.0))
+    long(120, lambda p: (p[:, 1] > 6.5) & behind(p), 4.1, 4.7, 0.270, (0.09, 0.18), (0.45, 0.70))
+    long(210, lambda p: (p[:, 1] > 6.9) & behind(p), 4.0, 4.8, 0.200, (0.17, 0.32), (0.65, 1.0))
+    long(60, lambda p: (p[:, 1] > 7.4) & behind(p), 3.8, 4.6, 0.080, (0.23, 0.38), (0.7, 1.0))
     # The part line, the lengths in front of the shoulders and the bangs are placed by hand.
     for s in (1, -1):
         for k in range(46):
@@ -228,17 +233,18 @@ def vivienne(hd):
             y0 = np.interp(z0, [-0.9, -0.6, 0.0, 0.3], [0.80, 0.95, 1.02, 1.0])
             w = 0.96 + 0.10 * rng.random()
             zf = -0.58 + 0.62 * u
-            pts = [(part, y0, z0), (part + s * 0.30, y0 + 0.10, z0 - 0.02), (s * 0.80 * w, 0.62, zf - 0.02), (s * 1.06 * w, -0.05, zf + 0.10), (s * 1.08 * w, -0.80, zf + 0.12), (s * 0.98 * w, -1.55, zf + 0.02), (s * (0.90 + 0.14 * rng.random()), -2.45, zf - 0.12), (s * (0.80 + 0.2 * rng.random()), -3.0 - 0.6 * rng.random(), zf - 0.18)]
+            pts = [(part, y0, z0), (part + s * 0.28, y0 + 0.17, z0 - 0.02), (s * 0.80 * w, 0.62, zf - 0.02), (s * 1.06 * w, -0.05, zf + 0.10), (s * 1.08 * w, -0.80, zf + 0.12), (s * 0.98 * w, -1.55, zf + 0.02), (s * (0.90 + 0.14 * rng.random()), -2.45, zf - 0.12), (s * (0.80 + 0.2 * rng.random()), -3.0 - 0.6 * rng.random(), zf - 0.18)]
             P_ = guide(hd, pts, 0.05, 0.105, 2.6, 0.6 + 0.4 * s + 0.35 * rng.normal(), 0.36, 0.10, 32)
-            front.append(lock(P_, R * rng.uniform(0.11, 0.19), 0.24, 4, 6.0, (P_ - hd.c) * [1, 0.2, 1], seg=32, rng=rng, shade=(0.6, 1.0)))
-        for k in range(26):  # curtain bangs
-            u = rng.random()
-            z0 = -0.84 + 0.22 * u
-            y0 = np.interp(z0, [-0.9, -0.6], [0.80, 0.95])
-            d = rng.random()
-            pts = [(part, y0, z0), (part + s * 0.17, y0 + 0.10, z0 - 0.10), (s * (0.42 + 0.10 * d), 0.52, -1.02 + 0.06 * d), (s * (0.74 + 0.10 * d), 0.10 - 0.05 * d, -0.92 + 0.05 * d), (s * (0.98 + 0.06 * d), -0.30 - 0.30 * d, -0.74 + 0.05 * d), (s * (1.16 + 0.06 * d), -0.55 - 0.45 * d, -0.62)]
-            P_ = guide(hd, pts, 0.03, 0, lift=0.07, seg=22)
-            front.append(lock(P_, R * rng.uniform(0.050, 0.100), 0.24, 4, 3.0, P_ - hd.c, seg=22, rng=rng, shade=(0.7, 1.0)))
+            front.append(lock(P_, R * rng.uniform(0.13, 0.22), 0.24, 4, 6.0, (P_ - hd.c) * [1, 0.2, 1], seg=32, rng=rng, shade=(0.6, 1.0)))
+        for k in range(58):  # curtain bangs: off the part, across the forehead, out past the corner of the eye
+            u, d, e = rng.random(3)
+            z0 = -1.02 + 0.34 * u
+            y0 = np.interp(z0, [-1.05, -0.9, -0.6], [0.74, 0.86, 0.98])
+            o = 0.20 * d + 0.10 * u  # the fuller, longer ones lie outside
+            pts = [(part, y0 - 0.10, z0 + 0.06), (part + s * 0.06, y0 + 0.13, z0 - 0.10), (part * 0.6 + s * (0.34 + o * 0.6), 0.70 + o * 0.35, -1.44 + 0.22 * u), (s * (0.76 + o * 0.7), 0.24 + o * 0.5, -1.45 + 0.20 * o),
+                   (s * (1.09 + o * 0.45), -0.28 + o * 0.5, -1.20 + 0.25 * o), (s * (1.25 + o * 0.35), -0.86 + o * 0.4, -1.02 + 0.2 * o), (s * (1.38 + 0.12 * e), -1.36 - 0.30 * e, -0.84), (s * (1.30 + 0.14 * e), -1.80 - 0.55 * e, -0.80)]
+            P_ = guide(hd, pts, 0.03, 0.03, 1.2, 0.5, 0.5, 0.07, 28)
+            front.append(lock(P_, R * rng.uniform(0.055, 0.110), 0.26, 4, 3.2, P_ - hd.c, seg=28, rng=rng, shade=(0.75, 1.0)))
     return [collect('hair', base), collect('hair_front', front, 'hair2')]
 
 
@@ -300,7 +306,7 @@ def lou(hd):
     a = _swept(hd, 90, lambda p: p[:, 1] > 7.7, flow, (1.6, 2.1), 0.150, (0.07, 0.07), 14, shade=(0.4, 0.75))
     a += _swept(hd, 240, lambda p: p[:, 1] > 7.80, flow, (1.7, 2.4), 0.085, (0.13, 0.08), 16, front=1.3)
     a += _swept(hd, 90, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.6), flow, (1.6, 2.2), 0.045, (0.17, 0.11), 16, front=1.2)
-    a += _swept(hd, 200, lambda p: (p[:, 1] <= 7.86) & ~temple(p), side, (0.55, 0.85), 0.070, (0.035, 0.03), 8)
+    a += _swept(hd, 230, lambda p: (p[:, 1] <= 7.86) & ~temple(p), side, (0.42, 0.62), 0.095, (0.04, 0.03), 8, taper=5.0)
     c = _swept(hd, 190, temple, side, (0.60, 0.95), 0.055, (0.035, 0.04), 9, shade=(0.8, 1.0))
     return [collect('hair', a), collect('hair_temples', c, 'hair2')]
 
@@ -318,7 +324,7 @@ def percival(hd):
     a = _swept(hd, 100, lambda p: p[:, 1] > 7.0, flow, (1.6, 2.2), 0.150, (0.07, 0.07), 14, shade=(0.45, 0.8))
     a += _swept(hd, 250, lambda p: p[:, 1] > 7.80, flow, (2.0, 2.8), 0.080, (0.14, 0.10), 18, front=1.7)
     a += _swept(hd, 110, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.55), flow, (1.9, 2.6), 0.042, (0.18, 0.14), 18, front=1.6)
-    a += _swept(hd, 260, lambda p: p[:, 1] <= 7.90, side, (0.95, 1.45), 0.075, (0.05, 0.08), 12)
+    a += _swept(hd, 260, lambda p: p[:, 1] <= 7.90, side, (0.72, 0.98), 0.120, (0.06, 0.08), 12, taper=5.0)
     return [collect('hair', a)]
 
 
@@ -349,7 +355,7 @@ def ida(hd):
             a_ = rng.uniform(0, 6.28) + t * turns * 2 * np.pi * rng.choice([-1, 1])
             path = core + (np.cos(a_)[:, None] * S + np.sin(a_)[:, None] * U) * rr[:, None]
             hp = (path - hd.c) / R
-            if ((np.abs(hp[:, 0]) < 0.72) & (hp[:, 1] < 0.42) & (hp[:, 2] < -0.6)).any():
+            if ((np.abs(hp[:, 0]) < 0.72) & (hp[:, 1] < 0.42) & (hp[:, 2] < -0.6)).any() or np.hypot(hp[-1, 0], hp[-1, 1] * 0.95).max() > 2.05:
                 continue
             out.append(lock(path, w * R * rng.uniform(0.8, 1.2), 0.42, 4, 6.0, None, seg=40, rng=rng, shade=shade))
 
@@ -365,7 +371,7 @@ def agatha(hd):
     rng, R = hd.rng, hd.r
     tie = np.array([0.0, 1.08, 0.62])
     cap, tail, loose = [], [], []
-    for cnt, wid, lift, shade in ((230, 0.115, 0.045, (0.55, 0.8)), (230, 0.070, 0.075, (0.8, 1.0)), (90, 0.035, 0.095, (0.9, 1.0))):
+    for cnt, wid, lift, shade in ((300, 0.130, 0.045, (0.62, 0.85)), (300, 0.080, 0.080, (0.85, 1.0)), (110, 0.035, 0.105, (0.92, 1.0))):
         p0, q, nn = hd.roots(cnt)
         for a, p, m in zip(p0, q, nn):
             h = hd.h(p)
@@ -377,7 +383,8 @@ def agatha(hd):
 
             path = hd.grow(p, unit(m * 0.35 + unit(tie - h)), field, L, 11, lift * R, 0.25, (lift + 0.05) * R, hug=0.75)
             path[-1] = hd.c + tie * R + rng.normal(0, 0.05, 3) * R
-            cap.append(lock(path, wid * R * rng.uniform(0.8, 1.2), 0.24, 4, 9.0, path - hd.c, seg=12, rng=rng, shade=shade))
+            path[0] = path[0] - m * 0.10 * R  # rooted under the skin, so no comb of bare points at the hairline
+            cap.append(lock(path, wid * R * rng.uniform(0.8, 1.2), 0.24, 4, 9.0, path - hd.c, root=0.9, seg=12, rng=rng, shade=shade))
     for k in range(150):
         a = 2 * np.pi * rng.random()
         r = 0.10 * np.sqrt(rng.random())
@@ -388,12 +395,20 @@ def agatha(hd):
         pts = [tie + o, tie + o * 1.5 + [e[0] * 0.3, 0.32, 0.22], tie + [e[0] * 0.9, 0.36 + 0.10 * np.sin(a), 0.62 + e[2] * 0.4], tie + [e[0] * 1.2, -0.25, 1.02 + e[2] * 0.8], tie + [e[0] * 1.5, -1.15 * L, 1.05 + e[2]], tie + [e[0] * 1.4, -2.05 * L, 0.90 + e[2]], tie + [e[0] * 0.8, -2.85 * L, 0.98 + e[2] * 0.6]]
         P_ = guide(hd, pts, 0.03, 0.10, 2.2, 0.4 * rng.normal(), 0.30, 0.08, 30)
         tail.append(lock(P_, R * rng.uniform(0.08, 0.15), 0.26, 4, 3.0, P_ - (hd.c + (tie + [0, 0, 0.9]) * R) * [1, 0, 1] - P_ * [0, 1, 0], seg=30, rng=rng, shade=(0.7, 1.0)))
+    for k in range(46):  # the fringe: fine, airy, parted a little to one side
+        x0 = -0.62 + 1.24 * (k + rng.random()) / 46
+        d = rng.random()
+        side = np.sign(x0 - 0.10)
+        fall = 0.10 + 0.20 * abs(x0 - 0.10)
+        pts = [(x0 * 0.9, 0.66, -1.02), (x0 * 0.95, 0.80, -1.26), (x0 + side * fall * 0.4, 0.42, -1.58), (x0 + side * fall * 0.9, 0.02, -1.66), (x0 + side * fall * 1.3, -0.16 - 0.16 * d - 0.10 * abs(x0), -1.62)]
+        P_ = guide(hd, pts, 0.02, 0, lift=0.07, seg=18)
+        loose.append(lock(P_, R * rng.uniform(0.022, 0.046), 0.30, 4, 2.6, P_ - hd.c, seg=18, rng=rng, shade=(0.85, 1.0)))
     for s in (1, -1):
-        for k in range(9):
-            d = rng.random()
-            pts = [(s * 0.52, 0.72, -0.74), (s * 0.66, 0.78, -0.86), (s * (0.90 + 0.05 * d), 0.25, -0.86 + 0.04 * d), (s * (1.00 + 0.05 * d), -0.40, -0.70 + 0.05 * d), (s * (0.93 + 0.05 * d), -1.00, -0.62), (s * (0.98 + 0.05 * d), -1.45 - 0.3 * d, -0.66)]
-            P_ = guide(hd, pts, 0.02, 0.05, 1.6, 0.3, 0.4, 0.07, 26)
-            loose.append(lock(P_, R * rng.uniform(0.035, 0.070), 0.26, 4, 3.0, P_ - hd.c, seg=26, rng=rng, shade=(0.8, 1.0)))
+        for k in range(20):
+            d, e = rng.random(2)
+            pts = [(s * 0.58, 0.52, -1.00), (s * 0.70, 0.62, -1.22), (s * (0.98 + 0.08 * d), 0.05, -1.32 + 0.06 * d), (s * (1.20 + 0.06 * d), -0.50, -1.08 + 0.05 * d), (s * (1.30 + 0.08 * d), -1.05, -0.92), (s * (1.22 + 0.10 * d), -1.60 - 0.1 * e, -0.92), (s * (1.10 + 0.12 * d), -2.05 - 0.55 * e, -1.02)]
+            P_ = guide(hd, pts, 0.03, 0.06, 1.7, 0.3 + 0.3 * e, 0.4, 0.07, 28)
+            loose.append(lock(P_, R * rng.uniform(0.035, 0.075), 0.28, 4, 3.0, P_ - hd.c, seg=28, rng=rng, shade=(0.8, 1.0)))
     # A gold cuff hides the tie.
     t = np.linspace(0, 2 * np.pi, 33)
     ax = unit([0, 0.62, 0.45])

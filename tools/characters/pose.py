@@ -67,6 +67,15 @@ def twist_weights(names, w, J, v):
         w = np.concatenate([w, (base * k[:, 1])[:, None], (base * k[:, 2])[:, None]], 1)
         w[:, i] = base * k[:, 0]
         names += [f'foretw1_{s}', f'foretw2_{s}']
+        # The top of the upper arm turns less than the elbow does, so a sleeve never wrings at the shoulder.
+        i = names.index(f'upperarm_{s}')
+        a, b = J[f'upperarm_{s}'][0], J[f'lowerarm_{s}'][0]
+        ax = b - a
+        t = np.clip(1 - np.clip(((v - a) @ ax) / ax.dot(ax), 0, 1) / 0.6, 0, 1)
+        base = w[:, i].copy()
+        w = np.concatenate([w, (base * t)[:, None]], 1)
+        w[:, i] = base * (1 - t)
+        names += [f'armtw_{s}']
     return names, w
 
 
@@ -89,6 +98,8 @@ class Seated:
             parent[f'foretw1_{s}'] = parent[f'foretw2_{s}'] = f'lowerarm_{s}'
             P[f'foretw1_{s}'] = P[f'lowerarm_{s}'] * 0.55 + P[f'hand_{s}'] * 0.45
             P[f'foretw2_{s}'] = P[f'lowerarm_{s}'] * 0.13 + P[f'hand_{s}'] * 0.87
+            parent[f'armtw_{s}'] = parent[f'upperarm_{s}']
+            P[f'armtw_{s}'] = P[f'upperarm_{s}'].copy()
         parent.pop('Root', None)
         for k in list(parent):
             if parent[k] == 'Root':
@@ -117,7 +128,7 @@ class Seated:
             E2, W2, bend2 = ik(S, l1, l2, rest[s], np.array([sign * 22.0, 30.0, 6.0]))
             C_arm, C_fore = frame(S, E2, bend2), frame(E2, W2, bend2)
             C_hand = euler_xyz(np.pi / 2, np.pi, 0)
-            R[f'upperarm_{s}'] = C_arm @ F_arm.T
+            R[f'upperarm_{s}'] = R[f'armtw_{s}'] = C_arm @ F_arm.T
             R[f'lowerarm_{s}'] = C_fore @ F_fore.T
             R[f'hand_{s}'] = C_hand @ F_hand.T
             control[f'arm{s.upper()}'] = C_arm

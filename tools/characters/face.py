@@ -196,7 +196,7 @@ class Body:
         return c, r
 
 
-PUPIL, IRIS = 0.20, 0.585  # radians from the axis
+PUPIL, IRIS = 0.232, 0.625  # radians from the axis (large, soft irises suit the stylised faces)
 
 
 def eyes(body):
@@ -310,7 +310,7 @@ def brows(body, rng):
             up = np.clip(0.95 - t * 2.4, 0.06, 0.95) * (0.55 + 0.45 * rng.random())
             dirv = tan * 1.0 + nor * (up - o * 0.45)
             dirv = dirv / np.linalg.norm(dirv)
-            L = b['width'] * rng.uniform(1.7, 2.6) * (1 - 0.35 * t)
+            L = b['width'] * rng.uniform(1.4, 2.0) * (1 - 0.35 * t)
             if t > 0.93:
                 L *= 0.5
             r1 = r0 + dirv * L
@@ -338,7 +338,7 @@ def lashes(body, rng):
             root, _ = H.lid_line(s, upper)
             a = body.v[root]
             L0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))])
-            n = int((36 if upper else 15) * (0.55 + 0.45 * amt))
+            n = int((54 if upper else 15) * (0.45 + 0.55 * amt))
             for i in range(n):
                 t = (i + 0.5 + rng.uniform(-0.2, 0.2)) / n
                 if not upper and t < 0.25:
@@ -350,13 +350,13 @@ def lashes(body, rng):
                 out[1] *= 0.5
                 out = out / np.linalg.norm(out)
                 # Longest past the middle: the lifted, winged fan.
-                size = 0.42 + 0.75 * np.sin(np.pi * np.clip(t * 0.78 + 0.05, 0, 1)) ** 1.2 if upper else 0.5 + 0.5 * t
-                size *= 1.0 if t < 0.9 else 0.8
-                L = r * (0.56 if upper else 0.17) * size * (0.8 + 0.2 * (i % 3 == 0)) * (0.45 + 0.75 * amt) * rng.uniform(0.9, 1.08)
+                size = 0.36 + 0.74 * K.smoothstep(0.05, 0.86, t) if upper else 0.5 + 0.5 * t
+                size *= 1.0 if t < 0.94 else 0.85
+                L = r * (0.47 if upper else 0.15) * size * (0.8 + 0.2 * (i % 3 == 0)) * (0.45 + 0.75 * amt) * rng.uniform(0.9, 1.08)
                 fan = np.array([np.sign(c[0]) * (t - 0.22) * 1.7, 0, 0])
                 up = np.array([0, 1.0 if upper else -0.8, 0])
                 tipv = p0 + (out * 0.75 + fan * 0.6 + up * (0.50 if upper else 0.35)) * L
-                w = r * 0.027 * (0.5 + 0.8 * amt) * (1.0 if upper else 0.55)
+                w = r * 0.021 * (0.5 + 0.8 * amt) * (1.0 if upper else 0.55)
                 v, f, uv2 = blade(p0 - out * r * 0.015, tipv, -up * 0.55 + out * 0.8, w, 0.8, 3, 0.6)
                 items.append((v, f, uv2))
                 for k in deltas:

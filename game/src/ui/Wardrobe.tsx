@@ -5,6 +5,7 @@ import { ItemIcon, type IconKind } from '../cosmetics/ItemIcon';
 import { useWardrobeNav } from '../cosmetics/nav';
 import { TOKENS, useProfile } from '../cosmetics/profile';
 import { AURAS, DICE, EYEWEAR, FINISHES, HAIR_COLORS, HATS, HEADS, NECKWEAR, OUTFITS, PIECES, SKIN_TONES, type Look } from '../cosmetics/types';
+import { PERKS } from '../engine/perks';
 import type { TokenKind } from '../engine/types';
 import { useOnline } from '../net/online';
 import { useGame } from '../store/gameStore';
@@ -14,9 +15,6 @@ import { PLAYER_COLORS } from './Title';
 import '../styles/wardrobe.css';
 
 // The dressing room. Click anything to try it on at once; things you do not own can be unlocked with chips.
-
-/** One line about what each character is good at, once the perks exist. */
-const PERKS: Partial<Record<TokenKind, string>> = {};
 
 interface Option {
   field: keyof Look;
@@ -247,7 +245,7 @@ export function Wardrobe() {
             <button key={t} role="radio" aria-checked={token === t} tabIndex={token === t ? 0 : -1} className={`wd-char ${token === t ? 'on' : ''}`} onClick={() => pickCharacter(t)}>
               <span className="wd-char-name">{CAST[t].name}</span>
               <span className="wd-char-title">{CAST[t].title}</span>
-              <span className="wd-char-perk">{PERKS[t] ?? ''}</span>
+              <span className="wd-char-perk">{PERKS[t].name}: {PERKS[t].text}</span>
             </button>
           ))}
         </div>

@@ -74,6 +74,17 @@ def settle(c, body, growth=0.05, cuff=None, obstacles=(), frames_=22, hold=(4.7,
     return K.drape(c, body, frames=frames_, growth=growth, pin=pin, obstacles=obstacles, bend=bend)
 
 
+def tuck(c, field, depth=0.15, over=0.30):
+    """Eases an edge that another garment covers back toward the body, so it never shows through."""
+    c.push(-depth * soft(over, 0.0, np.asarray(field(c), float)))
+    return c
+
+
+def seen(width, low, flare=(5.0, 5.3)):
+    """The panel of a shirt that shows inside an open jacket, and all of it up at the collar."""
+    return lambda c: np.minimum.reduce([width - np.abs(c.n[:, 0]) + 0.35 * soft(*flare, c.n[:, 1]), c.n[:, 1] - low, 0.75 - c.armw(), soft(0.0, 0.25, c.n[:, 2]) + 2 * soft(5.15, 5.4, c.n[:, 1]) - 0.5])
+
+
 # ---------------------------------------------------------------------------
 # Collars and lapels: one band that runs up a front edge, round the neck and down the other.
 # ---------------------------------------------------------------------------
@@ -294,7 +305,7 @@ def neck_path(body, drop_front, drop_back=0.25, rx=0.62, n=72, gap=0.18, surface
     return P, body.skin_weights(ids, ws)
 
 
-def beads(P, w, r, mat, every=1.0, name='beads', shape='bead', seed=1):
+def beads(P, w, r, mat, every=1.0, name='beads', shape='bead', seed=1, front=None):
     """Spheres or links set along a closed line."""
     Q = np.concatenate([P, P[:1]])
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))])
@@ -307,7 +318,10 @@ def beads(P, w, r, mat, every=1.0, name='beads', shape='bead', seed=1):
     t = np.gradient(c, axis=0)
     t /= np.linalg.norm(t, axis=1, keepdims=True)
     v, f, uv, wo, off = [], [], [], [], 0
+    depth = (c[:, 2] - c[:, 2].min()) / np.ptp(c[:, 2])
     for i in range(n):
+        if front is not None and depth[i] > front:  # the rest is under a collar
+            continue
         if shape == 'bead':
             a, b, u = ellipsoid((0, 0, 0), (r, r, r), 12, 8)
         else:
@@ -425,36 +439,33 @@ def earrings(body, style='drop', stone='gem', L=3.0):
     return out
 
 
-def fur(path, radius, rng, n=1500, length=1.5, weights=None, mat='fur', droop=0.25, clear=None):
-    """Tapered tufts over a tube: a fur stole or trim."""
+def fur(path, radius, weights, length=1.25, layers=16, sides=30, droop=0.45, comb=0.35, mat='fur'):
+    """A plush stole: nested shells round a tube. The game cuts strands out of them (see `fur` in materials.ts);
+    the vertex colour carries shade, height (0 at the root, 1 at the tip) and 1."""
     P = np.asarray(path, float)
-    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    rad = np.broadcast_to(np.asarray(radius, float), (len(P),))
     t, S, U = frames(P)
-    items, ws = [], []
-    for i in range(n):
-        x = rng.random() * L[-1]
-        at = lambda A: np.array([np.interp(x, L, A[:, k]) for k in range(A.shape[1])])
-        c, a = at(P), rng.random() * 2 * np.pi
-        r = np.interp(x, L, radius) if np.ndim(radius) else radius
-        o = at(S) * np.cos(a) + at(U) * np.sin(a)
-        o /= np.linalg.norm(o)
-        root = c + o * r * 0.82
-        d = o * 0.75 + at(t) * rng.normal(0.45, 0.35) + np.array([0, -droop, 0]) + rng.normal(0, 0.18, 3)
-        tip = root + d / np.linalg.norm(d) * length * rng.uniform(0.7, 1.25)
-        v, f, uv = F.blade(root, tip, o, 0.105 * length, 0.55, 3, 0.45)
-        items.append((v, f, uv))
-        if weights is not None:
-            ws.append(np.repeat(at(weights)[None], len(v), 0))
-    p = F._collect('fur', items, mat)
-    v, f, uv = tube(P, np.asarray(radius) * 0.86 if np.ndim(radius) else radius * 0.86, 14)
-    core = Part('furcore', v, f, mat, uv)
-    shade = np.concatenate([np.tile(np.repeat([0.62, 0.86, 1.0, 1.0], 3), n)])
-    p.color = shade[:len(p.v)]
-    core.color = np.full(len(core.v), 0.62)
-    if weights is not None:
-        p.w = np.concatenate(ws)
-        core.w = np.concatenate([np.repeat(weights, 14, 0), weights[:1], weights[-1:]])
-    return [p, core]
+    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    a = np.linspace(0, 2 * np.pi, sides + 1)
+    o = np.cos(a)[None, :, None] * S[:, None] + np.sin(a)[None, :, None] * U[:, None]
+    shrink = rad / rad.max()
+    v, col = [], []
+    for h in np.linspace(0, 1, layers) ** 0.9:
+        ends = np.clip(shrink * 1.4, 0, 1)
+        r = np.maximum(rad - length * 0.55, 0.05) + length * h * ends
+        q = P[:, None] + o * r[:, None, None] + (np.array([0, -1.0, 0]) * droop * h**1.6 + t[:, None] * comb * h**1.4) * (length * ends)[:, None, None]
+        v.append(q.reshape(-1, 3))
+        col.append(np.tile([0.62 + 0.38 * h, h, 1.0], (q.shape[0] * q.shape[1], 1)))
+    n = len(P) * (sides + 1)
+    one = [(i * (sides + 1) + j, i * (sides + 1) + j + 1, (i + 1) * (sides + 1) + j + 1, (i + 1) * (sides + 1) + j) for i in range(len(P) - 1) for j in range(sides)]
+    x = np.cross(v[-1][one[0][1]] - v[-1][one[0][0]], v[-1][one[0][3]] - v[-1][one[0][0]])
+    if x @ (v[-1][one[0][0]] - P[0]) < 0:
+        one = [q[::-1] for q in one]
+    f = [tuple(i + n * k for i in q) for k in range(layers) for q in one]
+    uv = np.stack([np.tile(a / (2 * np.pi), len(P)), np.repeat(L / (2 * np.pi * rad.max()), sides + 1)], 1)
+    out = Part('fur', np.concatenate(v), f, mat, np.tile(uv, (layers, 1)), w=np.tile(np.repeat(weights, sides + 1, 0), (layers, 1)), color=np.concatenate(col))
+    out.shells = (layers, one)  # shade is measured on the outermost shell only
+    return [out]
 
 
 # ---------------------------------------------------------------------------
@@ -522,18 +533,20 @@ def _finish(c, name, mat, rim=True, sub=1, depth=0.35, roll=0.13, **kw):
     return c.part(name, mat, **kw)
 
 
-def suit(body, bottom=3.05, gap=0.55, pads=0.55, cuff=1.90, kind='peak', wide=2.6, growth=0.055, shirt_mat='second', lapel_mat='lapel', shirt_v=None, open_neck=4.75, x_top=0.62, collar=None, relax=6, main='main'):
+def suit(body, bottom=3.05, gap=0.55, pads=0.55, cuff=1.90, kind='peak', wide=2.6, growth=0.055, shirt_mat='second', lapel_mat='lapel', shirt_v=None, open_neck=4.75, x_top=0.62, collar=None, relax=6, main='main', flare=(5.0, 5.3)):
     """A shirt with an open collar under a tailored jacket. Returns (parts, jacket, shirt)."""
     parts = []
     sh = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.62, 0.9, 0.45), vee(c, open_neck, 5.6, 0.36, 0.0, 0.8), hem(c, 1.2), sleeve(c, 0.9)]), 0.22, 3)
-    # Only the panel that shows inside the jacket is kept, so nothing can poke through the sleeves.
-    sh = sh.clip(lambda c: np.minimum.reduce([0.98 - np.abs(c.n[:, 0]) + 0.35 * soft(5.0, 5.3, c.n[:, 1]), c.n[:, 1] - 2.75, 0.75 - c.armw(), soft(0.0, 0.25, c.n[:, 2]) + 2 * soft(5.0, 5.3, c.n[:, 1]) - 0.5]))
-    sh_f = sh.subdivide(1)
+    # The collar follows the whole shirt's neckline; after that only the panel that shows is kept.
+    whole = sh.subdivide(1)
+    ln = opening(whole, open_neck + 0.02)
+    show = seen(0.98, 2.75, flare)
+    sh_f = tuck(whole.clip(show), show)
     parts.append(sh_f.part('shirt', shirt_mat))
-    ln = opening(sh_f, open_neck + 0.02)
     w, st, sw = shirt_collar(*(collar or (1.5, 1.9, 0.9)))
     j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.60, 0.85, 0.50), vee(c, bottom, 5.55, x_top, 0.02, 0.85), hem(c, 0.2), sleeve(c, cuff)]), gap, relax, pads=pads)
     j = settle(j, body, growth, cuff)
+    j.outside(body.surface, 0.52, (j.armw() > 0.5) & (j.arm()[0] > 1.55))  # room for the shirt cuff
     j.outside(sh_f.tree(), 0.22, panel(j))
     jf = j.subdivide(1)
     parts.append(jf.rim(0.4, 0.14).part('jacket', main))
@@ -549,18 +562,19 @@ def suit(body, bottom=3.05, gap=0.55, pads=0.55, cuff=1.90, kind='peak', wide=2.
 
 def cuffs(body, end=2.04, mat='second', link='gold'):
     out = []
-    c = K.Cloth.of(body, lambda n: np.abs(n[:, 0]) > 3.0).clip(lambda c: np.minimum(c.arm()[0] - 1.62, end - c.arm()[0]))
+    c = K.Cloth.of(body, lambda n: np.abs(n[:, 0]) > 3.0).clip(lambda c: np.minimum(c.arm()[0] - 1.80, end - c.arm()[0]))
     c = c.subdivide(1)
     c.push(0.32).relax(4, 0.5)
     c.outside(body.surface, 0.3)
+    tuck(c, lambda c: c.arm()[0] - 1.80, 0.14, 0.06)
     out.append(c.rim(0.2, 0.09).part('cuffs', mat))
     return out
 
 
 def lou(body, rng):
-    parts, j, sh = suit(body, bottom=3.0, gap=0.62, pads=1.25, kind='peak', wide=3.1, growth=0.06, open_neck=4.55, x_top=0.70, collar=(1.9, 2.2, 0.9))
+    parts, j, sh = suit(body, bottom=3.0, gap=0.62, pads=1.25, kind='peak', wide=3.1, growth=0.06, open_neck=4.55, x_top=0.70, collar=(1.9, 2.2, 0.9), flare=(4.55, 4.95))
     parts += pocket_square(j, 1.05, 4.32, 'accent', 1.55) + cuffs(body) + trousers(body)
-    P, w = neck_path(body, 1.05, gap=0.24, rx=0.74)
+    P, w = neck_path(body, 1.05, gap=0.24, rx=0.74, surfaces=[body.surface, sh.tree()])
     parts.append(beads(P, w, 0.40, 'gold', 0.92, 'chain', 'link'))
     parts += rings_on(body, [('r', 'pinky', 'ruby'), ('r', 'middle', None), ('l', 'ring', None)]) + watch(body, 'l')
     keep = lambda n, q: (n[1] > 5.3 and abs(n[0]) < 1.0) or (n[1] > 4.2 and abs(n[0]) < 0.75 and n[2] > 0.4) or abs(n[0]) > 3.95
@@ -570,21 +584,22 @@ def lou(body, rng):
 def jet(body, rng):
     parts = []
     tee = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.42, 0.9, 0.55, 0.15), hem(c, 1.0), sleeve(c, 0.55)]), 0.22, 3)
-    tee = tee.clip(lambda c: np.minimum.reduce([1.00 - np.abs(c.n[:, 0]) + 0.35 * soft(5.0, 5.3, c.n[:, 1]), c.n[:, 1] - 2.52, 0.75 - c.armw(), soft(0.0, 0.25, c.n[:, 2]) + 2 * soft(5.0, 5.3, c.n[:, 1]) - 0.5]))
-    tf = tee.subdivide(1)
+    whole = tee.subdivide(1)
+    ln = opening(whole, 4.6)
+    show = seen(1.04, 2.10)
+    tf = tuck(whole.clip(show), show)
     parts.append(tf.part('tee', 'second'))
-    ln = opening(tf, 4.6)
     parts.append(hoop(ln[0] + ln[1] * 0.10, ln[3], 0.24, 'second', 'neckrib'))
-    j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.58, 0.85, 0.52), vee(c, 2.7, 5.5, 0.80, 0.12, 0.8), hem(c, 0.2), sleeve(c, 1.50)]), 0.55, 6, pads=0.5)
+    j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.58, 0.85, 0.52), vee(c, 2.25, 5.5, 0.80, 0.12, 0.8), hem(c, 0.2), sleeve(c, 1.50)]), 0.55, 6, pads=0.5)
     j = settle(j, body, 0.075, 1.50)
     j.outside(tf.tree(), 0.25, panel(j))
     jf = j.subdivide(1)
     parts.append(jf.rim(0.4, 0.14).part('jacket', 'main'))
     lw, ls, lsw = lapels('notch', 2.1)
-    parts.append(band(jf, opening(jf, 2.72), lw, ls, sweep=lsw, mat='lapel'))
+    parts.append(band(jf, opening(jf, 2.27), lw, ls, sweep=lsw, mat='lapel'))
     parts += pocket_square(jf, 1.02, 4.32, 'accent', 1.35) + trousers(body)
-    P, w = neck_path(body, 1.25, gap=0.45, rx=0.72, surfaces=[tf.tree()])
-    parts.append(beads(P, w, 0.30, 'gold', 0.92, 'chain', 'link'))
+    P, w = neck_path(body, 1.25, gap=0.45, rx=0.72, surfaces=[whole.tree()])
+    parts.append(beads(P, w, 0.30, 'gold', 0.92, 'chain', 'link', front=0.42))
     k = int(np.argmin(P[:, 1]))
     v, f, uv = lathe([(0.001, 1.5), (0.35, 1.05), (0.55, 0.3), (0.55, -0.7), (0.38, -1.0), (0.001, -1.0)], 14)
     parts.append(Part('rocket', v * 0.9 + P[k] + [0, -1.35, -0.35], [q[::-1] for q in f], 'gold', uv, w=np.repeat(w[k][None], len(v), 0)))
@@ -593,28 +608,49 @@ def jet(body, rng):
     return parts, keep
 
 
+def cravat(sh, top=5.24, bottom=3.0, mat='accent'):
+    """A silk cravat: puffed at the throat, pleated, running down inside the lapels; pinned with a ruby."""
+    T, A = np.linspace(0, 1, 30), np.linspace(-1, 1, 33)
+    half = np.interp(T, [0, 0.07, 0.17, 0.30, 0.55, 1], [0.17, 0.27, 0.36, 0.40, 0.46, 0.34])
+    puff = np.interp(T, [0, 0.05, 0.13, 0.24, 0.34, 0.6, 1], [0.35, 0.95, 1.40, 1.10, 0.75, 0.70, 0.30])
+    P, N, W = [], [], []
+    for t, h in zip(T, half):
+        row = [on(sh, a * h, top + (bottom - top) * t) for a in A]
+        P.append([r[0] for r in row]); N.append([r[1] for r in row]); W.append([r[2] for r in row])
+    P, N, W = np.array(P), np.array(N), np.array(W)
+    for _ in range(6):  # the shirt's own creases must not show in the silk
+        for X in (P, N):
+            Q = np.pad(X, ((1, 1), (1, 1), (0, 0)), 'reflect', reflect_type='odd')
+            X[:] = 0.4 * X + 0.15 * (Q[2:, 1:-1] + Q[:-2, 1:-1] + Q[1:-1, 2:] + Q[1:-1, :-2])
+    N /= np.linalg.norm(N, axis=-1, keepdims=True)
+    dome = np.clip(1 - np.abs(A) ** 2.6, 0, 1) ** 0.7
+    pleat = 0.15 * np.cos(A[None] * 10.5 + 0.8 * np.sin(T * 4)[:, None]) * (0.35 + 0.65 * np.sin(np.pi * np.clip(T * 1.1, 0, 1)))[:, None]
+    H = 0.12 + (puff[:, None] + pleat) * dome[None]
+    v, f, uv = grid(P + N * H[..., None], uv_scale=(2, 3))
+    q = v[np.array(f)]
+    if np.einsum('ij,ij->i', np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), N.reshape(-1, 3)[np.array(f)[:, 0]]).sum() < 0:
+        f = [x[::-1] for x in f]
+    out = [Part('cravat', v, f, mat, uv, w=W.reshape(-1, W.shape[-1]))]
+    k, m = 5, 16
+    v, f, uv = ellipsoid((0, 0, 0), (0.44, 0.44, 0.30), 10, 6)
+    out.append(Part('pin', place(v, P[k, m] + N[k, m] * (H[k, m] + 0.12), N[k, m]), f, 'ruby', uv, w=np.repeat(W[k, m][None], len(v), 0), smooth=False))
+    v, f, uv = lathe([(0.001, 0.05), (0.62, 0.05), (0.66, 0.0), (0.62, -0.08), (0.001, -0.08)], 20)
+    out.append(Part('pin', place(np.stack([v[:, 0], v[:, 2], v[:, 1]], 1), P[k, m] + N[k, m] * (H[k, m] + 0.06), N[k, m]), f, 'gold', uv, w=np.repeat(W[k, m][None], len(v), 0)))
+    return out
+
+
 def percival(body, rng):
     parts, j, sh = suit(body, bottom=2.95, gap=0.55, pads=1.05, kind='shawl', wide=2.7, growth=0.05, open_neck=4.95, x_top=0.66, collar=(1.2, 1.8, 1.0))
     parts += pocket_square(j, 1.02, 4.34, 'accent', 1.4) + cuffs(body) + trousers(body, 'trousers')
-    # A silk cravat tucked into the open collar.
-    p, n, w = on(sh, 0.0, 4.95)
-    t = np.linspace(0, 1, 16)
-    a = np.linspace(-1, 1, 26)
-    Px = np.outer(np.interp(t, [0, 0.2, 0.45, 1.0], [0.95, 1.65, 2.0, 0.75]), a)
-    Pz = 0.35 + np.outer(np.interp(t, [0, 0.18, 0.4, 1.0], [0.55, 1.25, 0.95, 0.10]), 1 - np.abs(a) ** 2.2) + 0.13 * np.cos(a * 11)[None] * np.sin(np.pi * t)[:, None]
-    Py = np.outer(1.9 - t * 4.6, np.ones(26))
-    v, f, uv = grid(np.stack([Px, Py, Pz], -1), uv_scale=(2, 3))
-    parts.append(Part('cravat', place(v * [1.35, 1.25, 1.25] + [0, 0.7, 0], p, n), f, 'accent', uv, w=np.repeat(w[None], len(v), 0)))
-    v, f, uv = ellipsoid((0, 0, 0), (0.42, 0.42, 0.3), 10, 6)
-    parts.append(Part('pin', place(v * 1.2, p + n * 1.75 + [0, 1.0, 0], n), f, 'ruby', uv, w=np.repeat(w[None], len(v), 0), smooth=False))
+    parts += cravat(sh)
     parts += rings_on(body, [('r', 'ring', 'ruby'), ('l', 'pinky', None)])
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or abs(n[0]) > 3.95
     return parts, keep
 
 
-def _bodice(body, cut, mat='main', gap=0.13, relax=3, sub=2):
+def _bodice(body, cut, mat='main', gap=0.16, relax=4, sub=2):
     c = tailor(body, cut, gap, relax, 1)
-    smooth_front(c)
+    smooth_front(c, 2.2)
     f = c.subdivide(sub - 1)
     f.outside(body.surface, gap * 0.9, f.n[:, 1] > 4.0)
     return f
@@ -631,8 +667,10 @@ def vivienne(body, rng):
             v = f.v[q] + f.normals()[q] * 0.10
             v, w = smooth_loop(v, f.w[q])
             parts.append(hoop(v, w, 0.13, 'trim', 'edge', 7, True))
-    g = K.Cloth.of(body, lambda n: np.abs(n[:, 0]) > 2.0, 'body').clip(lambda c: c.arm()[0] - 0.42)
-    g.push(0.09)
+    g = K.Cloth.of(body, lambda n: np.abs(n[:, 0]) > 2.0, 'body').clip(lambda c: c.arm()[0] - 0.42).subdivide(1)
+    g.push(0.13)
+    g.relax(3, 0.5, c_arm_top(g))
+    g.outside(body.surface, 0.10)
     gl = g.part('gloves', 'glove')
     parts.append(gl)
     for loop in g.loops():
@@ -648,8 +686,13 @@ def vivienne(body, rng):
     parts.append(Part('drop', v * [1, 1, 0.6] + P[k] + [0, 0.35, -0.25], [q[::-1] for q in f_], 'emerald', uv, w=np.repeat(w[k][None], len(v), 0), smooth=False))
     parts += earrings(body, 'drop', 'gem', 3.4) + rings_on(body, [('r', 'ring', 'emerald')])
     parts += shoes(body, 'glove')
-    keep = lambda n, q: n[1] > 4.12 and abs(n[0]) < 2.75
+    keep = lambda n, q: n[1] > 4.12 and abs(n[0]) < 3.05
     return parts, keep
+
+
+def c_arm_top(g):
+    """Where a long glove ends: its hem is kept even."""
+    return soft(0.75, 0.45, g.arm()[0])
 
 
 def c_mean(c, loop):
@@ -692,7 +735,7 @@ def agatha(body, rng):
     path = spline([eR + [1.2, -2.6, -2.0], eR * 0.75 + sR * 0.25 + [2.7, 0.2, -0.2], sR * 0.72 + eR * 0.28 + [2.8, 0.7, 1.6], sR + [0.2, -0.2, 4.6], back + [0, -2.4, 6.4], sL + [-0.2, -0.2, 4.6], sL * 0.72 + eL * 0.28 + [-2.8, 0.7, 1.6], eL * 0.75 + sL * 0.25 + [-2.7, 0.2, -0.2], eL + [-1.2, -2.6, -2.0]], 60)
     path, w = settle_path(body, path, 1.7)
     rad = 2.0 * np.interp(np.linspace(0, 1, 60), [0, 0.06, 0.5, 0.94, 1], [0.35, 1, 1.05, 1, 0.35])
-    parts += fur(path, rad, rng, 5200, 1.55, w)
+    parts += fur(path, rad, w)
     parts += shoes(body, 'glove')
     keep = lambda n, q: (n[1] > 4.2 and abs(n[0]) < 2.3) or abs(n[0]) > 3.9
     return parts, keep
@@ -717,11 +760,14 @@ def ida(body, rng):
     sh = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.62, 0.9, 0.45), vee(c, 4.62, 5.6, 0.34, 0.0, 0.8), hem(c, 1.0), sleeve(c, 1.10)]), 0.42, 5)
     sh = settle(sh, body, 0.085, 1.10)
     full = sh.tree()
-    show = lambda c: np.maximum.reduce([c.armw() - 0.30, np.minimum.reduce([0.96 - np.abs(c.n[:, 0]), c.n[:, 1] - 3.62, c.n[:, 2] - 0.3]), np.minimum(c.n[:, 1] - 5.12, 0.86 - np.abs(c.n[:, 0]))])
-    sf = sh.clip(show).subdivide(1)
+    hole = lambda c: np.interp(c.n[:, 1], [3.50, 3.85, 4.20, 4.70, 5.20, 5.60], [1.95, 1.44, 1.24, 1.15, 1.24, 1.30]) - np.abs(c.n[:, 0])  # inside the armholes of the waistcoat
+    show = lambda c: np.maximum.reduce([np.minimum(0.24 - hole(c), c.n[:, 1] - 3.30 + 9 * (c.armw() > 0.5)), np.minimum.reduce([0.98 - np.abs(c.n[:, 0]), c.n[:, 1] - 3.40, c.n[:, 2] - 0.2]), np.minimum(c.n[:, 1] - 5.12, 0.95 - np.abs(c.n[:, 0]))])
+    whole = sh.subdivide(1)
+    line = opening(whole, 4.64)
+    sf = tuck(whole.clip(show), show, 0.22, 0.18)
     parts.append(sf.part('shirt', 'second'))
     w, st, sw = shirt_collar(1.5, 1.8, 0.9)
-    parts.append(band(sf, opening(sf, 4.64), w, st, sweep=sw, mat='second', name='collar', lift=0.35))
+    parts.append(band(whole, line, w, st, sweep=sw, mat='second', name='collar', lift=0.35))
     for loop in sf.loops():  # rolled cuffs
         q = np.array(loop)
         if (sf.armw()[q] > 0.5).all() and sf.arm()[0][q].mean() > 0.8:
@@ -730,9 +776,9 @@ def ida(body, rng):
                 ax = v[:-1].mean(0) - body.seat.P['lowerarm_' + ('r' if v[:, 0].mean() > 0 else 'l')]
                 d = body.seat.arms['r' if v[:, 0].mean() > 0 else 'l']['axis']
                 parts.append(hoop(v - d * (k - 0.6) * 0.62, ww, r, 'second', 'roll', 9, True))
-    vest = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.45, 0.55, 0.62), vee(c, 3.55, 5.45, 0.86, 0.02, 0.72), hem(c, 0.3), sleeve(c, 0.02) + 3 * (np.abs(c.n[:, 0]) < 1.42)]), 0.62, 6)
+    vest = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.45, 0.55, 0.62), vee(c, 3.55, 5.45, 0.86, 0.02, 0.72), hem(c, 0.3), hole(c)]), 0.62, 6)
     smooth_front(vest, 0.7)
-    vest.outside(sf.tree(), 0.2, panel(vest))
+    vest.outside(sf.tree(), 0.2, panel(vest) | (hole(vest) < 0.35))
     vf = vest.subdivide(1)
     parts.append(vf.rim(0.3, 0.13).part('vest', 'main'))
     ln = opening(vf, 3.57)

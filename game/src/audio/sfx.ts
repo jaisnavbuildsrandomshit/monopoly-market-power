@@ -185,8 +185,10 @@ const VOICES: Record<SfxName, (t: number, s: number) => void> = {
     tone(988, t + 0.08, 0.45, { gain: 0.04 });
   },
   // Dice shaken in a cupped hand.
-  shake: (t) => {
-    for (let k = 0; k < 10; k++) hiss(t + k * 0.045 + r(0, 0.02), 0.03, { freq: r(2400, 4200), q: 4, gain: 0.08 });
+  // The harder the shake, the louder, brighter and busier.
+  shake: (t, s) => {
+    const n = 4 + Math.round(8 * s);
+    for (let k = 0; k < n; k++) hiss(t + (k * 0.42) / n + r(0, 0.02), 0.03, { freq: r(2000, 3200 + 1400 * s), q: 4, gain: 0.025 + 0.075 * s });
   },
   // One die hitting the lacquer; s = impact strength 0..1.
   clack: (t, s) => {

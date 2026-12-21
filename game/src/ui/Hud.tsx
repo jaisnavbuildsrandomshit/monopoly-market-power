@@ -189,6 +189,8 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
       return `${name(e.player)} controls ${GROUPS[e.group].name}`;
     case 'court':
       return `${name(e.player)} is under antitrust review`;
+    case 'sidebet':
+      return e.won ? `${name(e.player)} wins the side bet: +${money(e.payout)}` : `${name(e.player)} loses a ${money(e.stake)} side bet`;
     case 'payday':
       return `Payday for ${name(e.player)}: ${e.net >= 0 ? '+' : '−'}${money(Math.abs(e.net))}`;
     default:

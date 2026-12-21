@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PERSONALITIES } from '../engine/ai';
+import { PERKS } from '../engine/perks';
 import type { PersonalityId, SeatConfig, TokenKind } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { loadGame } from '../store/persist';
@@ -44,6 +45,7 @@ export function Title() {
                 maxRounds: 12,
                 tips: settings.tips,
                 simple: true,
+                perks: true,
               });
             }}
           >
@@ -115,7 +117,7 @@ const DEFAULT_SEATS: Seat[] = [
 ];
 
 /** The setup form survives a trip to the dressing room. */
-let draft: { seats: Seat[]; length: number; simple: boolean } | null = null;
+let draft: { seats: Seat[]; length: number; simple: boolean; perks: boolean } | null = null;
 
 /** The usual four seats, with the player's favourite character and name in the first. */
 function startingSeats(): Seat[] {
@@ -144,9 +146,10 @@ export function Setup() {
   const [seats, setSeats] = useState<Seat[]>(() => draft?.seats ?? startingSeats());
   const [length, setLength] = useState(draft?.length ?? 1);
   const [simple, setSimple] = useState(draft?.simple ?? true);
+  const [perks, setPerks] = useState(draft?.perks ?? true);
   useEffect(() => {
-    draft = { seats, length, simple };
-  }, [seats, length, simple]);
+    draft = { seats, length, simple, perks };
+  }, [seats, length, simple, perks]);
   const nextKey = useMemo(() => ({ n: 10 }), []);
 
   const update = (key: number, patch: Partial<Seat>) => setSeats((all) => all.map((s) => (s.key === key ? { ...s, ...patch } : s)));
@@ -171,6 +174,7 @@ export function Setup() {
       maxRounds: LENGTHS[length].rounds,
       tips: settings.tips,
       simple,
+      perks,
     });
   };
 
@@ -218,7 +222,7 @@ export function Setup() {
                 ) : null}
               </div>
               <p className="seat-blurb seat-cast">
-                Plays as <strong>{CAST[seat.token].name}</strong>, {CAST[seat.token].title}.
+                Plays as <strong>{CAST[seat.token].name}</strong>, {CAST[seat.token].title}.{perks ? ` ${PERKS[seat.token].name}: ${PERKS[seat.token].text.charAt(0).toLowerCase()}${PERKS[seat.token].text.slice(1)}` : ''}
               </p>
               {seat.bot ? <p className="seat-blurb">{PERSONALITIES[seat.bot].blurb}</p> : (
                 <p className="seat-blurb">
@@ -281,6 +285,10 @@ export function Setup() {
           <label className="toggle">
             <input id="setup-simple" type="checkbox" checked={simple} onChange={(e) => setSimple(e.target.checked)} />
             <span>Simple rules (no regulator, no cartels). Turn off for the full economics game.</span>
+          </label>
+          <label className="toggle">
+            <input id="setup-perks" type="checkbox" checked={perks} onChange={(e) => setPerks(e.target.checked)} />
+            <span>Character perks. Each high roller has one economic edge.</span>
           </label>
           <label className="toggle">
             <input id="setup-tips" type="checkbox" checked={settings.tips} onChange={(e) => updateSettings({ tips: e.target.checked })} />

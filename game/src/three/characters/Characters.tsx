@@ -8,7 +8,11 @@ import { useOnline } from '../../net/online';
 import { useGame } from '../../store/gameStore';
 import { camSeat, diceWorld, headWorld, SEAT_ANGLE, tokenWorld } from '../CameraRig';
 import { FLOOR_Y, TABLE_TOP } from '../lighting';
-import { buildChair, buildCharacter, buildPlaceProp, CAST } from './cast';
+import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
+import { CAST } from './cast';
+import { dress, type Dressed } from './dress';
+import { addProps, buildChair, buildPlaceProp } from './furniture';
+import { attachBody, buildControl, type Detail, loadModel } from './model';
 import { CartoonFx, spawn } from './fx';
 import { Actor, setFade, setFirstPerson } from './motion';
 import { remoteGaze } from './gaze';
@@ -34,6 +38,7 @@ interface SeatInfo {
   seat: number;
   token: TokenKind;
   color: string;
+  look: Look;
   player: Player | null;
 }
 
@@ -108,6 +113,8 @@ function makeHatch(): { root: Object3D; flaps: Object3D[] } {
 
 interface SeatRuntime {
   actor: Actor | null;
+  /** What they picked in the wardrobe. */
+  worn: Dressed | null;
   group: Group;
   body: Group;
   hatch: { root: Object3D; flaps: Object3D[] };
@@ -115,6 +122,8 @@ interface SeatRuntime {
   cageY: number;
   drop: { t: number; phase: 'none' | 'falling' | 'rising' | 'done' };
   fade: number;
+  /** Seconds since the sculpted body arrived (they fade in), or −1 while it loads. */
+  born: number;
 }
 
 export function Characters() {
@@ -126,14 +135,15 @@ export function Characters() {
   const seats: SeatInfo[] = useMemo(() => {
     const out: SeatInfo[] = [];
     if (game && screen === 'game') {
-      for (const p of game.players) out.push({ seat: p.id % 4, token: p.token, color: p.color, player: p });
+      for (const p of game.players) out.push({ seat: p.id % 4, token: p.token, color: p.color, look: p.look ?? DEFAULT_LOOK, player: p });
     } else {
-      DEFAULT_CAST.forEach((c, i) => out.push({ seat: i, token: c.token, color: c.color, player: null }));
+      DEFAULT_CAST.forEach((c, i) => out.push({ seat: i, token: c.token, color: c.color, look: DEFAULT_LOOK, player: null }));
     }
     return out;
-  }, [game?.players.map((p) => `${p.id}${p.token}${p.color}`).join(','), screen, !!game]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [game?.players.map((p) => `${p.id}${p.token}${p.color}${JSON.stringify(p.look ?? 0)}`).join(','), screen, !!game]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const key = seats.map((s) => `${s.seat}:${s.token}:${s.color}`).join('|');
+  const detail: Detail = useGame((s) => s.settings.quality === 'low' || s.settings.quality === 'medium') ? 'lite' : 'full';
+  const key = `${detail}|${seats.map((s) => `${s.seat}:${s.token}:${s.color}:${JSON.stringify(s.look)}`).join('|')}`;
   const runtime = useMemo(() => {
     const list: SeatRuntime[] = [];
     for (let seat = 0; seat < 4; seat++) {
@@ -152,15 +162,18 @@ export function Characters() {
       cage.visible = false;
       group.add(cage);
       let actor: Actor | null = null;
+      let worn: Dressed | null = null;
       if (info) {
-        const rig = buildCharacter(info.token, info.color);
+        const rig = buildControl(info.token);
+        addProps(rig, CAST[info.token].id);
         body.add(rig.root);
         actor = new Actor(rig, CAST[info.token], seat);
+        worn = dress(rig, info.token, info.look, info.color);
         const prop = buildPlaceProp(info.token);
         prop.position.set(-8.5, TABLE_TOP, 18.5);
         group.add(prop);
       }
-      list.push({ actor, group, body, hatch, cage, cageY: 200, drop: { t: 0, phase: info?.player?.bankrupt ? 'done' : 'none' }, fade: 1 });
+      list.push({ actor, worn, group, body, hatch, cage, cageY: 200, drop: { t: 0, phase: info?.player?.bankrupt ? 'done' : 'none' }, fade: 1, born: -1 });
     }
     return list;
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,18 +181,33 @@ export function Characters() {
   // A handle for automated visual checks.
   if (typeof window !== 'undefined') (window as unknown as { __mpSeats?: SeatRuntime[] }).__mpSeats = runtime;
 
-  // Dispose what a cast change leaves behind.
-  useEffect(
-    () => () => {
+  // The sculpted bodies arrive when they have loaded; a cast change disposes what it leaves behind.
+  useEffect(() => {
+    let live = true;
+    for (const s of seats) {
+      const r = runtime[s.seat];
+      if (!r.actor) continue;
+      loadModel(s.token, detail).then(
+        (model) => {
+          if (!live || !r.actor) return;
+          attachBody(r.actor.rig, model, s.look);
+          r.born = 0;
+        },
+        (e) => console.error('Could not load a character', e),
+      );
+    }
+    return () => {
+      live = false;
       for (const r of runtime) {
+        r.worn?.dispose();
+        r.actor?.rig.dispose();
         r.group.traverse((o) => {
           const m = o as Mesh;
           if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
         });
       }
-    },
-    [runtime],
-  );
+    };
+  }, [runtime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The winner's spotlight.
   const spot = useMemo(() => {
@@ -424,9 +452,13 @@ export function Characters() {
       const dist = tmp.head.distanceTo(camera.position);
       const goal = mine ? 1 : Math.min(1, Math.max(0, (dist - 9) / 10));
       r.fade += (goal - r.fade) * (1 - Math.exp(-dt * 10));
-      if (!a.gone) setFade(a.rig, r.fade);
+      if (r.born >= 0) r.born += dt;
+      const shown = r.fade * Math.min(1, Math.max(0, r.born) / 0.6);
+      if (!a.gone) setFade(a.rig, shown);
 
       a.update(dt, t, null);
+      r.worn?.show(!mine && shown > 0.5);
+      r.worn?.update(dt, t);
     });
 
     // Speech bubbles ride beside each head, at mouth height, on the character's right, so they stay in

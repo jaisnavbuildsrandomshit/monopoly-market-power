@@ -10,6 +10,7 @@ import {
   hhi,
   ownersOf,
   ownsGroup,
+  plantCostFor,
   rentFor,
   repayCost,
   strategyOf,
@@ -127,7 +128,7 @@ export function ManagePanel() {
                               title={canBuild(game, me.id, m) ?? `Next plant adds about ${money(nextRent)} rent per visit`}
                               onClick={() => dispatch({ type: 'BUILD', space: m })}
                             >
-                              Build {money(def.plantCost)}
+                              Build {money(plantCostFor(game, me.id, def.id))}
                             </button>
                             <button className="btn small ghost" disabled={!!canSell(game, me.id, m)} onClick={() => dispatch({ type: 'SELL', space: m })}>
                               Sell {signed(def.plantCost / 2)}

@@ -16,3 +16,4 @@ desktop.ini
 game/node_modules/
 tools/**/.cache/
 tools/**/__pycache__/
+tools/**/node_modules/

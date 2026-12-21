@@ -173,6 +173,7 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
       seed,
       maxRounds,
       simple: true,
+      perks: true,
     });
     const game = useGame.getState().game!;
     for (const [k, peer] of seatPeer) hostNet.send(peer, { t: 'start', game, you: k });

@@ -1,11 +1,13 @@
 import { BufferAttribute, type BufferGeometry, Color, Euler, type Material, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Look } from '../../cosmetics/types';
+import type { Shared } from './materials';
+import type { Pose } from './model';
 
-// A character is a tree of plain Object3D "bones". Static shapes are recorded per bone and material,
-// tinted with vertex colours, and merged at the end, so a whole character costs a few dozen draw calls
-// while every joint can still move. Arms are posed by two-bone IK so hands land exactly where a gesture
-// puts them (on the felt, on a chip, on a cage bar), and loose things (hair, bellies, moustaches) ride on
-// damped springs that lag and wobble behind every move.
+// The control rig: a tree of plain Object3D "bones" that the gestures pose. Arms are posed by two-bone IK
+// so hands land exactly where a gesture puts them (on the felt, on a chip, on a cage bar), and loose
+// things (hair, earrings) ride on damped springs that lag and settle behind every move. model.ts makes the
+// sculpted body follow it. The Builder below merges simple shapes for chairs and props.
 
 export type BoneName =
   | 'root'
@@ -39,12 +41,6 @@ export type BoneName =
   | 'shinL'
   | 'shinR';
 
-export interface Finger {
-  bone: Object3D;
-  /** Curl of the finger at rest and fully closed (radians about x). */
-  open: number;
-}
-
 export interface Jiggle {
   bone: Object3D;
   /** How far it swings per unit of acceleration, its stiffness and damping, and its limit (radians). */
@@ -65,19 +61,32 @@ export interface Jiggle {
 export interface Rig {
   root: Object3D;
   bones: Record<BoneName, Object3D>;
-  fingersL: Finger[];
-  fingersR: Finger[];
-  thumbL: Object3D;
-  thumbR: Object3D;
   jiggles: Jiggle[];
+  /** Spring bones by name (hair, earrings, a ponytail). */
+  springs: Record<string, Object3D>;
   /** Upper and lower arm lengths. */
-  l1: number;
-  l2: number;
-  /** Meshes hidden when this is the viewer's own character (head, body: everything but the arms). */
-  firstPersonHidden: Object3D[];
-  materials: Material[];
+  l1: { L: number; R: number };
+  l2: { L: number; R: number };
+  /** Where the hips and the mouth are when seated. */
+  hips: Vector3;
+  headAt: Vector3;
+  mouthAt: Vector3;
   /** Named props the gags show and hide (a phone, a lorgnette, a coin...). */
   props: Record<string, Object3D>;
+  materials: Material[];
+  /** Meshes hidden when this is the viewer's own character (head, body: everything but the arms). */
+  firstPersonHidden: Object3D[];
+  /** True while the viewer sits in this seat. */
+  firstPerson?: boolean;
+  /** What the actor asks of the visible body this frame, beyond the control bones. */
+  pose: Pose;
+  /** Moves the visible body to match the control bones and the pose (null until the model has loaded). */
+  drive: (() => void) | null;
+  /** The sculpted body, once attached. */
+  model?: { shared: Shared; groups: Record<'head' | 'body' | 'arm', Object3D[]>; body: Object3D; restyle: (look: Look) => void };
+  /** Dithered fade, 0 to 1. */
+  fade: (opacity: number) => void;
+  dispose: () => void;
 }
 
 /** Records shapes per bone and material and merges them. */
