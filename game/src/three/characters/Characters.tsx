@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
 import { sfx } from '../../audio/sfx';
@@ -11,6 +12,7 @@ import { buildChair, buildCharacter, buildPlaceProp, CAST } from './cast';
 import { CartoonFx, spawn } from './fx';
 import { Actor, setFade, setFirstPerson } from './motion';
 import { remoteGaze } from './gaze';
+import { lineFor, type Moment } from './lines';
 
 // The people at the table. Each seat has a casino chair, and each player a character keyed to their
 // token, who idles, looks at the action, reacts to every event with a gesture and a line of gibberish,
@@ -186,6 +188,24 @@ export function Characters() {
     return s;
   }, []);
 
+  // Speech bubbles: one line per character at a time, shown over their head for a few seconds.
+  const [bubbles, setBubbles] = useState<({ text: string; key: number } | null)[]>([null, null, null, null]);
+  const bubbleGroups = useRef<(Group | null)[]>([]);
+  const speak = (seat: number, moment: Moment, chance = 1) => {
+    const a = runtime[seat % 4]?.actor;
+    if (!a || a.gone || seat % 4 === camSeat.seat || Math.random() > chance) return;
+    const line = { text: lineFor(a.member.id, moment), key: performance.now() };
+    setBubbles((prev) => prev.map((b, i) => (i === seat % 4 ? line : b)));
+    // (Automated visual checks can hold bubbles longer with window.__mpBubbleMs.)
+    const ms = (window as unknown as { __mpBubbleMs?: number }).__mpBubbleMs ?? 3600;
+    window.setTimeout(() => setBubbles((prev) => prev.map((b, i) => (i === seat % 4 && b?.key === line.key ? null : b))), ms);
+  };
+  /** Someone at the table (not the one it happened to) grumbles about it. */
+  const grumble = (except: number, chance = 0.4) => {
+    const others = runtime.map((r, i) => (r.actor && !r.actor.gone && i !== except % 4 ? i : -1)).filter((i) => i >= 0);
+    if (others.length) speak(others[Math.floor(Math.random() * others.length)], 'jealous', chance);
+  };
+
   const lastEvent = useRef(-1);
   const lastReaction = useRef(0);
   const clock = useRef(0);
@@ -229,24 +249,35 @@ export function Characters() {
       switch (e.t) {
         case 'dice':
           actorOf(e.player)?.react('throw');
+          speak(e.player, 'dice', 0.3);
           break;
         case 'buy':
           actorOf(e.player)?.react('buy');
+          speak(e.player, 'buy');
+          grumble(e.player, 0.35);
           for (const a of actors) if (a && a.seat !== e.player % 4 && Math.random() < 0.5) a.setExpr('glare');
           break;
         case 'pay':
           if (typeof e.from === 'number') actorOf(e.from)?.react('pay');
           if (typeof e.to === 'number') actorOf(e.to)?.react('collect');
+          if (typeof e.from === 'number' && typeof e.to === 'number') {
+            speak(e.from, 'pay');
+            window.setTimeout(() => speak(e.to as number, 'collect'), 700);
+          } else if (typeof e.from === 'number') speak(e.from, 'pay', 0.5);
           break;
         case 'card':
           actorOf(e.player)?.react(Math.random() < 0.5 ? 'take' : 'scheme');
+          speak(e.player, 'card', 0.6);
           break;
         case 'court':
           actorOf(e.player)?.react('take');
           sfx.play('gavel', 0.4);
+          speak(e.player, 'court');
           break;
         case 'monopoly':
           actorOf(e.player)?.react('victory');
+          speak(e.player, 'monopoly');
+          grumble(e.player, 0.7);
           for (const a of actors) {
             if (a && a.seat !== e.player % 4) {
               headOf(e.player, a.actorLook);
@@ -256,6 +287,7 @@ export function Characters() {
           break;
         case 'payday':
           actorOf(e.player)?.react('payday');
+          speak(e.player, 'payday', 0.7);
           break;
         case 'auction':
           actors.forEach((a, i) => a && window.setTimeout(() => a.react('scheme'), i * 140));
@@ -279,6 +311,7 @@ export function Characters() {
           const r = runtime[e.player % 4];
           r.actor?.react('yelp');
           r.drop = { t: 0, phase: 'falling' };
+          speak(e.player, 'bankrupt');
           sfx.play('trombone', 0.5);
           break;
         }
@@ -291,7 +324,10 @@ export function Characters() {
               a.react('slowclap');
             }
           });
-          if (e.winner !== null) rain.current = { until: t + 6, seat: e.winner % 4 };
+          if (e.winner !== null) {
+            rain.current = { until: t + 6, seat: e.winner % 4 };
+            speak(e.winner, 'win');
+          }
           break;
         default:
           break;
@@ -393,6 +429,14 @@ export function Characters() {
       a.update(dt, t, null);
     });
 
+    // Speech bubbles ride beside each head, at mouth height, on the character's right, so they stay in
+    // shot even when the head is near the top of the frame.
+    bubbleGroups.current.forEach((g, seat) => {
+      if (!g) return;
+      const ang = SEAT_ANGLE[seat];
+      g.position.copy(headWorld[seat]).add(tmp.b.set(Math.cos(ang) * 11, -5, -Math.sin(ang) * 11));
+    });
+
     // Chips raining on the winner, under a spotlight.
     if (t < rain.current.until && rain.current.seat >= 0) {
       const head = headOf(rain.current.seat, tmp.a);
@@ -415,6 +459,22 @@ export function Characters() {
     <group>
       {runtime.map((r, i) => (
         <primitive key={`${key}-${i}`} object={r.group} />
+      ))}
+      {[0, 1, 2, 3].map((seat) => (
+        <group
+          key={`bubble-${seat}`}
+          ref={(g) => {
+            bubbleGroups.current[seat] = g;
+          }}
+        >
+          {bubbles[seat] ? (
+            <Html center zIndexRange={[15, 0]} style={{ pointerEvents: 'none' }}>
+              <div key={bubbles[seat]!.key} className="speech">
+                {bubbles[seat]!.text}
+              </div>
+            </Html>
+          ) : null}
+        </group>
       ))}
       <primitive object={spot} />
       <primitive object={spot.target} />

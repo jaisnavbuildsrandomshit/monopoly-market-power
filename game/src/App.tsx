@@ -5,6 +5,7 @@ import { OnlineLobby } from './ui/Online';
 import { actorOf, isBusy, useGame } from './store/gameStore';
 import { Stage } from './three/Stage';
 import { Hud, LogPanel, Toasts } from './ui/Hud';
+import { Coach } from './ui/Coach';
 import { Decisions } from './ui/modals/Decisions';
 import { ManagePanel, TradePanel } from './ui/modals/Manage';
 import { CodexPanel, HelpPanel, SettingsPanel } from './ui/modals/Panels';
@@ -93,6 +94,7 @@ export function App() {
       {screen === 'online' ? <OnlineLobby /> : null}
       {screen === 'game' ? <Hud /> : null}
       {screen === 'game' ? <Decisions /> : null}
+      {screen === 'game' ? <Coach /> : null}
       {panel === 'codex' ? <CodexPanel /> : null}
       {panel === 'settings' ? <SettingsPanel /> : null}
       {panel === 'help' ? <HelpPanel /> : null}

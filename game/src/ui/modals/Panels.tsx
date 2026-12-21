@@ -144,6 +144,10 @@ export function SettingsPanel() {
         <span>Teaching tips</span>
       </label>
       <label className="toggle">
+        <input id="set-coach" type="checkbox" checked={settings.coach} onChange={(e) => update({ coach: e.target.checked })} />
+        <span>First-game tips from the dealer</span>
+      </label>
+      <label className="toggle">
         <input id="set-mouselook" type="checkbox" checked={settings.mouseLook} onChange={(e) => update({ mouseLook: e.target.checked })} />
         <span>Mouse look (your head follows the mouse)</span>
       </label>

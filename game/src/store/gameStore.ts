@@ -26,6 +26,8 @@ export interface Settings {
   view: 'fpv' | 'top';
   /** Desktop: your head follows the mouse, as in a seated first-person game. */
   mouseLook: boolean;
+  /** First-game coach: a short tip the first time each thing happens. */
+  coach: boolean;
 }
 
 export interface Toast {
@@ -101,6 +103,7 @@ const DEFAULT_SETTINGS: Settings = {
   reduceMotion: prefersReducedMotion(),
   view: 'fpv',
   mouseLook: typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches,
+  coach: true,
 };
 
 export function visualFrom(g: GameState): Visual {

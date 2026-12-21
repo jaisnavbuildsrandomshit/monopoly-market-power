@@ -13,6 +13,8 @@ const BOT_IDS = Object.keys(PERSONALITIES) as PersonalityId[];
 
 export function Title() {
   const goto = useGame((s) => s.goto);
+  const newGame = useGame((s) => s.newGame);
+  const settings = useGame((s) => s.settings);
   const continueSaved = useGame((s) => s.continueSaved);
   const openPanel = useGame((s) => s.openPanel);
   const saved = useMemo(() => loadGame(), []);
@@ -21,17 +23,32 @@ export function Title() {
     <main className="title-screen">
       <div className="title-card">
         <h1 className="wordmark">Market Power</h1>
-        <p className="tagline">Buy firms, set your prices and outsmart your rivals. A board game about how markets really work.</p>
+        <p className="tagline">Take a seat at the high rollers' table. Buy firms, set your prices and outsmart three very strange rivals. A board game about how markets really work.</p>
         <div className="title-actions">
           <button
             className="btn primary big"
+            onClick={() => {
+              sfx.unlock();
+              sfx.play('fanfare');
+              newGame({
+                seats: DEFAULT_SEATS.map(({ name, color, token, bot }) => ({ name, color, token, bot })),
+                maxRounds: 12,
+                tips: settings.tips,
+                simple: true,
+              });
+            }}
+          >
+            Quick game
+          </button>
+          <button
+            className="btn big"
             onClick={() => {
               sfx.unlock();
               sfx.play('click');
               goto('setup');
             }}
           >
-            New game
+            Custom game
           </button>
           <button
             className="btn big"
@@ -60,6 +77,7 @@ export function Title() {
             <IconBook /> Econ codex
           </button>
         </div>
+        <p className="quick-note">Quick game: you play {CAST.rocket.name} against {CAST.diamond.name}, {CAST.bars.name} and {CAST.piggy.name}. Twelve rounds, simple rules, tips on.</p>
         <p className="fineprint">An original game. Every model, texture and sound is generated in code.</p>
       </div>
     </main>

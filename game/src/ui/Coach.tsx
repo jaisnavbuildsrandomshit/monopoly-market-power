@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+import type { GameEvent, GameState } from '../engine/types';
+import { controlsSeat } from '../net/online';
+import { actorOf, isBusy, onGameEvent, useGame } from '../store/gameStore';
+import { loadJSON, saveJSON } from '../store/persist';
+
+// The first-game coach: a short, friendly tip the first time each thing happens to you (your first roll,
+// your first chance to buy, the first rent you pay or collect...). Each tip shows once, ever.
+
+const SEEN_KEY = 'market-power-coach-v1';
+
+interface Tip {
+  id: string;
+  title: string;
+  text: string;
+}
+
+const TIPS: Record<string, Tip> = {
+  roll: { id: 'roll', title: 'Your turn', text: 'Roll the dice to move your token round the board. Land on a firm nobody owns and you can buy it.' },
+  buy: { id: 'buy', title: 'Buy it?', text: 'Own this firm and everyone who lands here pays you rent. Cheap firms pay for themselves fastest. Pass, and it goes to auction.' },
+  auction: { id: 'auction', title: 'Sealed-bid auction', text: 'Everyone bids in secret. The highest bid wins, but only pays the second-highest bid, so bid what it is really worth to you.' },
+  card: { id: 'card', title: 'A card!', text: 'Market shocks and policy cards shake up the economy. Some help you, some hurt everyone.' },
+  end: { id: 'end', title: 'Done?', text: 'End your turn when you are ready. Before that you can Manage your firms (set prices, build) or propose a Trade.' },
+  rentPaid: { id: 'rentPaid', title: 'You paid rent', text: 'Someone else owns that firm. Own every firm in a colour set and you get a monopoly: then you set the price.' },
+  rentGot: { id: 'rentGot', title: 'Cha-ching!', text: 'A rival landed on your firm and paid you rent. More firms, more rent.' },
+  monopoly: { id: 'monopoly', title: 'A monopoly!', text: 'You own the whole set. Open Manage to set your price: higher prices earn more per visit, but too high and customers stay away.' },
+  court: { id: 'court', title: 'Antitrust court', text: 'Pay the fine to get out now, or try to roll doubles. Too much market power draws the regulator.' },
+};
+
+function useSeen(): [Set<string>, (id: string) => void] {
+  const [seen, setSeen] = useState<Set<string>>(() => new Set(loadJSON<{ ids: string[] }>(SEEN_KEY, { ids: [] }).ids));
+  const mark = (id: string) =>
+    setSeen((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      saveJSON(SEEN_KEY, { ids: [...next] });
+      return next;
+    });
+  return [seen, mark];
+}
+
+/** Which tip the current state calls for (if the local player is the one acting). */
+function tipForState(g: GameState, busy: boolean): string | null {
+  if (busy || g.phase === 'gameOver') return null;
+  const actor = actorOf(g);
+  if (!controlsSeat(g, actor)) return null;
+  const p = g.pending;
+  if (p?.kind === 'buy') return 'buy';
+  if (p?.kind === 'auction') return 'auction';
+  if (p?.kind === 'card') return 'card';
+  if (g.players[g.current]?.inCourt && g.phase === 'preRoll') return 'court';
+  if (g.phase === 'preRoll') return 'roll';
+  if (g.phase === 'postRoll') return 'end';
+  return null;
+}
+
+export function Coach() {
+  const on = useGame((s) => s.settings.coach);
+  const updateSettings = useGame((s) => s.updateSettings);
+  const game = useGame((s) => s.game);
+  const busy = useGame((s) => isBusy(s));
+  const [seen, mark] = useSeen();
+  const [eventTip, setEventTip] = useState<string | null>(null);
+
+  // Tips that follow an event: rent, a monopoly.
+  useEffect(
+    () =>
+      onGameEvent((e: GameEvent, phase) => {
+        if (phase !== 'end') return;
+        const g = useGame.getState().game;
+        if (!g) return;
+        const mine = (i: number) => controlsSeat(g, i);
+        if (e.t === 'pay' && e.space !== undefined && typeof e.from === 'number' && typeof e.to === 'number') {
+          if (mine(e.from)) setEventTip('rentPaid');
+          else if (mine(e.to)) setEventTip('rentGot');
+        } else if (e.t === 'monopoly' && mine(e.player)) setEventTip('monopoly');
+      }),
+    [],
+  );
+
+  if (!on || !game) return null;
+  const pick = eventTip && !seen.has(eventTip) ? eventTip : tipForState(game, busy);
+  const tip = pick && !seen.has(pick) ? TIPS[pick] : null;
+  if (!tip) return null;
+  const close = () => {
+    mark(tip.id);
+    if (eventTip === tip.id) setEventTip(null);
+  };
+  return (
+    <aside className="coach" role="note" aria-live="polite">
+      <span className="coach-badge">Dealer's tip</span>
+      <strong>{tip.title}</strong>
+      <p>{tip.text}</p>
+      <div className="coach-actions">
+        <button className="btn small primary" onClick={close}>
+          Got it
+        </button>
+        <button className="btn small ghost" onClick={() => updateSettings({ coach: false })}>
+          No more tips
+        </button>
+      </div>
+    </aside>
+  );
+}
