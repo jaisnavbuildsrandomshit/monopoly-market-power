@@ -123,7 +123,7 @@ export interface TradeOffer {
   get: TradeSide;
 }
 
-export type Phase = 'preRoll' | 'postRoll' | 'buy' | 'auction' | 'card' | 'debt' | 'trade' | 'gameOver';
+export type Phase = 'preRoll' | 'postRoll' | 'buy' | 'auction' | 'card' | 'debt' | 'trade' | 'duel' | 'gameOver';
 
 export type Pending =
   | { kind: 'buy'; space: number }
@@ -131,6 +131,8 @@ export type Pending =
   | { kind: 'card'; deck: Deck; card: string }
   | { kind: 'debt'; amount: number; to: number | 'bank' | 'fund'; reason: string; move?: number }
   | { kind: 'trade'; offer: TradeOffer; back: 'preRoll' | 'postRoll' }
+  /** Rent is due and the visitor may pay it or roll the owner for double or nothing. */
+  | { kind: 'duel'; space: number; owner: number; rent: number }
   | null;
 
 export interface LogEntry {
@@ -144,6 +146,26 @@ export interface SideBet {
   player: number;
   bet: 'under' | 'seven' | 'over';
   stake: number;
+}
+
+/** What the Market Wheel can land on. */
+export type WheelId = 'boom' | 'sale' | 'freeze' | 'stimulus' | 'subsidy' | 'jackpot' | 'windfall' | 'bonus';
+
+/** The result of the last spin. It counts only during `round`. */
+export interface WheelState {
+  round: number;
+  /** The pocket the ball stopped in (index into WHEEL_SLOTS). */
+  slot: number;
+  event: WheelId;
+  /** The industry it is about ('boom' only). */
+  group: GroupId | null;
+}
+
+/** A reward for whoever makes the leader pay rent first. */
+export interface BountyState {
+  /** The leader with the price on their head. */
+  player: number;
+  amount: number;
 }
 
 export interface GameState {
@@ -175,6 +197,11 @@ export interface GameState {
   simple?: boolean;
   /** High-roller perks: each character plays a little differently. */
   perks?: boolean;
+  /** Table events: the Market Wheel spins every round, rent can go double or nothing, the leader has a bounty. */
+  dynamic?: boolean;
+  /** The last spin of the Market Wheel (null before the first). */
+  wheel?: WheelState | null;
+  bounty?: BountyState | null;
   /** The current player's side bet on their next roll. */
   sideBet?: SideBet | null;
   /** Test hook: forced dice, consumed in order. */
@@ -198,6 +225,7 @@ export interface GameConfig {
   dice?: [number, number][];
   simple?: boolean;
   perks?: boolean;
+  dynamic?: boolean;
 }
 
 export type Action =
@@ -219,6 +247,8 @@ export type Action =
   | { type: 'PAY_DEBT' }
   | { type: 'BANKRUPT' }
   | { type: 'SIDE_BET'; bet: 'under' | 'seven' | 'over'; stake: number }
+  /** Answer to a pending duel: roll for double or nothing, or just pay. */
+  | { type: 'DUEL'; accept: boolean }
   | { type: 'END_TURN' };
 
 export type Party = number | 'bank' | 'fund';
@@ -261,6 +291,12 @@ export type GameEvent =
   | { t: 'concept'; id: string }
   | { t: 'insight'; text: string; concept?: string }
   | { t: 'effect'; text: string }
+  /** The Market Wheel spins at the start of a round and the ball stops in `slot`. */
+  | { t: 'wheel'; slot: number; event: WheelId; group: GroupId | null; round: number }
+  /** Double or nothing: the visitor rolled d[0], the owner d[1]. */
+  | { t: 'duel'; player: number; owner: number; d: [number, number]; rent: number; result: 'win' | 'tie' | 'lose' }
+  /** A bounty on the leader is set (claimedBy null) or claimed. */
+  | { t: 'bounty'; player: number; amount: number; claimedBy: number | null }
   | { t: 'gameOver'; winner: number | null; reason: string };
 
 export interface ActionResult {
