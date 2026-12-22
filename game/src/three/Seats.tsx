@@ -54,7 +54,8 @@ const lathe = (pts: [number, number][]) => new LatheGeometry(pts.map(([r, y]) =>
 function useCupKit() {
   return useMemo(() => {
     const porcelain = new MeshPhysicalMaterial({
-      color: '#f6f3ec',
+      color: '#b4ac9c',
+      envMapIntensity: 0.45,
       roughness: 0.22,
       roughnessMap: surfaces.wear(1),
       clearcoat: 1,
@@ -109,7 +110,7 @@ function Cup({ kit, turn }: { kit: ReturnType<typeof useCupKit>; turn: number })
       </group>
       <mesh position={[-1.35, 0.42, 0.9]} rotation-y={0.5} castShadow>
         <boxGeometry args={[0.32, 0.28, 0.32]} />
-        <meshStandardMaterial color="#fbfaf6" roughness={0.95} />
+        <meshStandardMaterial color="#bab3a5" roughness={0.95} />
       </mesh>
       <group position-y={0.17}>
         <mesh geometry={kit.cup} material={kit.porcelain} castShadow receiveShadow />

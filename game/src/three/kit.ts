@@ -48,6 +48,9 @@ export function mat(color: string, rough = 0.7, metal = 0, glow?: string, intens
   let m = mats.get(key);
   if (!m) {
     m = new MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+    // Under the low pendants and the bloom, near-white paint glows: knee the brightest colours down.
+    const l = 0.2126 * m.color.r + 0.7152 * m.color.g + 0.0722 * m.color.b;
+    if (!glow && l > 0.3) m.color.multiplyScalar((0.3 + (l - 0.3) * 0.25) / l);
     if (glow) {
       m.emissive = new Color(glow);
       m.emissiveIntensity = intensity;

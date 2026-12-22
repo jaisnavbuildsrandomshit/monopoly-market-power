@@ -127,7 +127,9 @@ float smokeDensity(vec3 p) {
 #endif
   float layer = smoothstep(${f(TABLE_TOP + 2)}, ${f(TABLE_TOP + 11)}, p.y);
   float wisps = smoothstep(0.32, 0.86, n);
-  float d = layer * (0.18 + 1.6 * wisps);
+  // Thin again at face height, so the player across the table is never veiled.
+  float face = smoothstep(10.0, 16.0, p.y) * (1.0 - smoothstep(31.0, 36.0, p.y));
+  float d = layer * (0.18 + 1.6 * wisps) * (1.0 - 0.88 * face);
   float h = p.y - CIGAR.y;
   if (h > 0.0 && h < 30.0) {
     float lean = smoothstep(0.0, 26.0, h) * 0.55;
@@ -136,7 +138,7 @@ float smokeDensity(vec3 p) {
     float r = 0.25 + h * 0.11;
     vec2 dv = p.xz - axis;
     float plume = exp(-dot(dv, dv) / (r * r)) * (1.0 - smoothstep(8.0, 30.0, h)) * smoothstep(0.0, 0.6, h);
-    d += plume * (1.1 + 1.3 * n) * (0.65 + 0.35 * sin(h * 0.8 - t * 2.3));
+    d += plume * (1.1 + 1.3 * n) * (0.65 + 0.35 * sin(h * 0.8 - t * 2.3)) * (1.0 - 0.7 * face);
   }
   return d;
 }
