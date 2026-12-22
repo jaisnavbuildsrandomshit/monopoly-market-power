@@ -24,6 +24,9 @@ const TIPS: Record<string, Tip> = {
   rentPaid: { id: 'rentPaid', title: 'You paid rent', text: 'Someone else owns that firm. Own every firm in a colour set and you get a monopoly: then you set the price.' },
   rentGot: { id: 'rentGot', title: 'Cha-ching!', text: 'A rival landed on your firm and paid you rent. More firms, more rent.' },
   monopoly: { id: 'monopoly', title: 'A monopoly!', text: 'You own the whole set. Open Manage to set your price: higher prices earn more per visit, but too high and customers stay away.' },
+  wheel: { id: 'wheel', title: 'The Market Wheel', text: 'It spins at the start of every round and changes one thing until the round ends. Tap the chip at the top to read it again.' },
+  duel: { id: 'duel', title: 'Double or nothing', text: 'On a big rent you can pay, or roll the owner one die each: higher cancels it, lower doubles it. On average it costs the same.' },
+  bounty: { id: 'bounty', title: 'A price on the leader', text: 'Whoever is far ahead gets a bounty. The first rival to collect any rent from them wins it from the bank.' },
   court: { id: 'court', title: 'Antitrust court', text: 'Pay the fine to get out now, or try to roll doubles. Too much market power draws the regulator.' },
 };
 
@@ -48,6 +51,7 @@ function tipForState(g: GameState, busy: boolean): string | null {
   if (p?.kind === 'buy') return 'buy';
   if (p?.kind === 'auction') return 'auction';
   if (p?.kind === 'card') return 'card';
+  if (p?.kind === 'duel') return 'duel';
   if (g.players[g.current]?.inCourt && g.phase === 'preRoll') return 'court';
   if (g.phase === 'preRoll') return 'roll';
   if (g.phase === 'postRoll') return 'end';
@@ -60,9 +64,9 @@ export function Coach() {
   const game = useGame((s) => s.game);
   const busy = useGame((s) => isBusy(s));
   const [seen, mark] = useSeen();
-  const [eventTip, setEventTip] = useState<string | null>(null);
+  const [eventTips, setEventTips] = useState<string[]>([]);
 
-  // Tips that follow an event: rent, a monopoly.
+  // Tips that follow an event: rent, a monopoly, the wheel, a bounty.
   useEffect(
     () =>
       onGameEvent((e: GameEvent, phase) => {
@@ -70,22 +74,24 @@ export function Coach() {
         const g = useGame.getState().game;
         if (!g) return;
         const mine = (i: number) => controlsSeat(g, i);
-        if (e.t === 'pay' && e.space !== undefined && typeof e.from === 'number' && typeof e.to === 'number') {
-          if (mine(e.from)) setEventTip('rentPaid');
-          else if (mine(e.to)) setEventTip('rentGot');
-        } else if (e.t === 'monopoly' && mine(e.player)) setEventTip('monopoly');
+        const later = (id: string) => setEventTips((all) => (all.includes(id) ? all : [...all, id]));
+        if (e.t === 'wheel' || e.t === 'bounty') later(e.t);
+        else if (e.t === 'pay' && (e.space !== undefined || e.reason.startsWith('Rent at')) && typeof e.from === 'number' && typeof e.to === 'number') {
+          if (mine(e.from)) later('rentPaid');
+          else if (mine(e.to)) later('rentGot');
+        } else if (e.t === 'monopoly' && mine(e.player)) later('monopoly');
       }),
     [],
   );
 
   if (!on || !game) return null;
-  const pick = eventTip && !seen.has(eventTip) ? eventTip : tipForState(game, busy);
+  // The duel tip belongs to the choice itself, so it goes before anything that is waiting.
+  const now = tipForState(game, busy);
+  const waiting = eventTips.find((id) => !seen.has(id));
+  const pick = now === 'duel' && !seen.has(now) ? now : (waiting ?? now);
   const tip = pick && !seen.has(pick) ? TIPS[pick] : null;
   if (!tip) return null;
-  const close = () => {
-    mark(tip.id);
-    if (eventTip === tip.id) setEventTip(null);
-  };
+  const close = () => mark(tip.id);
   return (
     <aside className="coach" role="note" aria-live="polite">
       <span className="coach-badge">Dealer's tip</span>

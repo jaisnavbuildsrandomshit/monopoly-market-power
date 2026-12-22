@@ -34,7 +34,10 @@ export type SfxName =
   | 'splat'
   | 'corkpop'
   | 'chipsrattle'
-  | 'harp';
+  | 'harp'
+  | 'wheeltick'
+  | 'wheelwin'
+  | 'duel';
 
 export interface Volumes {
   master: number;
@@ -307,6 +310,21 @@ const VOICES: Record<SfxName, (t: number, s: number) => void> = {
     tone(f, t + k * 0.09, 1.3, { gain: 0.05, type: 'triangle', attack: 0.01 });
     tone(f * 2, t + k * 0.09, 0.8, { gain: 0.012 });
   }),
+  // The Market Wheel: the pointer on a peg, and the chime when the ball settles.
+  wheeltick: (t) => {
+    tone(r(1500, 1700), t, 0.03, { gain: 0.05, type: 'triangle' });
+    hiss(t, 0.018, { freq: 3200, q: 5, gain: 0.06 });
+  },
+  wheelwin: (t) => {
+    [659.25, 830.61, 987.77, 1318.51].forEach((f, k) => tone(f, t + k * 0.08, 0.8, { gain: 0.06, type: 'triangle' }));
+    VOICES.coin(t + 0.36, 1);
+  },
+  // Double or nothing: a quick drum roll into one low hit.
+  duel: (t) => {
+    for (let k = 0; k < 5; k++) hiss(t + k * 0.055, 0.04, { freq: 420, q: 1.4, gain: 0.05 + k * 0.012 });
+    tone(105, t + 0.3, 0.45, { gain: 0.32, to: 48 });
+    hiss(t + 0.3, 0.16, { freq: 900, q: 0.7, gain: 0.13 });
+  },
   heartbeat: (t) => {
     tone(62, t, 0.15, { gain: 0.25, to: 45 });
     tone(58, t + 0.22, 0.18, { gain: 0.18, to: 42 });

@@ -1,3 +1,4 @@
+import { priceOf } from './wheel';
 import { BAIL, GROUPS, GROUP_IDS, MIN_BID, OWNABLE, SPACES } from './board';
 import {
   canBuild,
@@ -93,6 +94,8 @@ export function botAction(s: GameState, player: number): Action | null {
       return p?.kind === 'buy' && wantsToBuy(s, me, p.space) ? { type: 'BUY' } : { type: 'DECLINE' };
     case 'card':
       return { type: 'ACK_CARD' };
+    case 'duel':
+      return p?.kind === 'duel' ? { type: 'DUEL', accept: gambles(s, me, p.rent) } : null;
     case 'debt':
       return raiseCash(s, me);
     case 'preRoll':
@@ -122,8 +125,22 @@ function sideBetFor(s: GameState, me: Player): Action | null {
   return { type: 'SIDE_BET', bet, stake: 20 };
 }
 
+/**
+ * Double or nothing is a fair bet, so it is all about nerve. Anyone who cannot pay in cash gambles.
+ * Otherwise Rex does on rents that are small to him, Otto flips a coin, Vera dares now and then,
+ * and Ada and Penny would rather know what they pay.
+ */
+function gambles(s: GameState, me: Player, rent: number): boolean {
+  if (me.cash < rent) return true;
+  const toss = coin(s.turn, me.id, s.doublesInRow, 91);
+  if (me.bot === 'rex') return rent < me.cash * 0.25;
+  if (me.bot === 'otto') return toss < 0.5;
+  if (me.bot === 'vera') return toss < 0.2;
+  return false;
+}
+
 function wantsToBuy(s: GameState, me: Player, i: number): boolean {
-  const price = SPACES[i].price ?? 0;
+  const price = priceOf(s, i);
   if (me.cash < price) return false;
   const value = valueOf(s, me.id, i);
   if (value >= price * 1.5) return true; // completes or blocks a group: worth dipping into the reserve

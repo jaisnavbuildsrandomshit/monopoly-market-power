@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { GROUPS, MIN_BID, NETWORKS, OWNABLE, SPACES } from '../../engine/board';
 import { cardById } from '../../engine/cards';
 import { CONCEPTS } from '../../engine/concepts';
-import { canMortgage, canSell, rentFor } from '../../engine/engine';
+import { canMortgage, canSell, plantRefund, rentFor } from '../../engine/engine';
+import { priceOf } from '../../engine/wheel';
+import { Changed } from '../TableEvents';
 import type { GameState, TradeOffer } from '../../engine/types';
 import { tradeDelta, valueOf } from '../../engine/valuation';
 import { controlsSeat, useOnline } from '../../net/online';
@@ -72,6 +74,7 @@ export function Decisions() {
       </PassGate>
     );
   if (game.phase === 'debt' && p?.kind === 'debt') return <DebtModal game={game} />;
+  if (game.phase === 'duel' && p?.kind === 'duel') return <DuelModal game={game} />;
   if (game.phase === 'trade' && p?.kind === 'trade')
     return (
       <PassGate game={game} player={p.offer.to}>
@@ -105,7 +108,8 @@ function BuyModal({ game, space }: { game: GameState; space: number }) {
   const openPanel = useGame((s) => s.openPanel);
   const me = game.players[game.current];
   const sp = SPACES[space];
-  const price = sp.price ?? 0;
+  const price = priceOf(game, space);
+  const list = sp.price ?? 0;
   const value = valueOf(game, me.id, space);
   const after: GameState = structuredClone(game);
   after.props[space].owner = me.id;
@@ -114,7 +118,7 @@ function BuyModal({ game, space }: { game: GameState; space: number }) {
   const g = sp.group ? GROUPS[sp.group] : null;
   const short = me.cash < price;
   return (
-    <Modal sheet wide title={`Buy ${sp.name} for ${money(price)}?`} kicker={g ? g.name : sp.kind === 'network' ? 'Network' : 'Utility'} tone={g?.color ?? '#9aa4b5'}>
+    <Modal sheet wide title={`Buy ${sp.name} for ${money(price)}?`} kicker={`${g ? g.name : sp.kind === 'network' ? 'Network' : 'Utility'}${price < list ? ' · clearance sale' : ''}`} tone={g?.color ?? '#9aa4b5'}>
       <div className="econ-grid">
         <div className="econ-cell">
           <span>Worth to you</span>
@@ -123,13 +127,17 @@ function BuyModal({ game, space }: { game: GameState; space: number }) {
         </div>
         <div className="econ-cell">
           <span>Opportunity cost</span>
-          <strong>{money(price)}</strong>
+          <strong>
+            <Changed was={list} now={price} />
+          </strong>
           <p>Cash you can no longer spend on plants, repaying loans or covering rent. You would keep {money(me.cash - price)}.</p>
         </div>
         <div className="econ-cell">
           <span>Payback</span>
           <strong>{visits ? `${visits} visits` : '—'}</strong>
-          <p>At {money(rent)} a visit today. Market power and plants shorten this a lot.</p>
+          <p>
+            At <Changed was={rentFor({ ...after, wheel: null }, space, 7)} now={rent} /> a visit today. Market power and plants shorten this a lot.
+          </p>
         </div>
       </div>
       <div className="modal-actions">
@@ -277,7 +285,7 @@ function DebtModal({ game }: { game: GameState }) {
                 Plant at {SPACES[i].name} (level {game.props[i].level})
               </span>
               <button className="btn small" onClick={() => dispatch({ type: 'SELL', space: i })}>
-                Sell {signed(GROUPS[SPACES[i].group!].plantCost / 2)}
+                Sell {signed(plantRefund(game, me.id, SPACES[i].group!))}
               </button>
             </li>
           ))}
@@ -305,6 +313,49 @@ function DebtModal({ game }: { game: GameState }) {
         )}
         <button className="btn primary" disabled={!!short} onClick={() => dispatch({ type: 'PAY_DEBT' })}>
           Pay {money(p.amount)}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+const DUEL_ODDS = { win: '42%', tie: '17%', lose: '42%' };
+
+function DuelModal({ game }: { game: GameState }) {
+  const dispatch = useGame((s) => s.dispatch);
+  const p = game.pending;
+  const me = game.players[game.current];
+
+  // D gambles. Enter pays, also when no button has the focus.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || useGame.getState().panel) return;
+      const on = (e.target as HTMLElement | null)?.tagName;
+      if (on === 'INPUT' || on === 'SELECT' || on === 'TEXTAREA') return;
+      if (e.key === 'd' || e.key === 'D') dispatch({ type: 'DUEL', accept: true });
+      else if (e.key === 'Enter' && on !== 'BUTTON') dispatch({ type: 'DUEL', accept: false });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [dispatch]);
+
+  if (p?.kind !== 'duel') return null;
+  const owner = game.players[p.owner];
+  return (
+    <Modal sheet title={`You owe ${owner.name} ${money(p.rent)}`} kicker={`${me.name} at ${SPACES[p.space].name}`} tone={owner.color}>
+      <p>
+        Pay the rent, or roll one die each against {owner.name}. On average you pay the same. Only the risk changes.
+      </p>
+      <p className="te-duel-odds">
+        Roll higher, pay nothing ({DUEL_ODDS.win}). Equal, pay {money(p.rent)} ({DUEL_ODDS.tie}). Lower, pay {money(p.rent * 2)} ({DUEL_ODDS.lose}).
+      </p>
+      {me.cash < p.rent * 2 ? <p className="note warn">You have {money(me.cash)} in cash{me.cash < p.rent ? ', less than the rent.' : ', less than double the rent.'}</p> : null}
+      <div className="modal-actions te-duel-buttons">
+        <button className="btn primary big" data-autofocus onClick={() => dispatch({ type: 'DUEL', accept: false })}>
+          Pay {money(p.rent)} <kbd>Enter</kbd>
+        </button>
+        <button className="btn big" onClick={() => dispatch({ type: 'DUEL', accept: true })}>
+          Double or nothing <kbd>D</kbd>
         </button>
       </div>
     </Modal>

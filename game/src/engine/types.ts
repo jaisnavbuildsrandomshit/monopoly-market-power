@@ -159,6 +159,8 @@ export interface WheelState {
   event: WheelId;
   /** The industry it is about ('boom' only). */
   group: GroupId | null;
+  /** The jackpot has been won. */
+  claimed?: boolean;
 }
 
 /** A reward for whoever makes the leader pay rent first. */

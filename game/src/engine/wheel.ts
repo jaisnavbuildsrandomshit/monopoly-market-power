@@ -1,8 +1,8 @@
 // The Market Wheel: at the start of a round the wheel in the middle of the board spins and one thing about
 // the table changes until the round ends. This file is the wheel itself (pockets, names, plain words).
 
-import { GROUPS } from './board';
-import type { GroupId, WheelId } from './types';
+import { GROUPS, SPACES } from './board';
+import type { GameState, GroupId, WheelId, WheelState } from './types';
 
 /** The sixteen pockets, clockwise as seen from above. */
 export const WHEEL_SLOTS: WheelId[] = [
@@ -81,3 +81,44 @@ export const WHEEL_INFO: Record<WheelId, WheelInfo> = {
     idea: 'When firms compete for workers, wages rise.',
   },
 };
+
+/** Double or nothing is offered on rents from this much up. */
+export const DUEL_MIN_RENT = 40;
+/** The bounty on the leader: its size, the first round it can be set, and how far ahead the leader must be. */
+export const BOUNTY_AMOUNT = 100;
+export const BOUNTY_FROM_ROUND = 3;
+export const BOUNTY_LEAD = 0.15;
+
+// What the last spin changes. Every number shown or charged goes through these, so they always agree.
+
+/** The spin that counts right now, or null. */
+export function wheelNow(s: GameState): WheelState | null {
+  return s.wheel && s.wheel.round === s.round ? s.wheel : null;
+}
+
+/** Demand boom: rents in one industry are multiplied. */
+export function wheelRentMult(s: GameState, group: GroupId): number {
+  const w = wheelNow(s);
+  return w?.event === 'boom' && w.group === group ? BOOM_MULT : 1;
+}
+
+/** Price freeze: the most any rent can be. */
+export function wheelRentCap(s: GameState): number {
+  return wheelNow(s)?.event === 'freeze' ? FREEZE_CAP : Infinity;
+}
+
+/** What it costs to buy a space outright: cheaper in a clearance sale while nobody owns it. */
+export function priceOf(s: GameState, space: number): number {
+  const price = SPACES[space].price ?? 0;
+  const sale = wheelNow(s)?.event === 'sale' && s.props[space]?.owner === null;
+  return sale ? Math.round(price * (1 - SALE_DISCOUNT) + 1e-9) : price;
+}
+
+/** A plant's cost after any building subsidy. */
+export function wheelPlantCost(s: GameState, cost: number): number {
+  return wheelNow(s)?.event === 'subsidy' ? Math.round(cost * (1 - SUBSIDY_DISCOUNT)) : cost;
+}
+
+export function wheelWageMult(s: GameState): number {
+  return wheelNow(s)?.event === 'bonus' ? BONUS_WAGE_MULT : 1;
+}

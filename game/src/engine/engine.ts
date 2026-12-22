@@ -29,6 +29,24 @@ import {
 import { cardById, deckIds, type CardDef, type CardEffect } from './cards';
 import { demandQ, surplus } from './econ';
 import { fineFor, hasVolatileWage, interestFor, plantCostFor as perkPlantCost, rentPerk, startBonus, volatileWage } from './perks';
+import {
+  BOUNTY_AMOUNT,
+  BOUNTY_FROM_ROUND,
+  BOUNTY_LEAD,
+  DUEL_MIN_RENT,
+  JACKPOT_MIN,
+  priceOf,
+  STIMULUS,
+  WHEEL_INFO,
+  WHEEL_SLOTS,
+  WINDFALL_MAX,
+  WINDFALL_RATE,
+  wheelNow,
+  wheelPlantCost,
+  wheelRentCap,
+  wheelRentMult,
+  wheelWageMult,
+} from './wheel';
 import { betPayout, betWins, validStake, STAKE_STEP, type BetKind } from './sidebet';
 import { nextInt, nextRandom, shuffled } from './rng';
 import type {
@@ -126,6 +144,9 @@ export function createGame(cfg: GameConfig): GameState {
     tips: cfg.tips ?? true,
     simple: cfg.simple ?? false,
     perks: cfg.perks ?? false,
+    dynamic: cfg.dynamic ?? false,
+    wheel: null,
+    bounty: null,
     sideBet: null,
     forcedDice: cfg.dice ? cfg.dice.map((d) => [d[0], d[1]] as [number, number]) : [],
   };
@@ -164,6 +185,8 @@ function handle(ctx: Ctx, a: Action): string | void {
       return endTurn(ctx);
     case 'BUY':
       return buy(ctx);
+    case 'DUEL':
+      return duel(ctx, a.accept);
     case 'DECLINE':
       return decline(ctx);
     case 'BID':
@@ -230,6 +253,7 @@ function rollAndMove(ctx: Ctx): string | void {
   resolveSideBet(ctx, a + b);
   const doubles = a === b;
   if (doubles) {
+    winJackpot(ctx, me);
     s.doublesInRow += 1;
     if (s.doublesInRow >= 3) {
       log(s, me.id, `${me.name} rolled doubles three times in a row.`);
@@ -252,6 +276,7 @@ function rollInCourt(ctx: Ctx): string | void {
   s.sideBet = null; // no bets from court
   s.extraRoll = false;
   if (a === b) {
+    winJackpot(ctx, me);
     release(ctx, me, 'rolled doubles');
   } else {
     me.courtTries += 1;
@@ -350,7 +375,47 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
   else learn(ctx, structureOf(s, SPACES[i].group!) === 'open' ? 'supply-demand' : 'monopoly');
   const owner = s.players[pr.owner];
   log(s, me.id, `${me.name} owes ${owner.name} $${rent} at ${SPACES[i].name}.`);
-  charge(ctx, me, owner.id, rent, `Rent at ${SPACES[i].name}${perkTags.length ? ` (${perkTags.join(', ')})` : ''}`);
+  if (s.dynamic && rent >= DUEL_MIN_RENT) {
+    s.pending = { kind: 'duel', space: i, owner: owner.id, rent };
+    s.phase = 'duel';
+    learn(ctx, 'risk-aversion');
+    return;
+  }
+  charge(ctx, me, owner.id, rent, rentReason(i, perkTags));
+}
+
+const rentReason = (space: number, tags: string[]) => `Rent at ${SPACES[space].name}${tags.length ? ` (${tags.join(', ')})` : ''}`;
+
+/** Answer a rent due: pay it, or roll the owner for double or nothing. */
+function duel(ctx: Ctx, accept: boolean): string | void {
+  const { s } = ctx;
+  const p = s.pending;
+  if (s.phase !== 'duel' || p?.kind !== 'duel') return 'There is no rent to gamble on.';
+  const me = s.players[s.current];
+  const tags = s.perks ? rentPerk(s, p.owner, me.id).tags : [];
+  let due = p.rent;
+  s.pending = null;
+  if (accept) {
+    const d = duelDice(s);
+    const result = d[0] > d[1] ? 'win' : d[0] === d[1] ? 'tie' : 'lose';
+    due = result === 'win' ? 0 : result === 'tie' ? p.rent : p.rent * 2;
+    ctx.ev.push({ t: 'duel', player: me.id, owner: p.owner, d, rent: p.rent, result });
+    learn(ctx, 'expected-value');
+    const outcome = result === 'win' ? 'rent cancelled' : result === 'tie' ? 'the rent stands' : 'double rent';
+    log(s, me.id, `Double or nothing: ${me.name} rolled ${d[0]}, ${s.players[p.owner].name} ${d[1]}, so ${outcome}.`);
+  }
+  charge(ctx, me, p.owner, due, rentReason(p.space, accept && due > p.rent ? [...tags, 'doubled'] : tags));
+  // A debt opened by charge() waits for payment; otherwise the turn goes on as after any rent.
+  if (!(s.pending as GameState['pending'])) continueTurn(ctx);
+}
+
+/** One die each, without touching the movement roll. */
+function duelDice(s: GameState): [number, number] {
+  if (s.forcedDice.length) return s.forcedDice.shift()!;
+  let a: number, b: number;
+  [a, s.rng] = nextInt(s.rng, 6);
+  [b, s.rng] = nextInt(s.rng, 6);
+  return [a + 1, b + 1];
 }
 
 /**
@@ -361,7 +426,8 @@ export function rentFor(s: GameState, i: number, diceTotal: number, payer: numbe
   const pr = s.props[i];
   if (pr.owner === null) return 0;
   const perk = s.perks ? rentPerk(s, pr.owner, payer).mult : 1;
-  return roundMoney(baseRent(s, i, diceTotal) * perk);
+  // A price freeze caps the final rent, perks included.
+  return Math.min(wheelRentCap(s), roundMoney(baseRent(s, i, diceTotal) * perk));
 }
 
 function baseRent(s: GameState, i: number, diceTotal: number): number {
@@ -378,7 +444,7 @@ function baseRent(s: GameState, i: number, diceTotal: number): number {
   const g = sp.group!;
   let pi = effectivePi(s, g);
   if (s.effects.some((e) => e.kind === 'patent' && e.space === i && e.player === pr.owner)) pi = Math.max(pi, GROUPS[g].piM);
-  return (sp.rent ?? 0) * pi * CAP_MULT[pr.level] * rentMultFor(s, g);
+  return (sp.rent ?? 0) * pi * CAP_MULT[pr.level] * rentMultFor(s, g) * wheelRentMult(s, g);
 }
 
 export function rentMultFor(s: GameState, target: GroupId | 'networks'): number {
@@ -481,6 +547,7 @@ function settle(ctx: Ctx, me: Player, to: Party, amount: number, reason: string)
   if (typeof to === 'number') {
     me.stats.rentPaid += amount;
     ctx.s.players[to].stats.rentEarned += amount;
+    claimBounty(ctx, me, to);
   }
 }
 
@@ -514,8 +581,9 @@ export function paydayFor(s: GameState, player: number): PaydayBreakdown {
   if (nets > 0) items.push({ label: `Network effects (${nets} network${nets > 1 ? 's' : ''})`, amount: roundMoney(NETWORK_DIVIDEND * nets * nets * divMultFor(s, 'networks')) });
   const utils = UTILITIES.filter((k) => s.props[k].owner === player && !s.props[k].mortgaged).length;
   if (utils > 0) items.push({ label: 'Regulated utility return', amount: UTILITY_DIVIDEND * utils });
-  const net = WAGE + items.reduce((t, x) => t + x.amount, 0) - costs;
-  return { wage: WAGE, items, costs, net };
+  const wage = WAGE * wheelWageMult(s);
+  const net = wage + items.reduce((t, x) => t + x.amount, 0) - costs;
+  return { wage, items, costs, net };
 }
 
 function payday(ctx: Ctx, me: Player) {
@@ -524,8 +592,9 @@ function payday(ctx: Ctx, me: Player) {
   if (hasVolatileWage(s, me.id)) {
     let r: number;
     [r, s.rng] = nextRandom(s.rng);
-    b.wage = volatileWage(r);
-    b.net += b.wage - WAGE;
+    const wage = volatileWage(r) * wheelWageMult(s);
+    b.net += wage - b.wage;
+    b.wage = wage;
   }
   const income = b.wage + b.items.reduce((t, x) => t + x.amount, 0);
   if (me.cash + income < b.costs) {
@@ -606,8 +675,117 @@ function endTurn(ctx: Ctx): string | void {
   if (s.phase === 'gameOver') return;
   s.phase = 'preRoll';
   s.pending = null;
+  if (wrapped && s.dynamic) {
+    spinWheel(ctx);
+    checkBounty(ctx);
+  }
   ctx.ev.push({ t: 'turn', player: s.current, round: s.round });
   startTurn(ctx);
+}
+
+// ---------------------------------------------------------------------------
+// Table events: the Market Wheel and the bounty on the leader
+// ---------------------------------------------------------------------------
+
+/** Spin at the start of a round. Never the same event twice running, never a boom with nothing to boom. */
+function spinWheel(ctx: Ctx) {
+  const { s } = ctx;
+  let first: number;
+  [first, s.rng] = nextInt(s.rng, WHEEL_SLOTS.length);
+  const last = s.wheel?.event;
+  const booming = GROUP_IDS.filter((g) => GROUPS[g].members.some((m) => s.props[m].owner !== null));
+  let slot = first;
+  for (let k = 0; k < WHEEL_SLOTS.length; k++) {
+    slot = (first + k) % WHEEL_SLOTS.length;
+    const e = WHEEL_SLOTS[slot];
+    if (e !== last && (e !== 'boom' || booming.length)) break;
+  }
+  const event = WHEEL_SLOTS[slot];
+  let group: GroupId | null = null;
+  if (event === 'boom') {
+    let k: number;
+    [k, s.rng] = nextInt(s.rng, booming.length);
+    group = booming[k];
+  }
+  s.wheel = { round: s.round, slot, event, group };
+  ctx.ev.push({ t: 'wheel', slot, event, group, round: s.round });
+  log(s, null, `The Market Wheel: ${WHEEL_INFO[event].name}. ${WHEEL_INFO[event].text(group)}`);
+
+  if (event === 'stimulus') {
+    for (const p of activePlayers(s)) transfer(ctx, 'bank', p.id, STIMULUS, WHEEL_INFO.stimulus.name);
+    log(s, null, `The bank paid every player $${STIMULUS}.`);
+  } else if (event === 'windfall') {
+    windfallTax(ctx);
+  }
+  const concept = { boom: 'demand-shift', sale: 'supply-demand', freeze: 'price-ceiling', stimulus: 'demand-shift', subsidy: 'subsidy', jackpot: 'expected-value', windfall: null, bonus: 'supply-demand' }[event];
+  if (concept) learn(ctx, concept);
+}
+
+/** The richest player in cash pays a tenth of it (capped), shared equally by the others. */
+function windfallTax(ctx: Ctx) {
+  const { s } = ctx;
+  const living = activePlayers(s);
+  const rich = living.reduce((a, b) => (b.cash > a.cash ? b : a));
+  const others = living.filter((p) => p !== rich);
+  let due = Math.min(WINDFALL_MAX, Math.floor(rich.cash * WINDFALL_RATE));
+  due -= others.length ? due % others.length : 0;
+  if (others.length < 2 || due <= 0) {
+    log(s, null, 'No windfall tax this time: there is nothing to share out.');
+    return;
+  }
+  for (const p of others) transfer(ctx, rich.id, p.id, due / others.length, WHEEL_INFO.windfall.name);
+  rich.stats.taxesPaid += due;
+  const text = `${rich.name} pays $${due} windfall tax, shared by the others.`;
+  ctx.ev.push({ t: 'effect', text });
+  log(s, rich.id, text);
+}
+
+/** Jackpot round: the first doubles rolled takes the Public Fund, topped up by the bank. */
+function winJackpot(ctx: Ctx, me: Player) {
+  const { s } = ctx;
+  const w = wheelNow(s);
+  if (w?.event !== 'jackpot' || w.claimed) return;
+  w.claimed = true;
+  const prize = Math.max(JACKPOT_MIN, s.fund);
+  const fromFund = Math.max(0, Math.min(prize, s.fund));
+  transfer(ctx, 'fund', me.id, fromFund, 'Jackpot');
+  transfer(ctx, 'bank', me.id, prize - fromFund, 'Jackpot');
+  const text = `${me.name} rolled doubles and wins the jackpot: $${prize}.`;
+  ctx.ev.push({ t: 'effect', text });
+  log(s, me.id, text);
+}
+
+/** At the start of a round: put a price on a clear leader, or move or drop the one that is open. */
+function checkBounty(ctx: Ctx) {
+  const { s } = ctx;
+  if (s.round < BOUNTY_FROM_ROUND) return;
+  const ranked = activePlayers(s)
+    .map((p) => ({ p, worth: netWorth(s, p.id) }))
+    .sort((a, b) => b.worth - a.worth);
+  if (ranked.length < 2) return;
+  const [top, second] = ranked;
+  const clear = top.worth > second.worth && top.worth >= second.worth * (1 + BOUNTY_LEAD) - 1e-9;
+  if (s.bounty) {
+    const holder = ranked.find((r) => r.p.id === s.bounty!.player);
+    if (holder && holder.worth === top.worth) return;
+    s.bounty = clear ? { player: top.p.id, amount: s.bounty.amount } : null;
+    return;
+  }
+  if (!clear) return;
+  s.bounty = { player: top.p.id, amount: BOUNTY_AMOUNT };
+  ctx.ev.push({ t: 'bounty', player: top.p.id, amount: BOUNTY_AMOUNT, claimedBy: null });
+  log(s, top.p.id, `There is a $${BOUNTY_AMOUNT} bounty on ${top.p.name}: the first rival to collect rent from them wins it.`);
+}
+
+/** The first rent the leader pays earns its collector the bounty. */
+function claimBounty(ctx: Ctx, payer: Player, collector: number) {
+  const { s } = ctx;
+  const b = s.bounty;
+  if (!b || b.player !== payer.id || collector === payer.id) return;
+  s.bounty = null;
+  transfer(ctx, 'bank', collector, b.amount, `Bounty on ${payer.name}`);
+  ctx.ev.push({ t: 'bounty', player: payer.id, amount: b.amount, claimedBy: collector });
+  log(s, collector, `${s.players[collector].name} claims the $${b.amount} bounty on ${payer.name}.`);
 }
 
 /** Start-of-turn bookkeeping: consent decrees run down, regulators assess heat. */
@@ -726,7 +904,7 @@ function buy(ctx: Ctx): string | void {
   if (s.phase !== 'buy' || s.pending?.kind !== 'buy') return 'Nothing to buy.';
   const me = s.players[s.current];
   const i = s.pending.space;
-  const price = SPACES[i].price ?? 0;
+  const price = priceOf(s, i);
   if (me.cash < price) return `You need $${price - me.cash} more. Mortgage something or decline.`;
   transfer(ctx, me.id, 'bank', price, `Bought ${SPACES[i].name}`, i);
   takeOwnership(ctx, me.id, i);
@@ -814,7 +992,12 @@ export function ownsGroup(s: GameState, player: number, g: GroupId): boolean {
 
 /** What a plant in group g really costs this player (perks included). */
 export function plantCostFor(s: GameState, player: number, g: GroupId): number {
-  return s.perks ? perkPlantCost(s, player, GROUPS[g].plantCost) : GROUPS[g].plantCost;
+  return wheelPlantCost(s, s.perks ? perkPlantCost(s, player, GROUPS[g].plantCost) : GROUPS[g].plantCost);
+}
+
+/** What a sold plant brings back: half its list cost, but never more than it costs to build right now. */
+export function plantRefund(s: GameState, player: number, g: GroupId): number {
+  return Math.min(GROUPS[g].plantCost / 2, plantCostFor(s, player, g));
 }
 
 export function canBuild(s: GameState, player: number, i: number): string | null {
@@ -862,7 +1045,7 @@ function sell(ctx: Ctx, i: number): string | void {
   const g = SPACES[i].group!;
   const me = s.players[s.current];
   s.props[i].level -= 1;
-  const refund = GROUPS[g].plantCost / 2;
+  const refund = plantRefund(s, me.id, g);
   transfer(ctx, 'bank', me.id, refund, `Sold a plant at ${SPACES[i].name}`, i);
   ctx.ev.push({ t: 'sell', player: me.id, space: i, level: s.props[i].level });
   learn(ctx, 'sunk-cost');
@@ -952,6 +1135,7 @@ export function bankrupt(ctx: Ctx, me: Player) {
   }
   for (const g of GROUP_IDS) delete s.groups[g].strategy[me.id];
   me.bankrupt = true;
+  if (s.bounty?.player === me.id) s.bounty = null;
   me.inCourt = false;
   s.sideBet = null;
   s.pending = null;

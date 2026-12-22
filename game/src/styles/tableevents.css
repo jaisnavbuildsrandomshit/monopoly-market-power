@@ -1,0 +1,211 @@
+/* Table events: the Market Wheel, double or nothing and the bounty. */
+
+.te-banner-slot {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 20px));
+  z-index: 9;
+  pointer-events: none;
+}
+.hud > .te-banner-slot {
+  pointer-events: none;
+}
+.te-banner {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 12px 18px 14px;
+  text-align: center;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(36, 20, 26, 0.97), rgba(21, 11, 14, 0.97));
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-top: 5px solid var(--wc, var(--brass));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  animation: te-in 0.3s ease-out;
+}
+.te-banner strong {
+  font-family: var(--display);
+  font-size: 21px;
+  line-height: 1.15;
+}
+.te-banner p {
+  margin: 0;
+  font-size: 14.5px;
+}
+.te-banner small {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.te-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.te-banner.spinning {
+  grid-auto-flow: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.te-banner.duel.spinning {
+  grid-auto-flow: row;
+  gap: 3px;
+}
+.te-banner.duel.win {
+  --wc: var(--mint);
+}
+.te-banner.duel.lose {
+  --wc: var(--coral);
+}
+.te-disc {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: conic-gradient(#c8202e 0 25%, #d9a441 0 50%, #1f8f5a 0 75%, #2f7fd1 0);
+  animation: te-spin 0.8s linear infinite;
+}
+@keyframes te-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes te-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.te-chip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.te-chip {
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink);
+  border-color: var(--wc);
+  white-space: nowrap;
+}
+.te-chip i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--wc);
+  flex: none;
+}
+.te-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: grid;
+  gap: 4px;
+  width: min(280px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #24141a;
+  color: var(--ink);
+  border: 1px solid var(--wc);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  font-size: 13.5px;
+  text-align: left;
+}
+.te-pop small {
+  color: var(--ink-3);
+}
+
+.te-bounty {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(224, 69, 80, 0.2);
+  border: 1px solid var(--coral);
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+.te-bounty svg {
+  color: var(--coral);
+}
+
+.te-was {
+  opacity: 0.55;
+  font-weight: 500;
+}
+
+.te-duel-odds {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.te-duel-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.te-duel-buttons .btn {
+  justify-content: center;
+  min-height: 52px;
+}
+.te-duel-buttons kbd {
+  font: 600 11px/1 var(--ui);
+  opacity: 0.65;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+
+@media (max-width: 760px) {
+  .te-banner-slot {
+    top: calc(max(6px, env(safe-area-inset-top)) + 166px);
+  }
+  .te-banner strong {
+    font-size: 18px;
+  }
+  /* One line of stats only, or the player cards would cover the chip: the market mood makes way for it. */
+  .top-stats:has(.te-chip) {
+    flex-wrap: nowrap;
+  }
+  .top-stats:has(.te-chip) .bull,
+  .top-stats:has(.te-chip) .bear {
+    display: none;
+  }
+  .top-stats .pill {
+    white-space: nowrap;
+  }
+  .te-chip-wrap {
+    min-width: 0;
+  }
+  .te-chip {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* On a narrow screen the popover hangs from the left edge, so it never leaves the screen. */
+  .te-pop {
+    position: fixed;
+    top: calc(max(6px, env(safe-area-inset-top)) + 84px);
+    z-index: 20;
+  }
+  .te-duel-buttons kbd {
+    display: none;
+  }
+  /* The first-time tip moves up, so it does not cover the choice it is about. */
+  .app:has(.te-duel-buttons) .coach {
+    top: calc(max(6px, env(safe-area-inset-top)) + 170px);
+    bottom: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .te-banner,
+  .te-disc {
+    animation: none;
+  }
+}

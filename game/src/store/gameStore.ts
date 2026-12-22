@@ -172,7 +172,7 @@ export interface GameStore {
 }
 
 const botDelay = (a: Action | null, speed: number) => {
-  const base = a?.type === 'BID' ? 220 : a?.type === 'ACK_CARD' ? 1600 : a?.type === 'RESPOND_TRADE' ? 900 : 520;
+  const base = a?.type === 'BID' ? 220 : a?.type === 'DUEL' ? 900 : a?.type === 'ACK_CARD' ? 1600 : a?.type === 'RESPOND_TRADE' ? 900 : 520;
   return base / Math.max(0.25, speed);
 };
 
@@ -358,6 +358,14 @@ function beginEvent(e: GameEvent, now: number) {
     case 'effect':
       st.toast({ kind: 'news', title: 'Market news', text: e.text, ttl: 5000 });
       break;
+    case 'bounty': {
+      const g = st.game;
+      if (!g) break;
+      const leader = g.players[e.player].name;
+      const text = e.claimedBy === null ? `$${e.amount} for the first rival who collects rent from ${leader}.` : `${g.players[e.claimedBy].name} collected rent from ${leader} and wins $${e.amount}.`;
+      st.toast({ kind: 'news', title: e.claimedBy === null ? `Bounty on ${leader}` : 'Bounty claimed', text, color: g.players[e.claimedBy ?? e.player].color, ttl: 5500 });
+      break;
+    }
     case 'monopoly': {
       const g = GROUPS[e.group];
       const name = st.game?.players[e.player]?.name ?? '';

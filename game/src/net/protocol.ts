@@ -59,5 +59,6 @@ export function seatMayAct(game: GameState, seat: number, action: Action): boole
   if (action.type === 'BID') return p?.kind === 'auction' && action.player === seat && p.bidders.includes(seat);
   if (action.type === 'RESPOND_TRADE') return p?.kind === 'trade' && p.offer.to === seat;
   if (action.type === 'PROPOSE_TRADE') return game.current === seat && action.offer.from === seat;
+  // Everything else, double or nothing included, is the current player's call.
   return game.current === seat;
 }

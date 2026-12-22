@@ -59,6 +59,15 @@ export function eventDuration(e: GameEvent, speed: number): number {
     case 'bankrupt':
       d = 1.8;
       break;
+    case 'wheel':
+      d = 4.4;
+      break;
+    case 'duel':
+      d = 2.6;
+      break;
+    case 'bounty':
+      d = 0.9;
+      break;
     case 'turn':
       d = 0.6;
       break;

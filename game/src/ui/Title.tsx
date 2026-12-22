@@ -46,6 +46,7 @@ export function Title() {
                 tips: settings.tips,
                 simple: true,
                 perks: true,
+                dynamic: true,
               });
             }}
           >
@@ -117,7 +118,7 @@ const DEFAULT_SEATS: Seat[] = [
 ];
 
 /** The setup form survives a trip to the dressing room. */
-let draft: { seats: Seat[]; length: number; simple: boolean; perks: boolean } | null = null;
+let draft: { seats: Seat[]; length: number; simple: boolean; perks: boolean; dynamic: boolean } | null = null;
 
 /** The usual four seats, with the player's favourite character and name in the first. */
 function startingSeats(): Seat[] {
@@ -147,9 +148,10 @@ export function Setup() {
   const [length, setLength] = useState(draft?.length ?? 1);
   const [simple, setSimple] = useState(draft?.simple ?? true);
   const [perks, setPerks] = useState(draft?.perks ?? true);
+  const [dynamic, setDynamic] = useState(draft?.dynamic ?? true);
   useEffect(() => {
-    draft = { seats, length, simple, perks };
-  }, [seats, length, simple, perks]);
+    draft = { seats, length, simple, perks, dynamic };
+  }, [seats, length, simple, perks, dynamic]);
   const nextKey = useMemo(() => ({ n: 10 }), []);
 
   const update = (key: number, patch: Partial<Seat>) => setSeats((all) => all.map((s) => (s.key === key ? { ...s, ...patch } : s)));
@@ -175,6 +177,7 @@ export function Setup() {
       tips: settings.tips,
       simple,
       perks,
+      dynamic,
     });
   };
 
@@ -289,6 +292,10 @@ export function Setup() {
           <label className="toggle">
             <input id="setup-perks" type="checkbox" checked={perks} onChange={(e) => setPerks(e.target.checked)} />
             <span>Character perks. Each high roller has one economic edge.</span>
+          </label>
+          <label className="toggle">
+            <input id="setup-dynamic" type="checkbox" checked={dynamic} onChange={(e) => setDynamic(e.target.checked)} />
+            <span>Table events. The Market Wheel, double or nothing on rent, and a bounty on the leader.</span>
           </label>
           <label className="toggle">
             <input id="setup-tips" type="checkbox" checked={settings.tips} onChange={(e) => updateSettings({ tips: e.target.checked })} />

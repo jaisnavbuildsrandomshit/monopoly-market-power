@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { PERSONALITIES } from '../engine/ai';
-import { BAIL, GROUPS, GROUP_IDS, NETWORK_RENT, SPACES, UTILITY_MULT } from '../engine/board';
+import { BAIL, GROUPS, GROUP_IDS, NETWORK_RENT, SPACES, UTILITY_MULT, WAGE } from '../engine/board';
 import { CONCEPTS } from '../engine/concepts';
 import { elasticityAt } from '../engine/econ';
 import { effectivePi, hhi, netWorth, ownsGroup, plantCostFor, rentFor, structureOf } from '../engine/engine';
+import { priceOf, wheelWageMult } from '../engine/wheel';
 import { PERKS } from '../engine/perks';
 import type { GameState, Player } from '../engine/types';
 import { controlsSeat, useOnline } from '../net/online';
@@ -12,6 +13,7 @@ import { SocialButton, SocialOverlay, SocialWheel } from './SocialWheel';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { moodOf } from '../three/World';
 import { SideBet } from './SideBet';
+import { BountyBadge, Changed, TableEventBanner, WheelChip } from './TableEvents';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
 import { IconBook, IconClose, IconDice, IconEye, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
@@ -50,6 +52,7 @@ export function Hud() {
       <TilePanel game={game} />
       <SocialWheel />
       <SocialOverlay />
+      <TableEventBanner />
     </div>
   );
 }
@@ -79,6 +82,7 @@ function TopBar({ game }: { game: GameState }) {
         <span className="pill fund" title="Taxes and fines collect here; Public Park pays it to everyone">
           <IconVault size={16} /> Public Fund {money(fund)}
         </span>
+        <WheelChip game={game} />
       </div>
       <nav className="top-actions" aria-label="Game menu">
         <OnlineControls />
@@ -141,7 +145,10 @@ function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: numbe
           <TokenIcon kind={p.token} size={22} />
         </span>
         <div className="player-id">
-          <strong>{p.name}</strong>
+          <strong>
+            {p.name}
+            {game.bounty?.player === p.id ? <BountyBadge amount={game.bounty.amount} /> : null}
+          </strong>
           <span>
             {p.bankrupt ? 'Bankrupt' : p.bot ? PERSONALITIES[p.bot].title : 'Person'}
             {perk && !p.bankrupt ? <em className="perk-name"> · {perk.name}</em> : null}
@@ -195,6 +202,12 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
       return `${name(e.player)} is under antitrust review`;
     case 'sidebet':
       return e.won ? `${name(e.player)} wins the side bet: +${money(e.payout)}` : `${name(e.player)} loses a ${money(e.stake)} side bet`;
+    case 'wheel':
+      return 'The Market Wheel';
+    case 'duel':
+      return `${name(e.player)} rolls against ${name(e.owner)}: double or nothing`;
+    case 'bounty':
+      return e.claimedBy === null ? `A bounty on ${name(e.player)}` : `${name(e.claimedBy)} claims the bounty`;
     case 'payday':
       return `Payday for ${name(e.player)}: ${e.net >= 0 ? '+' : '−'}${money(Math.abs(e.net))}`;
     default:
@@ -288,7 +301,7 @@ export function describeSpace(game: GameState, i: number): string {
   const sp = SPACES[i];
   switch (sp.kind) {
     case 'start':
-      return 'Pass or land here to collect your $200 wage plus the economic profit your firms earned from the wider market, minus plant upkeep.';
+      return `Pass or land here to collect your ${money(WAGE * wheelWageMult(game))} wage plus the economic profit your firms earned from the wider market, minus plant upkeep.`;
     case 'court':
       return 'Players under antitrust review wait here. Everyone else is just observing the hearing.';
     case 'park':
@@ -323,6 +336,8 @@ function TilePanel({ game }: { game: GameState }) {
   const owner = pr?.owner !== null && pr?.owner !== undefined ? game.players[pr.owner] : null;
   const structure = sp.group ? structureOf(game, sp.group) : null;
   const pi = sp.group ? effectivePi(game, sp.group) : 1;
+  // The same numbers without the Market Wheel, to strike through.
+  const usual: GameState = { ...game, wheel: null };
   return (
     <aside className="tile-panel" aria-label={`${sp.name} details`}>
       <header style={{ ['--band' as string]: g?.color ?? '#c9b48a' }}>
@@ -339,7 +354,9 @@ function TilePanel({ game }: { game: GameState }) {
         <dl className="facts">
           <div>
             <dt>Price</dt>
-            <dd>{money(sp.price)}</dd>
+            <dd>
+              <Changed was={sp.price} now={priceOf(game, selected)} />
+            </dd>
           </div>
           <div>
             <dt>Owner</dt>
@@ -348,13 +365,15 @@ function TilePanel({ game }: { game: GameState }) {
           {pr && owner ? (
             <div>
               <dt>Rent now</dt>
-              <dd>{pr.mortgaged ? 'Mortgaged' : money(rentFor(game, selected, 7))}</dd>
+              <dd>{pr.mortgaged ? 'Mortgaged' : <Changed was={rentFor(usual, selected, 7)} now={rentFor(game, selected, 7)} />}</dd>
             </div>
           ) : null}
           {g ? (
             <div>
               <dt>Plant cost</dt>
-              <dd>{money(plantCostFor(game, game.current, sp.group!))}</dd>
+              <dd>
+                <Changed was={plantCostFor(usual, game.current, sp.group!)} now={plantCostFor(game, game.current, sp.group!)} />
+              </dd>
             </div>
           ) : null}
         </dl>
