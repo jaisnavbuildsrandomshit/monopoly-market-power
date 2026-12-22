@@ -7,9 +7,10 @@ SA=${2:-16}
 SB=${3:-16}
 TEXEL=${4:-4}
 HERE=$(cd "$(dirname "$0")" && pwd)
-WORK=${WORK:-/tmp/claude-0/s/274445629593/scratchpad/casino}
+WORK=${WORK:-$HERE/.cache/work}
 ASSETS="$HERE/../../game/src/assets/casino"
-. /opt/b3d/env/bin/activate
+# Python needs bpy, numpy, scipy and pillow; set VENV to an environment that has them.
+if [ -n "$VENV" ]; then . "$VENV/bin/activate"; fi
 cd "$HERE"
 [ -d "$WORK/tex" ] || nice -n 10 python build.py textures --work "$WORK"
 nice -n 10 python build.py scene --work "$WORK" --res "$RES" --texel "$TEXEL"

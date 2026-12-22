@@ -1,0 +1,10 @@
+{
+  "name": "market-power-checks",
+  "private": true,
+  "description": "Pictures, frame cost and online tests of the running game.",
+  "dependencies": {
+    "express": "*",
+    "peer": "^1.0.2",
+    "playwright": "*"
+  }
+}

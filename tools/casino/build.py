@@ -1,8 +1,8 @@
 """Build the casino hall in Blender, make its lightmap UVs, bake light, export glTF.
 
-Run:  . /opt/b3d/env/bin/activate && nice -n 10 python build.py <mode> [options]
+Run:  nice -n 10 python build.py <mode> [options]
 Modes: textures | scene | preview | bake | finish | export | spots   (see main())
-Work files go to --work (default: the scratchpad); game assets go to game/src/assets/casino.
+Work files go to --work (default: .cache/work); game assets go to game/src/assets/casino.
 """
 import argparse
 import json
@@ -409,7 +409,7 @@ def face_check():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('mode')
-    ap.add_argument('--work', default='/tmp/claude-0/s/274445629593/scratchpad/casino')
+    ap.add_argument('--work', default=os.path.join(HERE, '.cache', 'work'))
     ap.add_argument('--res', type=int, default=2048)
     ap.add_argument('--samples', type=int, default=32)
     ap.add_argument('--pass_', default='A')
