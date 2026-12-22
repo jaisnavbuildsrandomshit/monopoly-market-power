@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { sfx } from '../audio/sfx';
-import { GROUPS, SPACES } from '../engine/board';
+import { GROUPS } from '../engine/board';
 import { netWorth } from '../engine/engine';
 import type { GameEvent, GameState } from '../engine/types';
 import { WHEEL_INFO, wheelNow } from '../engine/wheel';
@@ -17,7 +17,9 @@ import '../styles/tableevents.css';
 /** Share of the event spent spinning or rolling before the result shows. */
 const REVEAL = 0.55;
 /** How long a result stays after its event, in milliseconds. */
-const HOLD = { wheel: 3500, duel: 2500, finale: 2500, gameOver: 0, deal: 1500 };
+const HOLD = { wheel: 3500, duel: 2500, finale: 2500, gameOver: 0, deal: 0 };
+/** The opening deal is announced over its first cards; then the view of everybody's faces is clear. */
+const DEAL_TITLE = 3;
 
 type Shown = Extract<GameEvent, { t: keyof typeof HOLD }>;
 const shows = (e: GameEvent): e is Shown => e.t in HOLD;
@@ -44,6 +46,7 @@ export function TableEventBanner() {
   const done = useGame(revealed);
   const open = useGame(decisionOpen);
   const [held, setHeld] = useState<Shown | null>(null);
+  const [dealt, setDealt] = useState(0);
 
   useEffect(
     () =>
@@ -54,6 +57,7 @@ export function TableEventBanner() {
           return;
         }
         const speed = paceOf(st, e);
+        setDealt((n) => (e.t === 'deal' ? n + 1 : 0));
         if (e.t === 'wheel') {
           setHeld(null);
           sfx.play('wheelwin', eventDuration(e, speed) * REVEAL);
@@ -84,7 +88,7 @@ export function TableEventBanner() {
   const result = !live || done;
   return (
     <div className="te-banner-slot" role="status">
-      {!game || !e ? null : e.t === 'wheel' ? <WheelBanner e={e} result={result} /> : e.t === 'duel' ? <DuelBanner game={game} e={e} result={result} /> : e.t === 'finale' ? <FinaleBanner /> : e.t === 'deal' ? <DealBanner game={game} e={e} /> : <WinnerBanner game={game} e={e} />}
+      {!game || !e ? null : e.t === 'wheel' ? <WheelBanner e={e} result={result} /> : e.t === 'duel' ? <DuelBanner game={game} e={e} result={result} /> : e.t === 'finale' ? <FinaleBanner /> : e.t === 'deal' ? dealt > DEAL_TITLE ? null : <DealBanner /> : <WinnerBanner game={game} e={e} />}
     </div>
   );
 }
@@ -120,17 +124,11 @@ function FinaleBanner() {
   );
 }
 
-function DealBanner({ game, e }: { game: GameState; e: Extract<Shown, { t: 'deal' }> }) {
-  const firm = SPACES[e.space];
+function DealBanner() {
   return (
-    <div className="te-banner deal" style={{ ['--wc' as string]: game.players[e.player].color }}>
-      <span className="te-kicker">The opening deal · two firms each, on the house</span>
-      <strong>
-        {nameFor(game, e.player)} {nameFor(game, e.player) === 'You' ? 'get' : 'gets'} {firm.name}
-      </strong>
-      <p>
-        {firm.group ? GROUPS[firm.group].name : 'Network'} · worth {money(firm.price ?? 0)}
-      </p>
+    <div className="te-banner deal">
+      <span className="te-kicker">The opening deal</span>
+      <strong>Two firms each, on the house</strong>
     </div>
   );
 }
@@ -201,7 +199,7 @@ export function WheelChip({ game }: { game: GameState }) {
 }
 
 export function BountyBadge({ amount }: { amount: number }) {
-  const text = `Bounty: the first rival to collect rent from this player wins ${money(amount)}.`;
+  const text = `Bounty: the first rival to collect rent from this player wins ${money(amount)}. It grows every round nobody does.`;
   return (
     <span className="te-bounty" title={text} aria-label={text} role="img">
       <IconTarget size={13} />

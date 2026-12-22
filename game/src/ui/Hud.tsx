@@ -3,7 +3,7 @@ import { PERSONALITIES } from '../engine/ai';
 import { BAIL, GROUPS, GROUP_IDS, NETWORK_RENT, SPACES, UTILITY_MULT, WAGE } from '../engine/board';
 import { CONCEPTS } from '../engine/concepts';
 import { elasticityAt } from '../engine/econ';
-import { effectivePi, hhi, netWorth, ownsGroup, plantCostFor, rentFor, structureOf } from '../engine/engine';
+import { effectivePi, hhi, netWorth, plantCostFor, rentFor, structureOf } from '../engine/engine';
 import { FINALE_MULT, isFinale, priceOf, wheelWageMult } from '../engine/wheel';
 import { PERKS } from '../engine/perks';
 import type { GameState, Player } from '../engine/types';
@@ -133,8 +133,10 @@ function Players({ game }: { game: GameState }) {
 function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: number }) {
   const shown = useAnimatedNumber(cash);
   const active = game.current === p.id && game.phase !== 'gameOver';
-  const firms = Object.entries(game.props).filter(([, pr]) => pr.owner === p.id).length;
-  const monos = GROUP_IDS.filter((g) => ownsGroup(game, p.id, g)).length;
+  // Counted as the table shows them, so a firm joins the card when its deed lands.
+  const owner = useGame((s) => s.visual.owner);
+  const firms = owner.filter((o) => o === p.id).length;
+  const monos = GROUP_IDS.filter((g) => GROUPS[g].members.every((i) => owner[i] === p.id)).length;
   const worth = netWorth(game, p.id);
   const heat = Math.round(p.heat);
   const reaction = useOnline((s) => s.reactions.filter((r) => r.seat === p.id).at(-1));
@@ -201,7 +203,7 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
     case 'buy':
       return `${name(e.player)} bought ${SPACES[e.space].name}`;
     case 'deal':
-      return `${name(e.player)} is dealt ${SPACES[e.space].name}`;
+      return `${name(e.player)} is dealt ${SPACES[e.space].name}, worth ${money(SPACES[e.space].price ?? 0)}`;
     case 'build':
       return `Plant ${e.level} rises at ${SPACES[e.space].name}`;
     case 'monopoly':
@@ -217,7 +219,7 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
     case 'finale':
       return 'The last round: rents are doubled';
     case 'bounty':
-      return e.claimedBy === null ? `A bounty on ${name(e.player)}` : `${name(e.claimedBy)} claims the bounty`;
+      return e.claimedBy !== null ? `${name(e.claimedBy)} claims the bounty` : e.grown ? `The bounty on ${name(e.player)} grows to ${money(e.amount)}` : `A bounty on ${name(e.player)}`;
     case 'payday':
       return `Payday for ${name(e.player)}: ${e.net >= 0 ? '+' : '−'}${money(Math.abs(e.net))}`;
     default:
@@ -241,6 +243,7 @@ function SpeedUp() {
 function ActionBar({ game }: { game: GameState }) {
   const busy = useGame((s) => isBusy(s));
   const playing = useGame((s) => s.playing);
+  const seating = useGame((s) => !s.playing && s.queue[0]?.t === 'deal');
   const dispatch = useGame((s) => s.dispatch);
   const openPanel = useGame((s) => s.openPanel);
   if (game.phase === 'gameOver') return null;
@@ -249,11 +252,11 @@ function ActionBar({ game }: { game: GameState }) {
   const me = game.players[game.current];
 
   if (busy) {
-    const text = statusOf(game, playing);
+    const text = seating ? 'Everybody is taking a seat…' : statusOf(game, playing);
     return (
       <div className="actionbar status">
         {text ? <span>{text}</span> : <span className="dots" aria-label="Playing" />}
-        <SpeedUp />
+        {seating ? null : <SpeedUp />}
       </div>
     );
   }

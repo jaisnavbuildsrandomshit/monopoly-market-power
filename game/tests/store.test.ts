@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { eventDuration, paceOf, RUSH } from '../src/store/director';
-import { useGame } from '../src/store/gameStore';
+import { stageHooks, useGame } from '../src/store/gameStore';
 import { seat } from './helpers';
 
 const humans = () => ({ seats: [seat('Ana'), seat('Ben')], seed: 5, maxRounds: 25, dice: [[3, 4]] as [number, number][] });
@@ -55,6 +55,32 @@ describe('game store', () => {
       t += 250;
     }
     expect(useGame.getState().game!.phase).toBe('gameOver');
+  });
+
+  it('deals once everybody has sat down, or after a few seconds without them', () => {
+    const start = (at: number) => {
+      useGame.getState().quit();
+      useGame.getState().tick(at);
+      useGame.getState().newGame({ ...humans(), deal: true });
+    };
+    const now = (at: number) => {
+      useGame.getState().tick(at);
+      return useGame.getState().playing?.event.t ?? null;
+    };
+    try {
+      stageHooks.seated = () => false;
+      start(1000);
+      expect(now(2000)).toBe(null);
+      stageHooks.seated = () => true;
+      expect(now(2050)).toBe('deal');
+      stageHooks.seated = () => false;
+      expect(now(4000)).toBe('deal'); // a deal under way is not held up again
+      start(20000);
+      expect(now(27900)).toBe(null);
+      expect(now(28100)).toBe('deal');
+    } finally {
+      stageHooks.seated = () => true;
+    }
   });
 
   it('gives the winner a moment before the results', () => {

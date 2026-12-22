@@ -7,13 +7,15 @@ import { GROUPS, SPACES } from '../../engine/board';
 import type { GameEvent, Player, TokenKind } from '../../engine/types';
 import { isFinale } from '../../engine/wheel';
 import { useOnline } from '../../net/online';
-import { useGame } from '../../store/gameStore';
+import { stageHooks, useGame } from '../../store/gameStore';
 import { EMOTES } from '../../store/socialRules';
 import { clipQueue } from '../pranksShared';
 import { camSeat, diceWorld, headWorld, SEAT_ANGLE, tokenWorld } from '../CameraRig';
 import { FLOOR_Y, lightState, TABLE_TOP } from '../lighting';
 import { SURFACE_WORLD } from '../layout';
 import { LAND, wheelView } from '../Wheel';
+import { useProfile } from '../../cosmetics/profile';
+import { quickGameSeats } from '../../cosmetics/seats';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
@@ -232,6 +234,20 @@ export function Characters() {
     };
   }, [runtime]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The opening deal waits for them, and the usual cast of a quick game loads while you are still on the title screen.
+  useEffect(() => {
+    stageHooks.seated = () => screen === 'game' && runtime.every((r) => !r.actor || r.born > 0.5);
+    return () => void (stageHooks.seated = () => true);
+  }, [runtime, screen]);
+  const favourite = useProfile((s) => s.favourite);
+  useEffect(() => {
+    if (screen !== 'title') return;
+    const t = window.setTimeout(() => {
+      for (const s of quickGameSeats({ name: '', token: favourite, look: DEFAULT_LOOK }, [], 0)) loadModel(s.token, detail).catch(() => {});
+    }, 2500);
+    return () => window.clearTimeout(t);
+  }, [screen, favourite, detail]);
+
   // The winner's spotlight.
   const spot = useMemo(() => {
     const s = new SpotLight('#fff1d0', 0, 0, 0.28, 0.5, 2);
@@ -431,7 +447,7 @@ export function Characters() {
           if (e.claimedBy === null) {
             // A price on someone's head: they shrug it off while the others start plotting.
             actorOf(e.player)?.react('brow');
-            speak(e.player, 'hunted');
+            if (!e.grown || e.amount % 100 === 0) speak(e.player, 'hunted');
             for (const a of actors) if (a && a.seat !== e.player % 4) a.feel('scheme', 5);
           } else {
             actorOf(e.claimedBy)?.react('collect');

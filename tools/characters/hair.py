@@ -265,14 +265,16 @@ def vivienne(hd):
 
         path = hd.grow(p, unit(np.array([s, 0.25, 0.35])), field, R * rng.uniform(1.2, 1.9), 12, 0.050 * R, 0.3, 0.12 * R, hug=0.8)
         base.append(lock(path, R * rng.uniform(0.055, 0.095), 0.26, 4, 4.0, path - hd.c, root=0.25, seg=13, rng=rng, shade=(0.72, 0.90)))
-    # Fine strands along the middle of the hairline, combed back from the skin under the bangs.
-    p0, q, nn = hd.roots(130, lambda p: (p[:, 2] > 1.02) & (np.abs(p[:, 0]) < 0.52) & (K.hairline(p, hd.low) < 0.30))
+    # A soft hairline: hundreds of fine strands, each starting a little higher or lower than the next, lying
+    # the way the hair is parted and slipping under the bangs.
+    p0, q, nn = hd.roots(620, lambda p: (p[:, 2] > 0.98) & (np.abs(p[:, 0]) < 0.56) & (K.hairline(p, hd.low) < 0.05 + 0.24 * hash_(p)))
     for a, p, m in zip(p0, q, nn):
-        s = 1.0 if hd.h(p)[0] > part else -1.0
-        jit = rng.normal(0, 0.10)
-        path = hd.grow(p, unit(np.array([s * 0.35 + jit, 1.0, 0.35])), lambda x, t: np.array([s * (0.35 + 0.5 * t) + jit, 0.9 - 0.7 * t, 0.9]), R * rng.uniform(0.55, 0.80), 9, 0.020 * R, 0.3, 0.050 * R, hug=0.85)
-        path[0] = path[0] - m * 0.05 * R
-        base.append(lock(path, R * rng.uniform(0.026, 0.044), 0.30, 4, 3.0, path - hd.c, root=0.10, seg=11, rng=rng, shade=(0.62, 0.90)))
+        x0 = hd.h(p)[0] - part
+        s = np.sign(x0) * np.clip(abs(x0) * 3.5, 0.25, 1)
+        jit = rng.normal(0, 0.12)
+        path = hd.grow(p, unit(np.array([s * 0.8 + jit, 1.0, 0.35])), lambda x, t: np.array([s * (0.9 + 0.9 * t) + jit, 0.9 - 0.8 * t, 0.8]), R * rng.uniform(0.42, 0.70), 7, 0.008 * R, 0.35, 0.040 * R, hug=0.95)
+        path[0] = path[0] - m * 0.012 * R
+        base.append(lock(path, R * rng.uniform(0.010, 0.019), 0.45, 3, 3.0, path - hd.c, root=0.25, seg=8, rng=rng, shade=(0.55, 0.85)))
     # The lengths in front of the shoulders and the bangs are laid by hand, in order, each lock lapping the
     # next like a shingle: big clean shapes instead of a tangle.
     for s in (1, -1):
@@ -379,9 +381,10 @@ def lou(hd):
     a += _swept(hd, 260, lambda p: (p[:, 1] > 7.80) | brow(p), flow, (1.7, 2.4), 0.085, (0.13, 0.08), 16, front=1.3)
     a += _swept(hd, 90, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.6), flow, (1.6, 2.2), 0.045, (0.17, 0.11), 16, front=1.2)
     above = lambda p: (p[:, 1] < 7.88) & (p[:, 1] > 7.0) & (p[:, 2] > 0.0) & (p[:, 2] < 1.15)
-    a += _swept(hd, 300, lambda p: above(p) & ~temple(p), side, (0.75, 1.10), 0.036, (0.030, 0.030), 11, taper=3.2, shade=(0.6, 1.0), hug=0.85)
-    a += _swept(hd, 230, lambda p: (p[:, 1] <= 7.90) & ~above(p) & ~brow(p), side, (0.42, 0.62), 0.095, (0.04, 0.03), 8, taper=5.0)
-    c = _swept(hd, 340, temple, side, (0.75, 1.10), 0.036, (0.030, 0.030), 11, taper=3.2, shade=(0.8, 1.0), hug=0.85)
+    neat = lambda h: not (((np.abs(h[:, 0]) > 1.23) & (h[:, 1] < 0.10)) | ((np.abs(h[:, 0]) > 1.00) & (h[:, 1] < -0.28) & (h[:, 2] > 0.02) & (h[:, 2] < 0.60))).any()  # nothing rides over the ears or into them
+    a += _swept(hd, 460, lambda p: above(p) & ~temple(p), side, (0.42, 0.66), 0.036, (0.030, 0.026), 9, taper=3.2, shade=(0.6, 1.0), hug=0.9, keep=neat)
+    a += _swept(hd, 230, lambda p: (p[:, 1] <= 7.90) & ~above(p) & ~brow(p), side, (0.42, 0.62), 0.095, (0.04, 0.03), 8, taper=5.0, keep=neat)
+    c = _swept(hd, 500, temple, side, (0.42, 0.66), 0.036, (0.030, 0.026), 9, taper=3.2, shade=(0.8, 1.0), hug=0.9, keep=neat)
     return [collect('hair', a), collect('hair_temples', c, 'hair2')]
 
 
@@ -402,9 +405,17 @@ def percival(hd):
     a = _swept(hd, 100, lambda p: p[:, 1] > 7.62, flow, (1.5, 2.0), 0.150, (0.07, 0.07), 14, shade=(0.45, 0.8))
     a += _swept(hd, 250, lambda p: p[:, 1] > 7.80, flow, (2.0, 2.8), 0.080, (0.14, 0.10), 18, front=1.7)
     a += _swept(hd, 110, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.55), flow, (1.9, 2.6), 0.042, (0.18, 0.14), 18, front=1.6)
-    a += _swept(hd, 430, lambda p: p[:, 1] <= 7.90, side, (0.85, 1.25), 0.058, (0.045, 0.055), 13, taper=3.2, hug=0.8, keep=lambda h: not ((h[:, 1] < -0.30) & (h[:, 2] < 0.60)).any())
+    a += _swept(hd, 430, lambda p: p[:, 1] <= 7.90, side, (0.85, 1.25), 0.058, (0.045, 0.055), 13, taper=3.2, hug=0.8, keep=lambda h: not ((h[:, 1] < -0.30) & ((h[:, 2] < 0.60) | (np.abs(h[:, 0]) > 0.95))).any())
     a += _swept(hd, 9, lambda p: (K.hairline(p, hd.low) < 0.16) & (p[:, 2] > 0.6) & (p[:, 0] > -0.30) & (p[:, 0] < 0.28), fallen, (0.95, 1.35), 0.050, (0.10, 0.10), 14, taper=2.2, hug=0.35)
     return [collect('hair', a)]
+
+
+def over_lens(hp, side):
+    """True when a curl (points in head units) crosses the front of one goggle lens; see outfits.goggles."""
+    d = unit([side * 0.22, 0.60, -0.80])
+    r = hp - np.array([side * 0.47, 1.06, -1.22])
+    along = r @ d
+    return bool(((along > 0.12) & (along < 1.2) & (np.linalg.norm(r - along[:, None] * d, axis=1) < 0.40)).any())
 
 
 def ida(hd):
@@ -436,11 +447,16 @@ def ida(hd):
             hp = (path - hd.c) / R
             if ((np.abs(hp[:, 0]) < 0.90) & (hp[:, 1] < 0.42) & (hp[:, 2] < -0.52)).any() or np.hypot(hp[-1, 0], hp[-1, 1] * 0.95).max() > 2.05:
                 continue
-            out.append(lock(path, w * R * rng.uniform(0.8, 1.2), 0.42, 4, 6.0, None, seg=40, rng=rng, shade=shade))
+            if any(over_lens(hp, e) for e in (1, -1)):
+                continue
+            out.append((np.abs(hp[:, 0]).max(), lock(path, w * R * rng.uniform(0.8, 1.2), 0.42, 4, 6.0, None, seg=40, rng=rng, shade=shade)))
 
     add(170, lambda p: p[:, 1] > 6.6, (2.4, 3.3), 0.105, 0.100, 0.18)
     add(120, lambda p: p[:, 1] > 7.4, (1.9, 2.8), 0.100, 0.085, 0.32)
     add(40, lambda p: (K.hairline(p, hd.low) < 0.30) & (p[:, 2] > 0.35) & (np.abs(p[:, 0]) > 0.34), (1.0, 1.9), 0.080, 0.070, 0.14, fwd=0.10)
+    # No single curl sticks out of the cloud.
+    wide = np.quantile([x for x, _ in out], 0.96) + 0.03
+    out = [c for x, c in out if x <= wide]
     under = _swept(hd, 130, lambda p: p[:, 1] > 6.5, lambda x, t: np.array([x[0] * 0.3, 0.3 - 0.8 * t, 0.7]), (0.6, 0.9), 0.15, (0.06, 0.10), 8, shade=(0.3, 0.5))
     return [collect('hair', under + out)]
 

@@ -470,6 +470,14 @@ def teeth(body, gold=()):
                 v, f, uv = grid(R)
                 key = (which, k * s if k else s * 0.5)
                 items.append((Part('t', v, f, 'gold' if (upper and (k, s) in gold) else 'teeth', uv, bone='head')))
+        # A pale band behind the row: the gaps between the teeth read as soft lines, not as black slits.
+        a = np.linspace(-1.40, 1.40, 30)
+        arc = np.stack([cx + np.sin(a) * half, np.zeros(30), front + 0.10 * depth + (1 - np.cos(a)) * depth * 0.95 - h * 0.05], 1)
+        tall = h * (0.60 if upper else 0.52)
+        edge = lo[1] + h * 0.04 if upper else hi[1] - h * 0.04
+        rows = np.linspace(0.16, 0.98, 4) * tall * (1 if upper else -1)
+        v, f, uv = grid(np.stack([arc + [0, edge + y, 0] for y in rows], 1))
+        items.append(Part('t', v, f if upper else [q[::-1] for q in f], 'teeth', uv, bone='head'))
         if upper:  # the lower gum never shows, and a slim jaw has no room for it
             a = np.linspace(-1.45, 1.45, 28)
             arc = np.stack([cx + np.sin(a) * half * 1.02, np.full(28, hi[1] - h * 0.16), front + 0.17 * depth + (1 - np.cos(a)) * depth * 0.95], 1)

@@ -9,6 +9,7 @@ A 3D property-trading board game where every rule is a microeconomics lesson: bu
 You play first person from your own chair at a felt card table in a high-roller casino lounge. Six original characters fill the place, up to three of them across the table from you and the rest at the bar: Jet Moonshot, Vivienne Von Carat, Big Lou Bullion, Professor Ida Sprocket, Dame Agatha Pennywhistle and Lord Percival Swank.
 
 - **The board** is lacquer and gold enamel under a ring of marquee bulbs. Firms you own light up in your colour and grow into buildings, and a real roulette-style **Market Wheel** is let into the middle.
+- **The opening deal**: everybody starts with two firms on the house. The cards fly across the table and dive onto the board, so there is rent to pay from the very first roll.
 - **Every round the wheel spins** and changes the rules for everybody: double rents in one industry, a sale, a price freeze, cash for all, half-price building, a jackpot, a windfall tax on the richest or double wages.
 - **Big rents can be fought over**: roll against the owner, double or nothing. Run away with the lead and the table puts a **bounty** on you.
 - **The last round is a finale**: every rent is doubled, the lamps burn red, the band speeds up, and one landing can still turn the game.

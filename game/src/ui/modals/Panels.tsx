@@ -188,6 +188,9 @@ export function HelpPanel() {
       </header>
       <ol className="steps">
         <li>
+          <strong>The opening deal.</strong> Everybody starts with two firms of about equal worth. Turn it off in the game setup for a slower start.
+        </li>
+        <li>
           <strong>Roll and move.</strong> Doubles roll again; three doubles in a row send you to Antitrust Court.
         </li>
         <li>
@@ -209,14 +212,14 @@ export function HelpPanel() {
           <strong>Watch the Market Wheel.</strong> It spins every round and changes one thing for everybody, from double rents to a jackpot. On a big rent you can roll the owner, double or nothing, and whoever runs away with the lead gets a bounty on their head.
         </li>
         <li>
-          <strong>Mind the regulator.</strong> At 100 heat you are fined, sent to court and put under a consent decree.
+          <strong>Mind the regulator</strong> (full rules only). At 100 heat you are fined, sent to court and put under a consent decree.
         </li>
         <li>
           <strong>Win</strong> by being the last firm standing, or the richest when the last round ends. In that round every rent is doubled.
         </li>
       </ol>
       <p className="note">You sit at your own side of the table. Move the mouse or drag to look around, scroll or pinch to lean in, R looks back at the board and V stands you up over the table. Grab the dice, shake them and throw them, or just press Roll dice.</p>
-      <p className="note">Keys: Space rolls or ends your turn, B buys, A sends to auction, Esc closes a panel, C opens the codex.</p>
+      <p className="note">Keys: Space rolls or ends your turn (and hurries your rivals along), B buys, A sends to auction, Esc closes a panel, C opens the codex.</p>
     </aside>
   );
 }

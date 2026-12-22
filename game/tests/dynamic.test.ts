@@ -3,7 +3,7 @@ import { botAction } from '../src/engine/ai';
 import { BOARD_SIZE, GROUPS, SPACES } from '../src/engine/board';
 import { applyAction, createGame, netWorth, paydayFor, plantCostFor, plantRefund, rentFor } from '../src/engine/engine';
 import type { GameEvent, GameState, PersonalityId, WheelId } from '../src/engine/types';
-import { DUEL_MIN_RENT, FINALE_MULT, FREEZE_CAP, isFinale, priceOf, WHEEL_SLOTS, wheelNow } from '../src/engine/wheel';
+import { BOUNTY_MAX, DUEL_MIN_RENT, FINALE_MULT, FREEZE_CAP, isFinale, priceOf, WHEEL_SLOTS, wheelNow } from '../src/engine/wheel';
 import { seatMayAct } from '../src/net/protocol';
 import { playBotGame } from './botgame';
 import { act, edit, kinds, newGame, own } from './helpers';
@@ -299,11 +299,26 @@ describe('the bounty on the leader', () => {
     expect(close.state.bounty ?? null).toBe(null);
   });
 
-  it('moves or drops quietly when the lead changes', () => {
+  it('grows every round nobody collects it, up to the cap', () => {
+    let s = nextRound(leading()).state;
+    const seen: number[] = [];
+    for (let k = 0; k < 8; k++) {
+      const r = nextRound(edit(s, (x) => void (x.wheel = null)));
+      for (const e of bounties(r.events)) {
+        expect(e).toMatchObject({ player: 1, claimedBy: null, grown: true });
+        seen.push((e as { amount: number }).amount);
+      }
+      s = r.state;
+    }
+    expect(seen).toEqual([150, 200, 250, 300, 350, 400]);
+    expect(s.bounty).toEqual({ player: 1, amount: BOUNTY_MAX });
+  });
+
+  it('moves with the lead and lapses when nobody is clear', () => {
     const open = nextRound(leading()).state;
     const moved = nextRound(edit(open, (x) => void (x.players[2].cash = 9000)));
     expect(moved.state.bounty).toEqual({ player: 2, amount: 100 });
-    expect(bounties(moved.events)).toEqual([]);
+    expect(bounties(moved.events)).toEqual([{ t: 'bounty', player: 2, amount: 100, claimedBy: null }]);
     const level = nextRound(edit(open, (x) => {
       for (const i of LUXURY) x.props[i].owner = null;
       x.wheel = null;

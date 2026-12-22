@@ -299,8 +299,8 @@ export type GameEvent =
   | { t: 'wheel'; slot: number; event: WheelId; group: GroupId | null; round: number }
   /** Double or nothing: the visitor rolled d[0], the owner d[1]. */
   | { t: 'duel'; player: number; owner: number; d: [number, number]; rent: number; result: 'win' | 'tie' | 'lose' }
-  /** A bounty on the leader is set (claimedBy null) or claimed. */
-  | { t: 'bounty'; player: number; amount: number; claimedBy: number | null }
+  /** A bounty on the leader is set or grows (claimedBy null), or is claimed. */
+  | { t: 'bounty'; player: number; amount: number; claimedBy: number | null; grown?: boolean }
   /** The last round begins: every rent is doubled. */
   | { t: 'finale'; round: number }
   | { t: 'deal'; player: number; space: number }

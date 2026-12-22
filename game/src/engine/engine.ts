@@ -33,6 +33,8 @@ import {
   BOUNTY_AMOUNT,
   BOUNTY_FROM_ROUND,
   BOUNTY_LEAD,
+  BOUNTY_MAX,
+  BOUNTY_STEP,
   DUEL_MIN_RENT,
   FINALE_MULT,
   isFinale,
@@ -767,7 +769,7 @@ function winJackpot(ctx: Ctx, me: Player) {
   log(s, me.id, text);
 }
 
-/** At the start of a round: put a price on a clear leader, or move or drop the one that is open. */
+/** At the start of a round: put a price on a clear leader. Every round they stay out of reach it grows, and it moves on or lapses with the lead. */
 function checkBounty(ctx: Ctx) {
   const { s } = ctx;
   if (s.round < BOUNTY_FROM_ROUND) return;
@@ -778,9 +780,17 @@ function checkBounty(ctx: Ctx) {
   const [top, second] = ranked;
   const clear = top.worth > second.worth && top.worth >= second.worth * (1 + BOUNTY_LEAD) - 1e-9;
   if (s.bounty) {
-    const holder = ranked.find((r) => r.p.id === s.bounty!.player);
-    if (holder && holder.worth === top.worth) return;
-    s.bounty = clear ? { player: top.p.id, amount: s.bounty.amount } : null;
+    const b = s.bounty;
+    const same = ranked.some((r) => r.p.id === b.player && r.worth === top.worth);
+    if (!clear) {
+      if (!same) s.bounty = null;
+      return;
+    }
+    const amount = same ? Math.min(BOUNTY_MAX, b.amount + BOUNTY_STEP) : b.amount;
+    if (same && amount === b.amount) return;
+    s.bounty = { player: top.p.id, amount };
+    ctx.ev.push({ t: 'bounty', player: top.p.id, amount, claimedBy: null, ...(same ? { grown: true } : {}) });
+    log(s, top.p.id, same ? `Nobody caught ${top.p.name}: the bounty grows to $${amount}.` : `${top.p.name} takes the lead, and the $${amount} bounty with it.`);
     return;
   }
   if (!clear) return;

@@ -69,6 +69,10 @@ export const netHooks: {
   onQuit: (() => void) | null;
 } = { route: null, afterApply: null, runsBots: () => true, onQuit: null };
 
+/** The 3D table, when there is one: cards are dealt once everybody has sat down, or after a few seconds without them. */
+export const stageHooks: { seated: () => boolean } = { seated: () => true };
+const SEATING_MS = 8000;
+
 type Listener = (e: GameEvent, when: 'start' | 'end') => void;
 const listeners = new Set<Listener>();
 
@@ -157,6 +161,8 @@ export interface GameStore {
   codexFocus: string | null;
   botAt: number | null;
   now: number;
+  /** When the players came to the table (on the `now` clock), or null once play has begun. */
+  openedAt: number | null;
   seq: number;
   /** Somebody is hurrying the rivals' turns along; ends by itself when a person has to act. */
   rush: boolean;
@@ -196,6 +202,7 @@ export const useGame = create<GameStore>()((set, get) => ({
   codexFocus: null,
   botAt: null,
   now: 0,
+  openedAt: null,
   seq: 0,
   rush: false,
 
@@ -222,7 +229,7 @@ export const useGame = create<GameStore>()((set, get) => ({
     const visual = visualFrom(game);
     // Firms still to be dealt have no owner yet.
     for (const e of queue) if (e.t === 'deal') visual.owner[e.space] = null;
-    set({ game, screen: 'game', queue, playing: null, visual, toasts: [], lastError: null, selected: null, panel: null, botAt: null, rush: false });
+    set({ game, screen: 'game', queue, playing: null, visual, toasts: [], lastError: null, selected: null, panel: null, botAt: null, rush: false, openedAt: get().now });
   },
 
   restore(game) {
@@ -279,8 +286,9 @@ export const useGame = create<GameStore>()((set, get) => ({
       }
       if (!st.queue.length) break;
       const [e, ...rest] = st.queue;
+      if (e.t === 'deal' && st.openedAt !== null && now - st.openedAt < SEATING_MS && !stageHooks.seated()) return;
       const dur = eventDuration(e, paceOf(st, e));
-      set({ queue: rest, seq: st.seq + 1 });
+      set({ queue: rest, seq: st.seq + 1, openedAt: null });
       beginEvent(e, now);
       if (dur > 0) {
         set({ playing: { event: e, start: now, dur, id: get().seq } });
@@ -391,7 +399,7 @@ function beginEvent(e: GameEvent, now: number) {
       if (!g) break;
       const leader = g.players[e.player].name;
       const text = e.claimedBy === null ? `$${e.amount} for the first rival who collects rent from ${leader}.` : `${g.players[e.claimedBy].name} collected rent from ${leader} and wins $${e.amount}.`;
-      st.toast({ kind: 'news', title: e.claimedBy === null ? `Bounty on ${leader}` : 'Bounty claimed', text, color: g.players[e.claimedBy ?? e.player].color, ttl: 5500 });
+      st.toast({ kind: 'news', title: e.claimedBy !== null ? 'Bounty claimed' : e.grown ? `The bounty on ${leader} grows` : `Bounty on ${leader}`, text, color: g.players[e.claimedBy ?? e.player].color, ttl: 5500 });
       break;
     }
     case 'monopoly': {

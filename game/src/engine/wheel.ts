@@ -84,8 +84,10 @@ export const WHEEL_INFO: Record<WheelId, WheelInfo> = {
 
 /** Double or nothing is offered on rents from this much up. */
 export const DUEL_MIN_RENT = 25;
-/** The bounty on the leader: its size, the first round it can be set, and how far ahead the leader must be. */
+/** The bounty on the leader: its size, what every round without a taker adds to it and up to where, the first round it can be set, and how far ahead the leader must be. */
 export const BOUNTY_AMOUNT = 100;
+export const BOUNTY_STEP = 50;
+export const BOUNTY_MAX = 400;
 export const BOUNTY_FROM_ROUND = 3;
 export const BOUNTY_LEAD = 0.15;
 

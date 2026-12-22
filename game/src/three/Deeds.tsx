@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { BufferGeometry, type CanvasTexture, ExtrudeGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion, Shape, ShapeGeometry, Vector3 } from 'three';
 import { onGameEvent, useGame } from '../store/gameStore';
-import { SEAT_ANGLE } from './CameraRig';
+import { camSeat, SEAT_ANGLE } from './CameraRig';
 import { stackSpot } from './Money';
 import { BOARD_SCALE, POSES, SURFACE_WORLD, TILE_D, TILE_W, toWorld } from './layout';
 import { ATLAS, cellOf } from './tileAtlas';
@@ -101,6 +101,13 @@ export function Deeds({ atlas }: { atlas: CanvasTexture }) {
       },
     };
   }, [atlas]);
+  // Their shaders are ready before the first card leaves the wheel.
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const view = useThree((s) => s.camera);
+  useEffect(() => {
+    gl.compileAsync(root, view, scene).catch(() => null);
+  }, [gl, root, view, scene]);
   useEffect(() => {
     const made = faces.current;
     return () => {
@@ -124,8 +131,9 @@ export function Deeds({ atlas }: { atlas: CanvasTexture }) {
         card.front.geometry = face;
         card.busy = true;
         const a = SEAT_ANGLE[player % 4];
+        const mine = player % 4 === camSeat.seat;
         // Two cards side by side over the owner's edge of the table, clear of the faces.
-        const nth = flights.current.filter((f) => f.kind === 'deal' && f.hold.distanceTo(hold(a, 0)) < 12).length;
+        const nth = flights.current.filter((f) => f.kind === 'deal' && f.hold.distanceTo(hold(a, 0, mine)) < 12).length;
         const side = deal ? (nth ? 1 : -1) * (W * HELD * 0.5 + 0.35) : 0;
         flights.current.push({
           card,
@@ -133,7 +141,7 @@ export function Deeds({ atlas }: { atlas: CanvasTexture }) {
           kind: deal ? 'deal' : 'buy',
           t: 0,
           from: deal ? new Vector3(0, SURFACE_WORLD + 1.6, 0) : squareOf(e.space),
-          hold: hold(a, side),
+          hold: hold(a, side, mine),
           to: deal ? squareOf(e.space) : stackSpot(player).add(new Vector3(0, 1.2, 0)),
           fromQ: deal ? new Quaternion().setFromAxisAngle(X, Math.PI / 2) : flatOn(e.space),
           toQ: deal ? flatOn(e.space) : new Quaternion().setFromAxisAngle(Y, a).multiply(new Quaternion().setFromAxisAngle(X, -Math.PI / 2)),
@@ -179,7 +187,8 @@ export function Deeds({ atlas }: { atlas: CanvasTexture }) {
   return <primitive object={root} />;
 }
 
-/** Where a card is held up for a player: over their edge of the table, `side` to one side. */
-function hold(angle: number, side: number): Vector3 {
-  return new Vector3(Math.sin(angle) * 25 + Math.cos(angle) * side, SURFACE_WORLD + 7.5, Math.cos(angle) * 25 - Math.sin(angle) * side);
+/** Where a card is held up for a player: over their edge of the table, `side` to one side. Your own hang further in, clear of the buttons. */
+function hold(angle: number, side: number, mine: boolean): Vector3 {
+  const r = mine ? 17.5 : 25;
+  return new Vector3(Math.sin(angle) * r + Math.cos(angle) * side, SURFACE_WORLD + (mine ? 8.5 : 7.5), Math.cos(angle) * r - Math.sin(angle) * side);
 }

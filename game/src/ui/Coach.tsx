@@ -26,7 +26,7 @@ const TIPS: Record<string, Tip> = {
   monopoly: { id: 'monopoly', title: 'A monopoly!', text: 'You own the whole set. Open Manage to set your price: higher prices earn more per visit, but too high and customers stay away.' },
   wheel: { id: 'wheel', title: 'The Market Wheel', text: 'It spins at the start of every round and changes one thing until the round ends. Tap the chip at the top to read it again.' },
   duel: { id: 'duel', title: 'Double or nothing', text: 'On a big rent you can pay, or roll the owner one die each: higher cancels it, lower doubles it. On average it costs the same.' },
-  bounty: { id: 'bounty', title: 'A price on the leader', text: 'Whoever is far ahead gets a bounty. The first rival to collect any rent from them wins it from the bank.' },
+  bounty: { id: 'bounty', title: 'A price on the leader', text: 'Whoever is far ahead gets a bounty. The first rival to collect any rent from them wins it from the bank, and it grows every round nobody does.' },
   finale: { id: 'finale', title: 'The last round', text: 'Every rent counts double now, so one landing can still turn the game. When the round ends, the highest net worth wins: cash, firms and plants together.' },
   court: { id: 'court', title: 'Antitrust court', text: 'Pay the fine to get out now, or try to roll doubles. Too much market power draws the regulator.' },
 };

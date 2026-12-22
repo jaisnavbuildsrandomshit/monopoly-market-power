@@ -139,7 +139,7 @@ function seatedPose(aspect: number, top: boolean) {
 }
 /** The chair of a wide screen: eye height and distance from the table's middle, pitch and lens. (Yaw is for visual checks.) */
 const SEATED = { fov: 58, pitch: 0.45, eyeY: 31, eyeZ: 47.5, yaw: 0 };
-if (typeof window !== 'undefined') (window as unknown as { __mpSeated?: typeof SEATED }).__mpSeated = SEATED;
+if (typeof window !== 'undefined') Object.assign(window, { __mpSeated: SEATED, __mpGaze: { gaze: gazeWorld, heads: headWorld } });
 
 const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
