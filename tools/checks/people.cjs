@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
     const log = [];
     p.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && log.push(m.text().slice(0, 700)));
     p.on('pageerror', (e) => log.push('PAGE ' + e.message.slice(0, 400)));
-    await p.goto('http://localhost:5173/people.html?' + a[i * 2 + 1]);
+    await p.goto('http://localhost:5173/people.html?' + a[i * 2 + 1], { waitUntil: 'commit', timeout: 120000 });
     await p.waitForFunction(() => document.body.dataset.done, null, { timeout: 150000 }).catch((e) => log.push('timeout'));
     console.log(a[i * 2], await p.evaluate(() => document.body.dataset.done), [...new Set(log)].slice(0, 6).join('\n'));
     const c = await p.$('#c');

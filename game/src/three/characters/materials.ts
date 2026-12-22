@@ -248,18 +248,27 @@ export interface SkinMaps {
 /** Strength of the ring light on skin, as a share of the portrait key. */
 const RING = 0.38;
 
-export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared, lite: boolean) {
-  const m = surface(lite, { map: maps.color, normalMap: maps.normal, roughnessMap: maps.rough, color: tint, roughness: 1, metalness: 0, vertexColors: true, envMapIntensity: 0.85, specularIntensity: 0.8, sheen: 0.22, sheenRoughness: 0.45, sheenColor: new Color('#ffb9a0') });
+export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared, lite: boolean, clipped = false) {
+  const m = surface(lite, { map: maps.color, normalMap: maps.normal, roughnessMap: maps.rough, color: tint, roughness: 1, metalness: 0, vertexColors: true, envMapIntensity: 0.85, specularIntensity: 0.58, sheen: 0.16, sheenRoughness: 0.45, sheenColor: new Color('#ffb9a0') });
   m.normalScale.set(0.9, 0.9);
   return patch(m, shared, {
-    key: 'skin',
+    key: clipped ? 'fade' : 'skin',
     cover: true,
     outline: true,
     // Blood shows in the creases: shade turns red before it turns dark.
     // Around the eyes and the bridge of the nose the shade is held back: there it only makes people look tired.
     color: /* glsl */ `#ifdef USE_COLOR
       float mpBeauty = 1.0 - smoothstep(0.55, 1.0, length((vBind - uHead.xyz - vec3(0.0, uHead2.x, uHead2.y)) / uHead2.z));
-      float mpShade = mix(max(vColor.r, 0.02), 1.0, 0.45 * mpBeauty);
+      // Follow the bind pose, so blush stays on the cheeks during head turns.
+      vec3 q = (vBind - uHead.xyz - vec3(0.0,uHead2.x,uHead2.y)) / max(uHead2.z, 0.01);
+      vec3 cheek = (vec3(abs(q.x),q.y,q.z) - vec3(0.67,-0.40,0.0)) * vec3(2.8,3.8,2.0);
+      float flush = exp(-dot(cheek,cheek));
+      ${clipped ? `// Filter stubble across the temples without softening the brow or eye.
+      float temple = smoothstep(0.34,0.90,q.z) * smoothstep(-0.08,0.52,q.y);
+      vec3 shortHair = texture2D(map, vMapUv, 2.3).rgb * diffuse;
+      diffuseColor.rgb = mix(diffuseColor.rgb,shortHair,0.91*temple);` : ''}
+      diffuseColor.rgb *= mix(vec3(1.0),vec3(1.07,0.77,0.76),flush);
+      float mpShade = mix(max(vColor.r, 0.02), 1.0, 0.34 * mpBeauty);
       diffuseColor.rgb *= pow(vec3(mpShade), vec3(0.62, 1.12, 1.28));
     #endif`,
     pars: 'vec3 mpSoftN;\nuniform vec3 uHead2;',
@@ -279,7 +288,7 @@ export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared, lite: 
 }
 
 export function eyeMaterial(map: Texture, shared: Shared, lite: boolean) {
-  const m = surface(lite, { map, vertexColors: true, roughness: 0.16, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.08, envMapIntensity: 0.14 });
+  const m = surface(lite, { map, vertexColors: true, roughness: 0.16, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.14, envMapIntensity: 0.14 });
   return patch(m, shared, {
     key: 'eye',
     cover: true,
@@ -289,23 +298,28 @@ export function eyeMaterial(map: Texture, shared: Shared, lite: boolean) {
     end: /* glsl */ `{
       vec3 r = reflect(-geometryViewDir, geometryNormal);
       float open = smoothstep(0.02, 0.25, mpAO);
-      float key = smoothstep(0.9530, 0.9610, dot(r, normalize(vec3(-0.40, 0.56, 0.72))));
-      float small = smoothstep(0.9870, 0.9910, dot(r, normalize(vec3(0.42, -0.36, 0.83))));
-      totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * (key * 1.9 + small * 0.7) * open;
+      float lid = smoothstep(0.08,0.62,geometryNormal.y);
+      reflectedLight.directDiffuse *= 1.0 - 0.42 * lid;
+      reflectedLight.indirectDiffuse *= 1.0 - 0.30 * lid;
+      float film = pow(1.0 - clamp(dot(geometryNormal, geometryViewDir),0.0,1.0), 3.0);
+      totalEmissiveRadiance += vec3(0.12,0.16,0.20) * film * open;
+      float key = smoothstep(0.957, 0.979, dot(r, normalize(vec3(-0.40, 0.56, 0.72))));
+      float small = smoothstep(0.988, 0.997, dot(r, normalize(vec3(0.42, -0.36, 0.83))));
+      totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * (key * 2.2 + small * 0.43) * open;
       float low = smoothstep(0.25, 0.75, dot(geometryNormal, normalize(vec3(0.12, -0.62, 0.77)))) * smoothstep(0.80, 0.93, geometryNormal.z);
-      totalEmissiveRadiance += diffuseColor.rgb * low * 0.22 * open;
+      totalEmissiveRadiance += diffuseColor.rgb * low * 0.34 * open;
     }`,
   });
 }
 
 export function hairMaterial(maps: { color: Texture; normal: Texture }, color: Color, shared: Shared, lite: boolean) {
   const m = surface(lite, { map: maps.color, normalMap: maps.normal, color, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.6 });
-  m.normalScale.set(0.7, 0.7);
+  m.normalScale.set(0.42, 0.42);
   const light = color.r * 0.3 + color.g * 0.6 + color.b * 0.1;
   return patch(m, shared, {
     key: 'hair',
     cover: true,
-    uniforms: { uGloss: { value: 0.85 + 0.15 * Math.min(1, light * 2.5) } },
+    uniforms: { uGloss: { value: 0.94 - 0.28 * Math.min(1, light * 2.5) } },
     pars: 'uniform float uGloss;\nvec3 mpT;\nfloat mpStrand;',
     color: '#ifdef USE_COLOR\nfloat sh = max(vColor.r, 0.02);\ndiffuseColor.rgb *= pow(vec3(sh), vec3(0.9, 1.08, 1.18));\n#endif',
     // The strand direction is baked into the locks as their bitangent.
@@ -323,8 +337,8 @@ export function hairMaterial(maps: { color: Texture; normal: Texture }, color: C
     }`,
     specular: /* glsl */ `{
       vec3 h = normalize(directLight.direction + geometryViewDir);
-      vec3 t1 = normalize(mpT + geometryNormal * (0.10 + mpStrand * 0.9));
-      vec3 t2 = normalize(mpT + geometryNormal * (-0.16 + mpStrand * 0.9));
+      vec3 t1 = normalize(mpT + geometryNormal * (0.10 + mpStrand * 0.56));
+      vec3 t2 = normalize(mpT + geometryNormal * (-0.16 + mpStrand * 0.56));
       float a = dot(t1, h), b = dot(t2, h);
       float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 110.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 28.0);
       float seen = smoothstep(-0.2, 0.55, dot(geometryNormal, directLight.direction));
@@ -365,7 +379,7 @@ const SEQUINS = /* glsl */ `{
   vec3 b = cross(normal, t);
   vec2 tilt = (r.xy - 0.5) * 0.95 + q * 0.55;
   normal = normalize(normal + (t * tilt.x + b * tilt.y) * mix(0.35, 1.0, near));
-  float gap = smoothstep(0.52, 0.44, length(q));
+  float gap = 1.0 - smoothstep(0.44, 0.52, length(q));
   diffuseColor.rgb *= mix(1.0, 0.28 + 0.72 * gap, near) * mix(0.75, 1.3, r.z);
 }`;
 
@@ -427,7 +441,7 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
     gem: { metalness: 0.15, roughness: 0.04, envMapIntensity: 2.8, clearcoat: 1, iridescence: 0.35, emissive: '#ffffff', emissiveIntensity: 0.0 },
     gloss: { roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.12 },
     pearl: { roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.1, iridescence: 0.55, iridescenceIOR: 1.45, sheen: 0.4, sheenColor: '#ffe3ef' },
-    teeth: { roughness: 0.2, clearcoat: 0.8, clearcoatRoughness: 0.08, envMapIntensity: 0.8 },
+    teeth: { roughness: 0.2, clearcoat: 0.8, clearcoatRoughness: 0.14, envMapIntensity: 0.8 },
     fuzz: { roughness: 0.62, side: DoubleSide },
   };
   const m = surface(lite, { vertexColors: true, ...P[kind] });

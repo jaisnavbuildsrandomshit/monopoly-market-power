@@ -166,8 +166,8 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
     lapel: { roughness: 0.32, anisotropy: 0.6, sheen: 0.4, sheenRoughness: 0.3 },
   },
   lou: {
-    main: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.82, sheen: 0.4, sheenRoughness: 0.5, stripes: { gap: 0.2, width: 0.016, strength: 0.55 } },
-    trousers: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.85, stripes: { gap: 0.2, width: 0.016, strength: 0.5 } },
+    main: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.82, sheen: 0.4, sheenRoughness: 0.5, stripes: { gap: 0.2, width: 0.009, strength: 0.28 } },
+    trousers: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.85, stripes: { gap: 0.2, width: 0.009, strength: 0.25 } },
     lapel: { weave: 'twill', repeat: 3, depth: 0.3, roughness: 0.75, sheen: 0.4 },
   },
   ida: {
@@ -212,7 +212,7 @@ function materialsFor(model: Model, look: Look, shared: Shared): Map<string, Mat
           const want = new Color(SKIN_TONES[look.skin]);
           tint.setRGB(want.r / own.r, want.g / own.g, want.b / own.b);
         }
-        m = skinMaterial(model.maps, tint, shared, lite);
+        m = skinMaterial(model.maps, tint, shared, lite, rig.id === 'jet');
         break;
       }
       case 'eye':

@@ -907,10 +907,12 @@ export class Actor {
     const breath = Math.sin(t * 1.6 + this.seat) * 0.5 + 0.5;
     this.keenNow += (this.keen - this.keenNow) * (1 - Math.exp(-dt * 3.2));
     const lean = this.member.lean + (0.5 - this.fortune) * 0.25 + this.keenNow * 0.17 * still;
-    const sway = Math.sin(t * 0.37 + this.seat * 2) * 0.03;
+    // Shift between elbows, with a short hold at either end. Yield to authored gestures.
+    const shift = still * Math.tanh(2.1 * Math.sin(t * 0.54 + this.seat * 2.2)) * 0.034;
+    const sway = Math.sin(t * 0.37 + this.seat * 2) * 0.021 + shift;
     // Positive x tips the body back: a forward lean is negative.
     b.spine.rotation.set(-lean * 0.4, sway, sway * 0.5);
-    b.chest.rotation.set(-lean * 0.6 + breath * 0.025, sway * 0.6, 0);
+    b.chest.rotation.set(-lean * 0.6 + breath * 0.025, sway * 0.6, -shift * 0.72);
     rig.pose.breath = breath;
     b.hips.position.copy(rig.hips).add(sit.hips);
     b.chest.rotation.x += sit.chest.x * still;
@@ -1005,17 +1007,17 @@ export class Actor {
     } else {
       // Target in the chest's frame.
       b.neck.parent!.updateWorldMatrix(true, false);
-      const local = b.neck.parent!.worldToLocal(p.clone());
+      const local = b.neck.parent!.worldToLocal(this.v1.copy(p));
       local.sub(b.neck.position);
       yaw = Math.atan2(-local.x, -local.z);
       pitch = Math.atan2(local.y - 8, Math.hypot(local.x, local.z));
     }
     yaw = MathUtils.clamp(yaw, -1.35, 1.35);
     pitch = MathUtils.clamp(pitch, -0.75, 0.6);
-    const k = 1 - Math.exp(-dt * 6);
+    const k = 1 - Math.exp(-dt * 5.2);
     this.lookYaw += (yaw - this.lookYaw) * k;
     this.lookPitch += (pitch - this.lookPitch) * k;
-    const ke = 1 - Math.exp(-dt * 20);
+    const ke = 1 - Math.exp(-dt * 29);
     this.eyeYaw += (MathUtils.clamp(yaw - this.lookYaw, -0.4, 0.4) + this.sacc.x - this.eyeYaw) * ke;
     this.eyePitch += (MathUtils.clamp(pitch - this.lookPitch, -0.3, 0.3) + this.sacc.y - this.eyePitch) * ke;
     b.neck.rotation.set(this.lookPitch * 0.35, this.lookYaw * 0.4, 0, 'YXZ');
@@ -1121,9 +1123,10 @@ export class Actor {
     const wink = c?.wink ? sampleN(c.wink, ct) * w : 0;
     F.blinkL = Math.min(1, Math.max(shut, blink) + down * (1 - shut));
     F.blinkR = Math.min(1, Math.max(shut, blink, wink) + down * (1 - shut));
-    F.wide = Math.max(0, -f.lid) / 0.7;
+    const emphasis = talk * (0.5 + 0.5 * Math.sin(8 * t + this.seat));
+    F.wide = Math.min(1, Math.max(0, -f.lid) / 0.7 + (0.095 * still + emphasis * 0.24) * (1 - F.blinkL));
     const lift = c?.brow ? sampleN(c.brow, ct) * w * 0.9 : 0;
-    F.browUpR = MathUtils.clamp(f.browY + f.browAsym * 0.6 + lift, 0, 1.25);
+    F.browUpR = MathUtils.clamp(f.browY + f.browAsym * 0.6 + lift + emphasis * 0.36, 0, 1.25);
     F.browUpL = MathUtils.clamp(f.browY - f.browAsym * 0.2, 0, 1.25);
     F.browDown = MathUtils.clamp(Math.max(0, -f.browY) + Math.max(0, f.browTilt) * 0.75, 0, 1.2);
     F.browSad = MathUtils.clamp(-f.browTilt, 0, 1.1);
@@ -1131,7 +1134,7 @@ export class Actor {
     const sly = MathUtils.clamp(f.browAsym, 0, 1) * joy;
     const open = Math.min(1.1, f.mouthOpen * 0.95 + talk * 0.42);
     F.smile = joy * (1 - sly * 0.6) * (1 - open * 0.25) + Math.max(0, f.mouthW - 1) * 0.5;
-    F.smirk = sly * 0.9;
+    F.smirk = sly * 0.9 + 0.14 * still * (1 - open) * Math.max(0, 1 + Math.min(0, f.smile) * 3);
     F.frown = MathUtils.clamp(-f.smile, 0, 1);
     F.grin = f.teeth * (joy > 0 ? 0.95 : 0.75) * (1 - open * 0.25);
     // Vowels: the lips round now and then while talking.
