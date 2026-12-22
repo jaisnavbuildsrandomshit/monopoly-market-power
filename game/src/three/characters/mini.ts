@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, Vector3, Vector4 } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, Color, MeshStandardMaterial, type Object3D, type SkinnedMesh, Vector3, Vector4 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { finishMaterials } from '../skins';
@@ -6,7 +7,7 @@ import { registerMini } from '../tokenModels';
 import { CAST } from './cast';
 import { dress } from './dress';
 import { buildChair } from './furniture';
-import { attachBody, buildControl, loadModel, readyModel } from './model';
+import { attachBody, buildControl, loadModel, readyModel, RIGS } from './model';
 import { Actor } from './motion';
 
 // The player's character as a board piece: a small figure in their own armchair, wearing whatever they
@@ -83,17 +84,45 @@ function buildMini(token: TokenKind, color: string, look: Look): Object3D | null
   worn.update(0.03, 0);
   const { body, shared, groups } = rig.model!;
   const statue = look.finish === 'classic' ? null : (finishMaterials(look.finish, color).body as MeshStandardMaterial);
+  // A painted game piece is only a few pixels across. Bake its chosen colours
+  // into the frozen pose so all the skinned sections share a single draw.
+  const parts: BufferGeometry[] = [];
+  const colour = new Color();
   for (const s of [...groups.head, ...groups.body, ...groups.arm] as SkinnedMesh[]) {
     if (!s.visible) continue;
     s.skeleton.update();
-    const m = new Mesh(freeze(s), statue ?? s.material);
-    m.castShadow = s.castShadow;
-    m.receiveShadow = true;
-    rig.root.add(m);
+    const part = freeze(s);
+    const mat = s.material as MeshStandardMaterial;
+    const tint = mat.color.clone();
+    if (mat.name === 'skin') tint.multiply(new Color(RIGS[token].skin));
+    if (mat.name === 'eye') tint.set('#372333');
+    const count = part.attributes.position.count;
+    const colors = new Float32Array(count * 3);
+    const paint = part.attributes.color;
+    for (let i = 0; i < count; i++) {
+      colour.copy(tint);
+      if (paint && mat.vertexColors) {
+        colour.r *= paint.getX(i);
+        colour.g *= paint.getY(i);
+        colour.b *= paint.getZ(i);
+      }
+      colour.toArray(colors, i * 3);
+    }
+    part.setAttribute('color', new BufferAttribute(colors, 3));
+    part.deleteAttribute('uv');
+    part.deleteAttribute('tangent');
+    parts.push(part);
+  }
+  if (parts.length) {
+    const model = new Mesh(mergeGeometries(parts), statue ?? new MeshStandardMaterial({
+      vertexColors: true, roughness: 0.43, metalness: 0.08,
+    }));
+    model.castShadow = model.receiveShadow = true;
+    rig.root.add(model);
   }
   body.removeFromParent();
   shared.uUnpack.value.set(0, 0, 0, 1);
-  rig.root.add(buildChair(color));
+  rig.root.add(buildChair(color, true));
   // Seated height, chair included, comes to about the height of the other pieces.
   rig.root.scale.setScalar(HEIGHT / 68);
   rig.root.rotation.y = Math.PI;

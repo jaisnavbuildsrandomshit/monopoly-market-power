@@ -76,9 +76,20 @@ export function addProps(rig: Rig, id: CharId) {
 // The chair and the table props for each character.
 // ---------------------------------------------------------------------------
 
-export function buildChair(accent: string): Object3D {
+export function buildChair(accent: string, compact = false): Object3D {
   const b = new Builder();
   const root = b.bone('root', null);
+  if (compact) {
+    const enamel = new MeshStandardMaterial({ vertexColors: true, roughness: 0.37 });
+    b.add(root, new RoundedBoxGeometry(28, 8, 23, 1, 2), enamel, { p: [0, 19, 0], c: '#551a26' });
+    b.add(root, new RoundedBoxGeometry(28, 32, 5, 1, 2), enamel, { p: [0, 38, 11.5], r: [-0.12,0,0], c: accent });
+    for (const side of [-1, 1]) {
+      b.add(root, new RoundedBoxGeometry(5, 8, 22, 1, 2), enamel, { p: [side * 13, 25, 0], c: '#551a26' });
+      b.add(root, cyl(2, 1.5, 17, 6), enamel, { p: [side * 10, 8.5, -9], c: '#af803c' });
+    }
+    b.build();
+    return root;
+  }
   const leather = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.47, clearcoat: 0.32, clearcoatRoughness: 0.3, sheen: 0.4, sheenColor: new Color('#a05040') });
   const brass = new MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.3 });
   const wood = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.35, clearcoat: 0.8 });

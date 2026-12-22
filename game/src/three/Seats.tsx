@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { PlaneGeometry, LatheGeometry, MeshPhysicalMaterial, TorusGeometry, Vector2 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { type BufferGeometry, BoxGeometry, SphereGeometry, CircleGeometry, PlaneGeometry, LatheGeometry, MeshPhysicalMaterial, TorusGeometry, Vector2 } from 'three';
 import { PERSONALITIES } from '../engine/ai';
 import type { Player } from '../engine/types';
 import { useGame } from '../store/gameStore';
@@ -88,44 +89,43 @@ function useCupKit() {
     // A liquid is smooth: a small, sharp sun glint over dark coffee, not a broad sheen.
     const coffee = new MeshPhysicalMaterial({ map: crema, roughness: 0.1, envMapIntensity: 0.55 });
     const handle = new TorusGeometry(0.42, 0.1, 8, 20, Math.PI * 1.25);
-    return { porcelain, gold, coffee, cup: lathe(CUP_PROFILE), saucer: lathe(SAUCER_PROFILE), handle };
+    return {
+      porcelain, gold, coffee,
+      china: mergeGeometries([
+        lathe(CUP_PROFILE).translate(0,0.17,0), lathe(SAUCER_PROFILE),
+        handle.rotateZ(-Math.PI * 0.62).translate(1.22,1.39,0),
+      ]),
+      trim: mergeGeometries([
+        new TorusGeometry(2.33,0.018,6,48).rotateX(-Math.PI/2).translate(0,0.36,0),
+        new TorusGeometry(1.28,0.022,6,40).rotateX(-Math.PI/2).translate(0,2.17,0),
+      ]),
+      spoon: mergeGeometries([
+        new SphereGeometry(1,12,8).scale(0.18,0.05,0.26).translate(0,0,0.35),
+        new BoxGeometry(0.07,0.025,1).rotateX(0.08).translate(0,0.02,-0.25),
+      ]).rotateY(0.35).translate(0,0.3,1.5),
+      sugar: new BoxGeometry(0.32,0.28,0.32).rotateY(0.5).translate(-1.35,0.42,0.9),
+      liquid: new CircleGeometry(1.15,32).rotateX(-Math.PI/2).translate(0,1.79,0),
+    };
   }, []);
 }
 
-function Cup({ kit, turn }: { kit: ReturnType<typeof useCupKit>; turn: number }) {
-  return (
-    <group position={[CUP_AT[0], TABLE_TOP, CUP_AT[1]]} rotation-y={turn} scale={CUP_SIZE}>
-      <mesh geometry={kit.saucer} material={kit.porcelain} castShadow receiveShadow />
-      <mesh position-y={0.36} rotation-x={-Math.PI / 2} material={kit.gold}>
-        <torusGeometry args={[2.33, 0.018, 6, 96]} />
-      </mesh>
-      {/* A teaspoon and a sugar cube on the saucer. */}
-      <group position={[0, 0.3, 1.5]} rotation-y={0.35}>
-        <mesh position={[0, 0, 0.35]} scale={[0.18, 0.05, 0.26]} castShadow>
-          <sphereGeometry args={[1, 24, 12]} />
-          <meshStandardMaterial color="#d7dbe0" metalness={1} roughness={0.22} />
-        </mesh>
-        <mesh position={[0, 0.02, -0.25]} rotation-x={0.08} castShadow>
-          <boxGeometry args={[0.07, 0.025, 1.0]} />
-          <meshStandardMaterial color="#d7dbe0" metalness={1} roughness={0.22} />
-        </mesh>
-      </group>
-      <mesh position={[-1.35, 0.42, 0.9]} rotation-y={0.5} castShadow>
-        <boxGeometry args={[0.32, 0.28, 0.32]} />
-        <meshStandardMaterial color="#bab3a5" roughness={0.95} />
-      </mesh>
-      <group position-y={0.17}>
-        <mesh geometry={kit.cup} material={kit.porcelain} castShadow receiveShadow />
-        <mesh position-y={2.0} rotation-x={-Math.PI / 2} material={kit.gold}>
-          <torusGeometry args={[1.28, 0.022, 6, 96]} />
-        </mesh>
-        <mesh geometry={kit.handle} material={kit.porcelain} position={[1.22, 1.22, 0]} rotation-z={-Math.PI * 0.62} castShadow />
-        <mesh position-y={1.62} rotation-x={-Math.PI / 2} material={kit.coffee}>
-          <circleGeometry args={[1.15, 48]} />
-        </mesh>
-      </group>
-    </group>
-  );
+// Static settings share a draw per surface, regardless of the number of guests.
+function Cups({count}: {count: number}) {
+  const kit = useCupKit();
+  const geo = useMemo(() => {
+    const repeat = (part: BufferGeometry) => mergeGeometries(Array.from({length:count}, (_, id) =>
+      part.clone().scale(CUP_SIZE,CUP_SIZE,CUP_SIZE).rotateY(0.4+id*1.3)
+        .translate(CUP_AT[0],TABLE_TOP,CUP_AT[1]).rotateY(SEAT_ANGLE[id%4])));
+    return {china:repeat(kit.china), trim:repeat(kit.trim), spoon:repeat(kit.spoon),
+      sugar:repeat(kit.sugar), liquid:repeat(kit.liquid)};
+  }, [kit,count]);
+  return <>
+    <mesh geometry={geo.china} material={kit.porcelain} castShadow receiveShadow />
+    <mesh geometry={geo.trim} material={kit.gold} />
+    <mesh geometry={geo.spoon}><meshStandardMaterial color="#d7dbe0" metalness={1} roughness={0.22} /></mesh>
+    <mesh geometry={geo.sugar}><meshStandardMaterial color="#bab3a5" roughness={0.95} /></mesh>
+    <mesh geometry={geo.liquid} material={kit.coffee} />
+  </>;
 }
 
 function PlaceCard({ p, ready }: { p: Player; ready: boolean }) {
@@ -180,14 +180,13 @@ function PlaceCard({ p, ready }: { p: Player; ready: boolean }) {
 export function Seats() {
   const players = useGame((s) => s.game?.players);
   const ready = useFontsReady();
-  const kit = useCupKit();
   if (!players) return null;
   return (
     <>
+      <Cups count={players.length} />
       {players.map((p) => (
         <group key={p.id} rotation-y={SEAT_ANGLE[p.id % 4]}>
           <PlaceCard p={p} ready={ready} />
-          <Cup kit={kit} turn={0.4 + p.id * 1.3} />
         </group>
       ))}
     </>

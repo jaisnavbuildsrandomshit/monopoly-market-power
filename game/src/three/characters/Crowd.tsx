@@ -44,7 +44,7 @@ const REGULARS: Guest[] = [
 ];
 /** Bar stools in the order they fill up, nearest the middle first. */
 const STOOLS = ['stool_bar_1', 'stool_bar_4', 'stool_bar_0', 'stool_bar_5'];
-const REGULAR_COUNT: Record<string, number> = { low: 0, medium: 1, high: 0, ultra: REGULARS.length, insane: REGULARS.length };
+const REGULAR_COUNT: Record<string, number> = { low: 0, medium: 0, high: 0, ultra: REGULARS.length, insane: REGULARS.length };
 
 const SPOTS = new Map((spots as { name: string; kind: string; pos: number[]; ry: number }[]).map((s) => [s.name, s]));
 
@@ -78,7 +78,7 @@ export function Crowd() {
   const guests = useMemo<Guest[]>(() => {
     if (quality === 'low') return [];
     const busy = new Set(playing.split(','));
-    const bench = (Object.keys(CAST) as TokenKind[]).filter((t) => !busy.has(t)).slice(0, STOOLS.length);
+    const bench = (Object.keys(CAST) as TokenKind[]).filter((t) => !busy.has(t)).slice(0, quality === 'medium' || quality === 'high' ? 1 : STOOLS.length);
     return [...bench.map((token, i): Guest => ({ token, look: DEFAULT_LOOK, spot: STOOLS[i], watching: true, color: '#d4ab55' })), ...REGULARS.slice(0, REGULAR_COUNT[quality] ?? 0)].filter((g) => SPOTS.has(g.spot));
   }, [quality, playing]);
 

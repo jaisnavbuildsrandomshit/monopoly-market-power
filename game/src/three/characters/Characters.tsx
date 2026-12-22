@@ -163,7 +163,8 @@ export function Characters() {
   }, [game?.players.map((p) => `${p.id}${p.token}${p.color}${JSON.stringify(p.look ?? 0)}`).join(','), screen, !!game]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const detail: Detail = useGame((s) => s.settings.quality === 'low' || s.settings.quality === 'medium') ? 'lite' : 'full';
-  const key = `${detail}|${seats.map((s) => `${s.seat}:${s.token}:${s.color}:${JSON.stringify(s.look)}`).join('|')}`;
+  const compact = useGame(s => s.settings.quality === 'low');
+  const key = `${compact}|${detail}|${seats.map((s) => `${s.seat}:${s.token}:${s.color}:${JSON.stringify(s.look)}`).join('|')}`;
   const runtime = useMemo(() => {
     const list: SeatRuntime[] = [];
     for (let seat = 0; seat < 4; seat++) {
@@ -179,6 +180,7 @@ export function Characters() {
       body.add(buildChair(info?.color ?? '#6b5a4a'));
       const hatch = makeHatch();
       hatch.root.position.set(0, FLOOR_Y + 0.05, SEAT_Z);
+      hatch.root.visible = false;
       group.add(hatch.root);
       const cage = makeCage();
       cage.position.set(0, 200, SEAT_Z + 1);
@@ -192,9 +194,11 @@ export function Characters() {
         body.add(rig.root);
         actor = new Actor(rig, CAST[info.token], seat);
         worn = dress(rig, info.token, info.look, info.color);
-        const prop = buildPlaceProp(info.token);
-        prop.position.set(PROP_AT[0], TABLE_TOP, PROP_AT[1]);
-        group.add(prop);
+        if (!compact) {
+          const prop = buildPlaceProp(info.token);
+          prop.position.set(PROP_AT[0], TABLE_TOP, PROP_AT[1]);
+          group.add(prop);
+        }
       }
       const turned = (x: number, y: number, z: number) => new Vector3(x, y, z).applyAxisAngle(UP, SEAT_ANGLE[seat]);
       list.push({ actor, worn, group, lens, lensWorld: new Matrix4(), head: turned(0, 22, 39), pivot: turned(0, 0, HANDS_AT), body, hatch, cage, cageY: 200, drop: { t: 0, phase: info?.player?.bankrupt ? 'done' : 'none' }, fade: 1, born: -1 });
@@ -471,14 +475,17 @@ export function Characters() {
     if (faceKey !== lastFaceoff.current) {
       lastFaceoff.current = faceKey;
       if (facing) {
+        const proposer = g!.players[facing.who];
+        const wary = facing.about === 'offer' && proposer.bot && g!.dynamic &&
+          Number(proposer.memory[`snub:${facing.to}`]) >= g!.round;
         const a = actorOf(facing.who);
         if (a) {
           if (facing.to === viewerSeat) a.actorLook.copy(camera.position);
           else headOf(facing.to, a.actorLook);
-          a.feel(({ offer: 'charm', owed: 'stern' } as const)[facing.about], 20);
+          a.feel(wary ? 'glare' : ({ offer: 'charm', owed: 'stern' } as const)[facing.about], 20);
           a.react(facing.about);
         }
-        speak(facing.who, facing.about);
+        speak(facing.who, wary ? 'snub' : facing.about);
       }
     }
 
@@ -545,6 +552,7 @@ export function Characters() {
 
       // Trapdoor: the floor opens, chair and character drop, the empty chair rises back up, spinning.
       const d = r.drop;
+      r.hatch.root.visible = d.phase === 'falling' || d.phase === 'rising';
       if (d.phase !== 'none') {
         d.t += dt;
         if (d.phase === 'falling') {
