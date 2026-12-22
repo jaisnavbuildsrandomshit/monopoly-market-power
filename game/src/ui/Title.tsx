@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PERSONALITIES } from '../engine/ai';
+import { PERKS } from '../engine/perks';
 import type { PersonalityId, SeatConfig, TokenKind } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { loadGame } from '../store/persist';
@@ -7,6 +8,11 @@ import { TOKEN_KINDS, TOKEN_LABEL } from '../three/tokenModels';
 import { CAST } from '../three/characters/cast';
 import { IconBook, IconHelp, TokenIcon } from './icons';
 import { sfx } from '../audio/sfx';
+import { openWardrobe } from '../cosmetics/nav';
+import { useProfile } from '../cosmetics/profile';
+import { nearestFreeToken } from '../cosmetics/lobby';
+import { botLook } from '../cosmetics/profile';
+import { quickGameSeats, type DressedSeat } from '../cosmetics/seats';
 
 export const PLAYER_COLORS = ['#ff6b57', '#4cc3ff', '#f5c542', '#4be3a5', '#b18cff', '#ff7ab6'];
 const BOT_IDS = Object.keys(PERSONALITIES) as PersonalityId[];
@@ -17,6 +23,7 @@ export function Title() {
   const settings = useGame((s) => s.settings);
   const continueSaved = useGame((s) => s.continueSaved);
   const openPanel = useGame((s) => s.openPanel);
+  const favourite = useProfile((s) => s.favourite);
   const saved = useMemo(() => loadGame(), []);
   const canContinue = !!saved && saved.phase !== 'gameOver';
   return (
@@ -30,11 +37,15 @@ export function Title() {
             onClick={() => {
               sfx.unlock();
               sfx.play('fanfare');
+              const me = useProfile.getState();
+              const seed = Math.floor(Math.random() * 2 ** 31);
               newGame({
-                seats: DEFAULT_SEATS.map(({ name, color, token, bot }) => ({ name, color, token, bot })),
+                seats: quickGameSeats({ name: me.name, token: me.favourite, look: me.looks[me.favourite] }, PLAYER_COLORS, seed),
+                seed,
                 maxRounds: 12,
                 tips: settings.tips,
                 simple: true,
+                perks: true,
               });
             }}
           >
@@ -70,6 +81,16 @@ export function Title() {
               Continue round {saved!.round}
             </button>
           ) : null}
+          <button
+            className="btn big"
+            onClick={() => {
+              sfx.unlock();
+              sfx.play('click');
+              openWardrobe('title');
+            }}
+          >
+            Wardrobe
+          </button>
           <button className="btn ghost" onClick={() => openPanel('help')}>
             <IconHelp /> How to play
           </button>
@@ -77,7 +98,7 @@ export function Title() {
             <IconBook /> Econ codex
           </button>
         </div>
-        <p className="quick-note">Quick game: you play {CAST.rocket.name} against {CAST.diamond.name}, {CAST.bars.name} and {CAST.piggy.name}. Twelve rounds, simple rules, tips on.</p>
+        <p className="quick-note">Quick game: you play {CAST[favourite].name} against three rivals. Twelve rounds, simple rules, tips on.</p>
         <p className="fineprint">An original game. Every model, texture and sound is generated in code.</p>
       </div>
     </main>
@@ -95,6 +116,21 @@ const DEFAULT_SEATS: Seat[] = [
   { key: 4, name: 'Penny', color: PLAYER_COLORS[3], token: 'piggy', bot: 'penny' },
 ];
 
+/** The setup form survives a trip to the dressing room. */
+let draft: { seats: Seat[]; length: number; simple: boolean; perks: boolean } | null = null;
+
+/** The usual four seats, with the player's favourite character and name in the first. */
+function startingSeats(): Seat[] {
+  const me = useProfile.getState();
+  const taken: TokenKind[] = [me.favourite];
+  return DEFAULT_SEATS.map((s, k) => {
+    if (k === 0) return { ...s, name: me.name, token: me.favourite };
+    const token = nearestFreeToken(s.token, taken);
+    taken.push(token);
+    return { ...s, token };
+  });
+}
+
 const LENGTHS: { label: string; rounds: number | null; note: string }[] = [
   { label: 'Short', rounds: 15, note: 'About 20 minutes' },
   { label: 'Standard', rounds: 25, note: 'About 35 minutes' },
@@ -107,9 +143,13 @@ export function Setup() {
   const goto = useGame((s) => s.goto);
   const settings = useGame((s) => s.settings);
   const updateSettings = useGame((s) => s.updateSettings);
-  const [seats, setSeats] = useState<Seat[]>(DEFAULT_SEATS);
-  const [length, setLength] = useState(1);
-  const [simple, setSimple] = useState(true);
+  const [seats, setSeats] = useState<Seat[]>(() => draft?.seats ?? startingSeats());
+  const [length, setLength] = useState(draft?.length ?? 1);
+  const [simple, setSimple] = useState(draft?.simple ?? true);
+  const [perks, setPerks] = useState(draft?.perks ?? true);
+  useEffect(() => {
+    draft = { seats, length, simple, perks };
+  }, [seats, length, simple, perks]);
   const nextKey = useMemo(() => ({ n: 10 }), []);
 
   const update = (key: number, patch: Partial<Seat>) => setSeats((all) => all.map((s) => (s.key === key ? { ...s, ...patch } : s)));
@@ -125,11 +165,16 @@ export function Setup() {
   const start = () => {
     sfx.unlock();
     sfx.play('fanfare');
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    const looks = useProfile.getState().looks;
+    draft = null;
     newGame({
-      seats: seats.map(({ name, color, token, bot }, k) => ({ name: name.trim() || `Player ${k + 1}`, color, token, bot })),
+      seats: seats.map(({ name, color, token, bot }, k): DressedSeat => ({ name: name.trim() || `Player ${k + 1}`, color, token, bot, look: bot ? botLook(token, seed + k * 7919) : looks[token] })),
+      seed,
       maxRounds: LENGTHS[length].rounds,
       tips: settings.tips,
       simple,
+      perks,
     });
   };
 
@@ -177,9 +222,15 @@ export function Setup() {
                 ) : null}
               </div>
               <p className="seat-blurb seat-cast">
-                Plays as <strong>{CAST[seat.token].name}</strong>, {CAST[seat.token].title}.
+                Plays as <strong>{CAST[seat.token].name}</strong>, {CAST[seat.token].title}.{perks ? ` ${PERKS[seat.token].name}: ${PERKS[seat.token].text.charAt(0).toLowerCase()}${PERKS[seat.token].text.slice(1)}` : ''}
               </p>
-              {seat.bot ? <p className="seat-blurb">{PERSONALITIES[seat.bot].blurb}</p> : null}
+              {seat.bot ? <p className="seat-blurb">{PERSONALITIES[seat.bot].blurb}</p> : (
+                <p className="seat-blurb">
+                  <button className="btn small" onClick={() => openWardrobe('setup', seat.token)}>
+                    Dress up
+                  </button>
+                </p>
+              )}
               <div className="seat-row pickers">
                 <div className="picker" role="radiogroup" aria-label="Token">
                   {TOKEN_KINDS.map((t: TokenKind) => (
@@ -234,6 +285,10 @@ export function Setup() {
           <label className="toggle">
             <input id="setup-simple" type="checkbox" checked={simple} onChange={(e) => setSimple(e.target.checked)} />
             <span>Simple rules (no regulator, no cartels). Turn off for the full economics game.</span>
+          </label>
+          <label className="toggle">
+            <input id="setup-perks" type="checkbox" checked={perks} onChange={(e) => setPerks(e.target.checked)} />
+            <span>Character perks. Each high roller has one economic edge.</span>
           </label>
           <label className="toggle">
             <input id="setup-tips" type="checkbox" checked={settings.tips} onChange={(e) => updateSettings({ tips: e.target.checked })} />

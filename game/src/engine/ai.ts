@@ -5,6 +5,7 @@ import {
   canSell,
   ownersOf,
   ownsGroup,
+  plantCostFor,
   repayCost,
   structureOf,
   strategyOf,
@@ -99,12 +100,26 @@ export function botAction(s: GameState, player: number): Action | null {
         if (me.legal > 0) return { type: 'USE_LEGAL' };
         if (s.round <= 12 && me.cash >= personalityOf(me).reserve + BAIL) return { type: 'PAY_BAIL' };
       }
-      return manage(s, me, false) ?? { type: 'ROLL' };
+      return manage(s, me, false) ?? sideBetFor(s, me) ?? { type: 'ROLL' };
     case 'postRoll':
       return manage(s, me, true) ?? { type: 'END_TURN' };
     default:
       return null;
   }
+}
+
+/**
+ * Rex and Otto sometimes take a small side bet when comfortable, about one roll in five.
+ * Rex chases rents and big swings; Otto buys on impulse and is erratic. The other three
+ * (Ada, Penny, Vera) know the house always wins and never bet. Deterministic from the state.
+ */
+function sideBetFor(s: GameState, me: Player): Action | null {
+  if (me.bot !== 'rex' && me.bot !== 'otto') return null;
+  if (s.sideBet || me.inCourt || me.cash < personalityOf(me).reserve + 500) return null;
+  if (coin(s.turn, me.id, s.doublesInRow, 77) >= 0.2) return null;
+  const pick = coin(s.turn, me.id, s.doublesInRow, 78);
+  const bet = pick < 0.4 ? 'under' : pick < 0.8 ? 'over' : 'seven';
+  return { type: 'SIDE_BET', bet, stake: 20 };
 }
 
 function wantsToBuy(s: GameState, me: Player, i: number): boolean {
@@ -178,8 +193,9 @@ function manage(s: GameState, me: Player, afterRoll: boolean): Action | null {
     if (!ownsGroup(s, me.id, g)) continue;
     for (const m of GROUPS[g].members) {
       if (canBuild(s, me.id, m)) continue;
-      if (me.cash - GROUPS[g].plantCost < pers.reserve + pers.buildCushion) continue;
-      options.push({ space: m, score: (SPACES[m].rent ?? 0) / GROUPS[g].plantCost - s.props[m].level * 0.01 });
+      const cost = plantCostFor(s, me.id, g);
+      if (me.cash - cost < pers.reserve + pers.buildCushion) continue;
+      options.push({ space: m, score: (SPACES[m].rent ?? 0) / cost - s.props[m].level * 0.01 });
     }
   }
   if (options.length) {

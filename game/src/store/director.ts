@@ -50,6 +50,7 @@ export function eventDuration(e: GameEvent, speed: number): number {
       d = 1.8;
       break;
     case 'park':
+    case 'sidebet':
       d = 1.0;
       break;
     case 'trade':

@@ -1,0 +1,432 @@
+"""Builds the six characters for the game.
+
+    python export.py [names…] [--repaint] [--draft] [--no-join]
+
+Writes raw .glb geometry and .png textures to the work folder (pack.mjs compresses them into
+game/src/assets/characters) and merges each character's rig measurements into rigs.json there.
+"""
+import json
+import os
+import sys
+import time
+
+import bpy
+import numpy as np
+
+import blend as B
+import cast as C
+import face as F
+import gltf as GL
+import hair as HR
+import outfits as OF
+import rigged as G
+import skin as K
+from cloth import Cloth, soft
+from parts import Part
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GAME = os.path.join(HERE, '..', '..', 'game', 'src', 'assets', 'characters')
+WORK = os.path.join(K.CACHE, 'export')
+TOKEN = dict(vivienne='diamond', jet='rocket', lou='bars', ida='gear', agatha='piggy', percival='crown')
+
+# Materials that never change colour are merged: their colour goes into the vertices.
+MERGED = {
+    'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#c80f30'), 'emerald': ('gem', '#0fa066'), 'amethyst': ('gem', '#8a48cc'),
+    'shoe': ('gloss', '#0d0a0a'), 'sole': ('gloss', '#1a1512'), 'button': ('gloss', '#17120f'), 'enamel': ('gloss', '#0c0d12'), 'pencil': ('gloss', '#e0a020'), 'lens': ('gloss', '#2f6a58'),
+    'teeth': ('teeth', '#f3ecdf'), 'gum': ('teeth', '#a84a50'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'),
+}
+HARD = {'gold': 0.75, 'brass': 0.75, 'trim': 0.9, 'shoe': 0.9, 'sole': 0.7, 'button': 0.7, 'enamel': 0.7, 'pencil': 0.8, 'lens': 0.6}
+
+
+def lin(h):
+    h = h.lstrip('#')
+    c = np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+# ---------------------------------------------------------------------------
+# Finer skin.
+# ---------------------------------------------------------------------------
+
+def refine(p, names):
+    """One round of Catmull–Clark on a skin part; texture coordinates split exactly along the old faces."""
+    c = Cloth(p.v, p.f, p.v, p.w, names)
+    grabbed = {}
+    c._map = lambda M, f: grabbed.update(M=M, f=f)
+    c._sub()
+    M = grabbed['M']
+    fu, edges, out, uv = p.fuv, {}, [], [*p.uv]
+    for f in fu:
+        m = len(f)
+        mid = []
+        for j in range(m):
+            k = tuple(sorted((f[j], f[(j + 1) % m])))
+            if k not in edges:
+                edges[k] = len(uv)
+                uv.append((p.uv[k[0]] + p.uv[k[1]]) / 2)
+            mid.append(edges[k])
+        ctr = len(uv)
+        uv.append(p.uv[list(f)].mean(0))
+        for j in range(m):
+            out.append((f[j], mid[j], ctr, mid[(j - 1) % m]))
+    return Part(p.name, M @ p.v, grabbed['f'], p.mat, np.array(uv), out, w=M @ p.w, morphs={k: M @ d for k, d in p.morphs.items()})
+
+
+# ---------------------------------------------------------------------------
+# Loose hair rides on springs; long hair also rests on the shoulders.
+# ---------------------------------------------------------------------------
+
+def hair_rig(name, body, parts, names):
+    hd = HR.Head(body, np.random.default_rng(1))
+    c, R = np.asarray(hd.c, float), float(hd.r)
+    S = body.springs
+    names = list(names)
+
+    def spring(key, pivot, tip, stiff, damp, gain, limit, parent='head'):
+        S[key] = dict(parent=parent, points=[c + R * np.array(pivot), c + R * np.array(tip)], stiff=stiff, damp=damp, gain=gain, limit=limit)
+        names.append(key)
+
+    if name == 'vivienne':
+        spring('hair_l', (-0.95, -0.1, 0.1), (-1.0, -2.4, 0), 62, 6.5, 1.5, 0.30)
+        spring('hair_r', (0.95, -0.1, 0.1), (1.0, -2.4, 0), 58, 6.5, 1.5, 0.30)
+        spring('hair_b', (0, -0.1, 0.95), (0, -2.4, 1.1), 50, 6, 1.4, 0.26)
+    elif name == 'ida':
+        spring('hair_l', (-0.6, 0.35, 0), (-1.5, 0.2, 0), 92, 6.5, 1.5, 0.22)
+        spring('hair_r', (0.6, 0.35, 0), (1.5, 0.2, 0), 86, 6.5, 1.5, 0.22)
+        spring('hair_t', (0, 0.6, 0), (0, 1.7, 0.1), 80, 6, 1.5, 0.18)
+    elif name == 'agatha':
+        tail = [p for p in parts if p.name == 'hair_tail']
+        q = np.concatenate([p.v for p in tail])
+        top = q[np.argsort(-q[:, 1])[:200]].mean(0)
+        cuff = np.concatenate([p.v for p in parts if p.name == 'cuff']).mean(0)
+        mid = (cuff + q[np.argsort(q[:, 1])[:300]].mean(0)) / 2 + [0, 0, R * 0.45]
+        S['hair_t'] = dict(parent='head', points=[cuff, top], stiff=70, damp=5.0, gain=1.5, limit=0.32)
+        S['hair_t2'] = dict(parent='hair_t', points=[mid, mid - [0, R * 1.6, 0]], stiff=52, damp=4.5, gain=1.7, limit=0.45)
+        names += ['hair_t', 'hair_t2']
+    else:
+        spring('hair_t', (0, 0.75, -0.35), (0, 1.5, -0.5), 130, 8.5, 1.3 if name == 'jet' else 0.8, 0.16 if name == 'jet' else 0.09)
+    out = []
+    for p in parts:
+        w = np.zeros((len(p.v), len(names)))
+        at = names.index
+        h = (p.v - c) / R
+        if p.bone and p.bone != 'head':
+            w[:, at(p.bone)] = 1
+        elif p.name == 'cuff':
+            w[:, at('head')] = 1
+        elif name == 'vivienne':
+            s = 0.85 * soft(-0.15, -1.9, h[:, 1])
+            rest = 0.45 * soft(-1.15, -2.3, h[:, 1])  # lies on the shoulders
+            a = np.stack([soft(-0.15, -0.8, h[:, 0]), soft(0.15, 0.8, h[:, 0]), soft(-0.1, 0.8, h[:, 2]) + 1e-3], 1)
+            a /= a.sum(1, keepdims=True)
+            for k, key in enumerate(('hair_l', 'hair_r', 'hair_b')):
+                w[:, at(key)] = s * a[:, k] * (1 - rest)
+            w[:, at('spine_03')] = rest
+            w[:, at('head')] = 1 - w.sum(1)
+        elif name == 'ida':
+            r = np.linalg.norm(h, axis=1)
+            s = 0.85 * soft(1.02, 1.65, r)
+            a = np.stack([soft(0.1, -0.7, h[:, 0]), soft(-0.1, 0.7, h[:, 0]), soft(0.5, 1.2, h[:, 1]) + 1e-3], 1)
+            a /= a.sum(1, keepdims=True)
+            for k, key in enumerate(('hair_l', 'hair_r', 'hair_t')):
+                w[:, at(key)] = s * a[:, k]
+            w[:, at('head')] = 1 - w.sum(1)
+        elif name == 'agatha' and p.name == 'hair_tail':
+            d = np.linalg.norm(p.v - S['hair_t']['points'][0], axis=1) / R
+            a = soft(0.02, 0.5, d)
+            b = soft(0.5, 1.6, d) * (h[:, 2] > 0.3)
+            w[:, at('hair_t2')] = b
+            w[:, at('hair_t')] = a * (1 - b)
+            w[:, at('head')] = 1 - w.sum(1)
+        elif 'hair_t' in names and name != 'agatha':
+            s = 0.8 * soft(0.85, 1.45, h[:, 1]) * soft(0.6, -0.3, h[:, 2])
+            w[:, at('hair_t')] = s
+            w[:, at('head')] = 1 - s
+        else:
+            w[:, at('head')] = 1
+        q = p.copy(w=w, bone=None)
+        q.bones = names
+        out.append(q)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Baked shade.
+# ---------------------------------------------------------------------------
+
+def shade(parts, distance=9.0, samples=40):
+    """Ambient occlusion per vertex, with the whole dressed character in place (one mesh, so one bake)."""
+    B.reset()
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = samples
+    sc.cycles.device = 'CPU'
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new('w')
+    sc.world.light_settings.distance = distance
+    v, f, off = [], [], [0]
+    for p in parts:
+        layers, one = getattr(p, 'shells', (1, p.f))
+        q = p.v[-(len(p.v) // layers):]
+        v.append(G.gb(q))
+        f += [tuple(i + off[-1] for i in x) for x in one]
+        off.append(off[-1] + len(q))
+    size = np.array([len(x) for x in f], np.int32)
+    me = bpy.data.meshes.new('all')
+    me.vertices.add(off[-1])
+    me.vertices.foreach_set('co', np.concatenate(v).astype(np.float32).ravel())
+    me.loops.add(int(size.sum()))
+    me.loops.foreach_set('vertex_index', np.concatenate([np.array(x, np.int32) for x in f]))
+    me.polygons.add(len(f))
+    me.polygons.foreach_set('loop_start', np.r_[0, np.cumsum(size)[:-1]].astype(np.int32))
+    me.update(calc_edges=True)
+    me.polygons.foreach_set('use_smooth', np.ones(len(f), bool))
+    me.materials.append(B.principled('m', '#ffffff', 0.5))
+    a = me.color_attributes.new('AO', 'FLOAT_COLOR', 'POINT')
+    me.color_attributes.active_color = a
+    ob = bpy.data.objects.new('all', me)
+    sc.collection.objects.link(ob)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+    x = np.zeros(off[-1] * 4, np.float32)
+    me.color_attributes['AO'].data.foreach_get('color', x)
+    x = x.reshape(-1, 4)[:, 0]
+    out = []
+    for p, i, j in zip(parts, off[:-1], off[1:]):
+        a = x[i:j]
+        if p.mat == 'skin':  # no speckles on faces
+            e = np.unique(np.sort(np.concatenate([np.stack([np.array(f), np.roll(np.array(f), -1)], 1) for f in p.f]), 1), axis=0)
+            deg = np.maximum(np.bincount(e.ravel(), minlength=len(a)), 1)
+            for _ in range(3):
+                a = 0.4 * a + 0.6 * (np.bincount(e[:, 0], a[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]], len(a))) / deg
+        out.append(np.tile(a, getattr(p, 'shells', (1,))[0]))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Regions, weights and flattening.
+# ---------------------------------------------------------------------------
+
+ARM = ('upperarm', 'armtw', 'lowerarm', 'foretw', 'hand', 'thumb', 'index', 'middle', 'ring', 'pinky')
+
+
+def four(w):
+    """The four strongest bones per vertex."""
+    j = np.argsort(-w, 1)[:, :4]
+    x = np.take_along_axis(w, j, 1)
+    x[x < 0.004] = 0
+    x /= np.maximum(x.sum(1, keepdims=True), 1e-9)
+    j[x == 0] = 0
+    return j, x
+
+
+def outward(p):
+    """Turns every closed piece of a part (beads, tubes, hair locks) the right way out."""
+    from scipy import sparse
+    from scipy.sparse.csgraph import connected_components
+    n = len(p.v)
+    a = np.concatenate([np.array(f) for f in p.f])
+    b = np.concatenate([np.roll(np.array(f), -1) for f in p.f])
+    k, lab = connected_components(sparse.coo_matrix((np.ones(len(a)), (a, b)), shape=(n, n)), directed=False)
+    t, _ = GL.triangulate(p.f, p.v)
+    c = np.stack([np.bincount(lab, p.v[:, i], k) for i in range(3)], 1) / np.maximum(np.bincount(lab, minlength=k), 1)[:, None]
+    q = p.v[t] - c[lab[t[:, 0]]][:, None]
+    vol = np.bincount(lab[t[:, 0]], np.einsum('ij,ij->i', q[:, 0], np.cross(q[:, 1], q[:, 2])), k)
+    bad = vol < 0
+    if bad.any():
+        flip = [bad[lab[f[0]]] for f in p.f]
+        p.f = [f[::-1] if x else f for f, x in zip(p.f, flip)]
+        if p.fuv is not None:
+            p.fuv = [f[::-1] if x else f for f, x in zip(p.fuv, flip)]
+    return p
+
+
+def combed(p, t, head):
+    """Hair normals: each lock's own roundness blended with the round shape of the whole head of hair, which
+    is what makes many separate locks read as one soft mass."""
+    _, inv = np.unique(np.round(p.v, 3), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    first = np.zeros(inv.max() + 1, int)
+    first[inv] = np.arange(len(inv))
+    own = GL.vertex_normals(p.v[first], inv[t])[inv]
+    c, r = head
+    if p.name == 'hair_tail':
+        y = p.v[:, 1]
+        o = np.argsort(y)
+        k = max(50, len(y) // 24)
+        mid = np.stack([np.interp(y, y[o][k // 2::k], [p.v[o][i:i + k, a].mean() for i in range(0, len(y) - k // 2, k)][:len(y[o][k // 2::k])]) for a in range(3)], 1)
+        out = (p.v - mid) * [1, 0.25, 1]
+        m = 0.6
+    else:
+        h = (p.v - c) / r
+        out = np.stack([h[:, 0], np.clip(h[:, 1], 0, None), h[:, 2]], 1)
+        m = 0.62 - 0.27 * soft(-0.5, -1.6, h[:, 1])
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
+    n = own * (1 - m)[:, None] if np.ndim(m) else own * (1 - m)
+    n = n + out * (m[:, None] if np.ndim(m) else m)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+
+
+def flatten(parts, ao, joints, brow, skull):
+    idx = {k: i for i, k in enumerate(joints)}
+    prims = {}
+    for p, sh in zip(parts, ao):
+        nm = list(getattr(p, 'bones', p.names if hasattr(p, 'names') else []))
+        n = len(p.v)
+        w = np.zeros((n, len(joints)))
+        if p.bone:
+            w[:, idx[p.bone]] = 1
+        else:
+            for a, k in enumerate(nm):
+                if k in idx:
+                    w[:, idx[k]] += np.asarray(p.w)[:, a]
+            w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
+        arm = w[:, [i for k, i in idx.items() if k.startswith(ARM)]].sum(1)
+        head = w[:, [i for k, i in idx.items() if k == 'head' or k.startswith(('eye_', 'hair', 'ear_'))]].sum(1)
+        t, tu = GL.triangulate(p.f, p.v, p.fuv)
+        hair = p.mat in ('hair', 'hair2')
+        nc = combed(p, t, skull)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
+        mat, col = MERGED.get(p.mat, (p.mat, None))
+        if p.mat == 'brow':
+            mat, col = 'fuzz', brow
+        sh = np.clip(sh, 0, 1)
+        if hair:  # gaps between locks stay soft
+            sh = 0.40 + 0.60 * sh
+        if p.mat == 'fur':
+            sh = 0.45 + 0.55 * sh
+        c = np.repeat(sh[:, None], 3, 1)
+        if p.color is not None:
+            q = np.asarray(p.color, float)
+            c = c * (q[:, None] if q.ndim == 1 else q)
+        if col:
+            c = c * lin(col)
+        moved = np.zeros(n, bool)
+        morphs = {}
+        if p.morphs:
+            base = GL.vertex_normals(p.v, t)
+            for k, d in p.morphs.items():
+                if np.abs(d).max() < 1e-4:
+                    continue
+                moved |= np.linalg.norm(d, axis=1) > 1e-4
+                morphs[k] = (d, GL.vertex_normals(p.v + d, t) - base)
+        tri_arm = arm[t].mean(1) > 0.5
+        tri_head = ((head[t].mean(1) > 0.5) | moved[t].any(1)) & ~tri_arm
+        uv = p.uv if p.uv is not None else np.zeros((n, 2))
+        if p.uv is None:
+            tu = np.zeros_like(tu)
+        j4, w4 = four(w)
+        for region, s in (('arm', tri_arm), ('head', tri_head), ('body', ~tri_arm & ~tri_head)):
+            if not s.any():
+                continue
+            vi, ui, nn = t[s].ravel(), tu[s].ravel(), nc[s].reshape(-1, 3)
+            key = np.concatenate([vi[:, None], ui[:, None], np.round(nn * 200).astype(int)], 1)
+            _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+            a, u = vi[first], ui[first]
+            pr = prims.setdefault((mat, region), GL.Prim(mat, region))
+            use = {k: (d[a], dn[a]) for k, (d, dn) in morphs.items()} if region == 'head' else {}
+            tan = GL.tangents(p.v[a], nn[first], uv[u], inv.reshape(-1, 3)) if hair else None
+            pr.add(p.v[a], nn[first], np.stack([uv[u][:, 0], 1 - uv[u][:, 1]], 1), c[a], j4[a], w4[a], inv.reshape(-1, 3), use, tan)
+    return [p.done() for _, p in sorted(prims.items())]
+
+
+# ---------------------------------------------------------------------------
+# The rig the game drives.
+# ---------------------------------------------------------------------------
+
+def rig_data(body, joints):
+    s = body.seat
+    r3 = lambda a: [round(float(x), 4) for x in np.asarray(a).ravel()]
+    P = s.P
+    out = dict(joints={k: r3(v) for k, v in joints.items()}, control={k: r3(v) for k, v in s.control.items()}, arms={}, fingers={}, springs={}, eyes={})
+    for h in ('l', 'r'):
+        a = s.arms[h]
+        out['arms'][h] = dict(l1=round(float(a['l1']), 4), l2=round(float(a['l2']), 4), elbow=r3(a['elbow']), wrist=r3(a['wrist']))
+        C_ = s.control[f'hand{h.upper()}']
+        across, palm = C_ @ [1.0, 0, 0], C_ @ [0, 0, -1.0]
+        centre = (P[f'hand_{h}'] + P[f'middle_01_{h}'] + P[f'ring_01_{h}']) / 3 + palm * 0.9
+        rows = {}
+        for f in ('thumb', 'index', 'middle', 'ring', 'pinky'):
+            pts = [P[f'{f}_0{k}_{h}'] for k in (1, 2, 3)] + [s.tail[f'{f}_03_{h}']]
+            ax = []
+            for k in range(3):
+                d = pts[k + 1] - pts[k]
+                d = d / np.linalg.norm(d)
+                a_ = np.cross(d, centre - pts[k]) if f == 'thumb' else across - d * across.dot(d)
+                ax.append(r3(a_ / np.linalg.norm(a_)))
+            rows[f] = ax
+        out['fingers'][h] = rows
+        c, r = body.eye_ball(h)
+        out['eyes'][h] = dict(c=r3(c), r=round(float(r), 4))
+    ids, w, m, _ = body.anchor(0.0, 6.74)
+    out['mouth'] = r3(m)
+    out['nose'] = r3(body.anchor(0.0, 6.98)[2])
+    out['crown'] = r3(body.v[body.vg['body']][np.argmax(body.v[body.vg['body']][:, 1])])
+    for k, sp in body.springs.items():
+        out['springs'][k] = dict(parent=sp['parent'], p=r3(sp['points'][0]), L=round(float(np.linalg.norm(sp['points'][1] - sp['points'][0])), 3), k=sp['stiff'], c=sp['damp'], gain=sp.get('gain', 1.4), limit=sp.get('limit', 0.6))
+    return out
+
+
+def export(name, T, repaint):
+    t0 = time.time()
+    spec = C.CAST[name]
+    B.reset()
+    body = F.Body(spec)
+    body.springs = {}
+    rng = np.random.default_rng(7)
+    os.makedirs(WORK, exist_ok=True)
+    base = os.path.join(WORK, name)
+    if repaint or not os.path.exists(base + '_eye.png'):
+        K.bake(T(), spec['skin'], base)
+        F.eye_texture(spec['eyes'], base + '_eye.png', 512)
+    t1 = time.time()
+    clothes, keep = OF.build(name, body, rng)
+    hair = hair_rig(name, body, HR.build(name, body, rng), body.names)
+    t2 = time.time()
+    parts = [refine(body.skin_part(keep), body.names), F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body)] + clothes + hair
+    for p in parts:
+        if not hasattr(p, 'bones'):
+            p.bones = body.names
+        if p.mat in MERGED or p.mat in ('eye', 'hair', 'hair2', 'trim') or p.bone:
+            outward(p)
+    ao = shade(parts, samples=8 if '--draft' in sys.argv else 40)
+    t3 = time.time()
+    joints = {k: body.seat.P[k] for k in body.seat.order if k in body.names or k in ('pelvis',)}
+    for h in ('l', 'r'):
+        joints[f'eye_{h}'] = body.eye_ball(h)[0]
+    for k, sp in body.springs.items():
+        joints[k] = sp['points'][0]
+    hd = HR.Head(body, np.random.default_rng(1))
+    prims = flatten(parts, ao, joints, spec['brow']['color'], (np.asarray(hd.c, float), float(hd.r)))
+    GL.write(base + '.glb', prims, joints)
+    with open(base + '_rig.json', 'w') as f:
+        json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], **rig_data(body, joints)), f)
+    print(f'{name}: paint {t1 - t0:.0f}s dress {t2 - t1:.0f}s shade {t3 - t2:.0f}s write {time.time() - t3:.0f}s;', sum(len(p.t) for p in prims), 'triangles,', sum(p.count for p in prims), 'vertices,', len(prims), 'draws')
+    for p in prims:
+        print('   ', f'{p.mat}@{p.region}', len(p.t), sorted(p.m) if p.m else '')
+
+
+def join_rigs():
+    out = {}
+    for n, tok in TOKEN.items():
+        f = os.path.join(WORK, n + '_rig.json')
+        if os.path.exists(f):
+            out[tok] = json.load(open(f))
+    os.makedirs(GAME, exist_ok=True)
+    with open(os.path.join(GAME, 'rigs.json'), 'w') as f:
+        json.dump(out, f, separators=(',', ':'))
+
+
+if __name__ == '__main__':
+    who = [a for a in sys.argv[1:] if not a.startswith('--')] or list(C.CAST)
+    texels = []
+
+    def T():
+        if not texels:
+            texels.append(K.Texels(1024))
+        return texels[0]
+
+    for n in who:
+        export(n, T, '--repaint' in sys.argv)
+    if '--no-join' not in sys.argv:
+        join_rigs()

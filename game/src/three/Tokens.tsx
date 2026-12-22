@@ -1,19 +1,26 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Color, type Group, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial, Vector3 } from 'three';
 import type { TokenKind } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { tokenWorld } from './CameraRig';
 import { POSES, tokenSpot } from './layout';
-import { makeToken } from './tokenModels';
+import { DEFAULT_LOOK, type FinishId, type Look } from '../cosmetics/types';
+import { loadMini, miniReady } from './characters/mini';
+import { makePiece } from './tokenModels';
+import { SKIN_TIME } from './skins';
 
 export function Tokens() {
   const players = useGame((s) => s.game?.players);
+  // One clock for every animated finish.
+  useFrame((state) => {
+    SKIN_TIME.value = state.clock.elapsedTime % 3600;
+  });
   if (!players) return null;
   return (
     <>
       {players.map((p) => (
-        <Token key={`${p.id}-${p.token}-${p.color}`} id={p.id} kind={p.token} color={p.color} />
+        <Token key={`${p.id}-${p.token}-${p.color}-${p.look?.piece}-${p.look?.finish}`} id={p.id} kind={p.token} color={p.color} look={p.look ?? DEFAULT_LOOK} />
       ))}
     </>
   );
@@ -34,8 +41,25 @@ function slotOf(id: number, at: number): number {
   return Math.max(0, here.indexOf(id));
 }
 
-function Token({ id, kind, color }: { id: number; kind: TokenKind; color: string }) {
-  const object = useMemo(() => makeToken(kind, color), [kind, color]);
+/** True once this character's miniature can be built (the ordinary piece stands in until then). */
+export function useMini(kind: TokenKind, wanted: boolean) {
+  const [ready, setReady] = useState(() => wanted && miniReady(kind));
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    setReady(miniReady(kind));
+    loadMini(kind).then(() => live && setReady(true), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [kind, wanted]);
+  return wanted && ready;
+}
+
+function Token({ id, kind, color, look }: { id: number; kind: TokenKind; color: string; look: Look }) {
+  const finish: FinishId = look.finish;
+  const mini = useMini(kind, look.piece === 'mini');
+  const object = useMemo(() => makePiece(kind, color, finish, look), [kind, color, finish, look, mini]);
   const ref = useRef<Group>(null);
   const shock = useRef<Mesh>(null);
   const pos = useRef<Vector3 | null>(null);

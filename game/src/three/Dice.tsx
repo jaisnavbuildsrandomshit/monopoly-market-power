@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group, Mesh, MeshPhysicalMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { Group, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sfx } from '../audio/sfx';
@@ -8,6 +8,9 @@ import { useGame } from '../store/gameStore';
 import { diceWorld, SEAT_ANGLE } from './CameraRig';
 import { AXES, DIE, FACE_ON_AXIS, faceFix, simulateThrow, topFace, toThreeQuat, type Throw } from './diceSim';
 import { SURFACE_Y } from './layout';
+import { DEFAULT_LOOK, type DiceId } from '../cosmetics/types';
+import { diceMaterials } from './skins';
+import { diceHand } from './DiceHand';
 
 const PIPS: Record<number, [number, number][]> = {
   1: [[0, 0]],
@@ -36,19 +39,29 @@ function pipGeometry() {
   return mergeGeometries(parts)!;
 }
 
-function makeDie() {
+let bodyGeo: RoundedBoxGeometry | null = null;
+let pipGeo: ReturnType<typeof pipGeometry> | null = null;
+
+export function makeDie(skin: DiceId = 'ivory') {
   const g = new Group();
-  const body = new Mesh(
-    new RoundedBoxGeometry(DIE, DIE, DIE, 10, 0.13),
-    // Ivory dice: warm white resin under a clear coat.
-    new MeshPhysicalMaterial({ color: '#f4efe2', roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.16, sheen: 0.3, sheenColor: '#fffaf0' }),
-  );
+  bodyGeo ??= new RoundedBoxGeometry(DIE, DIE, DIE, 10, 0.13);
+  pipGeo ??= pipGeometry();
+  const mats = diceMaterials(skin);
+  const body = new Mesh(bodyGeo, mats.body);
   body.castShadow = true;
   body.receiveShadow = true;
-  // Dark, slightly glossy pips.
-  const pips = new Mesh(pipGeometry(), new MeshPhysicalMaterial({ color: '#1b1e22', roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2 }));
+  const pips = new Mesh(pipGeo, mats.pip);
+  body.name = 'body';
+  pips.name = 'pips';
   g.add(body, pips);
   return g;
+}
+
+/** Puts a dice skin on a die. */
+function dress(d: Group, skin: DiceId) {
+  const mats = diceMaterials(skin);
+  (d.getObjectByName('body') as Mesh).material = mats.body;
+  (d.getObjectByName('pips') as Mesh).material = mats.pip;
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -64,22 +77,49 @@ function poseDie(d: Group, thr: Throw, fix: Quaternion, f: number, k: number, an
   d.quaternion.copy(spin).multiply(toThreeQuat(thr.rot[f][k])).multiply(fix);
 }
 
-const REST: Vector3[] = [new Vector3(5.6, SURFACE_Y + DIE / 2, 5.4), new Vector3(6.7, SURFACE_Y + DIE / 2, 5.9)];
-const q = new Quaternion();
+/** Where the dice wait for their roller, in the frame of the roller's seat (a corner of the square in front of them). */
+const REST: Vector3[] = [new Vector3(5.2, SURFACE_Y + DIE / 2, 4.7), new Vector3(6.3, SURFACE_Y + DIE / 2, 5.3)];
+const restPos = new Vector3();
+const restQ = new Quaternion();
+const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
 
 export function Dice() {
   const dice = useMemo(() => [makeDie(), makeDie()], []);
   const anim = useRef<{ id: number; thr: Throw; fix: Quaternion[]; angle: number } | null>(null);
   const settled = useRef(false);
+  const skin = useRef<DiceId | null>(null);
+  const roller = useRef(0);
+  const placed = useRef(false);
 
-  useFrame(() => {
+  useFrame((_, dt) => {
     const st = useGame.getState();
+    const game = st.game;
     const play = st.playing;
+    // Waiting for a roll with nothing happening: the dice belong to whoever's turn it is.
+    const canGlide = !!game && game.phase === 'preRoll' && !play && st.queue.length === 0;
+    if (play && play.event.t === 'dice') roller.current = play.event.player;
+    else if (!anim.current || canGlide) roller.current = game?.current ?? 0;
+    const want: DiceId = game?.players[roller.current]?.look?.dice ?? DEFAULT_LOOK.dice;
+    if (skin.current !== want) {
+      skin.current = want;
+      dice.forEach((d) => dress(d, want));
+    }
+
+    if (diceHand.holding) {
+      dice.forEach((d, k) => {
+        d.position.copy(diceHand.pos[k]);
+        d.quaternion.copy(diceHand.quat[k]);
+      });
+      diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5);
+      diceHand.sync(dice[0], dice[1], roller.current);
+      return;
+    }
     if (play && play.event.t === 'dice') {
       const e = play.event;
       if (!anim.current || anim.current.id !== play.id) {
         const seed = (st.game?.seed ?? 1) * 31 + play.id * 7919;
-        const thr = simulateThrow(seed);
+        // A throw made by hand on this device carries its gesture; every other throw is the ordinary one.
+        const thr = simulateThrow(seed, diceHand.takeGesture(e.player));
         const last = thr.rot.length - 1;
         const fix = [0, 1].map((k) => faceFix(topFace(toThreeQuat(thr.rot[last][k])), e.d[k]));
         anim.current = { id: play.id, thr, fix, angle: SEAT_ANGLE[e.player % 4] };
@@ -93,6 +133,7 @@ export function Dice() {
       const f = Math.min(thr.pos.length - 1, Math.floor(p * (thr.pos.length - 1)));
       dice.forEach((d, k) => poseDie(d, thr, fix[k], f, k, angle));
       diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5);
+      diceHand.sync(dice[0], dice[1], roller.current);
       return;
     }
     if (anim.current && !settled.current) {
@@ -100,16 +141,26 @@ export function Dice() {
       const { thr, fix, angle } = anim.current;
       const f = thr.pos.length - 1;
       dice.forEach((d, k) => poseDie(d, thr, fix[k], f, k, angle));
-      diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5);
       settled.current = true;
     }
-    if (!anim.current) {
+
+    // Before a roll the dice wait by the roller's hand (for everyone: a bot's dice slide to its seat too).
+    const angle = SEAT_ANGLE[(game?.current ?? 0) % 4];
+    const glide = canGlide;
+    if (glide || !placed.current) {
+      const k0 = placed.current ? damp(7, dt) : 1;
       dice.forEach((d, k) => {
-        d.position.copy(REST[k]);
-        q.setFromAxisAngle(new Vector3(0, 1, 0), k ? 0.5 : -0.3);
-        d.quaternion.copy(q);
+        restPos.copy(REST[k]).applyAxisAngle(UP, angle);
+        restQ.setFromAxisAngle(UP, angle + (k ? 0.5 : -0.3));
+        d.position.lerp(restPos, k0);
+        // Turn to lie flat: keep only the turn about the vertical, eased.
+        d.quaternion.slerp(restQ, k0);
+        d.position.y = Math.max(SURFACE_Y + DIE / 2, d.position.y);
       });
+      placed.current = true;
     }
+    diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5);
+    diceHand.sync(dice[0], dice[1], roller.current);
   });
 
   return (

@@ -34,6 +34,7 @@ export type Expr =
   | 'glare'
   | 'disdain'
   | 'talk'
+  | 'poise'
   | 'sultry'
   | 'pucker';
 
@@ -89,6 +90,7 @@ interface Face {
 
 const EXPR: Record<Expr, Face> = {
   neutral: { lid: 0.12, browY: 0, browTilt: 0, browAsym: 0, mouthOpen: 0, mouthW: 1, smile: 0.25, teeth: 0, pupil: 1 },
+  poise: { lid: 0.24, browY: 0.12, browTilt: 0, browAsym: 0.25, mouthOpen: 0, mouthW: 1, smile: 0.42, teeth: 0, pupil: 1.15 },
   talk: { lid: 0.12, browY: 0.15, browTilt: 0, browAsym: 0, mouthOpen: 0, mouthW: 1, smile: 0.35, teeth: 0, pupil: 1 },
   sultry: { lid: 0.42, browY: 0.25, browTilt: -0.15, browAsym: 0.45, mouthOpen: 0.04, mouthW: 0.95, smile: 0.6, teeth: 0, pupil: 1.12 },
   pucker: { lid: 0.62, browY: 0.35, browTilt: -0.1, browAsym: 0.3, mouthOpen: 0.32, mouthW: 0.5, smile: 0.1, teeth: 0, pupil: 1.1 },
@@ -115,6 +117,11 @@ const EXPR: Record<Expr, Face> = {
 
 const REST_R: V3 = [10.5, 40.2, -15];
 const REST_L: V3 = [-10.5, 40.2, -15];
+/** Hands on the thighs, for when there is no table in front (the dressing room). */
+const LAP_R: V3 = [5.4, 32.6, -12.5];
+const LAP_L: V3 = [-5.4, 32.6, -12.5];
+/** The mouth the gestures below were written for. */
+const FACE = new Vector3(0, 57, -8);
 const PALM_DOWN: V3 = [Math.PI / 2, Math.PI, 0];
 const PALM_IN_R: V3 = [Math.PI / 2, Math.PI / 2, 0];
 const PALM_IN_L: V3 = [Math.PI / 2, -Math.PI / 2, 0];
@@ -634,6 +641,8 @@ export class Actor {
   private lookPitch = 0;
   private eyeYaw = 0;
   private eyePitch = 0;
+  /** No table in front: rest the hands on the lap. */
+  lap = false;
   private handR = new Vector3(...REST_R);
   private handL = new Vector3(...REST_L);
   private gripR = 0.35;
@@ -659,7 +668,7 @@ export class Actor {
     this.rig = rig;
     this.member = member;
     this.seat = seat;
-    if (member.id === 'vivienne') this.baseExpr = 'sultry';
+    if (member.id === 'vivienne') this.baseExpr = 'poise';
   }
 
   get busy() {
@@ -781,8 +790,8 @@ export class Actor {
     // Positive x tips the body back: a forward lean is negative.
     b.spine.rotation.set(-lean * 0.4, sway, sway * 0.5);
     b.chest.rotation.set(-lean * 0.6 + breath * 0.025, sway * 0.6, 0);
-    b.chest.scale.set(1 + breath * 0.012, 1 + breath * 0.02, 1 + breath * 0.018);
-    b.hips.position.set(0, 26, 0);
+    rig.pose.breath = breath;
+    b.hips.position.copy(rig.hips);
     if (c) {
       const o = this.v1;
       if (c.chest) {
@@ -883,8 +892,8 @@ export class Actor {
     b.eyeR.rotation.set(this.eyePitch, this.eyeYaw, 0, 'YXZ');
 
     // --- Arms: hand targets from the clip (or rest, or the cage bars), solved by IK.
-    const restR = this.v3.set(...REST_R);
-    const restL = this.v4.set(...REST_L);
+    const restR = this.v3.set(...(this.lap ? LAP_R : REST_R));
+    const restL = this.v4.set(...(this.lap ? LAP_L : REST_L));
     // Drift a little at rest, as hands do.
     restR.x += Math.sin(t * 0.7 + this.seat) * 0.4;
     restL.x += Math.sin(t * 0.6 + this.seat * 3) * 0.4;
@@ -922,10 +931,12 @@ export class Actor {
     const gL = this.caged ? 1.4 : c?.gripL ? MathUtils.lerp(0.35, sampleN(c.gripL, ct), w) : 0.35;
     this.gripR += (gR - this.gripR) * (1 - Math.exp(-dt * 20));
     this.gripL += (gL - this.gripL) * (1 - Math.exp(-dt * 20));
-    rig.fingersR.forEach((f, i) => (f.bone.rotation.x = this.gripR + (this.clip?.name === 'drum' ? Math.sin(t * 18 + i * 1.3) * 0.5 : 0)));
-    rig.fingersL.forEach((f) => (f.bone.rotation.x = this.gripL));
-    rig.thumbR.rotation.x = this.gripR * 0.6;
-    rig.thumbL.rotation.x = this.gripL * 0.6;
+    rig.pose.gripR = this.gripR;
+    rig.pose.gripL = this.gripL;
+    if (this.clip?.name === 'drum') {
+      rig.pose.drum ??= [0, 0, 0, 0];
+      for (let i = 0; i < 4; i++) rig.pose.drum[i] = Math.sin(t * 18 + i * 1.3) * 0.4;
+    } else rig.pose.drum = null;
 
     // --- Face.
     let target: Expr = this.caged ? 'sulk' : this.baseExpr;
@@ -952,51 +963,35 @@ export class Actor {
     for (const s of this.talk) if (t >= s.a && t <= s.b) talk = Math.sin(((t - s.a) / Math.max(0.05, s.b - s.a)) * Math.PI) * s.v;
     if (this.talk.length && t > this.talk[this.talk.length - 1].b) this.talk = [];
 
-    const lid = Math.min(1, Math.max(-0.7, f.lid + blink * (1 - f.lid)));
-    const lidRot = MathUtils.lerp(0.42, -1.55, Math.max(0, lid)) + Math.max(0, -lid) * 0.9;
-    b.lidL.rotation.set(lidRot, 0, 0);
-    b.lidR.rotation.set(lidRot, 0, 0);
-    // Lids follow the eyes' pitch a little, as real ones do.
-    b.lidL.rotation.x += this.eyePitch * 0.3;
-    b.lidR.rotation.x += this.eyePitch * 0.3;
-    if (c?.wink) b.lidR.rotation.x = MathUtils.lerp(b.lidR.rotation.x, -1.55, sampleN(c.wink, ct) * w);
-    const er = 1.3;
-    const browLift = c?.brow ? sampleN(c.brow, ct) * w * 2.2 : 0;
-    for (const [s, side] of [
-      ['L', -1],
-      ['R', 1],
-    ] as const) {
-      const brow = b[`brow${s}`];
-      const asym = side > 0 ? f.browAsym : -f.browAsym * 0.3;
-      brow.userData.baseY ??= brow.position.y;
-      brow.position.y = (brow.userData.baseY as number) + (f.browY + asym * 0.6) * er * 0.6 + (side > 0 ? browLift : 0);
-      brow.rotation.z = side * f.browTilt * 0.35;
-    }
-    const open = Math.min(1.25, f.mouthOpen + talk * 0.8);
-    b.mouth.scale.set(f.mouthW * (1 + open * 0.15), 0.12 + open * 1.25, 1);
-    b.smile.scale.set(f.mouthW, Math.abs(f.smile) < 0.05 ? 0.05 : f.smile, 1);
-    b.teeth.scale.setScalar(Math.max(0.001, f.teeth * (1 - open * 0.3)));
-    b.teeth.visible = f.teeth > 0.05;
-    const pupil = f.pupil;
-    b.pupilL.scale.setScalar(pupil);
-    b.pupilR.scale.setScalar(pupil);
-
-    // Character extras: Percival's moustache tips twirl, Ida's hair smokes.
-    const sL = rig.props.stacheL;
-    const sR = rig.props.stacheR;
-    if (sL && sR) {
-      const twirl = (this.clip?.name === 'moustache' ? 1.5 : 0.25) * Math.sin(t * (this.clip?.name === 'moustache' ? 9 : 2));
-      sL.rotation.z = twirl;
-      sR.rotation.z = -twirl;
-    }
-    if (rig.props.poof && Math.random() < dt * 0.8) {
-      const at = new Vector3();
-      rig.props.poof.getWorldPosition(at);
-      at.y += 7;
-      spawn('puff', at, { life: 2.2, size: 0.7, grow: 2.2, vel: new Vector3(0, 4, 0), spread: 3 });
-    }
+    // Expression values → sculpted face shapes. The resting face already has relaxed lids and a hint of
+    // a smile, so a half-closed look needs less than half a blink.
+    const F = rig.pose.face;
+    const shut = Math.pow(MathUtils.clamp((f.lid - 0.12) / 0.86, 0, 1), 1.55);
+    const down = Math.max(0, -this.eyePitch) * 0.7;
+    const wink = c?.wink ? sampleN(c.wink, ct) * w : 0;
+    F.blinkL = Math.min(1, Math.max(shut, blink) + down * (1 - shut));
+    F.blinkR = Math.min(1, Math.max(shut, blink, wink) + down * (1 - shut));
+    F.wide = Math.max(0, -f.lid) / 0.7;
+    const lift = c?.brow ? sampleN(c.brow, ct) * w * 0.9 : 0;
+    F.browUpR = MathUtils.clamp(f.browY + f.browAsym * 0.6 + lift, 0, 1.25);
+    F.browUpL = MathUtils.clamp(f.browY - f.browAsym * 0.2, 0, 1.25);
+    F.browDown = MathUtils.clamp(Math.max(0, -f.browY) + Math.max(0, f.browTilt) * 0.75, 0, 1.2);
+    F.browSad = MathUtils.clamp(-f.browTilt, 0, 1.1);
+    const joy = MathUtils.clamp((f.smile - 0.25) / 0.75, 0, 1);
+    const sly = MathUtils.clamp(f.browAsym, 0, 1) * joy;
+    const open = Math.min(1.1, f.mouthOpen * 0.95 + talk * 0.42);
+    F.smile = joy * (1 - sly * 0.6) * (1 - open * 0.25) + Math.max(0, f.mouthW - 1) * 0.5;
+    F.smirk = sly * 0.9;
+    F.frown = MathUtils.clamp(-f.smile, 0, 1);
+    F.grin = f.teeth * (joy > 0 ? 0.55 : 0.75) * (1 - open * 0.4);
+    // Vowels: the lips round now and then while talking.
+    F.pucker = MathUtils.clamp((1 - f.mouthW) * 1.7, 0, 1) + talk * 0.35 * (0.5 + 0.5 * Math.sin(t * 7.3));
+    F.open = open;
+    F.squint = MathUtils.clamp(joy * 0.45 + F.browDown * 0.35 + F.grin * 0.3 + wink * 0.4, 0, 1);
+    F.pupil = 1 - f.pupil;
 
     stepJiggles(rig.jiggles, dt);
+    rig.drive?.();
   }
 
   private v1 = new Vector3();
@@ -1009,6 +1004,7 @@ export class Actor {
   private v8 = new Vector3();
   private tw = new Vector3();
   private pole = new Vector3();
+  private faceShift = new Vector3();
   private qa = new Quaternion();
   private qb = new Quaternion();
   private eu = new Euler();
@@ -1026,11 +1022,13 @@ export class Actor {
     // same felt whatever their size.
     const frame = root.parent ?? root;
     frame.updateWorldMatrix(true, false);
-    const target = this.tw.copy(local).applyMatrix4(frame.matrixWorld);
+    // Gestures are written for a face whose mouth is at FACE; near the face they follow this character's own.
+    const near = MathUtils.smoothstep(18 - local.distanceTo(FACE), 0, 11);
+    const target = this.tw.copy(local).addScaledVector(this.faceShift.subVectors(this.rig.mouthAt, FACE), near).applyMatrix4(frame.matrixWorld);
     // Elbows out and down.
     const side = s === 'R' ? 1 : -1;
     this.pole.set(side * 22, 30, 6).applyMatrix4(frame.matrixWorld);
-    solveArm(b[`arm${s}`], b[`fore${s}`], this.rig.l1, this.rig.l2, target, this.pole);
+    solveArm(b[`arm${s}`], b[`fore${s}`], this.rig.l1[s], this.rig.l2[s], target, this.pole);
     // The hand's orientation, in character space.
     const rest = PALM_DOWN;
     const e = wrist ? wrist : this.v1.set(...rest);
@@ -1045,14 +1043,12 @@ export class Actor {
 
 /** Hides the head and body (keeps the arms) for the viewer's own character. */
 export function setFirstPerson(rig: Rig, on: boolean) {
-  for (const o of rig.firstPersonHidden) o.visible = !on;
+  rig.firstPerson = on;
+  for (const o of rig.firstPersonHidden) o.visible = !on && !o.userData.off;
 }
 
-/** Dithered fade for every material of a character (alpha hash is on). */
+/** Dithered fade of a whole character. */
 export function setFade(rig: Rig, opacity: number) {
-  for (const m of rig.materials) {
-    if (m.opacity !== opacity) m.opacity = opacity;
-  }
-  rig.root.visible = opacity > 0.02;
+  rig.fade(opacity);
 }
 

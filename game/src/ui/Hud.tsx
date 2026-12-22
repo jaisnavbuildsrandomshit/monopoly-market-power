@@ -3,13 +3,15 @@ import { PERSONALITIES } from '../engine/ai';
 import { BAIL, GROUPS, GROUP_IDS, NETWORK_RENT, SPACES, UTILITY_MULT } from '../engine/board';
 import { CONCEPTS } from '../engine/concepts';
 import { elasticityAt } from '../engine/econ';
-import { effectivePi, hhi, netWorth, ownsGroup, rentFor, structureOf } from '../engine/engine';
+import { effectivePi, hhi, netWorth, ownsGroup, plantCostFor, rentFor, structureOf } from '../engine/engine';
+import { PERKS } from '../engine/perks';
 import type { GameState, Player } from '../engine/types';
 import { controlsSeat, useOnline } from '../net/online';
 import { REACTIONS } from '../net/protocol';
 import { SocialButton, SocialOverlay, SocialWheel } from './SocialWheel';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { moodOf } from '../three/World';
+import { SideBet } from './SideBet';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
 import { IconBook, IconClose, IconDice, IconEye, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
@@ -126,8 +128,9 @@ function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: numbe
   const worth = netWorth(game, p.id);
   const heat = Math.round(p.heat);
   const reaction = useOnline((s) => s.reactions.filter((r) => r.seat === p.id).at(-1));
+  const perk = game.perks ? PERKS[p.token] : null;
   return (
-    <article className={`player ${active ? 'active' : ''} ${p.bankrupt ? 'out' : ''}`} style={{ ['--pc' as string]: p.color }} aria-current={active}>
+    <article className={`player ${active ? 'active' : ''} ${p.bankrupt ? 'out' : ''}`} style={{ ['--pc' as string]: p.color }} aria-current={active} title={perk ? `${perk.name}: ${perk.text}` : undefined}>
       {reaction ? (
         <span key={reaction.key} className="bubble" role="status">
           {REACTIONS[reaction.id]}
@@ -139,7 +142,10 @@ function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: numbe
         </span>
         <div className="player-id">
           <strong>{p.name}</strong>
-          <span>{p.bankrupt ? 'Bankrupt' : p.bot ? PERSONALITIES[p.bot].title : 'Person'}</span>
+          <span>
+            {p.bankrupt ? 'Bankrupt' : p.bot ? PERSONALITIES[p.bot].title : 'Person'}
+            {perk && !p.bankrupt ? <em className="perk-name"> · {perk.name}</em> : null}
+          </span>
         </div>
         <div className="player-cash">
           <strong>{money(shown)}</strong>
@@ -187,6 +193,8 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
       return `${name(e.player)} controls ${GROUPS[e.group].name}`;
     case 'court':
       return `${name(e.player)} is under antitrust review`;
+    case 'sidebet':
+      return e.won ? `${name(e.player)} wins the side bet: +${money(e.payout)}` : `${name(e.player)} loses a ${money(e.stake)} side bet`;
     case 'payday':
       return `Payday for ${name(e.player)}: ${e.net >= 0 ? '+' : '−'}${money(Math.abs(e.net))}`;
     default:
@@ -259,6 +267,7 @@ function ActionBar({ game }: { game: GameState }) {
           <button className="btn" onClick={() => openPanel('trade')}>
             <IconTrade /> Trade
           </button>
+          {roll ? <SideBet game={game} /> : null}
           {roll ? (
             <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'ROLL' })}>
               <IconDice /> Roll dice
@@ -345,7 +354,7 @@ function TilePanel({ game }: { game: GameState }) {
           {g ? (
             <div>
               <dt>Plant cost</dt>
-              <dd>{money(g.plantCost)}</dd>
+              <dd>{money(plantCostFor(game, game.current, sp.group!))}</dd>
             </div>
           ) : null}
         </dl>

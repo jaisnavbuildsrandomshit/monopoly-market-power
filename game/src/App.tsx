@@ -10,6 +10,7 @@ import { Decisions } from './ui/modals/Decisions';
 import { ManagePanel, TradePanel } from './ui/modals/Manage';
 import { CodexPanel, HelpPanel, SettingsPanel } from './ui/modals/Panels';
 import { Setup, Title } from './ui/Title';
+import { Wardrobe } from './ui/Wardrobe';
 
 function hasWebGL2(): boolean {
   try {
@@ -77,7 +78,7 @@ export function App() {
 
   return (
     <div className={`app screen-${screen}`}>
-      {webgl ? <Stage /> : <div className="no-webgl-bg" />}
+      {webgl ? screen === 'wardrobe' ? null : <Stage /> : <div className="no-webgl-bg" />}
       {!webgl || lost ? (
         <div className="gl-notice" role="alert">
           <strong>{lost ? 'The 3D view stopped.' : 'This browser could not start 3D graphics.'}</strong>
@@ -92,6 +93,7 @@ export function App() {
       {screen === 'title' ? <Title /> : null}
       {screen === 'setup' ? <Setup /> : null}
       {screen === 'online' ? <OnlineLobby /> : null}
+      {screen === 'wardrobe' ? <Wardrobe /> : null}
       {screen === 'game' ? <Hud /> : null}
       {screen === 'game' ? <Decisions /> : null}
       {screen === 'game' ? <Coach /> : null}

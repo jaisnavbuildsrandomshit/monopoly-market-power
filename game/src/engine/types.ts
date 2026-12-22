@@ -1,3 +1,4 @@
+import type { Look } from '../cosmetics/types';
 // Plain-JSON game model. Nothing in the engine touches the DOM, React or three.js,
 // so the whole game state can be saved, restored and replayed deterministically.
 
@@ -85,6 +86,8 @@ export interface Player {
   stats: PlayerStats;
   /** Bot memory: betrayals in oligopolies (grim trigger) and recent trade offers. */
   memory: Record<string, string>;
+  /** How the player dressed their character and pieces. Carried along for the scene; the rules ignore it. */
+  look?: Look;
 }
 
 export interface PropState {
@@ -137,6 +140,12 @@ export interface LogEntry {
   text: string;
 }
 
+export interface SideBet {
+  player: number;
+  bet: 'under' | 'seven' | 'over';
+  stake: number;
+}
+
 export interface GameState {
   v: 1;
   seed: number;
@@ -164,6 +173,10 @@ export interface GameState {
   tips: boolean;
   /** Simple rules: no regulatory heat or antitrust raids, no cartel choices. */
   simple?: boolean;
+  /** High-roller perks: each character plays a little differently. */
+  perks?: boolean;
+  /** The current player's side bet on their next roll. */
+  sideBet?: SideBet | null;
   /** Test hook: forced dice, consumed in order. */
   forcedDice: [number, number][];
 }
@@ -173,6 +186,7 @@ export interface SeatConfig {
   color: string;
   token: TokenKind;
   bot: PersonalityId | null;
+  look?: Look;
 }
 
 export interface GameConfig {
@@ -183,6 +197,7 @@ export interface GameConfig {
   startCash?: number;
   dice?: [number, number][];
   simple?: boolean;
+  perks?: boolean;
 }
 
 export type Action =
@@ -203,6 +218,7 @@ export type Action =
   | { type: 'RESPOND_TRADE'; accept: boolean }
   | { type: 'PAY_DEBT' }
   | { type: 'BANKRUPT' }
+  | { type: 'SIDE_BET'; bet: 'under' | 'seven' | 'over'; stake: number }
   | { type: 'END_TURN' };
 
 export type Party = number | 'bank' | 'fund';
@@ -225,6 +241,7 @@ export type GameEvent =
   | { t: 'move'; player: number; path: number[]; kind: 'walk' | 'jump' }
   | ({ t: 'payday'; player: number } & PaydayBreakdown)
   | { t: 'pay'; from: Party; to: Party; amount: number; reason: string; space?: number }
+  | { t: 'sidebet'; player: number; bet: 'under' | 'seven' | 'over'; stake: number; won: boolean; payout: number }
   | { t: 'buy'; player: number; space: number; price: number }
   | { t: 'auction'; space: number; bids: Record<number, number>; winner: number | null; price: number }
   | { t: 'build'; player: number; space: number; level: number }

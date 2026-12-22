@@ -2,7 +2,7 @@ import { expect } from 'vitest';
 import { botAction } from '../src/engine/ai';
 import { OWNABLE, SPACES } from '../src/engine/board';
 import { applyAction, createGame } from '../src/engine/engine';
-import type { GameState, PersonalityId } from '../src/engine/types';
+import type { GameState, PersonalityId, TokenKind } from '../src/engine/types';
 import { seat } from './helpers';
 
 /** Who must act next, for a game where every seat is a bot. */
@@ -29,8 +29,16 @@ function checkInvariants(s: GameState) {
   if (s.phase === 'preRoll' || s.phase === 'postRoll') expect(s.pending).toBe(null);
 }
 
-export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25, simple = false): { state: GameState; steps: number } {
-  let s = createGame({ seats: bots.map((b, i) => seat(`Bot${i}`, b)), seed, maxRounds, simple });
+export const TOKENS: TokenKind[] = ['rocket', 'diamond', 'bars', 'gear', 'piggy', 'crown'];
+
+export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25, simple = false, perks = false, tokens?: TokenKind[]): { state: GameState; steps: number } {
+  let s = createGame({
+    seats: bots.map((b, i) => ({ ...seat(`Bot${i}`, b), token: tokens?.[i] ?? TOKENS[(seed + i) % TOKENS.length] })),
+    seed,
+    maxRounds,
+    simple,
+    perks,
+  });
   let steps = 0;
   while (s.phase !== 'gameOver') {
     const who = actor(s);
