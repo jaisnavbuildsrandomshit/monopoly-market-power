@@ -210,7 +210,10 @@ export function HelpPanel() {
           <strong>Payday</strong> at Opening Bell: $200 wage plus economic profit, minus upkeep. Open markets earn zero economic profit.
         </li>
         <li>
-          <strong>Watch the Market Wheel.</strong> It spins every round and changes one thing for everybody, from double rents to business grants. On a big rent you can roll the owner, double or nothing, and whoever runs away with the lead gets a bounty on their head.
+          <strong>Grow early.</strong> With opening firms and table events, use one expansion in rounds 2–4. Plants add 15% to developed rents. Two different visitors in a round earn you $35. Every third round, supply three industries for $60.
+        </li>
+        <li>
+          <strong>Watch the Market Wheel.</strong> It spins every round and changes one thing for everybody, from double rents to business grants. Whoever runs away with the lead gets a bounty on their head.
         </li>
         <li>
           <strong>Mind the regulator</strong> (full rules only). At 100 heat you are fined, sent to court and put under a consent decree.
@@ -231,13 +234,42 @@ function awards(game: GameState) {
     const best = [...live].sort((a, b) => score(b) - score(a))[0];
     return best && score(best) >= min ? best : null;
   };
+  const big = top(p => p.stats.largestInvoice?.amount ?? 0);
+  const deal = top(p => p.stats.bestSaving?.amount ?? 0);
+  const invoice = big?.stats.largestInvoice;
+  const saving = deal?.stats.bestSaving;
   const list: { title: string; who: GameState['players'][number] | null; why: string }[] = [
+    { title: 'Largest rent', who: big, why: invoice ? `Round ${invoice.round} · ${invoice.reason} · ${money(invoice.amount)}` : '' },
+    { title: 'Best bargain', who: deal, why: saving ? `Round ${saving.round} · ${saving.firm} for ${money(saving.amount)} below list` : '' },
     { title: 'Monopolist', who: top((p) => GROUP_IDS.filter((g) => ownsGroup(game, p.id, g)).length), why: 'Most industries controlled at the end' },
     { title: 'Cartel breaker', who: top((p) => p.stats.defections), why: 'Undercut colluding rivals most often' },
     { title: 'Deadweight champion', who: top((p) => p.stats.dwl, 5), why: 'Destroyed the most surplus with high prices' },
     { title: 'Public spirit', who: top((p) => p.stats.taxesPaid, 50), why: 'Paid the most into the Public Fund' },
   ];
   return list.filter((a) => a.who);
+}
+
+function Highlights({game}: {game: GameState}) {
+  const list = awards(game);
+  const reduced = useGame(s => s.settings.reduceMotion);
+  const [at, setAt] = useState(0);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (paused || reduced || at >= list.length - 1) return;
+    const timer = window.setTimeout(() => setAt(i => i + 1), 3600);
+    return () => window.clearTimeout(timer);
+  }, [at, paused, reduced, list.length]);
+  const item = list[at];
+  if (!item?.who) return null;
+  return <section aria-label="Match highlights" className="reel">
+    <Portrait kind={item.who.token} />
+    <div aria-live="polite"><small>{item.title} · {at + 1}/{list.length}</small>
+      <strong>{item.who.name}</strong><span>{item.why}</span></div>
+    {list.length > 1 && <>
+      {!reduced && at + 1 < list.length && <button className="btn" onClick={() => setPaused(!paused)}>{paused ? 'Play' : 'Pause'}</button>}
+      <button className="btn" onClick={() => { setPaused(true); setAt((at+1)%list.length); }}>Next</button>
+    </>}
+  </section>;
 }
 
 export function GameOver({ game }: { game: GameState }) {
@@ -284,15 +316,7 @@ export function GameOver({ game }: { game: GameState }) {
         </ol>
         <WorthChart series={game.players.map((p) => ({ name: p.name, color: p.color, values: p.history.length > 1 ? p.history : [p.history[0] ?? 1500, p.history[0] ?? 1500] }))} />
         </div>
-        <div className="awards">
-          {awards(game).map((a) => (
-            <div key={a.title} className="award" style={{ ['--pc' as string]: a.who!.color }}>
-              <span>{a.title}</span>
-              <strong>{a.who!.name}</strong>
-              <p>{a.why}</p>
-            </div>
-          ))}
-        </div>
+        <Highlights game={game} />
         {breakdown && breakdown.total > 0 ? (
           <div className="chips-earned" aria-label="Chips earned">
             <strong>

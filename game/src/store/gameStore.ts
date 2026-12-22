@@ -224,7 +224,7 @@ export const useGame = create<GameStore>()((set, get) => ({
   },
 
   newGame(cfg) {
-    const game = createGame({ ...cfg, tips: cfg.tips ?? get().settings.tips });
+    const game = createGame({ ...cfg, seed: cfg.seed ?? Math.floor(Math.random() * 2 ** 31), tips: cfg.tips ?? get().settings.tips });
     get().open(game);
     saveGame(game);
   },

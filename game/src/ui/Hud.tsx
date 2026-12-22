@@ -3,7 +3,7 @@ import { PERSONALITIES } from '../engine/ai';
 import { BAIL, GROUPS, GROUP_IDS, NETWORK_RENT, SPACES, UTILITY_MULT, WAGE } from '../engine/board';
 import { CONCEPTS } from '../engine/concepts';
 import { elasticityAt } from '../engine/econ';
-import { effectivePi, hhi, netWorth, plantCostFor, rentFor, structureOf } from '../engine/engine';
+import { expansionFor, effectivePi, hhi, netWorth, plantCostFor, rentFor, structureOf } from '../engine/engine';
 import { FINALE_MULT, isFinale, priceOf, wheelWageMult } from '../engine/wheel';
 import { PERKS } from '../engine/perks';
 import type { GameState, Player } from '../engine/types';
@@ -293,6 +293,7 @@ function ActionBar({ game }: { game: GameState }) {
   }
   if (game.phase === 'preRoll' || game.phase === 'postRoll') {
     const roll = game.phase === 'preRoll';
+    const expansion = expansionFor(game);
     return (
       <div className="actionbar">
         <div className="bar-note" style={{ ['--pc' as string]: me.color }}>
@@ -308,6 +309,13 @@ function ActionBar({ game }: { game: GameState }) {
           <button className="btn" onClick={() => openPanel('trade')}>
             <IconTrade /> Trade
           </button>
+          {expansion ? (
+            <button className="btn charter" disabled={me.cash < expansion.price}
+              title="One expansion in rounds 2–4. Buy before a rival takes it."
+              onClick={() => dispatch({ type: 'EXPAND' })}>
+              {expansion.completes ? 'Complete' : 'Expand'} · {SPACES[expansion.space].name} {money(expansion.price)}
+            </button>
+          ) : null}
           {roll ? (
             <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'ROLL' })}>
               <IconDice /> Roll dice

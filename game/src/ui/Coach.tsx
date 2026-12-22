@@ -16,11 +16,11 @@ interface Tip {
 }
 
 const TIPS: Record<string, Tip> = {
-  roll: { id: 'roll', title: 'Your turn', text: 'Roll the dice to move your token round the board. Land on a firm nobody owns and you can buy it.' },
+  roll: { id: 'roll', title: 'Your turn', text: 'Roll to move. Buy firms to collect rent. Highest net worth wins.' },
   buy: { id: 'buy', title: 'Buy it?', text: 'Own this firm and everyone who lands here pays you rent. Cheap firms pay for themselves fastest. Pass, and it goes to auction.' },
   auction: { id: 'auction', title: 'Sealed-bid auction', text: 'Everyone bids in secret. The highest bid wins, but only pays the second-highest bid, so bid what it is really worth to you.' },
   card: { id: 'card', title: 'A card!', text: 'Market shocks and policy cards shake up the economy. Some help you, some hurt everyone.' },
-  end: { id: 'end', title: 'Done?', text: 'End your turn when you are ready. Before that you can Manage your firms (set prices, build) or propose a Trade.' },
+  end: { id: 'end', title: 'Done?', text: 'End your turn or open Manage to build and set prices.' },
   rentPaid: { id: 'rentPaid', title: 'You paid rent', text: 'Someone else owns that firm. Own every firm in a colour set and you get a monopoly: then you set the price.' },
   rentGot: { id: 'rentGot', title: 'Cha-ching!', text: 'A rival landed on your firm and paid you rent. More firms, more rent.' },
   monopoly: { id: 'monopoly', title: 'A monopoly!', text: 'You own the whole set. Open Manage to set your price: higher prices earn more per visit, but too high and customers stay away.' },

@@ -95,7 +95,7 @@ const SIMPLE_SKIPS = new Set(['antitrust-probe', 'deregulation']);
 
 export function createGame(cfg: GameConfig): GameState {
   if (cfg.seats.length < 2 || cfg.seats.length > 4) throw new Error('Market Power needs 2 to 4 seats');
-  const seed = (cfg.seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0;
+  const seed = (cfg.seed ?? 1) >>> 0;
   const players: Player[] = cfg.seats.map((seat, id) => ({
     id,
     name: seat.name,
@@ -173,6 +173,18 @@ function handle(ctx: Ctx, a: Action): string | void {
   const { s } = ctx;
   const me = s.players[s.current];
   switch (a.type) {
+    case 'EXPAND': {
+      const offer = expansionFor(s);
+      if (!offer) return 'There is no expansion charter available.';
+      if (me.cash < offer.price) return 'Keep enough cash for the expansion.';
+      me.memory.charter = 'used';
+      transfer(ctx, me.id, 'bank', offer.price, 'Expansion charter', offer.space);
+      takeOwnership(ctx, me.id, offer.space);
+      me.stats.bought++;
+      ctx.ev.push({ t: 'buy', player: me.id, ...offer });
+      log(s, me.id, `${me.name} expanded into ${SPACES[offer.space].name} for $${offer.price}.`);
+      return;
+    }
     case 'ROLL':
       if (s.phase !== 'preRoll' || s.pending) return 'You cannot roll right now.';
       return me.inCourt ? rollInCourt(ctx) : rollAndMove(ctx);
@@ -402,7 +414,7 @@ function baseRent(s: GameState, i: number, diceTotal: number): number {
   const g = sp.group!;
   let pi = effectivePi(s, g);
   if (s.effects.some((e) => e.kind === 'patent' && e.space === i && e.player === pr.owner)) pi = Math.max(pi, GROUPS[g].piM);
-  return (sp.rent ?? 0) * pi * CAP_MULT[pr.level] * rentMultFor(s, g) * wheelRentMult(s, g);
+  return (sp.rent ?? 0) * pi * (s.dynamic && s.concepts.includes('endowment') && pr.level ? 1.15 : 1) * CAP_MULT[pr.level] * rentMultFor(s, g) * wheelRentMult(s, g);
 }
 
 export function rentMultFor(s: GameState, target: GroupId | 'networks'): number {
@@ -504,7 +516,23 @@ function settle(ctx: Ctx, me: Player, to: Party, amount: number, reason: string)
   if (to === 'fund') me.stats.taxesPaid += amount;
   if (typeof to === 'number') {
     me.stats.rentPaid += amount;
-    ctx.s.players[to].stats.rentEarned += amount;
+    const owner = ctx.s.players[to];
+    owner.stats.rentEarned += amount;
+    if (amount > (owner.stats.largestInvoice?.amount ?? 0)) owner.stats.largestInvoice = { amount, reason, round: ctx.s.round };
+    // A second different visitor in the same round earns a single volume bonus.
+    if (ctx.s.dynamic && ctx.s.concepts.includes('endowment')) {
+      const m = owner.memory;
+      if (m.salesRound !== String(ctx.s.round)) {
+        m.salesRound = String(ctx.s.round);
+        m.visitor = String(me.id);
+      } else if (m.visitor !== String(me.id) && m.volumeRound !== m.salesRound) {
+        m.volumeRound = m.salesRound;
+        transfer(ctx, 'bank', to, 35, 'Volume bonus');
+        const text = `${owner.name} served two rivals this round. Volume bonus +$35.`;
+        ctx.ev.push({ t: 'effect', text });
+        log(ctx.s, to, text);
+      }
+    }
     claimBounty(ctx, me, to);
   }
 }
@@ -633,6 +661,12 @@ function endTurn(ctx: Ctx): string | void {
   s.phase = 'preRoll';
   s.pending = null;
   if (wrapped && s.dynamic) {
+    if (s.round % 3 === 0 && s.concepts.includes('endowment')) {
+      // Announce the same contract to all seats, then settle after everyone has had a turn.
+      const text = 'Public contract · Own active firms in three industries at round end for $60.';
+      ctx.ev.push({ t: 'effect', text });
+      log(s, null, text);
+    }
     if (isFinale(s)) {
       ctx.ev.push({ t: 'finale', round: s.round });
       log(s, null, 'The last round: every rent is doubled. The richest player at the end wins.');
@@ -797,6 +831,14 @@ function antitrustAction(ctx: Ctx, me: Player) {
 
 function endRound(ctx: Ctx) {
   const { s } = ctx;
+  if (s.dynamic && s.concepts.includes('endowment') && s.round % 3 === 0) {
+    for (const p of activePlayers(s)) {
+      const industries = GROUP_IDS.filter(g => GROUPS[g].members.some(i => s.props[i].owner === p.id && !s.props[i].mortgaged));
+      if (industries.length < 3) continue;
+      transfer(ctx, 'bank', p.id, 60, 'Public contract');
+      log(s, p.id, `${p.name} earns $60 for supplying three industries.`);
+    }
+  }
   for (const p of s.players) p.history.push(netWorth(s, p.id));
   for (const e of s.effects) e.rounds -= 1;
   s.effects = s.effects.filter((e) => e.rounds > 0);
@@ -824,6 +866,26 @@ export const groupOf = (space: number): GroupId | undefined => SPACES[space]?.gr
 // ---------------------------------------------------------------------------
 // Buying and the Vickrey auction
 // ---------------------------------------------------------------------------
+
+/** One expansion per player in dealt markets. Rivals can buy the missing firm first. */
+export function expansionFor(s: GameState) {
+  const me = s.players[s.current];
+  if (s.phase !== 'preRoll' || s.pending || me.inCourt || me.bankrupt || !s.dynamic ||
+      !s.concepts.includes('endowment') || me.memory.charter || s.round < 2 || s.round > 4) return null;
+  // Prefer completing a group, then the least expensive option.
+  let best: { space: number; price: number; completes: boolean } | null = null;
+  for (const g of GROUP_IDS) {
+    const members = GROUPS[g].members;
+    if (!members.some(i => s.props[i].owner === me.id && !s.props[i].mortgaged)) continue;
+    for (const space of members) {
+      if (s.props[space].owner !== null) continue;
+      const completes = members.every(i => i === space || s.props[i].owner === me.id);
+      const price = priceOf(s, space);
+      if (!best || (completes && !best.completes) || (completes === best.completes && price < best.price)) best = { space, price, completes };
+    }
+  }
+  return best;
+}
 
 function buy(ctx: Ctx): string | void {
   const { s } = ctx;
@@ -881,6 +943,10 @@ function bid(ctx: Ctx, player: number, amount: number): string | void {
   transfer(ctx, winner.id, 'bank', price, `Won ${SPACES[p.space].name} at auction`, p.space);
   takeOwnership(ctx, winner.id, p.space);
   winner.stats.auctionsWon += 1;
+  const saving = (SPACES[p.space].price ?? 0) - price;
+  if (saving > (winner.stats.bestSaving?.amount ?? 0)) {
+    winner.stats.bestSaving = { amount: saving, round: s.round, firm: SPACES[p.space].name };
+  }
   ctx.ev.push({ t: 'auction', space: p.space, bids: { ...p.bids }, winner: winner.id, price });
   log(s, winner.id, `${winner.name} won ${SPACES[p.space].name} with a $${top.amount} bid and paid $${price}.`);
   continueTurn(ctx);
@@ -1378,6 +1444,11 @@ function respondTrade(ctx: Ctx, accept: boolean): string | void {
   const { offer } = p;
   const from = s.players[offer.from];
   const to = s.players[offer.to];
+  if (s.dynamic) {
+    const key = `snub:${to.id}`;
+    if (accept) delete from.memory[key];
+    else from.memory[key] = String(s.round + 2);
+  }
   if (accept) {
     from.cash += offer.get.cash - offer.give.cash;
     to.cash += offer.give.cash - offer.get.cash;

@@ -738,3 +738,25 @@
     padding: 8px 20px 12px;
   }
 }
+
+.reel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-block: 1px solid #b78148;
+  padding: 12px 0;
+  margin: 14px 0;
+}
+.reel .portrait { width: 56px; height: 56px; flex: none; }
+.reel div { display: grid; flex: 1; font-size: 14px; }
+.reel strong { font-size: 18px; }
+.reel small { font-weight: 750; text-transform: uppercase; letter-spacing: .08em; }
+.reel button { padding-inline: 10px; min-height: 44px; }
+.actionbar .bar-buttons:has(.charter) { flex-wrap: wrap; }
+.actionbar .charter { color: #ffe0a5; border-color: #b78a54; white-space: normal; }
+@media (max-width: 780px) {
+  .actionbar .bar-buttons:has(.charter) { display: flex; }
+  .actionbar .charter { order: -1; flex-basis: 100%; }
+  .reel { flex-wrap: wrap; gap: 7px; }
+  .reel div { min-width: calc(100% - 68px); }
+}

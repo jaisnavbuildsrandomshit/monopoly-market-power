@@ -54,6 +54,8 @@ export type Deck = 'shock' | 'policy';
 export interface PlayerStats {
   rentPaid: number;
   rentEarned: number;
+  largestInvoice?: { amount: number; round: number; reason: string };
+  bestSaving?: { amount: number; round: number; firm: string };
   taxesPaid: number;
   dividends: number;
   defections: number;
@@ -238,6 +240,7 @@ export type Action =
   | { type: 'RESPOND_TRADE'; accept: boolean }
   | { type: 'PAY_DEBT' }
   | { type: 'BANKRUPT' }
+  | { type: 'EXPAND' }
   | { type: 'END_TURN' };
 
 export type Party = number | 'bank' | 'fund';

@@ -2,6 +2,7 @@ import { priceOf } from './wheel';
 import { BAIL, GROUPS, GROUP_IDS, MIN_BID, OWNABLE, SPACES } from './board';
 import {
   applyAction,
+  expansionFor,
   canBuild,
   canMortgage,
   canSell,
@@ -102,6 +103,8 @@ export function botAction(s: GameState, player: number): Action | null {
         if (me.legal > 0) return { type: 'USE_LEGAL' };
         if (s.round <= 12 && me.cash >= personalityOf(me).reserve + BAIL) return { type: 'PAY_BAIL' };
       }
+      const expansion = expansionFor(s);
+      if (expansion && me.cash - expansion.price >= personalityOf(me).reserve) return { type: 'EXPAND' };
       return manage(s, me, false) ?? { type: 'ROLL' };
     case 'postRoll':
       return manage(s, me, true) ?? { type: 'END_TURN' };
@@ -128,7 +131,7 @@ function auctionBid(s: GameState, me: Player, i: number): number {
 function acceptsTrade(s: GameState, offer: TradeOffer, me: Player): boolean {
   const delta = tradeDelta(s, offer, me.id);
   const size = offer.give.cash + offer.get.cash + [...offer.give.spaces, ...offer.get.spaces].reduce((t, i) => t + (SPACES[i].price ?? 0), 0);
-  return delta >= Math.max(personalityOf(me).tradeMargin, size * 0.08);
+  return delta >= tradeThreshold(s, me.id, offer.from, size);
 }
 
 /** Sell plants first (they hurt least to rebuild), then mortgage the least valuable firms. */
@@ -243,9 +246,10 @@ function cartelChoice(s: GameState, g: GroupId, me: Player, pers: Personality): 
 const roundUp10 = (x: number) => Math.ceil(x / 10) * 10;
 
 /** The smallest margin a counterparty is likely to need before saying yes. */
-function marginFor(s: GameState, who: number, size: number): number {
+export function tradeThreshold(s: GameState, who: number, partner: number, size: number): number {
   const p = s.players[who];
-  return Math.max(p.bot ? PERSONALITIES[p.bot].tradeMargin : 60, size * 0.08);
+  const wary = p.bot && s.dynamic && Number(p.memory[`snub:${partner}`]) >= s.round;
+  return Math.max(p.bot ? PERSONALITIES[p.bot].tradeMargin : 60, size * 0.08) + (wary ? 25 : 0);
 }
 
 const offerSize = (o: TradeOffer) =>
@@ -284,14 +288,14 @@ function proposeTrade(s: GameState, me: Player, pers: Personality): Action | nul
       const swap = make([hMissing[0]], 0);
       const mine = tradeDelta(s, swap, me.id);
       const theirs = tradeDelta(s, swap, owner);
-      const need = marginFor(s, owner, offerSize(swap));
+      const need = tradeThreshold(s, owner, me.id, offerSize(swap));
       const topUp = theirs >= need ? 0 : roundUp10(need - theirs + 10);
       if (mine - topUp >= pers.tradeMargin && affordable(topUp)) return { type: 'PROPOSE_TRADE', offer: make([hMissing[0]], topUp) };
     }
 
     const owed = -tradeDelta(s, make([], 0), owner);
     let cash = roundUp10(owed + 10);
-    cash = roundUp10(owed + marginFor(s, owner, cash + (SPACES[target].price ?? 0)) + 10);
+    cash = roundUp10(owed + tradeThreshold(s, owner, me.id, cash + (SPACES[target].price ?? 0)) + 10);
     const buyout = make([], cash);
     if (tradeDelta(s, buyout, me.id) >= pers.tradeMargin && affordable(cash)) return { type: 'PROPOSE_TRADE', offer: buyout };
   }

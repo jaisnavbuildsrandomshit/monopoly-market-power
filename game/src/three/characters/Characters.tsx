@@ -379,9 +379,14 @@ export function Characters() {
             }
             a?.react('handshake');
             b?.react('handshake');
-          } else actorOf(e.offer.from)?.react('ouch');
+          } else {
+            actorOf(e.offer.from)?.react('ouch');
+            actorOf(e.offer.from)?.feel('glare', 4);
+            actorOf(e.offer.to)?.feel('smug', 2);
+          }
           break;
         case 'antitrust':
+          if (!st.settings.reduceMotion) window.dispatchEvent(new CustomEvent('mp:shake', { detail: { amount: 0.32 } }));
           actorOf(e.player)?.react('ouch');
           break;
         case 'bankrupt': {
@@ -593,7 +598,7 @@ export function Characters() {
       const dist = tmp.head.distanceTo(camera.position);
       const goal = mine ? 1 : Math.min(1, Math.max(0, (dist - 9) / 10));
       r.fade += (goal - r.fade) * (1 - Math.exp(-dt * 10));
-      if (r.born >= 0) r.born += dt;
+      if (r.born >= 0) r.born += rawDt;
       const shown = r.fade * Math.min(1, Math.max(0, r.born) / 0.6);
       if (!a.gone) setFade(a.rig, shown);
 

@@ -3,7 +3,7 @@
 
 import type { GameState, Player, TokenKind } from './types';
 
-/** Rocket: payday wage is a gamble between these, in these steps. */
+/** Rocket: payday wage varies between these, in these steps. */
 export const VOLATILE_MIN = 120;
 export const VOLATILE_MAX = 360;
 export const VOLATILE_STEP = 20;
@@ -37,7 +37,7 @@ export const PERKS: Record<TokenKind, PerkDef> = {
     token: 'rocket',
     character: 'Jet Moonshot',
     name: 'Volatile income',
-    text: `Your payday wage is a gamble: anything from $${VOLATILE_MIN} to $${VOLATILE_MAX}.`,
+    text: `Your payday wage varies from $${VOLATILE_MIN} to $${VOLATILE_MAX}.`,
     idea: 'Risk and return: an uncertain income can be worth more or less than a steady one.',
   },
   diamond: {

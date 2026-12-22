@@ -390,7 +390,8 @@ function TradeResponse({ game, offer }: { game: GameState; offer: TradeOffer }) 
         </div>
       </div>
       <p className={`note ${delta >= 0 ? 'good' : 'warn'}`}>
-        By your own valuation this trade is worth {signed(delta)} to you. Check what it does for {from.name} too.
+        Worth {signed(delta)} to you.
+        {game.dynamic && from.bot && ' If you decline, this rival will ask for $25 more on your offers through round ' + (game.round + 2) + '.'}
       </p>
       <div className="modal-actions">
         <button className="btn" data-autofocus onClick={() => dispatch({ type: 'RESPOND_TRADE', accept: false })}>

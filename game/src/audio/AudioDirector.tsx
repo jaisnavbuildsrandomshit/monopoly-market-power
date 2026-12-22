@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { HOP_SECONDS } from '../store/director';
+import { eventDuration } from '../store/director';
 import { isFinale } from '../engine/wheel';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { sfx } from './sfx';
@@ -64,12 +64,17 @@ export function AudioDirector() {
             break;
           case 'move':
             if (e.kind === 'walk') {
-              e.path.forEach((_, k) => sfx.play('hop', 0.12 / speed + ((k + 1) * HOP_SECONDS) / speed - 0.05));
-              sfx.play('land', 0.12 / speed + (e.path.length * HOP_SECONDS) / speed);
+              const seconds = eventDuration(e, speed);
+              e.path.forEach((_, k) => {
+                if (k % Math.max(1, Math.ceil(e.path.length / 12)) === 0) sfx.play('hop', seconds * k / e.path.length);
+              });
+              sfx.play('land', seconds);
             } else sfx.play('siren');
             break;
           case 'pay':
             if (e.amount > 0) sfx.play('paper');
+            if (e.reason === 'Volume bonus') sfx.play('harp');
+            if (e.amount >= 200 && e.reason.startsWith('Rent at')) sfx.play('chaching');
             break;
           case 'buy':
             sfx.play('buy');
