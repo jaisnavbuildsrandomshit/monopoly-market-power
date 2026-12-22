@@ -37,6 +37,7 @@ export type SfxName =
   | 'harp'
   | 'wheeltick'
   | 'wheelwin'
+  | 'finale'
   | 'duel';
 
 export interface Volumes {
@@ -325,6 +326,14 @@ const VOICES: Record<SfxName, (t: number, s: number) => void> = {
     tone(105, t + 0.3, 0.45, { gain: 0.32, to: 48 });
     hiss(t + 0.3, 0.16, { freq: 900, q: 0.7, gain: 0.13 });
   },
+  // The last round: a rolling drum, a gong, and a rising call.
+  finale: (t) => {
+    for (let k = 0; k < 14; k++) tone(82, t + k * 0.07, 0.16, { gain: 0.05 + k * 0.013, to: 58 });
+    const g = t + 1;
+    [98, 147.5, 203, 262, 331, 415].forEach((f, k) => tone(f, g, 3.2 - k * 0.3, { gain: 0.11 / (1 + k * 0.7), detune: r(-6, 6) }));
+    hiss(g, 1.6, { freq: 5200, type: 'highpass', gain: 0.04 });
+    [392, 523.25, 659.25, 783.99].forEach((f, k) => tone(f, g + 0.15 + k * 0.13, 0.9, { gain: 0.05, type: 'triangle' }));
+  },
   heartbeat: (t) => {
     tone(62, t, 0.15, { gain: 0.25, to: 45 });
     tone(58, t + 0.22, 0.18, { gain: 0.18, to: 42 });
@@ -342,10 +351,14 @@ const PROGRESSION = [
   { chord: [164.81, 207.65, 246.94, 293.66], bass: [82.41, 103.83, 123.47, 103.83] },
 ];
 
+/** The last round of a game: the band picks up the pace. */
+let driving = false;
+const beatNow = () => (driving ? 0.44 : 0.62);
+
 function playBar(k: number) {
   if (!ctx || !musicBus) return;
   const t = ctx.currentTime + 0.05;
-  const beat = 0.62;
+  const beat = beatNow();
   const { chord, bass } = PROGRESSION[k % PROGRESSION.length];
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
@@ -357,17 +370,26 @@ function playBar(k: number) {
   }
   bass.forEach((f, i) => tone(f, t + i * beat, beat * 0.9, { gain: 0.07, type: 'sine', attack: 0.01, dest: musicBus! }));
   for (let i = 0; i < 8; i++) hiss(t + i * (beat / 2) + (i % 2 ? 0.04 : 0), 0.06, { freq: 8000, type: 'highpass', gain: i % 2 ? 0.006 : 0.012, dest: musicBus! });
+  if (!driving) return;
+  // A kick on every beat and the chord stabbed off the beat.
+  for (let i = 0; i < 4; i++) {
+    tone(96, t + i * beat, 0.16, { gain: 0.13, to: 44, dest: musicBus });
+    for (const f of chord) tone(f * 2, t + (i + 0.5) * beat, 0.12, { gain: 0.007, type: 'sawtooth', dest: lp });
+  }
 }
 
 function startMusic() {
   if (!ctx || musicTimer !== null) return;
   let k = 0;
-  playBar(k++);
-  musicTimer = window.setInterval(() => playBar(k++), 0.62 * 4 * 1000);
+  const next = () => {
+    playBar(k++);
+    musicTimer = window.setTimeout(next, beatNow() * 4 * 1000);
+  };
+  next();
 }
 
 function stopMusic() {
-  if (musicTimer !== null) window.clearInterval(musicTimer);
+  if (musicTimer !== null) window.clearTimeout(musicTimer);
   musicTimer = null;
 }
 
@@ -456,6 +478,10 @@ export const sfx = {
   setEnabled(on: boolean) {
     enabled = on;
     applyVolumes();
+  },
+  /** The last round of a game: faster music with a beat under it. */
+  setDriving(on: boolean) {
+    driving = on;
   },
   setMusic(on: boolean) {
     musicOn = on;

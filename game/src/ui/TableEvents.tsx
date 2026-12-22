@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { sfx } from '../audio/sfx';
-import { GROUPS } from '../engine/board';
+import { GROUPS, SPACES } from '../engine/board';
+import { netWorth } from '../engine/engine';
 import type { GameEvent, GameState } from '../engine/types';
 import { WHEEL_INFO, wheelNow } from '../engine/wheel';
 import { controlsSeat } from '../net/online';
-import { eventDuration } from '../store/director';
+import { eventDuration, paceOf } from '../store/director';
 import { actorOf, isBusy, onGameEvent, useGame, type GameStore } from '../store/gameStore';
 import { money } from './format';
 import { IconTarget } from './icons';
@@ -16,9 +17,10 @@ import '../styles/tableevents.css';
 /** Share of the event spent spinning or rolling before the result shows. */
 const REVEAL = 0.55;
 /** How long a result stays after its event, in milliseconds. */
-const HOLD = { wheel: 3500, duel: 2500 };
+const HOLD = { wheel: 3500, duel: 2500, finale: 2500, gameOver: 0, deal: 1500 };
 
-type Shown = Extract<GameEvent, { t: 'wheel' | 'duel' }>;
+type Shown = Extract<GameEvent, { t: keyof typeof HOLD }>;
+const shows = (e: GameEvent): e is Shown => e.t in HOLD;
 
 /** True once the event now playing has reached its result. */
 const revealed = (s: GameStore) => !!s.playing && s.now - s.playing.start >= s.playing.dur * 1000 * REVEAL;
@@ -38,7 +40,7 @@ function nameFor(g: GameState, id: number): string {
 
 export function TableEventBanner() {
   const game = useGame((s) => s.game);
-  const live = useGame((s) => (s.playing && (s.playing.event.t === 'wheel' || s.playing.event.t === 'duel') ? (s.playing.event as Shown) : null));
+  const live = useGame((s) => (s.playing && shows(s.playing.event) ? s.playing.event : null));
   const done = useGame(revealed);
   const open = useGame(decisionOpen);
   const [held, setHeld] = useState<Shown | null>(null);
@@ -48,10 +50,10 @@ export function TableEventBanner() {
       onGameEvent((e, when) => {
         const st = useGame.getState();
         if (when === 'end') {
-          if (e.t === 'wheel' || e.t === 'duel') setHeld(e);
+          if (shows(e) && HOLD[e.t]) setHeld(e);
           return;
         }
-        const speed = st.settings.reduceMotion ? Math.max(st.settings.speed, 2) : st.settings.speed;
+        const speed = paceOf(st, e);
         if (e.t === 'wheel') {
           setHeld(null);
           sfx.play('wheelwin', eventDuration(e, speed) * REVEAL);
@@ -59,6 +61,10 @@ export function TableEventBanner() {
           setHeld(null);
           sfx.play('duel');
           sfx.play(e.result === 'lose' ? 'stingBad' : 'coin', eventDuration(e, speed) * REVEAL);
+        } else if (e.t === 'deal') setHeld(null);
+        else if (e.t === 'finale') {
+          setHeld(null);
+          sfx.play('finale');
         } else if (e.t === 'bounty') sfx.play(e.claimedBy === null ? 'stingGood' : 'chaching');
         else if (e.t === 'effect' && e.text.includes('wins the jackpot')) sfx.play('fanfare');
       }),
@@ -78,7 +84,7 @@ export function TableEventBanner() {
   const result = !live || done;
   return (
     <div className="te-banner-slot" role="status">
-      {game && e ? e.t === 'wheel' ? <WheelBanner e={e} result={result} /> : <DuelBanner game={game} e={e} result={result} /> : null}
+      {!game || !e ? null : e.t === 'wheel' ? <WheelBanner e={e} result={result} /> : e.t === 'duel' ? <DuelBanner game={game} e={e} result={result} /> : e.t === 'finale' ? <FinaleBanner /> : e.t === 'deal' ? <DealBanner game={game} e={e} /> : <WinnerBanner game={game} e={e} />}
     </div>
   );
 }
@@ -99,6 +105,44 @@ function WheelBanner({ e, result }: { e: Extract<Shown, { t: 'wheel' }>; result:
       <strong>{info.name}</strong>
       <p>{info.text(e.group)}</p>
       <small>{info.idea}</small>
+    </div>
+  );
+}
+
+function FinaleBanner() {
+  return (
+    <div className="te-banner finale">
+      <span className="te-kicker">The last round</span>
+      <strong>Every rent is doubled!</strong>
+      <p>The richest player when it ends wins the game.</p>
+      <small>With no tomorrow to worry about, nobody holds back.</small>
+    </div>
+  );
+}
+
+function DealBanner({ game, e }: { game: GameState; e: Extract<Shown, { t: 'deal' }> }) {
+  const firm = SPACES[e.space];
+  return (
+    <div className="te-banner deal" style={{ ['--wc' as string]: game.players[e.player].color }}>
+      <span className="te-kicker">The opening deal · two firms each, on the house</span>
+      <strong>
+        {nameFor(game, e.player)} {nameFor(game, e.player) === 'You' ? 'get' : 'gets'} {firm.name}
+      </strong>
+      <p>
+        {firm.group ? GROUPS[firm.group].name : 'Network'} · worth {money(firm.price ?? 0)}
+      </p>
+    </div>
+  );
+}
+
+function WinnerBanner({ game, e }: { game: GameState; e: Extract<Shown, { t: 'gameOver' }> }) {
+  if (e.winner === null) return null;
+  const who = nameFor(game, e.winner);
+  return (
+    <div className="te-banner winner" style={{ ['--wc' as string]: game.players[e.winner].color }}>
+      <span className="te-kicker">Game over</span>
+      <strong>{who === 'You' ? 'You win the table!' : `${who} wins the table!`}</strong>
+      <p>Worth {money(netWorth(game, e.winner))} after {Math.min(game.round, game.maxRounds ?? game.round)} rounds.</p>
     </div>
   );
 }

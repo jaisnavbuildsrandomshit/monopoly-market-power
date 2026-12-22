@@ -26,9 +26,9 @@ const look: Look = { ...DEFAULT_LOOK, ...(q.get('look') ? JSON.parse(q.get('look
 const detail = (q.get('detail') ?? 'full') as Detail;
 
 const tokens = Object.fromEntries(Object.values(CAST).map((c) => [c.id, c.token])) as Record<string, TokenKind>;
-const jobs: { who: string; clip: string; at: number; yaw: number; stance: number }[] = [];
+const jobs: { who: string; clip: string; at: number; yaw: number; stance: number; mood: string }[] = [];
 const mode = q.get('mode') ?? 'table';
-for (const who of list('who', 'vivienne,jet,lou,ida,agatha,percival')) for (const c of list('clip', 'none@0')) for (const stance of list('stance', '0').map(Number)) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0], at: Number(c.split('@')[1] ?? 0.5), yaw, stance });
+for (const who of list('who', 'vivienne,jet,lou,ida,agatha,percival')) for (const c of list('clip', 'none@0')) for (const stance of list('stance', '0').map(Number)) for (const mood of list('mood', '')) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0], at: Number(c.split('@')[1] ?? 0.5), yaw, stance, mood });
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const n = cols || Math.min(jobs.length, Math.floor(1800 / W));
@@ -101,6 +101,7 @@ for (let i = 0; i < jobs.length; i++) {
     if (first && q.get('chair') !== '0' && mode !== 'stand') scene.add(buildChair('#d4ab55'));
     const actor = new Actor(rig, CAST[token], 0);
     actor.holdStance = j.stance;
+    if (j.mood) actor.feel(j.mood as Parameters<Actor['feel']>[0], 99);
     actor.lap = mode !== 'table';
     actor.standing = mode === 'stand' ? STANDING : 0;
     seat.position.y = actor.standing;
@@ -138,7 +139,7 @@ for (let i = 0; i < jobs.length; i++) {
     const l = document.createElement('span');
     l.style.left = `${x}px`;
     l.style.top = `${y}px`;
-    l.textContent = `${j.who} ${j.stance} ${j.clip === 'none' ? '' : `${j.clip}@${j.at}`} ${j.yaw}°`;
+    l.textContent = `${j.who} ${j.stance} ${j.clip === 'none' ? '' : `${j.clip}@${j.at}`} ${j.mood} ${j.yaw}°`;
     labels.append(l);
   } catch (e) {
     errors++;

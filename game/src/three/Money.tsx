@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { BoxGeometry, CanvasTexture, Color, DoubleSide, InstancedMesh, MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
 import type { Party } from '../engine/types';
 import { FONTS_READY } from '../fonts';
-import { eventDuration } from '../store/director';
+import { eventDuration, paceOf } from '../store/director';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { TABLE_TOP } from './Terrace';
 import { FUND_SPOT, BANK_SPOT, toWorld } from './layout';
@@ -206,7 +206,7 @@ function FlyingBills({ top }: { top: MeshStandardMaterial }) {
       onGameEvent((e, when) => {
         if (when !== 'start' || e.t !== 'pay' || e.amount <= 0) return;
         const st = useGame.getState();
-        const dur = eventDuration(e, st.settings.speed) * 1000;
+        const dur = eventDuration(e, paceOf(st, e)) * 1000;
         const n = Math.min(9, 1 + Math.round(e.amount / 60));
         const now = performance.now();
         const a = partySpot(e.from);

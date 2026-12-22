@@ -75,6 +75,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
     addProps(rig, CAST[token].id);
     const actor = new Actor(rig, CAST[token], 0);
     actor.lap = true;
+    actor.idleLook = { kind: 'viewer', point: new Vector3() }; // no board here: they look at you
     const chair = buildChair('#d9b45c');
     return { rig, actor, chair, head: new Vector3(), born: -1 };
   }, [token]);
@@ -175,7 +176,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
       seat.rig.bones.head.getWorldPosition(seat.head);
     }
     const y = seat.head.y || 62;
-    const want = focus === 'face' ? [0, y + 2, 74, y + 1.5] : focus === 'body' ? [0, 58, 176, 39] : focus === 'piece' ? [0, 20, 48, 8] : [0, 22, 40, 4];
+    const want = focus === 'face' ? [0, y + 2, 74, y + 1.5] : focus === 'body' ? [0, 57, 166, 37.5] : focus === 'piece' ? [0, 20, 48, 8] : [0, 22, 40, 4];
     const k = 1 - Math.pow(0.002, dt);
     camera.position.lerp(aim.set(want[0], want[1], want[2]), k);
     eye.lerp(aim.set(0, want[3], 0), k);

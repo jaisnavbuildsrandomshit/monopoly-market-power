@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { eventDuration, paceOf, RUSH } from '../src/store/director';
 import { useGame } from '../src/store/gameStore';
 import { seat } from './helpers';
 
@@ -54,5 +55,68 @@ describe('game store', () => {
       t += 250;
     }
     expect(useGame.getState().game!.phase).toBe('gameOver');
+  });
+
+  it('gives the winner a moment before the results', () => {
+    useGame.getState().newGame({ seats: [seat('Ada', 'ada'), seat('Rex', 'rex')], seed: 9, maxRounds: 2 });
+    let t = 0;
+    let shown = 0;
+    for (let k = 0; k < 8000; k++) {
+      useGame.getState().tick(t);
+      const st = useGame.getState();
+      if (st.playing?.event.t === 'gameOver') shown += 50;
+      if (st.game!.phase === 'gameOver' && !st.playing && !st.queue.length) break;
+      t += 50;
+    }
+    expect(shown).toBeGreaterThan(3000);
+  });
+});
+
+describe('hurrying the table along', () => {
+  beforeEach(() => useGame.getState().quit());
+
+  const walkOf = () => {
+    useGame.getState().newGame(humans());
+    useGame.getState().dispatch({ type: 'ROLL' });
+    let t = 0;
+    while (useGame.getState().playing?.event.t !== 'move') useGame.getState().tick((t += 50));
+    return t;
+  };
+
+  it('plays the rest of a walk faster without a jump', () => {
+    const t = walkOf() + 400;
+    useGame.getState().tick(t);
+    const before = useGame.getState().playing!;
+    const at = (t - before.start) / before.dur;
+    useGame.getState().setRush(true);
+    const after = useGame.getState().playing!;
+    expect(after.id).toBe(before.id);
+    expect(after.dur).toBeCloseTo(before.dur / RUSH, 5);
+    expect((t - after.start) / after.dur).toBeCloseTo(at, 5);
+  });
+
+  it('leaves a throw already in the air alone', () => {
+    useGame.getState().newGame(humans());
+    useGame.getState().dispatch({ type: 'ROLL' });
+    useGame.getState().tick(10);
+    const before = useGame.getState().playing!;
+    expect(before.event.t).toBe('dice');
+    useGame.getState().setRush(true);
+    expect(useGame.getState().playing).toBe(before);
+  });
+
+  it('stops when a person has to act', () => {
+    walkOf();
+    useGame.getState().setRush(true);
+    drain(1000);
+    expect(useGame.getState().rush).toBe(false);
+  });
+
+  it('keeps the big moments watchable', () => {
+    const settings = { speed: 1, reduceMotion: false };
+    const over = { t: 'gameOver', winner: 0, reason: '' } as const;
+    const buy = { t: 'buy', player: 0, space: 1, price: 60 } as const;
+    expect(paceOf({ settings, rush: true }, buy)).toBe(RUSH);
+    expect(eventDuration(over, paceOf({ settings, rush: true }, over))).toBeGreaterThan(3);
   });
 });

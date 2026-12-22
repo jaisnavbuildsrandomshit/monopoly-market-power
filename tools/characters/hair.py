@@ -182,6 +182,26 @@ def collect(name, locks, mat='hair', bone='head'):
     return Part(name, np.concatenate(v), f, mat, np.concatenate(uv), bone=bone, color=np.concatenate(col))
 
 
+def tidy(hd, items, slack=0.09, low=-0.9):
+    """Drops the locks that stick out of the shape the others make. `items` are (path, lock) pairs."""
+    P = np.concatenate([p for p, _ in items])
+    owner = np.repeat(np.arange(len(items)), [len(p) for p, _ in items])
+    h = hd.h(P)
+    k = h[:, 1] > low
+    P, owner, h = P[k], owner[k], h[k]
+    off = np.zeros(len(P), np.float32)
+    for i, x in enumerate(P):
+        hit, n, _, _ = hd.b.surface.find_nearest(tuple(x))
+        off[i] = (x - np.array(hit)) @ np.array(n) / hd.r
+    u = (h / np.linalg.norm(h, axis=1, keepdims=True)).astype(np.float32)
+    out = set()
+    for i in range(len(P)):
+        near = (u @ u[i] > 0.985) & (owner != owner[i])
+        if near.sum() > 5 and off[i] > np.quantile(off[near], 0.95) + slack:
+            out.add(int(owner[i]))
+    return [x for i, (_, x) in enumerate(items) if i not in out]
+
+
 def kinked(path, least=0.45):
     """True when a lock doubles back on itself: it would stand up as a spike."""
     d = np.diff(path, axis=0)
@@ -226,14 +246,15 @@ def vivienne(hd):
                 continue
             o = path - hd.c
             o[:, 1] *= 0.2
-            base.append(lock(path, wid * R * rng.uniform(0.8, 1.25), 0.24, 4, 6.0, o, seg=26, rng=rng, shade=shade))
+            base.append((path, lock(path, wid * R * rng.uniform(0.8, 1.25), 0.24, 4, 6.0, o, seg=26, rng=rng, shade=shade)))
 
     behind = lambda p: p[:, 2] < 0.80
     long(120, lambda p: (p[:, 1] > 6.5) & behind(p), 4.1, 4.7, 0.270, (0.13, 0.26), (0.50, 0.75))
     long(210, lambda p: (p[:, 1] > 6.9) & behind(p), 4.0, 4.8, 0.200, (0.25, 0.46), (0.70, 1.0))
     long(60, lambda p: (p[:, 1] > 7.4) & behind(p), 3.8, 4.6, 0.080, (0.33, 0.54), (0.75, 1.0))
+    base = tidy(hd, base)
     # A smooth layer over the front of the scalp, from the hairline back, under everything else.
-    p0, q, nn = hd.roots(330, lambda p: (p[:, 2] > 0.62) & (p[:, 1] > 7.45) & (K.hairline(p, hd.low) > 0.05))
+    p0, q, nn = hd.roots(330, lambda p: (p[:, 2] > 0.62) & (p[:, 1] > 7.45) & (K.hairline(p, hd.low) > 0.05) & ((p[:, 2] < 1.08) | (np.abs(p[:, 0]) > 0.46)))
     for a, p, m in zip(p0, q, nn):
         s = 1.0 if hd.h(p)[0] > part * 0.8 else -1.0
         jit = rng.normal(0, 0.05)
@@ -244,6 +265,14 @@ def vivienne(hd):
 
         path = hd.grow(p, unit(np.array([s, 0.25, 0.35])), field, R * rng.uniform(1.2, 1.9), 12, 0.050 * R, 0.3, 0.12 * R, hug=0.8)
         base.append(lock(path, R * rng.uniform(0.055, 0.095), 0.26, 4, 4.0, path - hd.c, root=0.25, seg=13, rng=rng, shade=(0.72, 0.90)))
+    # Fine strands along the middle of the hairline, combed back from the skin under the bangs.
+    p0, q, nn = hd.roots(130, lambda p: (p[:, 2] > 1.02) & (np.abs(p[:, 0]) < 0.52) & (K.hairline(p, hd.low) < 0.30))
+    for a, p, m in zip(p0, q, nn):
+        s = 1.0 if hd.h(p)[0] > part else -1.0
+        jit = rng.normal(0, 0.10)
+        path = hd.grow(p, unit(np.array([s * 0.35 + jit, 1.0, 0.35])), lambda x, t: np.array([s * (0.35 + 0.5 * t) + jit, 0.9 - 0.7 * t, 0.9]), R * rng.uniform(0.55, 0.80), 9, 0.020 * R, 0.3, 0.050 * R, hug=0.85)
+        path[0] = path[0] - m * 0.05 * R
+        base.append(lock(path, R * rng.uniform(0.026, 0.044), 0.30, 4, 3.0, path - hd.c, root=0.10, seg=11, rng=rng, shade=(0.62, 0.90)))
     # The lengths in front of the shoulders and the bangs are laid by hand, in order, each lock lapping the
     # next like a shingle: big clean shapes instead of a tangle.
     for s in (1, -1):
@@ -259,6 +288,12 @@ def vivienne(hd):
                        (s * (0.94 + 0.10 * u) * w, -2.45, zf - 0.12), (s * (0.90 + 0.08 * u), -3.05 - 0.45 * e, zf - 0.18)]
                 P_ = guide(hd, pts, 0.02, 0.135, 2.3, 0.6 + 0.4 * s + 0.25 * u + 0.4 * layer, 0.36, 0.10 + off, 34)
                 front.append(lock(P_, R * wid * rng.uniform(0.92, 1.08), 0.30, 6, 5.0, (P_ - hd.c) * [1, 0.2, 1], seg=34, rng=rng, shade=(0.62 + 0.13 * layer, 0.90 + 0.10 * layer)))
+        for i in range(11):  # combed flat from the part to the side, from the hairline back to the bangs
+            u = i / 10
+            x0, y0, z0 = part - s * 0.015, 0.47 + 0.36 * u, -1.27 + 0.27 * u
+            pts = [(x0, y0 - 0.03, z0 + 0.03), (part + s * 0.10, y0 + 0.005, z0 - 0.02), (part * 0.7 + s * 0.42, y0 - 0.02, z0 + 0.04), (s * 0.76, y0 - 0.13, z0 + 0.20), (s * 1.02, y0 - 0.36, z0 + 0.46), (s * 1.14, y0 - 0.72, z0 + 0.66)]
+            P_ = guide(hd, pts, 0.006, lift=0.022 + 0.022 * u, seg=18)
+            front.append(lock(P_, R * 0.085, 0.26, 6, 5.0, P_ - hd.c, root=0.95, seg=18, rng=rng, shade=(0.66, 0.86)))
         for layer, (n, wid, off) in enumerate(((13, 0.150, 0.0), (11, 0.105, 0.045))):  # curtain bangs
             for i in range(n):  # from the shortest, by the eye, to the longest, over the temple
                 d = (i + 0.5) / n
@@ -302,8 +337,13 @@ def jet(hd):
     return [collect('hair_roots', roots, 'hair2'), collect('hair', tips)]
 
 
-def _swept(hd, n, where, flow, lengths, wid, lift, segs=12, taper=2.6, shade=(0.6, 1.0), thick=0.22, start=0.7, front=0.0, stiff=0.4, hug=0.7):
-    """Combed hair. `front` lifts locks rooted at the hairline over the ones behind them."""
+def hash_(p):
+    """A steady random number in 0..1 for every point."""
+    return np.abs(np.sin(p @ np.array([127.1, 311.7, 74.7])) * 43758.5453) % 1
+
+
+def _swept(hd, n, where, flow, lengths, wid, lift, segs=12, taper=2.6, shade=(0.6, 1.0), thick=0.22, start=0.7, front=0.0, stiff=0.4, hug=0.7, keep=None):
+    """Combed hair. `front` lifts locks rooted at the hairline over the ones behind them; `keep` drops unwanted locks by their path."""
     rng, R = hd.rng, hd.r
     out = []
     p0, q, nn = hd.roots(n, where)
@@ -313,8 +353,11 @@ def _swept(hd, n, where, flow, lengths, wid, lift, segs=12, taper=2.6, shade=(0.
         k = 1 + front * np.clip(-h[2] * 1.1 + 0.1, 0, 1)
         jit = rng.normal(0, 0.06, 3)
         path = hd.grow(p, unit(m * start + np.asarray(flow(h, 0.0))), lambda x, t: np.asarray(flow(x, t)) + jit, L, segs, lift[0] * R * k, stiff, lift[1] * R, hug=hug)
+        if keep and not keep(hd.h(path)):
+            continue
         path[0] = path[0] - m * 0.06 * R  # rooted under the skin
-        out.append(lock(path, wid * R * rng.uniform(0.6, 1.3), thick, 4, taper, path - hd.c, root=0.85, seg=segs + 4, rng=rng, shade=shade))
+        edge = K.hairline(a[None], hd.low)[0] < 0.16  # the front line grows out of the skin in points, not stumps
+        out.append(lock(path, wid * R * rng.uniform(0.6, 1.3), thick, 4, taper, path - hd.c, root=0.12 if edge else 0.85, seg=segs + 4, rng=rng, shade=shade))
     return out
 
 
@@ -326,11 +369,18 @@ def lou(hd):
         return np.array([x[0] * 0.10, 0.9 * front * (1 - 1.6 * t) - 0.9 * np.clip(x[2] - 0.1, 0, 1), 1.0])
 
     side = lambda x, t: np.array([x[0] * 0.02, -0.25 - 0.9 * np.clip(x[2] - 0.1, 0, 1), 1.0])
-    temple = lambda p: (p[:, 1] <= 7.80) & (p[:, 1] > 7.0) & (p[:, 2] > 0.0)
+    def temple(p):
+        # Silver just over the ears, thinning out strand by strand into the black above and behind.
+        mix = hash_(p)
+        return (p[:, 1] < 7.52 + 0.34 * mix) & (p[:, 1] > 7.0) & (p[:, 2] > 0.0) & (p[:, 2] < 0.55 + 0.6 * mix)
+
+    brow = lambda p: p[:, 2] > 1.0  # the front line, wherever it sits
     a = _swept(hd, 90, lambda p: p[:, 1] > 7.7, flow, (1.6, 2.1), 0.150, (0.07, 0.07), 14, shade=(0.4, 0.75))
-    a += _swept(hd, 240, lambda p: p[:, 1] > 7.80, flow, (1.7, 2.4), 0.085, (0.13, 0.08), 16, front=1.3)
+    a += _swept(hd, 260, lambda p: (p[:, 1] > 7.80) | brow(p), flow, (1.7, 2.4), 0.085, (0.13, 0.08), 16, front=1.3)
     a += _swept(hd, 90, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.6), flow, (1.6, 2.2), 0.045, (0.17, 0.11), 16, front=1.2)
-    a += _swept(hd, 230, lambda p: (p[:, 1] <= 7.86) & ~temple(p), side, (0.42, 0.62), 0.095, (0.04, 0.03), 8, taper=5.0)
+    above = lambda p: (p[:, 1] < 7.88) & (p[:, 1] > 7.0) & (p[:, 2] > 0.0) & (p[:, 2] < 1.15)
+    a += _swept(hd, 300, lambda p: above(p) & ~temple(p), side, (0.75, 1.10), 0.036, (0.030, 0.030), 11, taper=3.2, shade=(0.6, 1.0), hug=0.85)
+    a += _swept(hd, 230, lambda p: (p[:, 1] <= 7.90) & ~above(p) & ~brow(p), side, (0.42, 0.62), 0.095, (0.04, 0.03), 8, taper=5.0)
     c = _swept(hd, 340, temple, side, (0.75, 1.10), 0.036, (0.030, 0.030), 11, taper=3.2, shade=(0.8, 1.0), hug=0.85)
     return [collect('hair', a), collect('hair_temples', c, 'hair2')]
 
@@ -339,16 +389,21 @@ def percival(hd):
     """Platinum, swept over from a side part and long enough to brush his collar."""
 
     def flow(x, t):
+        # Up and forward off the brow first, then over and back: a proper quiff.
         front = np.clip(-x[2] * 1.3, 0, 1)
-        return np.array([0.60 * front * (1 - t) + 0.10 * x[0] + 0.10 * np.sin(5 * x[2]), 1.05 * front * (1 - 1.7 * t) - 0.9 * np.clip(x[2], 0, 1) - 0.2 * t, 0.95])
+        return np.array([0.60 * front * (1 - t) + 0.10 * x[0] + 0.10 * np.sin(5 * x[2]), 1.25 * front * (1 - 1.8 * t) - 0.9 * np.clip(x[2], 0, 1) - 0.2 * t, 0.95 - 1.15 * front * np.clip(1 - 3.2 * t, 0, 1)])
+
+    def fallen(x, t):  # the few strands that never stay up
+        return np.array([0.75 - 0.3 * t, 0.9 - 2.6 * t, -0.75 + 1.1 * t])
 
     def side(x, t):
         return np.array([0.02 * np.sign(x[0]) * np.sin(7 * x[1]), -0.34 - 1.2 * np.clip(x[2] + 0.05, 0, 1), 1.0 - 0.9 * np.clip(x[2] - 0.35, 0, 1) + 0.08 * np.sin(6 * x[1])])
 
-    a = _swept(hd, 100, lambda p: p[:, 1] > 7.0, flow, (1.6, 2.2), 0.150, (0.07, 0.07), 14, shade=(0.45, 0.8))
+    a = _swept(hd, 100, lambda p: p[:, 1] > 7.62, flow, (1.5, 2.0), 0.150, (0.07, 0.07), 14, shade=(0.45, 0.8))
     a += _swept(hd, 250, lambda p: p[:, 1] > 7.80, flow, (2.0, 2.8), 0.080, (0.14, 0.10), 18, front=1.7)
     a += _swept(hd, 110, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.55), flow, (1.9, 2.6), 0.042, (0.18, 0.14), 18, front=1.6)
-    a += _swept(hd, 430, lambda p: p[:, 1] <= 7.90, side, (0.85, 1.25), 0.058, (0.045, 0.055), 13, taper=3.2, hug=0.8)
+    a += _swept(hd, 430, lambda p: p[:, 1] <= 7.90, side, (0.85, 1.25), 0.058, (0.045, 0.055), 13, taper=3.2, hug=0.8, keep=lambda h: not ((h[:, 1] < -0.30) & (h[:, 2] < 0.60)).any())
+    a += _swept(hd, 9, lambda p: (K.hairline(p, hd.low) < 0.16) & (p[:, 2] > 0.6) & (p[:, 0] > -0.30) & (p[:, 0] < 0.28), fallen, (0.95, 1.35), 0.050, (0.10, 0.10), 14, taper=2.2, hug=0.35)
     return [collect('hair', a)]
 
 
@@ -379,7 +434,7 @@ def ida(hd):
             a_ = rng.uniform(0, 6.28) + t * turns * 2 * np.pi * rng.choice([-1, 1])
             path = core + (np.cos(a_)[:, None] * S + np.sin(a_)[:, None] * U) * rr[:, None]
             hp = (path - hd.c) / R
-            if ((np.abs(hp[:, 0]) < 0.72) & (hp[:, 1] < 0.42) & (hp[:, 2] < -0.6)).any() or np.hypot(hp[-1, 0], hp[-1, 1] * 0.95).max() > 2.05:
+            if ((np.abs(hp[:, 0]) < 0.90) & (hp[:, 1] < 0.42) & (hp[:, 2] < -0.52)).any() or np.hypot(hp[-1, 0], hp[-1, 1] * 0.95).max() > 2.05:
                 continue
             out.append(lock(path, w * R * rng.uniform(0.8, 1.2), 0.42, 4, 6.0, None, seg=40, rng=rng, shade=shade))
 
@@ -448,7 +503,7 @@ def agatha(hd):
 
 
 STYLES = dict(vivienne=vivienne, jet=jet, lou=lou, percival=percival, ida=ida, agatha=agatha)
-COLORS = dict(vivienne=('#21150f', '#2c1a13'), jet=('#e8cf8a', '#2a1a12'), lou=('#2a1d17', '#a9a7a6'), percival=('#efe6d2', '#cfc6b4'), ida=('#b84a1a', '#8a3412'), agatha=('#b7a0e2', '#a48dd0'))
+COLORS = dict(vivienne=('#21150f', '#2c1a13'), jet=('#e8cf8a', '#2a1a12'), lou=('#2a1d17', '#7d7874'), percival=('#efe6d2', '#cfc6b4'), ida=('#b84a1a', '#8a3412'), agatha=('#b7a0e2', '#a48dd0'))
 
 
 def build(name, body, rng):

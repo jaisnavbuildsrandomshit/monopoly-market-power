@@ -30,6 +30,10 @@ export const SEAT_ANGLE = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
 const DECK_SPOT = { shock: toWorld(new Vector3(-7.7, SURFACE_Y, -7.5)), policy: toWorld(new Vector3(7.7, SURFACE_Y, -7.5)) };
 const FUND = toWorld(FUND_SPOT.clone());
 const WHEEL_SPOT = new Vector3(0, SURFACE_WORLD, 0);
+/** Across the table from the viewer, at head height: everyone's faces, the lamps and the neon behind. */
+const across = new Vector3();
+/** The face of whoever has just won. */
+const winner = new Vector3();
 const tile = (i: number) => toWorld(new Vector3(POSES[i].x, SURFACE_Y, POSES[i].z));
 
 /** What the head turns toward: a point of interest, how hard to look and how fast. */
@@ -49,6 +53,16 @@ function focusOfEvent(e: GameEvent): Focus | null {
       return { p: diceWorld, tau: 0.22, lean: 0.34 };
     case 'wheel':
       return { p: WHEEL_SPOT, tau: 0.4, lean: 0.4 };
+    case 'finale': {
+      const a = SEAT_ANGLE[Math.max(0, camSeat.seat) % 4];
+      return { p: across.set(-Math.sin(a) * 34, 13, -Math.cos(a) * 34), tau: 0.5 };
+    }
+    case 'gameOver': {
+      // The winner takes the picture. When that is you, watch the others clap.
+      if (e.winner !== null && e.winner % 4 !== camSeat.seat) return { p: winner.copy(headWorld[e.winner % 4]).setY(headWorld[e.winner % 4].y - 5), tau: 0.45, lean: 0.34 };
+      const a = SEAT_ANGLE[Math.max(0, camSeat.seat) % 4];
+      return { p: across.set(-Math.sin(a) * 34, 13, -Math.cos(a) * 34), tau: 0.5 };
+    }
     case 'bounty':
       return e.player === camSeat.seat ? null : { p: headWorld[e.player % 4], tau: 0.3 };
     case 'move':
@@ -123,8 +137,8 @@ function seatedPose(aspect: number, top: boolean) {
   const R = Math.max(top ? 34 : 24, HALF / tanH + (HALF - t) * Math.cos(pitch));
   return { fov, pitch, t: t * BOARD_SCALE, R: R * BOARD_SCALE, side: top && aspect > 1.3 ? -3 * BOARD_SCALE : 0 };
 }
-/** The chair of a wide screen: eye height and distance from the table's middle, pitch and lens. */
-const SEATED = { fov: 58, pitch: 0.45, eyeY: 31, eyeZ: 47.5 };
+/** The chair of a wide screen: eye height and distance from the table's middle, pitch and lens. (Yaw is for visual checks.) */
+const SEATED = { fov: 58, pitch: 0.45, eyeY: 31, eyeZ: 47.5, yaw: 0 };
 if (typeof window !== 'undefined') (window as unknown as { __mpSeated?: typeof SEATED }).__mpSeated = SEATED;
 
 const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
@@ -134,6 +148,7 @@ const eyeGoal = new Vector3();
 const lookGoal = new Vector3();
 const base = new Vector3();
 const dir = new Vector3();
+const toHead = new Vector3();
 const sph = new Spherical();
 
 export function CameraRig() {
@@ -358,7 +373,7 @@ export function CameraRig() {
       // Look direction from the head, then the player's own turn of the head on top.
       dir.subVectors(look.current, camera.position).normalize();
       sph.setFromVector3(dir);
-      sph.theta += u.yaw;
+      sph.theta += u.yaw + SEATED.yaw;
       // phi is measured from straight up: allow a glance a little above the horizon, down to the lap.
       sph.phi = MathUtils.clamp(sph.phi - u.pitch, Math.PI / 2 - 0.25, Math.PI - 0.06);
       dir.setFromSpherical(sph);
@@ -380,6 +395,25 @@ export function CameraRig() {
       if (dir.y < -0.02) {
         const hit = (SURFACE_WORLD - camera.position.y) / dir.y;
         if (hit > 0 && hit < 110) want = hit;
+      }
+      // Looking at somebody brings them into focus.
+      if (!top) {
+        let near = 0.2;
+        for (let k = 0; k < Math.min(4, g.players.length); k++) {
+          if (k === seat.current || g.players[k].bankrupt) continue;
+          toHead.copy(headWorld[k]).sub(camera.position);
+          toHead.y -= 4; // their eyes: headWorld is where their speech bubble hangs
+          const off = dir.angleTo(toHead);
+          if (off < near) {
+            near = off;
+            want = toHead.length();
+          }
+        }
+      }
+      const show = st.playing?.event;
+      if (!top && (show?.t === 'finale' || show?.t === 'gameOver')) {
+        const them = show.t === 'gameOver' && show.winner !== null && show.winner % 4 !== seat.current;
+        want = camera.position.distanceTo(them ? winner : across); // on the faces
       }
       focusDist.current += (want - focusDist.current) * damp(reduce ? 20 : 4, dt);
       gazeWorld.copy(camera.position).addScaledVector(dir, focusDist.current);

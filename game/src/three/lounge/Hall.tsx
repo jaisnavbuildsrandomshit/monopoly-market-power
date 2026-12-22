@@ -93,6 +93,16 @@ export function Hall() {
         m.envMapIntensity = 0.15;
         m.roughness = 1;
       }
+      // Lamps behind the bar glow like brandy: any brighter and they burn out to white tubes.
+      if (name === 'shelf_light') {
+        m.color.set('#1a0d04');
+        m.emissive.set('#ff9436');
+        m.emissiveIntensity = 2.1;
+      }
+      if (name === 'bulb_warm') {
+        m.emissive.set('#ffb25e');
+        m.emissiveIntensity = 3.4;
+      }
       // Reel strips glow amber rather than paper white.
       if (name.startsWith('screen_')) {
         m.color.setScalar(0.1);

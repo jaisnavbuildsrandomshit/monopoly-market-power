@@ -56,7 +56,7 @@ const TRACK_Y = -0.37 + BALL;
 const POCKET_R = 6.1;
 const POCKET_Y = -0.66 + BALL;
 /** The part of the event spent spinning (the banner shows the result at the same moment). */
-const LAND = 0.55;
+export const LAND = 0.55;
 
 const LABEL: Record<WheelId, { text: string; icon: string }> = {
   boom: { text: 'BOOM', icon: 'flame' },

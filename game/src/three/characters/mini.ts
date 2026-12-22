@@ -78,7 +78,7 @@ function buildMini(token: TokenKind, color: string, look: Look): Object3D | null
   actor.lap = true;
   actor.viewer.set(0, 60, -90);
   actor.idleLook = { kind: 'viewer', point: new Vector3(0, 60, -90) };
-  actor.setExpr('grin');
+  actor.feel('grin', Infinity);
   for (let i = 0; i < 24; i++) actor.update(0.03, i * 0.03, null);
   worn.update(0.03, 0);
   const { body, shared, groups } = rig.model!;

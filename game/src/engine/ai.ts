@@ -133,9 +133,11 @@ function sideBetFor(s: GameState, me: Player): Action | null {
 function gambles(s: GameState, me: Player, rent: number): boolean {
   if (me.cash < rent) return true;
   const toss = coin(s.turn, me.id, s.doublesInRow, 91);
+  // A fair bet costs nothing on average, so how often they take it is a matter of taste for risk.
   if (me.bot === 'rex') return rent < me.cash * 0.25;
-  if (me.bot === 'otto') return toss < 0.5;
-  if (me.bot === 'vera') return toss < 0.2;
+  if (me.bot === 'otto') return toss < 0.55;
+  if (me.bot === 'ada') return rent < me.cash * 0.05 && toss < 0.5;
+  if (me.bot === 'vera') return toss < 0.25;
   return false;
 }
 

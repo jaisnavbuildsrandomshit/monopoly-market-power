@@ -4,7 +4,7 @@ import { BAIL, GROUPS, GROUP_IDS, NETWORK_RENT, SPACES, UTILITY_MULT, WAGE } fro
 import { CONCEPTS } from '../engine/concepts';
 import { elasticityAt } from '../engine/econ';
 import { effectivePi, hhi, netWorth, ownsGroup, plantCostFor, rentFor, structureOf } from '../engine/engine';
-import { priceOf, wheelWageMult } from '../engine/wheel';
+import { FINALE_MULT, isFinale, priceOf, wheelWageMult } from '../engine/wheel';
 import { PERKS } from '../engine/perks';
 import type { GameState, Player } from '../engine/types';
 import { controlsSeat, useOnline } from '../net/online';
@@ -16,7 +16,7 @@ import { SideBet } from './SideBet';
 import { BountyBadge, Changed, TableEventBanner, WheelChip } from './TableEvents';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
-import { IconBook, IconClose, IconDice, IconEye, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
+import { IconBook, IconClose, IconDice, IconEye, IconFast, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
 
 export function useAnimatedNumber(value: number, ms = 600): number {
   const [shown, setShown] = useState(value);
@@ -69,10 +69,16 @@ function TopBar({ game }: { game: GameState }) {
     <header className="topbar">
       <div className="brand">
         <span className="brand-mark">Market Power</span>
-        <span className="round">
-          Round {game.round}
-          {game.maxRounds ? ` of ${game.maxRounds}` : ''}
-        </span>
+        {isFinale(game) ? (
+          <span className="round finale" title="Every rent is doubled until the game ends">
+            Last round · rents ×{FINALE_MULT}
+          </span>
+        ) : (
+          <span className="round">
+            Round {game.round}
+            {game.maxRounds ? ` of ${game.maxRounds}` : ''}
+          </span>
+        )}
       </div>
       <div className="top-stats">
         <span className={`pill ${bull ? 'bull' : 'bear'}`} title="Market mood follows the active shocks">
@@ -194,6 +200,8 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
       return e.reason;
     case 'buy':
       return `${name(e.player)} bought ${SPACES[e.space].name}`;
+    case 'deal':
+      return `${name(e.player)} is dealt ${SPACES[e.space].name}`;
     case 'build':
       return `Plant ${e.level} rises at ${SPACES[e.space].name}`;
     case 'monopoly':
@@ -206,6 +214,8 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
       return 'The Market Wheel';
     case 'duel':
       return `${name(e.player)} rolls against ${name(e.owner)}: double or nothing`;
+    case 'finale':
+      return 'The last round: rents are doubled';
     case 'bounty':
       return e.claimedBy === null ? `A bounty on ${name(e.player)}` : `${name(e.claimedBy)} claims the bounty`;
     case 'payday':
@@ -213,6 +223,19 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
     default:
       return '';
   }
+}
+
+/** Hurries the table along until a person has to act. Only where nobody else is watching at their own pace. */
+function SpeedUp() {
+  const rush = useGame((s) => s.rush);
+  const setRush = useGame((s) => s.setRush);
+  const local = useOnline((s) => s.role === 'local');
+  if (!local) return null;
+  return (
+    <button className={`btn speedup ${rush ? 'on' : ''}`} aria-pressed={rush} title="Speed up until it is your turn (Space)" onClick={() => setRush(!rush)}>
+      <IconFast size={16} /> {rush ? 'Fast' : 'Speed up'}
+    </button>
+  );
 }
 
 function ActionBar({ game }: { game: GameState }) {
@@ -227,7 +250,12 @@ function ActionBar({ game }: { game: GameState }) {
 
   if (busy) {
     const text = statusOf(game, playing);
-    return <div className="actionbar status">{text ? <span>{text}</span> : <span className="dots" aria-label="Playing" />}</div>;
+    return (
+      <div className="actionbar status">
+        {text ? <span>{text}</span> : <span className="dots" aria-label="Playing" />}
+        <SpeedUp />
+      </div>
+    );
   }
   if (!controlsSeat(game, actor)) {
     return (
@@ -236,6 +264,7 @@ function ActionBar({ game }: { game: GameState }) {
           <TokenIcon kind={who.token} size={18} /> {who.bot ? `${who.name} is thinking` : `Waiting for ${who.name}`}
           <span className="dots" />
         </span>
+        <SpeedUp />
       </div>
     );
   }
@@ -337,7 +366,7 @@ function TilePanel({ game }: { game: GameState }) {
   const structure = sp.group ? structureOf(game, sp.group) : null;
   const pi = sp.group ? effectivePi(game, sp.group) : 1;
   // The same numbers without the Market Wheel, to strike through.
-  const usual: GameState = { ...game, wheel: null };
+  const usual: GameState = { ...game, wheel: null, dynamic: false }; // without the wheel or the finale
   return (
     <aside className="tile-panel" aria-label={`${sp.name} details`}>
       <header style={{ ['--band' as string]: g?.color ?? '#c9b48a' }}>

@@ -446,6 +446,9 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK) {
   mA.makeTranslation(J[model.joints[0]]).multiply(model.inverses[0]);
   shared.uUnpack.value.set(mA.elements[12], mA.elements[13], mA.elements[14], mA.elements[0]);
 
+  shared.uHead.value.set(J.head.x, J.head.y, J.head.z - 0.9, J.head.y - 3.2);
+  shared.uHead2.value.set(J.eye_l.y - J.head.y - 0.3, J.eye_l.z - J.head.z, Math.abs(J.eye_l.x) * 2);
+
   let mats = materialsFor(model, look, shared);
   const discard = (list: Iterable<Material>) => {
     for (const m of list) {

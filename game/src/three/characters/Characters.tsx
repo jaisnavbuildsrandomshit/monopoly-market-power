@@ -3,13 +3,17 @@ import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BoxGeometry, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
 import { sfx } from '../../audio/sfx';
+import { GROUPS, SPACES } from '../../engine/board';
 import type { GameEvent, Player, TokenKind } from '../../engine/types';
+import { isFinale } from '../../engine/wheel';
 import { useOnline } from '../../net/online';
 import { useGame } from '../../store/gameStore';
 import { EMOTES } from '../../store/socialRules';
 import { clipQueue } from '../pranksShared';
 import { camSeat, diceWorld, headWorld, SEAT_ANGLE, tokenWorld } from '../CameraRig';
 import { FLOOR_Y, lightState, TABLE_TOP } from '../lighting';
+import { SURFACE_WORLD } from '../layout';
+import { LAND, wheelView } from '../Wheel';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
@@ -293,6 +297,8 @@ export function Characters() {
     }
 
     function handleEvent(e: GameEvent) {
+      /** Runs once this share of the event has been played. */
+      const after = (share: number, fn: () => void) => window.setTimeout(fn, (play?.dur ?? 0) * 1000 * share);
       switch (e.t) {
         case 'dice':
           actorOf(e.player)?.react('throw');
@@ -302,8 +308,14 @@ export function Characters() {
           actorOf(e.player)?.react('buy');
           speak(e.player, 'buy');
           grumble(e.player, 0.35);
-          for (const a of actors) if (a && a.seat !== e.player % 4 && Math.random() < 0.5) a.setExpr('glare');
+          for (const a of actors) if (a && a.seat !== e.player % 4 && Math.random() < 0.5) a.feel('glare', 3.5);
           break;
+        case 'deal': {
+          // Nobody hides what they think of their cards.
+          const price = SPACES[e.space].price ?? 0;
+          actorOf(e.player)?.feel(price >= 240 ? 'grin' : price <= 110 ? 'disdain' : 'smug', 2.6);
+          break;
+        }
         case 'pay':
           if (typeof e.from === 'number') actorOf(e.from)?.react('pay');
           if (typeof e.to === 'number') actorOf(e.to)?.react('collect');
@@ -362,13 +374,90 @@ export function Characters() {
           sfx.play('trombone', 0.5);
           break;
         }
+        case 'wheel': {
+          // Everyone leans in while the ball runs (see `keen` below); when it settles, each takes it their own way.
+          const hit = g?.players.filter((p) => !p.bankrupt) ?? [];
+          const owns = (p: Player) => !!e.group && GROUPS[e.group].members.some((m) => g!.props[m].owner === p.id);
+          const rich = [...hit].sort((a, b) => b.cash - a.cash)[0];
+          after(LAND, () => {
+            const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+            const happy = e.event === 'boom' ? hit.filter(owns) : e.event === 'freeze' || e.event === 'windfall' ? [] : hit;
+            const sad = e.event === 'boom' ? hit.filter((p) => !owns(p)) : e.event === 'freeze' ? hit : e.event === 'windfall' && rich ? [rich] : [];
+            for (const p of happy) actorOf(p.id)?.feel('delight', 4);
+            for (const p of sad) actorOf(p.id)?.feel(e.event === 'freeze' ? 'disdain' : 'glare', 4);
+            if (happy.length) {
+              const p = pick(happy);
+              actorOf(p.id)?.react('clap');
+              speak(p.id, 'lucky', 0.8);
+            }
+            if (sad.length) {
+              const p = pick(sad);
+              window.setTimeout(() => {
+                actorOf(p.id)?.react(e.event === 'windfall' ? 'ouch' : 'brow');
+                speak(p.id, 'unlucky', 0.8);
+              }, 500);
+            }
+          });
+          break;
+        }
+        case 'duel': {
+          // Both throw a die; when the dice settle one gloats and the other does not.
+          const a = actorOf(e.player);
+          const b = actorOf(e.owner);
+          a?.react('throw');
+          window.setTimeout(() => b?.react('throw'), 220);
+          speak(e.player, 'dared', 0.8);
+          after(LAND, () => {
+            const [won, lost] = e.result === 'win' ? [e.player, e.owner] : [e.owner, e.player];
+            if (e.result === 'tie') {
+              a?.react('brow');
+              b?.react('brow');
+              return;
+            }
+            const w = actorOf(won);
+            const l = actorOf(lost);
+            if (w) headOf(lost, w.actorLook);
+            if (l) headOf(won, l.actorLook);
+            w?.react('clap');
+            l?.react('ouch');
+            w?.feel('smug', 5);
+            l?.feel('sulk', 5);
+            speak(won, 'wonDuel', 0.9);
+            window.setTimeout(() => speak(lost, 'lostDuel', 0.8), 800);
+          });
+          break;
+        }
+        case 'bounty':
+          if (e.claimedBy === null) {
+            // A price on someone's head: they shrug it off while the others start plotting.
+            actorOf(e.player)?.react('brow');
+            speak(e.player, 'hunted');
+            for (const a of actors) if (a && a.seat !== e.player % 4) a.feel('scheme', 5);
+          } else {
+            actorOf(e.claimedBy)?.react('collect');
+            actorOf(e.player)?.feel('sulk', 5);
+            speak(e.claimedBy, 'collect');
+          }
+          break;
+        case 'finale': {
+          const ready = actors.filter((a) => !!a && !a.gone && a.seat !== viewerSeat) as Actor[];
+          ready.forEach((a, i) =>
+            window.setTimeout(() => {
+              a.react(a.member.id === 'lou' ? 'slam' : i % 2 ? 'clap' : 'scheme');
+              a.feel('scheme', 7);
+              if (i < 2 || Math.random() < 0.4) speak(a.seat, 'finale');
+            }, 250 + i * 650),
+          );
+          break;
+        }
         case 'gameOver':
           actors.forEach((a) => {
             if (!a) return;
             if (e.winner !== null && a.seat === e.winner % 4) a.react('win');
             else {
               if (e.winner !== null) headOf(e.winner, a.actorLook);
-              a.react('slowclap');
+              // Your own hands stay down, or they would hide the winner from you.
+              if (a.seat !== viewerSeat) a.react('slowclap');
             }
           });
           if (e.winner !== null) {
@@ -421,9 +510,12 @@ export function Characters() {
       // Idle look: the dice while they roll, the active player otherwise, sometimes you.
       const idle = a.idleLook;
       const phase = Math.sin(t * 0.21 + seat * 1.7);
-      if (st.playing?.event.t === 'dice' || st.playing?.event.t === 'move') {
+      const show = st.playing?.event;
+      a.keen = show && (show.t === 'wheel' || show.t === 'duel') ? 1 : show?.t === 'dice' ? 0.5 : g && isFinale(g) ? 0.35 : 0;
+      if (show?.t === 'dice' || show?.t === 'move' || show?.t === 'wheel' || show?.t === 'duel') {
         idle.kind = 'board';
-        if (st.playing.event.t === 'move') idle.point.copy(tokenWorld[st.playing.event.player]);
+        if (show.t === 'move') idle.point.copy(tokenWorld[show.player]);
+        else if (show.t === 'wheel') idle.point.set(Math.sin(t * 5) * 4 * wheelView.spin, SURFACE_WORLD, Math.cos(t * 5) * 4 * wheelView.spin);
         else idle.point.copy(diceWorld);
       } else if (current >= 0 && current !== seat && phase > -0.3) {
         idle.kind = 'board';

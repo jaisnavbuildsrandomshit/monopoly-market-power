@@ -25,6 +25,11 @@ export const IconDice = ({ size, ...p }: P) => (
     <circle cx="12" cy="12" r="1.3" fill="currentColor" />
   </svg>
 );
+export const IconFast = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4 6l7 6-7 6zM13 6l7 6-7 6z" fill="currentColor" />
+  </svg>
+);
 export const IconNext = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}>
     <path d="M5 12h14M13 6l6 6-6 6" />

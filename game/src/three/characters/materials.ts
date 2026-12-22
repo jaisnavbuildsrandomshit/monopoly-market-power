@@ -35,9 +35,13 @@ export interface Shared {
   uKeyColor: { value: Color };
   /** The edge light from behind the chair: colour (rgb) and strength (a). */
   uRim: { value: Vector4 };
+  /** The middle of the head in the bind pose (xyz) and where the neck begins (w): see mpOutline. */
+  uHead: { value: Vector4 };
+  /** The eyes from there: up and forward, and how far around them the shade is held back. */
+  uHead2: { value: Vector3 };
 }
 
-export const newShared = (): Shared => ({ uFade: { value: 1 }, uCover: { value: new Vector4(0, 0, 0, 0) }, uUnpack: { value: new Vector4(0, 0, 0, 1) }, uKeyAt: { value: new Vector4(0, 14, 0, 0) }, uKeyColor: { value: new Color('#ffdcb4') }, uRim: { value: new Vector4(1, 1, 1, 0) } });
+export const newShared = (): Shared => ({ uFade: { value: 1 }, uCover: { value: new Vector4(0, 0, 0, 0) }, uUnpack: { value: new Vector4(0, 0, 0, 1) }, uKeyAt: { value: new Vector4(0, 14, 0, 0) }, uKeyColor: { value: new Color('#ffdcb4') }, uRim: { value: new Vector4(1, 1, 1, 0) }, uHead: { value: new Vector4(0, 0, 0, 1e6) }, uHead2: { value: new Vector3(0, 0, 1) } });
 
 /** Light the way a photographer would light a face at a card table, whatever the room is doing. */
 const PORTRAIT_PARS = /* glsl */ `
@@ -54,7 +58,7 @@ const PORTRAIT = /* glsl */ `if (uKeyAt.w + uRim.w > 0.0) {
   float soft = dot(kn, kl) * 0.5 + 0.5;
   float shade = mix(0.35, 1.0, mpAO);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * uKeyColor * (soft * soft * uKeyAt.w * shade);
-  float edge = pow(1.0 - clamp(dot(kn, kv), 0.0, 1.0), 2.6) * smoothstep(-0.05, 0.75, dot(kn, back));
+  float edge = pow(1.0 - clamp(dot(kn, kv), 0.0, 1.0), 2.6) * smoothstep(-0.05, 0.75, dot(kn, back)) * mpOutline;
   totalEmissiveRadiance += uRim.rgb * (edge * uRim.w * shade) * (0.12 + diffuseColor.rgb);
 }
 `;
@@ -161,11 +165,24 @@ if (uFade < 0.995 && mpDither(gl_FragCoord.xy) >= uFade) discard;
 #endif
 `;
 
+/** On the head, only skin that faces outward from the middle of the skull can catch the light from behind. */
+const OUTLINE_PARS = /* glsl */ `varying vec3 vBindN;
+uniform vec4 uHead;
+`;
+const OUTLINE = /* glsl */ `
+{
+  float side = dot(normalize(vBindN.xz + vec2(1e-5)), normalize(vBind.xz - uHead.xz + vec2(1e-5)));
+  mpOutline = mix(1.0, smoothstep(0.45, 0.88, side), smoothstep(uHead.w - 1.0, uHead.w + 1.0, vBind.y));
+}
+`;
+
 interface Patch {
   /** Clip against the cover plane. */
   cover?: boolean;
   /** Hand the raw texture coordinates to the fragment shader as vMpUv. */
   uv?: boolean;
+  /** Keep the edge light to the outline of the head. */
+  outline?: boolean;
   /** Extra uniforms and globals. */
   uniforms?: Record<string, { value: unknown }>;
   pars?: string;
@@ -189,8 +206,9 @@ function patch<M extends MeshStandardMaterial>(m: M, shared: Shared, p: Patch): 
     Object.assign(s.uniforms, shared, p.uniforms ?? {});
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uUnpack;\nvarying vec3 vBind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position * uUnpack.w + uUnpack.xyz;');
     if (p.uv) s.vertexShader = s.vertexShader.replace('varying vec3 vBind;', 'varying vec3 vBind;\nvarying vec2 vMpUv;').replace('vBind = position', 'vMpUv = uv;\nvBind = position');
-    let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}#include <common>\n${FADE_PARS}\n${PORTRAIT_PARS}\n${p.uv ? 'varying vec2 vMpUv;\n' : ''}float mpAO = 1.0;\n${p.pars ?? ''}`);
-    f = f.replace('#include <alphahash_fragment>', FADE_MAIN);
+    if (p.outline) s.vertexShader = s.vertexShader.replace('varying vec3 vBind;', 'varying vec3 vBind;\nvarying vec3 vBindN;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvBindN = objectNormal;');
+    let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}#include <common>\n${FADE_PARS}\n${PORTRAIT_PARS}\n${p.uv ? 'varying vec2 vMpUv;\n' : ''}float mpAO = 1.0;\nfloat mpOutline = 1.0;\n${p.outline ? OUTLINE_PARS : ''}${p.pars ?? ''}`);
+    f = f.replace('#include <alphahash_fragment>', FADE_MAIN + (p.outline ? OUTLINE : ''));
     f = f.replace('#include <color_fragment>', `#ifdef USE_COLOR\nmpAO = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);\n#endif\n${p.color ?? '#include <color_fragment>\nmpAO = 1.0;'}`);
     if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
     let lit = ShaderChunk.lights_physical_pars_fragment;
@@ -227,15 +245,24 @@ export interface SkinMaps {
   rough: Texture;
 }
 
+/** Strength of the ring light on skin, as a share of the portrait key. */
+const RING = 0.38;
+
 export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared, lite: boolean) {
   const m = surface(lite, { map: maps.color, normalMap: maps.normal, roughnessMap: maps.rough, color: tint, roughness: 1, metalness: 0, vertexColors: true, envMapIntensity: 0.85, specularIntensity: 0.8, sheen: 0.22, sheenRoughness: 0.45, sheenColor: new Color('#ffb9a0') });
   m.normalScale.set(0.9, 0.9);
   return patch(m, shared, {
     key: 'skin',
     cover: true,
+    outline: true,
     // Blood shows in the creases: shade turns red before it turns dark.
-    color: '#ifdef USE_COLOR\ndiffuseColor.rgb *= pow(vec3(max(vColor.r, 0.02)), vec3(0.62, 1.12, 1.28));\n#endif',
-    pars: 'vec3 mpSoftN;',
+    // Around the eyes and the bridge of the nose the shade is held back: there it only makes people look tired.
+    color: /* glsl */ `#ifdef USE_COLOR
+      float mpBeauty = 1.0 - smoothstep(0.55, 1.0, length((vBind - uHead.xyz - vec3(0.0, uHead2.x, uHead2.y)) / uHead2.z));
+      float mpShade = mix(max(vColor.r, 0.02), 1.0, 0.45 * mpBeauty);
+      diffuseColor.rgb *= pow(vec3(mpShade), vec3(0.62, 1.12, 1.28));
+    #endif`,
+    pars: 'vec3 mpSoftN;\nuniform vec3 uHead2;',
     normal: 'mpSoftN = normalize(mix(normal, nonPerturbedNormal, 0.6));',
     diffuse: /* glsl */ `{
       float ndl = dot(mpSoftN, directLight.direction);
@@ -243,20 +270,30 @@ export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared, lite: 
       vec3 soft = clamp((vec3(ndl) + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
       reflectedLight.directDiffuse += soft * directLight.color * diffuseBRDF * (1.0 - F);
     }`,
+    // A little light from the viewer's own side, as from a photographer's ring lamp: no hard lines beside a nose.
+    end: /* glsl */ `if (uKeyAt.w > 0.0) {
+      float ring = clamp(dot(mpSoftN, normalize(vViewPosition)) * 0.65 + 0.35, 0.0, 1.0);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * uKeyColor * (ring * ring * uKeyAt.w * ${RING.toFixed(3)} * mix(0.5, 1.0, mpAO));
+    }`,
   });
 }
 
 export function eyeMaterial(map: Texture, shared: Shared, lite: boolean) {
-  const m = surface(lite, { map, vertexColors: true, roughness: 0.16, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.1 });
+  const m = surface(lite, { map, vertexColors: true, roughness: 0.16, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.08, envMapIntensity: 0.14 });
   return patch(m, shared, {
     key: 'eye',
     cover: true,
     color: '#ifdef USE_COLOR\ndiffuseColor.rgb *= mix(vec3(0.30, 0.22, 0.20), vec3(1.0), smoothstep(0.05, 0.75, vColor.r));\n#endif',
-    // A catchlight that is always there: eyes without one look dead.
+    // Catchlights that are always there, crisp like a studio lamp: eyes without them look dead. The lower
+    // half of the iris glows a little, the way light gathers in a real one.
     end: /* glsl */ `{
       vec3 r = reflect(-geometryViewDir, geometryNormal);
-      float g = pow(max(dot(r, normalize(vec3(-0.34, 0.52, 0.78))), 0.0), 260.0) * 1.5 + pow(max(dot(r, normalize(vec3(0.45, -0.35, 0.82))), 0.0), 60.0) * 0.12;
-      totalEmissiveRadiance += vec3(1.0, 0.95, 0.86) * g * smoothstep(0.1, 0.6, mpAO);
+      float open = smoothstep(0.02, 0.25, mpAO);
+      float key = smoothstep(0.9530, 0.9610, dot(r, normalize(vec3(-0.40, 0.56, 0.72))));
+      float small = smoothstep(0.9870, 0.9910, dot(r, normalize(vec3(0.42, -0.36, 0.83))));
+      totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * (key * 1.9 + small * 0.7) * open;
+      float low = smoothstep(0.25, 0.75, dot(geometryNormal, normalize(vec3(0.12, -0.62, 0.77)))) * smoothstep(0.80, 0.93, geometryNormal.z);
+      totalEmissiveRadiance += diffuseColor.rgb * low * 0.22 * open;
     }`,
   });
 }
@@ -373,6 +410,16 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, lite: 
   });
 }
 
+const DIM_MOUTH = /* glsl */ `
+float mpWet = smoothstep(0.5, 0.9, mpAO);
+reflectedLight.directSpecular *= mpWet;
+reflectedLight.indirectSpecular *= mpWet;
+#ifdef USE_CLEARCOAT
+  clearcoatSpecularDirect *= mpWet;
+  clearcoatSpecularIndirect *= mpWet;
+#endif
+`;
+
 /** Jewellery, buttons, teeth: the colour is in the vertices. */
 export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz', shared: Shared, lite: boolean) {
   const P: Record<typeof kind, MeshPhysicalMaterialParameters> = {
@@ -384,7 +431,9 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
     fuzz: { roughness: 0.62, side: DoubleSide },
   };
   const m = surface(lite, { vertexColors: true, ...P[kind] });
-  return patch(m, shared, { key: 'trinket', cover: kind === 'teeth' || kind === 'fuzz', color: SHADED });
+  // Only the front teeth glint: a highlight deep in the mouth looks like a hole.
+  if (kind === 'teeth') return patch(m, shared, { key: 'teeth', cover: true, color: SHADED, end: DIM_MOUTH });
+  return patch(m, shared, { key: 'trinket', cover: kind === 'fuzz', color: SHADED });
 }
 
 /**

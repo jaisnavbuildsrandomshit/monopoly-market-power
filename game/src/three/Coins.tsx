@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { CylinderGeometry, InstancedMesh, MeshPhysicalMaterial, Object3D, Vector3 } from 'three';
 import type { Party } from '../engine/types';
 import { sfx } from '../audio/sfx';
-import { eventDuration } from '../store/director';
+import { eventDuration, paceOf } from '../store/director';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { tokenWorld } from './CameraRig';
 import { BANK_SPOT, FUND_SPOT, onTile, toBoard } from './layout';
@@ -39,7 +39,7 @@ export function Coins() {
       onGameEvent((e, when) => {
         if (when !== 'start' || e.t !== 'pay' || e.amount <= 0) return;
         const st = useGame.getState();
-        const dur = eventDuration(e, st.settings.speed) * 1000;
+        const dur = eventDuration(e, paceOf(st, e)) * 1000;
         const n = Math.min(18, 3 + Math.round(Math.sqrt(e.amount) / 2.2));
         const from = spotOf(e.from, e.to === 'bank' ? e.space : undefined);
         const to = spotOf(e.to, e.from === 'bank' ? e.space : undefined);

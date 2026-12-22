@@ -206,13 +206,16 @@ export function HelpPanel() {
           <strong>Payday</strong> at Opening Bell: $200 wage plus economic profit, minus upkeep. Open markets earn zero economic profit.
         </li>
         <li>
+          <strong>Watch the Market Wheel.</strong> It spins every round and changes one thing for everybody, from double rents to a jackpot. On a big rent you can roll the owner, double or nothing, and whoever runs away with the lead gets a bounty on their head.
+        </li>
+        <li>
           <strong>Mind the regulator.</strong> At 100 heat you are fined, sent to court and put under a consent decree.
         </li>
         <li>
-          <strong>Win</strong> by being the last firm standing, or the richest when the final round ends.
+          <strong>Win</strong> by being the last firm standing, or the richest when the last round ends. In that round every rent is doubled.
         </li>
       </ol>
-      <p className="note">You sit at your own side of the table. Drag to look around, scroll or pinch to lean in, R looks back at the board and V stands you up over the table.</p>
+      <p className="note">You sit at your own side of the table. Move the mouse or drag to look around, scroll or pinch to lean in, R looks back at the board and V stands you up over the table. Grab the dice, shake them and throw them, or just press Roll dice.</p>
       <p className="note">Keys: Space rolls or ends your turn, B buys, A sends to auction, Esc closes a panel, C opens the codex.</p>
     </aside>
   );

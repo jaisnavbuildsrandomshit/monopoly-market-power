@@ -179,6 +179,7 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
       simple: true,
       perks: true,
       dynamic: true,
+      deal: true,
     });
     const game = useGame.getState().game!;
     for (const [k, peer] of seatPeer) hostNet.send(peer, { t: 'start', game, you: k });
@@ -294,7 +295,7 @@ function onGuestMessage(msg: NetMsg) {
       break;
     case 'start':
       useOnline.setState({ status: 'playing', mySeat: msg.you });
-      g.restore(msg.game);
+      g.open(msg.game);
       break;
     case 'state':
       useGame.setState((s) => ({ game: msg.game, queue: [...s.queue, ...msg.events] }));

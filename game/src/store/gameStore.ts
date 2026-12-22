@@ -2,10 +2,11 @@ import { create } from 'zustand';
 import { botAction } from '../engine/ai';
 import { BOARD_SIZE, GROUPS, OWNABLE } from '../engine/board';
 import { CONCEPTS } from '../engine/concepts';
+import { openingEvents } from '../engine/deal';
 import { applyAction, createGame } from '../engine/engine';
 import { insightFor } from '../engine/insights';
 import type { Action, GameConfig, GameEvent, GameState } from '../engine/types';
-import { eventDuration } from './director';
+import { eventDuration, paceOf, RUSH, UNBROKEN } from './director';
 import { clearSave, loadGame, loadJSON, saveGame, saveJSON, SETTINGS_KEY } from './persist';
 
 export type Quality = 'insane' | 'ultra' | 'high' | 'medium' | 'low';
@@ -157,7 +158,12 @@ export interface GameStore {
   botAt: number | null;
   now: number;
   seq: number;
+  /** Somebody is hurrying the rivals' turns along; ends by itself when a person has to act. */
+  rush: boolean;
+  setRush(on: boolean): void;
   newGame(cfg: GameConfig): void;
+  /** Sits down at a game that is just starting: shows the opening deal first. */
+  open(game: GameState): void;
   restore(game: GameState): void;
   continueSaved(): boolean;
   quit(): void;
@@ -191,15 +197,36 @@ export const useGame = create<GameStore>()((set, get) => ({
   botAt: null,
   now: 0,
   seq: 0,
+  rush: false,
+
+  setRush(on) {
+    const st = get();
+    if (on === st.rush) return;
+    const play = st.playing;
+    set({ rush: on });
+    if (!play || UNBROKEN.has(play.event.t)) return;
+    // Keep the place in the event now playing, and play the rest of it at the new pace.
+    const dur = eventDuration(play.event, paceOf(get(), play.event));
+    const done = Math.min(1, (st.now - play.start) / (play.dur * 1000));
+    set({ playing: { ...play, dur, start: st.now - done * dur * 1000 } });
+  },
 
   newGame(cfg) {
     const game = createGame({ ...cfg, tips: cfg.tips ?? get().settings.tips });
-    set({ game, screen: 'game', queue: [], playing: null, visual: visualFrom(game), toasts: [], lastError: null, selected: null, panel: null, botAt: null });
+    get().open(game);
     saveGame(game);
   },
 
+  open(game) {
+    const queue = openingEvents(game);
+    const visual = visualFrom(game);
+    // Firms still to be dealt have no owner yet.
+    for (const e of queue) if (e.t === 'deal') visual.owner[e.space] = null;
+    set({ game, screen: 'game', queue, playing: null, visual, toasts: [], lastError: null, selected: null, panel: null, botAt: null, rush: false });
+  },
+
   restore(game) {
-    set({ game, screen: 'game', queue: [], playing: null, visual: visualFrom(game), toasts: [], lastError: null, botAt: null });
+    set({ game, screen: 'game', queue: [], playing: null, visual: visualFrom(game), toasts: [], lastError: null, botAt: null, rush: false });
   },
 
   continueSaved() {
@@ -211,7 +238,7 @@ export const useGame = create<GameStore>()((set, get) => ({
 
   quit() {
     netHooks.onQuit?.();
-    set({ screen: 'title', game: null, queue: [], playing: null, visual: emptyVisual, toasts: [], panel: null, selected: null, botAt: null, lastError: null });
+    set({ screen: 'title', game: null, queue: [], playing: null, visual: emptyVisual, toasts: [], panel: null, selected: null, botAt: null, lastError: null, rush: false });
   },
 
   goto(screen) {
@@ -252,8 +279,7 @@ export const useGame = create<GameStore>()((set, get) => ({
       }
       if (!st.queue.length) break;
       const [e, ...rest] = st.queue;
-      const speed = st.settings.reduceMotion ? Math.max(st.settings.speed, 2) : st.settings.speed;
-      const dur = eventDuration(e, speed);
+      const dur = eventDuration(e, paceOf(st, e));
       set({ queue: rest, seq: st.seq + 1 });
       beginEvent(e, now);
       if (dur > 0) {
@@ -273,12 +299,13 @@ export const useGame = create<GameStore>()((set, get) => ({
     if (g.phase === 'gameOver' || !netHooks.runsBots()) return;
     const who = actorOf(g);
     if (!g.players[who]?.bot) {
+      if (st.rush) set({ rush: false });
       if (st.botAt !== null) set({ botAt: null });
       return;
     }
     const next = botAction(g, who);
     if (st.botAt === null) {
-      set({ botAt: now + botDelay(next, st.settings.speed) });
+      set({ botAt: now + botDelay(next, st.settings.speed * (st.rush ? RUSH : 1)) });
       return;
     }
     if (now < st.botAt) return;
@@ -324,6 +351,7 @@ function beginEvent(e: GameEvent, now: number) {
       useGame.setState({ visual: { ...v, dice: e.d } });
       break;
     case 'buy':
+    case 'deal':
       useGame.setState({ visual: { ...v, owner: replace(v.owner, e.space, e.player) } });
       break;
     case 'auction':

@@ -27,6 +27,7 @@ const TIPS: Record<string, Tip> = {
   wheel: { id: 'wheel', title: 'The Market Wheel', text: 'It spins at the start of every round and changes one thing until the round ends. Tap the chip at the top to read it again.' },
   duel: { id: 'duel', title: 'Double or nothing', text: 'On a big rent you can pay, or roll the owner one die each: higher cancels it, lower doubles it. On average it costs the same.' },
   bounty: { id: 'bounty', title: 'A price on the leader', text: 'Whoever is far ahead gets a bounty. The first rival to collect any rent from them wins it from the bank.' },
+  finale: { id: 'finale', title: 'The last round', text: 'Every rent counts double now, so one landing can still turn the game. When the round ends, the highest net worth wins: cash, firms and plants together.' },
   court: { id: 'court', title: 'Antitrust court', text: 'Pay the fine to get out now, or try to roll doubles. Too much market power draws the regulator.' },
 };
 
@@ -75,7 +76,7 @@ export function Coach() {
         if (!g) return;
         const mine = (i: number) => controlsSeat(g, i);
         const later = (id: string) => setEventTips((all) => (all.includes(id) ? all : [...all, id]));
-        if (e.t === 'wheel' || e.t === 'bounty') later(e.t);
+        if (e.t === 'wheel' || e.t === 'bounty' || e.t === 'finale') later(e.t);
         else if (e.t === 'pay' && (e.space !== undefined || e.reason.startsWith('Rent at')) && typeof e.from === 'number' && typeof e.to === 'number') {
           if (mine(e.from)) later('rentPaid');
           else if (mine(e.to)) later('rentGot');

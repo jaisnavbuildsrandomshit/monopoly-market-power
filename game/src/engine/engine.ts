@@ -34,6 +34,8 @@ import {
   BOUNTY_FROM_ROUND,
   BOUNTY_LEAD,
   DUEL_MIN_RENT,
+  FINALE_MULT,
+  isFinale,
   JACKPOT_MIN,
   priceOf,
   STIMULUS,
@@ -48,6 +50,7 @@ import {
   wheelWageMult,
 } from './wheel';
 import { betPayout, betWins, validStake, STAKE_STEP, type BetKind } from './sidebet';
+import { dealFirms } from './deal';
 import { nextInt, nextRandom, shuffled } from './rng';
 import type {
   Action,
@@ -153,6 +156,10 @@ export function createGame(cfg: GameConfig): GameState {
   for (const d of ['shock', 'policy'] as const) {
     const ids = deckIds(d).filter((id) => !(s.simple && SIMPLE_SKIPS.has(id)));
     [s.decks[d].order, s.rng] = shuffled(s.rng, ids);
+  }
+  if (cfg.deal) {
+    dealFirms(s);
+    s.concepts.push('endowment');
   }
   return s;
 }
@@ -427,7 +434,7 @@ export function rentFor(s: GameState, i: number, diceTotal: number, payer: numbe
   if (pr.owner === null) return 0;
   const perk = s.perks ? rentPerk(s, pr.owner, payer).mult : 1;
   // A price freeze caps the final rent, perks included.
-  return Math.min(wheelRentCap(s), roundMoney(baseRent(s, i, diceTotal) * perk));
+  return Math.min(wheelRentCap(s), roundMoney(baseRent(s, i, diceTotal) * perk) * (isFinale(s) ? FINALE_MULT : 1));
 }
 
 function baseRent(s: GameState, i: number, diceTotal: number): number {
@@ -676,6 +683,11 @@ function endTurn(ctx: Ctx): string | void {
   s.phase = 'preRoll';
   s.pending = null;
   if (wrapped && s.dynamic) {
+    if (isFinale(s)) {
+      ctx.ev.push({ t: 'finale', round: s.round });
+      log(s, null, 'The last round: every rent is doubled. The richest player at the end wins.');
+      learn(ctx, 'last-period');
+    }
     spinWheel(ctx);
     checkBounty(ctx);
   }
@@ -687,7 +699,7 @@ function endTurn(ctx: Ctx): string | void {
 // Table events: the Market Wheel and the bounty on the leader
 // ---------------------------------------------------------------------------
 
-/** Spin at the start of a round. Never the same event twice running, never a boom with nothing to boom. */
+/** Spin at the start of a round. Never the same event twice running, never a boom with nothing to boom, never a price freeze in the finale. */
 function spinWheel(ctx: Ctx) {
   const { s } = ctx;
   let first: number;
@@ -698,7 +710,7 @@ function spinWheel(ctx: Ctx) {
   for (let k = 0; k < WHEEL_SLOTS.length; k++) {
     slot = (first + k) % WHEEL_SLOTS.length;
     const e = WHEEL_SLOTS[slot];
-    if (e !== last && (e !== 'boom' || booming.length)) break;
+    if (e !== last && (e !== 'boom' || booming.length) && (e !== 'freeze' || !isFinale(s))) break;
   }
   const event = WHEEL_SLOTS[slot];
   let group: GroupId | null = null;

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { HOP_SECONDS } from '../store/director';
+import { isFinale } from '../engine/wheel';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { sfx } from './sfx';
 
@@ -17,6 +18,8 @@ export function AudioDirector() {
   useEffect(() => sfx.setMusic(music), [music]);
   useEffect(() => sfx.setAmbience(ambience), [ambience]);
   useEffect(() => sfx.setVolumes(volumes), [volumes]);
+  const finale = useGame((s) => s.screen === 'game' && !!s.game && s.game.phase !== 'gameOver' && isFinale(s.game) && !s.queue.some((e) => e.t === 'finale'));
+  useEffect(() => sfx.setDriving(finale), [finale]);
 
   // A faint tick when the pointer moves onto a button, a click when one is pressed.
   useEffect(() => {
@@ -70,6 +73,10 @@ export function AudioDirector() {
             break;
           case 'buy':
             sfx.play('buy');
+            break;
+          case 'deal':
+            sfx.play('card');
+            sfx.play('click', 0.3);
             break;
           case 'auction':
             if (e.winner !== null) sfx.play('buy');

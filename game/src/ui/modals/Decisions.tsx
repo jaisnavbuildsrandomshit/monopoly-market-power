@@ -136,7 +136,7 @@ function BuyModal({ game, space }: { game: GameState; space: number }) {
           <span>Payback</span>
           <strong>{visits ? `${visits} visits` : '—'}</strong>
           <p>
-            At <Changed was={rentFor({ ...after, wheel: null }, space, 7)} now={rent} /> a visit today. Market power and plants shorten this a lot.
+            At <Changed was={rentFor({ ...after, wheel: null, dynamic: false }, space, 7)} now={rent} /> a visit today. Market power and plants shorten this a lot.
           </p>
         </div>
       </div>

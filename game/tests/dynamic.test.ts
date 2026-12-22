@@ -3,7 +3,7 @@ import { botAction } from '../src/engine/ai';
 import { BOARD_SIZE, GROUPS, SPACES } from '../src/engine/board';
 import { applyAction, createGame, netWorth, paydayFor, plantCostFor, plantRefund, rentFor } from '../src/engine/engine';
 import type { GameEvent, GameState, PersonalityId, WheelId } from '../src/engine/types';
-import { FREEZE_CAP, priceOf, WHEEL_SLOTS, wheelNow } from '../src/engine/wheel';
+import { FINALE_MULT, FREEZE_CAP, isFinale, priceOf, WHEEL_SLOTS, wheelNow } from '../src/engine/wheel';
 import { seatMayAct } from '../src/net/protocol';
 import { playBotGame } from './botgame';
 import { act, edit, kinds, newGame, own } from './helpers';
@@ -324,6 +324,58 @@ describe('the bounty on the leader', () => {
     });
     const won = act(act(s, { type: 'ROLL' }).state, { type: 'DUEL', accept: true });
     expect(won.state.bounty).toEqual({ player: 0, amount: 100 });
+  });
+});
+
+describe('the last round', () => {
+  /** A table whose next round is its last. */
+  const nearlyOver = () => edit(table(), (x) => {
+    x.maxRounds = 6;
+    x.round = 5;
+  });
+
+  it('doubles every rent, and says so before the wheel spins', () => {
+    const before = own(nearlyOver(), 1, ...STREET);
+    const usual = rentFor(before, STREET[0], 7, 0);
+    expect(usual).toBeGreaterThan(0);
+    const r = nextRound(before);
+    expect(isFinale(r.state)).toBe(true);
+    const order = kinds(r.events);
+    expect(order.indexOf('finale')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('finale')).toBeLessThan(order.indexOf('wheel'));
+    const quiet = edit(r.state, (x) => void (x.wheel = null));
+    expect(rentFor(quiet, STREET[0], 7, 0)).toBe(usual * FINALE_MULT);
+  });
+
+  it('is announced once', () => {
+    const first = nextRound(nearlyOver());
+    let s = first.state;
+    let again = 0;
+    for (let k = 0; k < 2; k++) {
+      const r = act(edit(s, (x) => {
+        x.phase = 'postRoll';
+        x.pending = null;
+      }), { type: 'END_TURN' });
+      again += kinds(r.events).filter((t) => t === 'finale').length;
+      s = r.state;
+    }
+    expect(again).toBe(0);
+  });
+
+  it('never comes with a price freeze', () => {
+    for (let rng = 1; rng < 400; rng++) {
+      const r = nextRound(edit(nearlyOver(), (x) => void (x.rng = rng)));
+      expect(r.state.wheel?.event).not.toBe('freeze');
+    }
+  });
+
+  it('is only for games with table events and a set, not too short, length', () => {
+    const at = (x: Partial<GameState>) => isFinale({ ...table(), ...x } as GameState);
+    expect(at({ maxRounds: 6, round: 6 })).toBe(true);
+    expect(at({ maxRounds: 6, round: 5 })).toBe(false);
+    expect(at({ maxRounds: 3, round: 3 })).toBe(false);
+    expect(at({ maxRounds: null, round: 30 })).toBe(false);
+    expect(at({ maxRounds: 6, round: 6, dynamic: false })).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
 """Builds the six characters for the game.
 
-    python export.py [names…] [--repaint] [--draft] [--no-join]
+    python export.py [names…] [--repaint] [--draft | --flat] [--no-join]
 
 Writes raw .glb geometry and .png textures to the work folder (pack.mjs compresses them into
 game/src/assets/characters) and merges each character's rig measurements into rigs.json there.
@@ -200,7 +200,7 @@ def shade(parts, distance=9.0, samples=40):
             deg = np.maximum(np.bincount(e.ravel(), minlength=len(a)), 1)
             for _ in range(3):
                 a = 0.4 * a + 0.6 * (np.bincount(e[:, 0], a[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]], len(a))) / deg
-        out.append(np.tile(a, getattr(p, 'shells', (1,))[0]))
+        out.append(p.shade if hasattr(p, 'shade') else np.tile(a, getattr(p, 'shells', (1,))[0]))
     return out
 
 
@@ -395,7 +395,8 @@ def export(name, T, repaint):
             p.bones = body.names
         if p.mat in MERGED or p.mat in ('eye', 'hair', 'hair2', 'trim') or p.bone:
             outward(p)
-    ao = shade(parts, samples=8 if '--draft' in sys.argv else 40)
+    # --flat skips the baked shade (for trying shapes quickly); --draft bakes it roughly.
+    ao = [np.ones(len(p.v)) * 0.9 for p in parts] if '--flat' in sys.argv else shade(parts, samples=8 if '--draft' in sys.argv else 40)
     t3 = time.time()
     joints = {k: body.seat.P[k] for k in body.seat.order if k in body.names or k in ('pelvis',)}
     for h in ('l', 'r'):

@@ -209,3 +209,52 @@
     animation: none;
   }
 }
+
+/* The winner's moment, before the results: gold, with their own colour along the top. */
+.te-banner.winner {
+  background: linear-gradient(180deg, rgba(94, 62, 14, 0.97), rgba(36, 20, 8, 0.98));
+  border-color: rgba(255, 214, 130, 0.55);
+  border-top-color: var(--wc);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5), 0 0 70px rgba(255, 196, 80, 0.4);
+}
+.te-banner.winner strong {
+  font-size: 30px;
+  color: #ffe3a0;
+}
+.te-banner.winner .te-kicker {
+  color: #ffd58a;
+}
+/* The last round: red and gold, and the round pill keeps glowing until the end. */
+.te-banner.finale {
+  --wc: #ff3b4a;
+  background: linear-gradient(180deg, rgba(86, 12, 24, 0.97), rgba(30, 8, 14, 0.98));
+  border-color: rgba(255, 190, 110, 0.45);
+  border-top-color: var(--wc);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5), 0 0 60px rgba(255, 59, 74, 0.35);
+}
+.te-banner.finale strong {
+  font-size: 27px;
+  color: #ffd98a;
+}
+.te-banner.finale .te-kicker,
+.te-banner.finale small {
+  color: #ffc9b8;
+}
+.round.finale {
+  background: linear-gradient(180deg, #ff5a63, #c3152b);
+  color: #fff;
+  animation: te-glow 1.6s ease-in-out infinite alternate;
+}
+@keyframes te-glow {
+  from {
+    box-shadow: 0 0 0 0 rgba(255, 70, 80, 0.0);
+  }
+  to {
+    box-shadow: 0 0 22px 2px rgba(255, 70, 80, 0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .round.finale {
+    animation: none;
+  }
+}

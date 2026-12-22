@@ -311,7 +311,7 @@ def paint(T, c):
     nose = spot(p, [0, 6.93, 1.68], [0.26, 0.25, 0.36]) * (0.9 + 0.3 * n2)
     mul(nose * 0.5 * c.get('nose_red', 1.0), red)
     mul(both(p, [0.8, 7.1, 0.35], [0.22, 0.5, 0.5]) * 0.55, red)  # ears
-    mul(spot(p, [0, 6.52, 1.52], [0.3, 0.2, 0.3]) * 0.25, red)  # chin
+    mul(spot(p, [0, 6.34, 1.50], [0.3, 0.2, 0.3]) * 0.25, red)  # chin
     # Forehead and jaw run a touch yellower, eye sockets cooler and darker.
     mul(spot(p, [0, 7.85, 1.3], [0.7, 0.45, 0.7]) * 0.5, [1.03, 1.03, 0.93])
     under = both(p, [0.31, 7.11, 1.40], [0.25, 0.10, 0.25])
@@ -337,7 +337,7 @@ def paint(T, c):
             if abs(np.asarray(pts)[:, 0]).max() < 0.02:
                 break
 
-    crease([[0.17, 6.99, 1.52], [0.27, 6.86, 1.47], [0.34, 6.70, 1.38], [0.35, 6.58, 1.32]], 0.022, 0.10 + 0.9 * age)
+    crease([[0.17, 6.93, 1.52], [0.26, 6.80, 1.46], [0.33, 6.65, 1.40], [0.34, 6.53, 1.34]], 0.022, 0.10 + 0.9 * age)
     crease([[0.17, 7.13, 1.47], [0.30, 7.06, 1.45], [0.45, 7.09, 1.36]], 0.016, 0.10 + 0.7 * age)
     if age > 0.15:
         for k, y in enumerate([7.66, 7.76, 7.87, 7.97]):
@@ -347,10 +347,10 @@ def paint(T, c):
             a = -0.35 + k * 0.27
             crease([[0.55, 7.26 + a * 0.12, 1.24], [0.66, 7.27 + a * 0.32, 1.08], [0.74, 7.28 + a * 0.45, 0.93]], 0.011, 0.6 * age)
         crease([[0.055, 7.38, 1.55], [0.06, 7.47, 1.53], [0.05, 7.56, 1.52]], 0.014, 0.6 * age)
-        crease([[0.33, 6.60, 1.33], [0.33, 6.48, 1.28], [0.28, 6.40, 1.25]], 0.018, 0.6 * age)
+        crease([[0.32, 6.50, 1.34], [0.32, 6.38, 1.29], [0.27, 6.30, 1.26]], 0.018, 0.6 * age)
         for k in range(9):
             x = -0.2 + k * 0.05
-            lines.append((stroke(p, [[x, 6.80, 1.60], [x * 1.04, 6.87, 1.60]], 0.008), 0.55 * max(0, age - 0.5)))
+            lines.append((stroke(p, [[x, 6.72, 1.57], [x * 1.04, 6.78, 1.56]], 0.008), 0.55 * max(0, age - 0.5)))
         for y in (6.12, 5.98):
             crease([[0.0, y - 0.06, 0.95], [0.3, y, 0.8], [0.52, y + 0.08, 0.45]], 0.02, 0.5 * age)
     for m, d in lines:
@@ -363,11 +363,11 @@ def paint(T, c):
     pores = np.clip(1 - d * 2.6, 0, 1) * (0.5 + 0.5 * r)
     zone = np.clip(both(p, [0.32, 6.95, 1.42], [0.40, 0.42, 0.5]) + spot(p, [0, 6.95, 1.65], [0.3, 0.35, 0.4]) + 0.35 * spot(p, [0, 7.8, 1.4], [0.7, 0.4, 0.7]), 0, 1)
     height -= pores * (0.0004 + 0.0018 * zone * c.get('pores', 1.0)) * (1 - 0.8 * clean)
-    mul(pores * zone * 0.16 * c.get('pores', 1.0), [0.78, 0.68, 0.66])
+    mul(pores * zone * 0.16 * c.get('pores', 1.0) * (1 - clean), [0.78, 0.68, 0.66])
     height += (0.0005 * fbm(p, 60, 2, 31) + 0.0012 * fbm(p, 18, 2, 37) * (0.15 + age)) * (1 - 0.7 * clean)
 
     if c.get('freckles'):
-        zoneF = np.clip(both(p, [0.36, 7.02, 1.38], [0.42, 0.30, 0.6]) + spot(p, [0, 7.05, 1.6], [0.3, 0.3, 0.4]) + 0.35 * spot(p, [0, 7.7, 1.4], [0.8, 0.4, 0.8]) + np.where(hand, 0.35, 0), 0, 1)
+        zoneF = np.clip(both(p, [0.36, 7.02, 1.38], [0.42, 0.30, 0.6]) + spot(p, [0, 7.05, 1.6], [0.3, 0.3, 0.4]) + np.where(hand, 0.25, 0), 0, 1)
         for fr, seed, s in ((13, 41, 0.62), (21, 43, 0.55)):
             d, r = cells(p, fr, seed)
             mul(np.clip((s * (0.35 + 0.65 * r) - d) * 5, 0, 1) * (r < c['freckles'] * zoneF) * 0.6, [0.70, 0.47, 0.36])
@@ -388,7 +388,7 @@ def paint(T, c):
     # Beard shadow: a bluish cast, then thousands of clipped hairs.
     if c.get('stubble'):
         jaw = smoothstep(7.02, 6.72, p[..., 1] + 0.10 * noise(p, 6, 61)) * smoothstep(0.1, 0.55, p[..., 2]) * smoothstep(5.75, 6.15, p[..., 1])
-        upper = spot(p, [0, 6.86, 1.58], [0.34, 0.12, 0.3], 0.6)
+        upper = spot(p, [0, 6.755, 1.56], [0.34, 0.085, 0.3], 0.6)
         side = smoothstep(0.62, 0.72, ax) * smoothstep(7.4, 7.0, p[..., 1]) * smoothstep(0.35, 0.6, p[..., 2]) * smoothstep(0.95, 0.75, p[..., 2])
         lipm = smoothstep(0.2, 0.6, T.mask('lips'))
         beard = np.clip(np.maximum(np.maximum(jaw, upper), side), 0, 1) * (1 - lipm) * (p[..., 1] > 5.7)
@@ -401,14 +401,14 @@ def paint(T, c):
         rough += beard * 0.1
 
     # Lips: a soft edge, deeper colour at the rim, gloss in the middle.
-    lips = smoothstep(0.25, 0.75, T.mask('lips'))
+    lips = smoothstep(0.18, 0.82, ndimage.gaussian_filter(T.mask('lips'), 2.2 * T.n / 1024))
     lipnoise = noise(p * np.array([1, 0.12, 0.3], np.float32), 52, 71)
     if c.get('lipstick'):
         over = c.get('overline', 0.0)
         body_ = np.maximum(lips, smoothstep(0.03, 0.35, ndimage.gaussian_filter(T.mask('lips'), 3 * T.n / 1024)) * over)
         tint(body_, c['lipstick'], 0.93)
         gloss = c.get('gloss', 0.0)
-        mid = spot(p, [0, 6.74, 1.62], [0.20, 0.12, 0.3]) * lips
+        mid = spot(p, [0, 6.595, 1.60], [0.19, 0.125, 0.3]) * lips
         if c.get('lip_center'):
             tint(mid, c['lip_center'], 0.8)
         rough = rough * (1 - body_) + body_ * (c.get('lip_rough', 0.22) - 0.10 * gloss)
@@ -419,7 +419,7 @@ def paint(T, c):
         rough = rough * (1 - lips) + lips * 0.36
         height -= lips * np.clip(lipnoise, 0, 1) * 0.0045
         mul(lips * np.clip(lipnoise, 0, 1) * 0.35, [0.8, 0.7, 0.7])
-    mul(stroke(p, [[-0.27, 6.74, 1.40], [-0.12, 6.755, 1.56], [0, 6.75, 1.60], [0.12, 6.755, 1.56], [0.27, 6.74, 1.40]], 0.018) * 0.6, [0.45, 0.25, 0.25])
+    mul(stroke(p, [[-0.245, 6.620, 1.43], [-0.20, 6.616, 1.48], [-0.12, 6.614, 1.535], [0, 6.608, 1.553], [0.12, 6.614, 1.535], [0.20, 6.616, 1.48], [0.245, 6.620, 1.43]], 0.016) * 0.7, [0.45, 0.25, 0.25])
 
     # Make-up. Shadow follows the lid, the liner follows the real lash line and flicks up at the end.
     base_v = H.base_mesh()[0]
@@ -443,25 +443,26 @@ def paint(T, c):
                 w = (0.013 + 0.018 * t ** 1.2) * c['wing']
                 tint(stroke(q, up[k:k + 2], w, False), '#0d0809', 0.97)
             tail = up[-3]
-            tip = tail + np.array([s * 0.150, 0.080, -0.125])
+            tip = tail + np.array([s * 0.135, 0.072, -0.110])
+            flat = np.array([1, 1, 0.25], np.float32)  # the skin bulges between the two ends: depth counts for little
             for k in range(6):
                 a_, b_ = tail + (tip - tail) * k / 6, tail + (tip - tail) * (k + 1) / 6
-                tint(stroke(q, [a_, b_], 0.028 * c['wing'] * (1 - k / 6.3), False), '#0d0809', 0.95)
+                tint(stroke(q * flat, [a_ * flat, b_ * flat], 0.026 * c['wing'] * (1 - k / 6.3), False), '#0d0809', 0.95)
             half = low[len(low) // 2:]
             tint(stroke(q, half, 0.016, True), c['shadow'][1] if c.get('shadow') else '#3a221c', 0.6 * c['wing'])
         rough += 0
     if c.get('glow'):
         g_ = c['glow']
-        spots = both(p, [0.52, 7.09, 1.22], [0.17, 0.075, 0.3]) + 0.4 * spot(p, [0, 7.12, 1.62], [0.045, 0.24, 0.3]) + 0.9 * spot(p, [0, 6.985, 1.72], [0.05, 0.05, 0.2]) \
-            + 0.7 * spot(p, [0, 6.862, 1.63], [0.055, 0.028, 0.2]) + 0.8 * both(p, [0.165, 7.285, 1.40], [0.05, 0.05, 0.1]) + 0.35 * spot(p, [0, 7.75, 1.45], [0.35, 0.2, 0.5]) + 0.35 * both(p, [0.45, 7.57, 1.3], [0.16, 0.04, 0.3])
+        spots = both(p, [0.52, 7.09, 1.22], [0.17, 0.075, 0.3]) + 0.4 * spot(p, [0, 7.12, 1.62], [0.045, 0.24, 0.3]) + 0.9 * spot(p, [0, 6.945, 1.70], [0.05, 0.05, 0.2]) \
+            + 0.7 * spot(p, [0, 6.742, 1.57], [0.055, 0.024, 0.2]) + 0.8 * both(p, [0.165, 7.285, 1.40], [0.05, 0.05, 0.1]) + 0.35 * spot(p, [0, 7.75, 1.45], [0.35, 0.2, 0.5]) + 0.35 * both(p, [0.45, 7.57, 1.3], [0.16, 0.04, 0.3])
         spots = np.clip(spots, 0, 1)
         mul(spots * g_, [1.16, 1.13, 1.10])
         rough -= spots * 0.20 * g_
     if c.get('contour'):
         for s in (1, -1):
-            mul(stroke(p, [[s * 0.72, 6.98, 0.85], [s * 0.56, 6.86, 1.18], [s * 0.44, 6.78, 1.32]], 0.09) * c['contour'], [0.80, 0.64, 0.58])
+            mul(stroke(p, [[s * 0.72, 6.94, 0.85], [s * 0.57, 6.80, 1.17], [s * 0.46, 6.70, 1.29]], 0.09) * c['contour'], [0.80, 0.64, 0.58])
             mul(stroke(p, [[s * 0.095, 7.24, 1.50], [s * 0.085, 7.08, 1.58], [s * 0.10, 6.96, 1.62]], 0.030) * 0.5 * c['contour'], [0.84, 0.72, 0.67])
-            mul(stroke(p, [[s * 0.62, 6.72, 0.95], [s * 0.42, 6.52, 1.25], [s * 0.18, 6.42, 1.42]], 0.07) * 0.6 * c['contour'], [0.84, 0.70, 0.65])
+            mul(stroke(p, [[s * 0.62, 6.52, 0.95], [s * 0.42, 6.30, 1.22], [s * 0.18, 6.19, 1.38]], 0.07) * 0.6 * c['contour'], [0.84, 0.70, 0.65])
         mul(both(p, [0.62, 7.75, 1.05], [0.25, 0.3, 0.4]) * 0.5 * c['contour'], [0.88, 0.76, 0.70])
     if c.get('rouge_soft'):  # a powdered flush that runs up the cheekbone
         tint(both(p, [0.44, 7.00, 1.28], [0.36, 0.23, 0.5]) * (0.9 + 0.2 * n2), *c['rouge_soft'])
@@ -477,11 +478,11 @@ def paint(T, c):
     deep = smoothstep(1.5, 0.9, p[..., 2])
     im = inside[..., None]
     col = col * (1 - im) + im * (lin(hexrgb('#9c3f43')) * (1 - 0.92 * deep[..., None]))
-    rough = rough * (1 - inside) + 0.25 * inside
+    rough = rough * (1 - inside) + (0.32 + 0.6 * deep) * inside
     # Scalp under the hair.
     if c.get('scalp'):
         lo, hi = c.get('scalp_edge', (-0.05, 0.10))
-        s = smoothstep(lo, hi, hairline(p, c.get('hair_low', 0)) + 0.03 * noise(p * np.array([1.6, 0.7, 1], np.float32), 14, 83)) * head
+        s = smoothstep(lo, hi, hairline(p, c.get('hair_low', 0)) + c.get('scalp_noise', 0.03) * noise(p * np.array([1.6, 0.7, 1], np.float32), 14, 83)) * head
         if c.get('fade'):  # clippered sides: darkest at the top, gone by the ears
             d, r = cells(p, 60, 89)
             s = s * smoothstep(6.95, 7.65, p[..., 1]) * (0.55 + 0.45 * np.clip((0.55 - d) * 5, 0, 1))
@@ -492,7 +493,7 @@ def paint(T, c):
             pts = [[s * x, y, 1.62 - 0.55 * (x / 0.62) ** 2] for x, y in path]
             flat = p * np.array([1, 1, 0.35], np.float32)
             fade_ = np.clip((ax - path[0][0]) / 0.12, 0.25, 1)
-            tint(stroke(flat, np.asarray(pts) * [1, 1, 0.35], width * 1.02) * fade_, color, 0.80)
+            tint(stroke(flat, np.asarray(pts) * [1, 1, 0.35], width * 1.12) * fade_, color, 0.88)
     return np.clip(col, 0, 1), np.clip(rough, 0.12, 0.95), height
 
 

@@ -199,7 +199,7 @@ export interface GameState {
   simple?: boolean;
   /** High-roller perks: each character plays a little differently. */
   perks?: boolean;
-  /** Table events: the Market Wheel spins every round, rent can go double or nothing, the leader has a bounty. */
+  /** Table events: the Market Wheel spins every round, rent can go double or nothing, the leader has a bounty, rents double in the last round. */
   dynamic?: boolean;
   /** The last spin of the Market Wheel (null before the first). */
   wheel?: WheelState | null;
@@ -228,6 +228,8 @@ export interface GameConfig {
   simple?: boolean;
   perks?: boolean;
   dynamic?: boolean;
+  /** Start with the opening deal: two firms each, on the house. */
+  deal?: boolean;
 }
 
 export type Action =
@@ -299,6 +301,9 @@ export type GameEvent =
   | { t: 'duel'; player: number; owner: number; d: [number, number]; rent: number; result: 'win' | 'tie' | 'lose' }
   /** A bounty on the leader is set (claimedBy null) or claimed. */
   | { t: 'bounty'; player: number; amount: number; claimedBy: number | null }
+  /** The last round begins: every rent is doubled. */
+  | { t: 'finale'; round: number }
+  | { t: 'deal'; player: number; space: number }
   | { t: 'gameOver'; winner: number | null; reason: string };
 
 export interface ActionResult {

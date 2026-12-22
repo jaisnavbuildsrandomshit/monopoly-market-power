@@ -221,6 +221,18 @@ export const CONCEPTS: Record<string, ConceptDef> = {
     inGame: 'Double or nothing costs the same on average as paying the rent. Choosing to pay is buying certainty.',
     graph: 'none',
   },
+  endowment: {
+    title: 'Endowments',
+    body: 'What people own before any trading starts is their endowment. Free exchange can make everyone better off from there, but where you end up still depends on where you began. That is why the starting point matters as much as the rules.',
+    inGame: 'The opening deal gives everybody two firms of about equal total worth. A trade that completes an industry can pay for both sides.',
+    graph: 'none',
+  },
+  'last-period': {
+    title: 'The last-period problem',
+    body: 'When people deal with each other again and again, the fear of losing tomorrow’s business keeps them fair today. In the final round there is no tomorrow, so promises and cartels lose their grip. Seeing that coming, players may stop cooperating even earlier.',
+    inGame: 'In the last round every rent is doubled and nobody can pay you back later. Watch who still keeps a deal.',
+    graph: 'none',
+  },
   tariffs: {
     title: 'Tariffs',
     body: 'A tariff is a tax on imports. It shields domestic producers, raises prices for consumers and creates deadweight loss.',

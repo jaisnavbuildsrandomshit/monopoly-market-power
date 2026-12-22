@@ -83,11 +83,21 @@ export const WHEEL_INFO: Record<WheelId, WheelInfo> = {
 };
 
 /** Double or nothing is offered on rents from this much up. */
-export const DUEL_MIN_RENT = 40;
+export const DUEL_MIN_RENT = 25;
 /** The bounty on the leader: its size, the first round it can be set, and how far ahead the leader must be. */
 export const BOUNTY_AMOUNT = 100;
 export const BOUNTY_FROM_ROUND = 3;
 export const BOUNTY_LEAD = 0.15;
+
+/** The last round of a game with a set length: every rent counts this many times over. */
+export const FINALE_MULT = 2;
+/** Games shorter than this have no finale. */
+export const FINALE_FROM = 4;
+
+/** True in the last round of a game with a set length. */
+export function isFinale(s: Pick<GameState, 'dynamic' | 'maxRounds' | 'round'>): boolean {
+  return !!s.dynamic && s.maxRounds !== null && s.maxRounds >= FINALE_FROM && s.round === s.maxRounds;
+}
 
 // What the last spin changes. Every number shown or charged goes through these, so they always agree.
 

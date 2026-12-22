@@ -45,6 +45,10 @@ function show(e: GameEvent, colorOf: (p: number) => string): { colors: string[];
       return { colors: [colorOf(e.player), colorOf(e.owner)], secs: 3 };
     case 'bounty':
       return { colors: [colorOf(e.claimedBy ?? e.player), '#ffd27a'], secs: 2 };
+    case 'finale':
+      return { colors: ['#ff2f45', '#ffd27a'], secs: 4.5 };
+    case 'gameOver':
+      return { colors: [e.winner === null ? '#ff2f45' : colorOf(e.winner), '#ffd27a'], secs: 9 };
     default:
       return null;
   }

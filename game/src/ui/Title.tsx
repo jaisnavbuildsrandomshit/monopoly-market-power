@@ -30,7 +30,7 @@ export function Title() {
     <main className="title-screen">
       <div className="title-card">
         <h1 className="wordmark">Market Power</h1>
-        <p className="tagline">Take a seat at the high rollers' table. Buy firms, set your prices and outsmart three very strange rivals. A board game about how markets really work.</p>
+        <p className="tagline">Take a seat at the high rollers' table. Buy firms, set your prices and outplay three glamorous rivals who want your money. A board game about how markets really work.</p>
         <div className="title-actions">
           <button
             className="btn primary big"
@@ -47,6 +47,7 @@ export function Title() {
                 simple: true,
                 perks: true,
                 dynamic: true,
+                deal: true,
               });
             }}
           >
@@ -118,7 +119,7 @@ const DEFAULT_SEATS: Seat[] = [
 ];
 
 /** The setup form survives a trip to the dressing room. */
-let draft: { seats: Seat[]; length: number; simple: boolean; perks: boolean; dynamic: boolean } | null = null;
+let draft: { seats: Seat[]; length: number; simple: boolean; perks: boolean; dynamic: boolean; deal: boolean } | null = null;
 
 /** The usual four seats, with the player's favourite character and name in the first. */
 function startingSeats(): Seat[] {
@@ -133,9 +134,9 @@ function startingSeats(): Seat[] {
 }
 
 const LENGTHS: { label: string; rounds: number | null; note: string }[] = [
-  { label: 'Short', rounds: 15, note: 'About 20 minutes' },
-  { label: 'Standard', rounds: 25, note: 'About 35 minutes' },
-  { label: 'Long', rounds: 40, note: 'About an hour' },
+  { label: 'Short', rounds: 15, note: 'About 15 minutes' },
+  { label: 'Standard', rounds: 25, note: 'About 25 minutes' },
+  { label: 'Long', rounds: 40, note: 'About 40 minutes' },
   { label: 'Endless', rounds: null, note: 'Last firm standing' },
 ];
 
@@ -149,9 +150,10 @@ export function Setup() {
   const [simple, setSimple] = useState(draft?.simple ?? true);
   const [perks, setPerks] = useState(draft?.perks ?? true);
   const [dynamic, setDynamic] = useState(draft?.dynamic ?? true);
+  const [deal, setDeal] = useState(draft?.deal ?? true);
   useEffect(() => {
-    draft = { seats, length, simple, perks, dynamic };
-  }, [seats, length, simple, perks, dynamic]);
+    draft = { seats, length, simple, perks, dynamic, deal };
+  }, [seats, length, simple, perks, dynamic, deal]);
   const nextKey = useMemo(() => ({ n: 10 }), []);
 
   const update = (key: number, patch: Partial<Seat>) => setSeats((all) => all.map((s) => (s.key === key ? { ...s, ...patch } : s)));
@@ -178,6 +180,7 @@ export function Setup() {
       simple,
       perks,
       dynamic,
+      deal,
     });
   };
 
@@ -295,7 +298,11 @@ export function Setup() {
           </label>
           <label className="toggle">
             <input id="setup-dynamic" type="checkbox" checked={dynamic} onChange={(e) => setDynamic(e.target.checked)} />
-            <span>Table events. The Market Wheel, double or nothing on rent, and a bounty on the leader.</span>
+            <span>Table events. The Market Wheel, double or nothing on rent, a bounty on the leader and a last round with double rents.</span>
+          </label>
+          <label className="toggle">
+            <input id="setup-deal" type="checkbox" checked={deal} onChange={(e) => setDeal(e.target.checked)} />
+            <span>Opening deal. Everybody starts with two firms, so the action starts at once.</span>
           </label>
           <label className="toggle">
             <input id="setup-tips" type="checkbox" checked={settings.tips} onChange={(e) => updateSettings({ tips: e.target.checked })} />

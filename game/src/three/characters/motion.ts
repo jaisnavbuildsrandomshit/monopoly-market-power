@@ -96,17 +96,17 @@ const EXPR: Record<Expr, Face> = {
   talk: { lid: 0.12, browY: 0.15, browTilt: 0, browAsym: 0, mouthOpen: 0, mouthW: 1, smile: 0.35, teeth: 0, pupil: 1 },
   sultry: { lid: 0.42, browY: 0.25, browTilt: -0.15, browAsym: 0.45, mouthOpen: 0.04, mouthW: 0.95, smile: 0.6, teeth: 0, pupil: 1.12 },
   pucker: { lid: 0.62, browY: 0.35, browTilt: -0.1, browAsym: 0.3, mouthOpen: 0.32, mouthW: 0.5, smile: 0.1, teeth: 0, pupil: 1.1 },
-  grin: { lid: 0.2, browY: 0.35, browTilt: 0, browAsym: 0, mouthOpen: 0.25, mouthW: 1.25, smile: 1, teeth: 1, pupil: 1.05 },
-  smug: { lid: 0.48, browY: 0.15, browTilt: 0.15, browAsym: 0.7, mouthOpen: 0, mouthW: 1.05, smile: 0.7, teeth: 0, pupil: 0.95 },
+  grin: { lid: 0.1, browY: 0.35, browTilt: 0, browAsym: 0.12, mouthOpen: 0.08, mouthW: 1.06, smile: 0.95, teeth: 1, pupil: 1.12 },
+  smug: { lid: 0.36, browY: 0.15, browTilt: 0.15, browAsym: 0.7, mouthOpen: 0, mouthW: 1.05, smile: 0.7, teeth: 0, pupil: 0.95 },
   shock: { lid: -0.7, browY: 1.1, browTilt: -0.2, browAsym: 0, mouthOpen: 1, mouthW: 0.85, smile: 0, teeth: 0, pupil: 0.42 },
   wince: { lid: 0.85, browY: -0.35, browTilt: 0.7, browAsym: 0.2, mouthOpen: 0.15, mouthW: 1.35, smile: -0.5, teeth: 1, pupil: 0.8 },
   sulk: { lid: 0.42, browY: 0.15, browTilt: -0.85, browAsym: 0, mouthOpen: 0, mouthW: 0.85, smile: -0.85, teeth: 0, pupil: 1 },
   angry: { lid: 0.3, browY: -0.6, browTilt: 1, browAsym: 0, mouthOpen: 0.1, mouthW: 1.1, smile: -0.6, teeth: 0.6, pupil: 0.8 },
-  joy: { lid: 0.55, browY: 0.85, browTilt: -0.2, browAsym: 0, mouthOpen: 0.75, mouthW: 1.25, smile: 1, teeth: 0.7, pupil: 1.15 },
+  joy: { lid: 0.3, browY: 0.8, browTilt: -0.15, browAsym: 0, mouthOpen: 0.5, mouthW: 1.1, smile: 1, teeth: 1, pupil: 1.15 },
   focus: { lid: 0.32, browY: -0.25, browTilt: 0.35, browAsym: 0, mouthOpen: 0, mouthW: 0.85, smile: 0, teeth: 0, pupil: 0.9 },
   sleepy: { lid: 0.96, browY: -0.15, browTilt: 0, browAsym: 0, mouthOpen: 0.3, mouthW: 0.8, smile: 0, teeth: 0, pupil: 1 },
   flat: { lid: 0.58, browY: -0.1, browTilt: 0, browAsym: 0, mouthOpen: 0, mouthW: 1, smile: -0.12, teeth: 0, pupil: 1 },
-  scheme: { lid: 0.55, browY: -0.3, browTilt: 0.65, browAsym: 0.35, mouthOpen: 0, mouthW: 1.2, smile: 0.6, teeth: 0.4, pupil: 0.85 },
+  scheme: { lid: 0.42, browY: -0.22, browTilt: 0.5, browAsym: 0.35, mouthOpen: 0, mouthW: 1.2, smile: 0.6, teeth: 0.4, pupil: 0.85 },
   delight: { lid: 0.92, browY: 0.6, browTilt: -0.2, browAsym: 0, mouthOpen: 0.1, mouthW: 1.15, smile: 1, teeth: 0, pupil: 1 },
   worried: { lid: 0.05, browY: 0.55, browTilt: -0.8, browAsym: 0, mouthOpen: 0.08, mouthW: 0.8, smile: -0.5, teeth: 0, pupil: 0.85 },
   glare: { lid: 0.5, browY: -0.45, browTilt: 0.8, browAsym: 0.5, mouthOpen: 0, mouthW: 0.8, smile: -0.4, teeth: 0, pupil: 0.7 },
@@ -678,6 +678,7 @@ export class Actor {
   private clip: { name: string; c: Clip; t0: number; fired: Set<number> } | null = null;
   private face: Face = { ...EXPR.neutral };
   private baseExpr: Expr = 'neutral';
+  private mood: { e: Expr; until: number } | null = null;
   private talk: { a: number; b: number; v: number }[] = [];
   private blinkAt = 1 + Math.random() * 3;
   private blinkT = -1;
@@ -721,6 +722,9 @@ export class Actor {
   gone = false;
   /** 0 = broke and hunched, 1 = rich and lounging. */
   fortune = 0.5;
+  /** 1 = something is happening on the table: they lean in to watch (set by the scene). */
+  keen = 0;
+  private keenNow = 0;
   /** Where to look when nothing else asks (set by the scene). */
   idleLook: LookTarget = { kind: 'board', point: new Vector3() };
   /** A look forced by a gesture (the actor it is about). */
@@ -760,8 +764,9 @@ export class Actor {
     this.talk = syl.map((s) => ({ a: now + s.a, b: now + s.b, v: s.v }));
   }
 
-  setExpr(e: Expr) {
-    this.baseExpr = e;
+  /** A mood for a few seconds, over whatever the pose has on its face. */
+  feel(e: Expr, secs = 4) {
+    this.mood = { e, until: this.now + secs };
   }
 
   private cue(c: Cue) {
@@ -865,7 +870,8 @@ export class Actor {
 
     // --- Posture: the character's lean, fortune (rich lounges back, broke hunches), breathing.
     const breath = Math.sin(t * 1.6 + this.seat) * 0.5 + 0.5;
-    const lean = this.member.lean + (0.5 - this.fortune) * 0.25;
+    this.keenNow += (this.keen - this.keenNow) * (1 - Math.exp(-dt * 3.2));
+    const lean = this.member.lean + (0.5 - this.fortune) * 0.25 + this.keenNow * 0.17 * still;
     const sway = Math.sin(t * 0.37 + this.seat * 2) * 0.03;
     // Positive x tips the body back: a forward lean is negative.
     b.spine.rotation.set(-lean * 0.4, sway, sway * 0.5);
@@ -1047,7 +1053,8 @@ export class Actor {
     } else rig.pose.drum = null;
 
     // --- Face.
-    let target: Expr = this.caged ? 'sulk' : (this.stance?.expr ?? this.baseExpr);
+    if (this.mood && t > this.mood.until) this.mood = null;
+    let target: Expr = this.caged ? 'sulk' : (this.mood?.e ?? this.stance?.expr ?? this.baseExpr);
     if (c?.face) {
       for (const [at, e] of c.face) if (ct >= at) target = e;
     }
@@ -1091,11 +1098,13 @@ export class Actor {
     F.smile = joy * (1 - sly * 0.6) * (1 - open * 0.25) + Math.max(0, f.mouthW - 1) * 0.5;
     F.smirk = sly * 0.9;
     F.frown = MathUtils.clamp(-f.smile, 0, 1);
-    F.grin = f.teeth * (joy > 0 ? 0.55 : 0.75) * (1 - open * 0.4);
+    F.grin = f.teeth * (joy > 0 ? 0.95 : 0.75) * (1 - open * 0.25);
     // Vowels: the lips round now and then while talking.
     F.pucker = MathUtils.clamp((1 - f.mouthW) * 1.7, 0, 1) + talk * 0.35 * (0.5 + 0.5 * Math.sin(t * 7.3));
     F.open = open;
-    F.squint = MathUtils.clamp(joy * 0.45 + F.browDown * 0.35 + F.grin * 0.3 + wink * 0.4, 0, 1);
+    // A smile lifts the lower lids a little, but the eyes stay open: that is what makes it look warm.
+    // Looking up, they rise with the eyes: no white under the iris.
+    F.squint = MathUtils.clamp(joy * 0.2 + F.browDown * 0.3 + F.grin * 0.08 + wink * 0.4 + Math.max(0, this.eyePitch) * 1.1, 0, 0.6);
     F.pupil = 1 - f.pupil;
 
     stepJiggles(rig.jiggles, dt);

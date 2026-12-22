@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AudioDirector } from './audio/AudioDirector';
-import { controlsSeat } from './net/online';
+import { controlsSeat, useOnline } from './net/online';
 import { OnlineLobby } from './ui/Online';
 import { actorOf, isBusy, useGame } from './store/gameStore';
 import { Stage } from './three/Stage';
@@ -21,8 +21,9 @@ function hasWebGL2(): boolean {
   }
 }
 
-/** Keyboard: Space = the primary action on screen, B = buy, A = auction, C = codex, V = sit or stand, R = look back at the board, Esc = close. */
+/** Keyboard: Space = the primary action on screen (or hurry the rivals along), B = buy, A = auction, C = codex, V = sit or stand, R = look back at the board, Esc = close. */
 function useHotkeys() {
+  const hurried = useRef(-1e9);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -41,8 +42,18 @@ function useHotkeys() {
         window.dispatchEvent(new Event('mp:recenter'));
         return;
       }
-      if (st.screen !== 'game' || !st.game || isBusy(st)) return;
-      if (!controlsSeat(st.game, actorOf(st.game))) return;
+      if (st.screen !== 'game' || !st.game) return;
+      if (isBusy(st) || !controlsSeat(st.game, actorOf(st.game))) {
+        // Nothing to decide: Space hurries the table along instead.
+        if (e.key === ' ' && !e.repeat && t?.tagName !== 'BUTTON' && useOnline.getState().role === 'local' && st.game.phase !== 'gameOver') {
+          e.preventDefault();
+          hurried.current = e.timeStamp;
+          st.setRush(!st.rush);
+        }
+        return;
+      }
+      // One more tap to hurry, just as your own turn begins, must not roll the dice for you.
+      if (e.key === ' ' && e.timeStamp - hurried.current < 500) return;
       const click = (key: string) => {
         const btn = document.querySelector<HTMLButtonElement>(`[data-hotkey="${key}"]:not([disabled])`);
         if (btn) {

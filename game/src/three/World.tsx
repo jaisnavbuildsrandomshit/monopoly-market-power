@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Color, SpotLight } from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import type { GameState } from '../engine/types';
+import { isFinale } from '../engine/wheel';
 import { useGame, type Quality } from '../store/gameStore';
 import { windUniforms } from './foliage';
 import { lightState, PENDANT_ANGLE, PENDANT_PENUMBRA, PENDANTS, TABLE_TOP } from './lighting';
@@ -28,6 +29,8 @@ export function moodOf(g: GameState | null): number {
 
 const WARM = new Color('#ffc98a');
 const COLD = new Color('#c4d2ff');
+/** The lamps in the last round: hotter and redder. */
+const LAST = new Color('#ff9a5c');
 /** Candela of each pendant at full power (physical units: about 2.4 lux on the felt from 35 units up). */
 const PENDANT_CD = 2900;
 
@@ -57,6 +60,7 @@ export function World() {
   const game = useGame((s) => s.game);
   const target = moodOf(game);
   const mood = useRef(target);
+  const last = useRef(0);
 
   useMemo(() => RectAreaLightUniformsLib.init(), []);
 
@@ -95,9 +99,15 @@ export function World() {
     const bad = Math.max(0, (0.6 - m) / 0.6);
     lightState.mood = m;
     lightState.time = t;
-    lightState.pendantColor.copy(COLD).lerp(WARM, m);
-    lightState.pendantPower = (0.72 + 0.32 * m) * flicker(t, 1, bad * 0.6);
-    lightState.neonPower = (0.65 + 0.45 * m) * flicker(t, 2, bad);
+    // The last round: the lamps burn redder, the neon hums brighter, and the lights surge as it is announced.
+    const st = useGame.getState();
+    const playing = st.playing;
+    const finale = !!st.game && st.game.phase !== 'gameOver' && isFinale(st.game) && !st.queue.some((e) => e.t === 'finale');
+    last.current += ((finale ? 1 : 0) - last.current) * Math.min(1, dt * 1.6);
+    const surge = playing?.event.t === 'finale' && !st.settings.reduceMotion ? 0.5 + 0.5 * Math.sin(t * 9) : 0;
+    lightState.pendantColor.copy(COLD).lerp(WARM, m).lerp(LAST, last.current * 0.65);
+    lightState.pendantPower = (0.72 + 0.32 * m) * flicker(t, 1, bad * 0.6) * (1 - surge * 0.35);
+    lightState.neonPower = (0.65 + 0.45 * m) * flicker(t, 2, bad) * (1 + last.current * 0.45 + surge * 0.8);
     lightState.glowPower = 0.75 + 0.3 * m;
     for (const s of pendants) {
       s.color.copy(lightState.pendantColor);

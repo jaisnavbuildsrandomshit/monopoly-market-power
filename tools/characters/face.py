@@ -9,7 +9,7 @@ import human as H
 import pose as P
 import sculpt as S
 import skin as K
-from parts import Part, grid, merge, spline
+from parts import Part, grid, merge, spline, tube
 
 MORPHS = ['blinkL', 'blinkR', 'wide', 'squint', 'browUpL', 'browUpR', 'browDown', 'browSad', 'smile', 'smirk', 'frown', 'open', 'pucker', 'grin']
 
@@ -25,6 +25,8 @@ class Body:
         v = H.shape(dict(**spec['macro'], race=spec['race']), spec['details'])
         if 'style' in spec:
             v = S.stylise(v, **spec['style'])
+        self.clean = spec.get('style', {}).get('clean', 0)
+        self.show = 0.068 if spec['macro']['gender'] < 0.5 else 0.050  # how far a grin lifts the upper lip: fuller lips need more
         self.shaped = v
         self.k = np.asarray(spec['props'].get('head', 1.0)) * spec['scale']  # how much the head was enlarged
         v = S.proportions(v, spec['props']) * spec['scale']
@@ -143,20 +145,51 @@ class Body:
         d[:, 1] = inner * 0.125 - outer * 0.06
         d[:, 0] = -np.sign(x) * inner * 0.03
         m['browSad'] = d
+        # The mouth. A smile curves the whole lip line, a little at the middle and most at the corners, widens it
+        # and wraps it round the teeth; pulling only the corners up gives a sharp V.
+        across = np.minimum(np.abs(x) / 0.25, 1)
+        out_x, out_y = np.maximum(np.abs(x) - 0.25, 0) / 0.34, np.maximum(np.abs(y - 6.615) - 0.08, 0) / 0.22
+        reach = (1 - K.smoothstep(0, 1, np.hypot(out_x, out_y))) * K.smoothstep(0.7, 1.1, z) * skin
+        reach = self._outside(reach)  # widening the mouth's lining would push it out through the jaw
         puff = brush([0.42, 6.93, 1.36], [0.28, 0.26, 0.4])
-        smile = unit('mouth-corner-puller') * 1.25
-        smile[:, 1] += puff * 0.05
-        smile[:, 2] += puff * 0.045
+        smile = unit('mouth-corner-puller') * 0.30
+        smile[:, 0] += np.sign(x) * 0.055 * across * reach
+        smile[:, 1] += (0.060 * across**2 - 0.006 * (1 - across**2)) * reach + puff * 0.045
+        smile[:, 2] += -0.030 * across**2 * reach + puff * 0.045
+        if self.clean:  # a soft cheek instead of a sharp dimple beside the mouth
+            beside = np.sqrt((x / 0.275) ** 2 + ((y - 6.605) / 0.130) ** 2)
+            near = brush([0.34, 6.74, 1.38], [0.30, 0.34, 0.5]) ** 0.5 * K.smoothstep(1.0, 1.35, beside)
+            smile = S.relax(smile, near * self.clean, 25)
         m['smile'] = smile
         m['smirk'] = smile * sR[:, None] * 1.15
         m['frown'] = unit('mouth-depression') * 1.3
         m['open'] = unit('mouth-open') * 0.95
         m['pucker'] = unit('mouth-pursing') * 0.9 + unit('mouth-protusion') * 0.35
-        m['grin'] = unit('mouth-retraction') * 0.8 + unit('mouth-upward-retraction') * 0.8 + unit('mouth-parling') * 0.7
+        # Showing teeth: the upper lip lifts off them and the lower one drops a little, not at all in the corners.
+        # Which lip a point belongs to is read off the jaw: the lower lip swings with it, the upper one stays.
+        lower = K.smoothstep(0.08, 0.26, -unit('mouth-open')[:, 1])
+        part = self._outside((1 - np.minimum(np.abs(x) / 0.26, 1) ** 3) * K.smoothstep(1.1, 1.3, z) * skin * (y > 6.2) * (y < 7.0))
+        d = np.zeros_like(n)
+        d[:, 0] = np.sign(x) * 0.022 * across * reach
+        d[:, 1] = part * (self.show * (1 - lower) * (1 - K.smoothstep(6.69, 6.80, y)) - 0.030 * lower * K.smoothstep(6.36, 6.48, y))
+        d[:, 2] = -0.018 * reach
+        m['grin'] = d
         out = {}
         for k, d in m.items():
             d = d * head[:, None]
             out[k] = self.seat.head_delta(d * self.k)
+        return out
+
+    def _outside(self, mask):
+        """Fades a brush out inside the mouth: what lies well behind other skin, seen from outside, is its lining."""
+        out = mask.copy()
+        for i in np.where(mask > 0)[0]:
+            p = self.neutral[i]
+            d = np.array([np.clip(p[0] / 0.6, -1, 1) * 0.8, 0.0, 1.0])
+            d /= np.linalg.norm(d)
+            hit, _, _, far = self.front.ray_cast(tuple(p + d * 0.012), tuple(d))
+            if hit is not None:
+                out[i] *= 1 - K.smoothstep(0.08, 0.20, far)
         return out
 
     def _closure(self, side, d):
@@ -291,35 +324,61 @@ def _collect(name, items, mat):
 
 
 def brows(body, rng):
+    """Each brow is one smooth, slightly raised shape, with a few hairs feathering its front and its edges."""
     b = body.spec['brow']
     path = spline(b['path'], 40)
     items, ids, ws = [], [], []
     sc = float(np.mean(body.k)) * P.UNIT
+    lift = 0.014 + 0.022 * b['thick']
+
+    def along(t):
+        k = t * 39
+        j = min(int(k), 38)
+        tan = path[j + 1] - path[j]
+        tan = tan / np.linalg.norm(tan)
+        c = np.array([np.interp(k, range(40), path[:, 0]), np.interp(k, range(40), path[:, 1])])
+        return c, tan, np.array([-tan[1], tan[0]])
+
+    def half(t):
+        f = b.get('front', 0.42)  # how full it starts beside the nose
+        return b['width'] * (f + (1 - f) * K.smoothstep(0, 0.17 + 0.25 * (0.42 - f), t)) * (1 - 0.90 * K.smoothstep(0.42, 1.0, t))
+
+    rows, across = 24, ((-1.0, -0.30), (-0.62, 0.60), (0.0, 1.0), (0.62, 0.60), (1.0, -0.30))
     for s in (1, -1):
-        for i in range(b['n']):
-            t = (i + rng.random() * 0.9) / b['n']
-            k = t * 39
-            c = np.array([np.interp(k, range(40), path[:, 0]), np.interp(k, range(40), path[:, 1])])
-            j = min(int(k), 38)
-            tan = path[j + 1] - path[j]
-            tan = tan / np.linalg.norm(tan)
-            nor = np.array([-tan[1], tan[0]])
-            wid = b['width'] * (0.70 + 0.45 * np.sin(np.pi * min(1, t * 1.15 + 0.12))) * (1 - 0.9 * max(0, t - 0.55) / 0.45)
-            o = rng.uniform(-1, 1)
-            r0 = c + nor * o * wid
-            up = np.clip(0.95 - t * 2.4, 0.06, 0.95) * (0.55 + 0.45 * rng.random())
-            dirv = tan * 1.0 + nor * (up - o * 0.45)
+        pts, out = [], []
+        for i in range(rows + 1):
+            t = i / rows
+            c, tan, nor = along(t)
+            h_ = min(1.0, half(t) / (b['width'] * 0.55)) * (0.0 if i in (0, rows) else 1.0)
+            for o, h in across:
+                q = c + nor * o * half(t)
+                a = body.anchor(s * q[0], q[1])
+                pts.append(a[2] + a[3] * (h * h_ - (0.2 if h_ == 0 else 0)) * lift * sc)
+                out.append(a[3])
+                ids.append(a[0])
+                ws.append(a[1])
+        g = np.array(pts).reshape(rows + 1, len(across), 3)
+        for _ in range(3):  # the skin's own facets must not show along the edge
+            g[1:-1] = 0.25 * g[:-2] + 0.5 * g[1:-1] + 0.25 * g[2:]
+        v, f, uv = grid(g, uv_scale=(1.0, 2.4))
+        a, b_, c_ = (v[f[len(f) // 2][k]] for k in range(3))
+        if np.cross(b_ - a, c_ - a) @ out[len(out) // 2] < 0:
+            f = [x[::-1] for x in f]
+        items.append((v, f, uv))
+        for _ in range(int(b['n'] * b.get('feather', 0.24))):
+            t = rng.random() ** 1.25
+            c, tan, nor = along(t)
+            o = 1 - 1.85 * rng.random() ** b.get('spread', 1.6)  # mostly along the top edge
+            r0 = c + nor * o * half(t) * 0.92
+            up = np.clip(0.80 - t * 2.2, 0.05, 0.80) * (0.6 + 0.4 * rng.random())
+            dirv = tan + nor * (up - max(0.0, o) * 0.30 * (t > 0.3))
             dirv = dirv / np.linalg.norm(dirv)
-            L = b['width'] * rng.uniform(1.4, 2.0) * (1 - 0.35 * t)
-            if t > 0.93:
-                L *= 0.5
-            r1 = r0 + dirv * L
+            r1 = r0 + dirv * b['width'] * rng.uniform(0.85, 1.35) * (1 - 0.45 * t)
             a0, a1 = body.anchor(s * r0[0], r0[1]), body.anchor(s * r1[0], r1[1])
-            wd = 0.0135 * sc * b['thick'] * rng.uniform(0.7, 1.15) * np.clip(0.45 + t * 3.2, 0, 1)
-            v, f, uv = blade(a0[2] - a0[3] * 0.03 * sc / 5, a1[2] + a1[3] * 0.012 * sc, a0[3], wd, 0.9, 3, 0.45)
+            wd = 0.0125 * sc * min(b['thick'], 0.26) * rng.uniform(0.7, 1.15)
+            v, f, uv = blade(a0[2] + a0[3] * 0.1 * lift * sc, a1[2] + a1[3] * 0.35 * lift * sc, a0[3], wd, 0.9, 3, 0.35)
             items.append((v, f, uv))
-            m = np.repeat(np.arange(4), 3)  # rings along the hair
-            for q in m:
+            for _q in range(12):
                 ids.append(a0[0])
                 ws.append(a0[1])
     p = _collect('brows', items, 'brow')
@@ -380,6 +439,10 @@ def teeth(body, gold=()):
         lo, hi = q.min(0), q.max(0)
         cx, half = (lo[0] + hi[0]) / 2, (hi[0] - lo[0]) / 2 * 0.94
         front, depth, h = lo[2], hi[2] - lo[2], hi[1] - lo[1]
+        # Lower than MakeHuman has them: a smile shows the upper row, and the lower lip keeps the lower row to itself.
+        drop = h * (0.20 if upper else 0.52)
+        lo[1] -= drop
+        hi[1] -= drop
         widths = [1.0, 0.80, 0.88, 0.80, 0.82, 0.95] if upper else [0.66, 0.70, 0.80, 0.80, 0.82, 0.95]
         total = sum(widths)
         pos = 0
@@ -407,11 +470,11 @@ def teeth(body, gold=()):
                 v, f, uv = grid(R)
                 key = (which, k * s if k else s * 0.5)
                 items.append((Part('t', v, f, 'gold' if (upper and (k, s) in gold) else 'teeth', uv, bone='head')))
-        a = np.linspace(-1.45, 1.45, 28)
-        arc = np.stack([cx + np.sin(a) * half * 1.02, np.full(28, (hi[1] - h * 0.16) if upper else (lo[1] + h * 0.16)), front + 0.17 * depth + (1 - np.cos(a)) * depth * 0.95], 1)
-        from parts import tube
-        v, f, uv = tube(arc, h * 0.27, 8)
-        items.append(Part('g', v, f, 'gum', uv, bone='head'))
+        if upper:  # the lower gum never shows, and a slim jaw has no room for it
+            a = np.linspace(-1.45, 1.45, 28)
+            arc = np.stack([cx + np.sin(a) * half * 1.02, np.full(28, hi[1] - h * 0.16), front + 0.17 * depth + (1 - np.cos(a)) * depth * 0.95], 1)
+            v, f, uv = tube(arc, h * 0.27, 8)
+            items.append(Part('g', v, f, 'gum', uv, bone='head'))
         if not upper:
             d = body.morphs['open'][body.vg['helper-lower-teeth']].mean(0)
             for it in items:
@@ -423,4 +486,9 @@ def teeth(body, gold=()):
     remap = {k: i for i, k in enumerate(ids)}
     fs = [[remap[k] for k in body.faces[i]] for i in range(len(body.faces)) if body.g[i] == 'helper-tongue']
     out.append(Part('tongue', body.v[ids], fs, 'gum', np.zeros((len(ids), 2)), bone='head', morphs={k: body.morphs[k][ids] for k in ('open',)}))
+    # The mouth is shut while the shade is baked, which would leave the teeth black in every smile. Their shade
+    # is set by depth instead: bright in front, dim toward the back.
+    front, back = min(p.v[:, 2].min() for p in out), max(p.v[:, 2].max() for p in out)
+    for p in out:
+        p.shade = 0.96 - 0.72 * np.clip((p.v[:, 2] - front) / (back - front), 0, 1) ** 0.8
     return out

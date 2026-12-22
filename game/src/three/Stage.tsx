@@ -11,6 +11,7 @@ import { CenterProps } from './CenterProps';
 import { BOARD_LIFT, BOARD_SCALE } from './layout';
 import { Coins } from './Coins';
 import { Confetti } from './Confetti';
+import { Deeds } from './Deeds';
 import { Money } from './Money';
 import { Dice } from './Dice';
 import { DiceHand } from './DiceHand';
@@ -91,6 +92,7 @@ export function Stage() {
         </group>
         <DiceHand />
         <Money />
+        {atlas ? <Deeds atlas={atlas} /> : null}
         <Seats />
         <Characters />
         <Crowd />

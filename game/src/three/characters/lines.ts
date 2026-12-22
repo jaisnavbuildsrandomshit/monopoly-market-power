@@ -2,7 +2,10 @@ import type { CharId } from './cast';
 
 // What each character says out loud (in a speech bubble, over their gibberish) when things happen.
 
-export type Moment = 'buy' | 'pay' | 'collect' | 'card' | 'court' | 'monopoly' | 'payday' | 'bankrupt' | 'win' | 'dice' | 'jealous';
+export type Moment =
+  | 'buy' | 'pay' | 'collect' | 'card' | 'court' | 'monopoly' | 'payday' | 'bankrupt' | 'win' | 'dice' | 'jealous'
+  /** The Market Wheel was kind to them or not; a double or nothing starts, is won or lost; a bounty on them; the last round. */
+  | 'lucky' | 'unlucky' | 'dared' | 'wonDuel' | 'lostDuel' | 'hunted' | 'finale';
 
 export const LINES: Record<CharId, Record<Moment, string[]>> = {
   jet: {
@@ -17,11 +20,18 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     win: ['Diamond hands win!', 'GG EZ!'],
     dice: ['Come on, lucky seven!', 'Big roll energy!'],
     jealous: ['Bro, no way.', 'Teach me your ways…'],
+    lucky: ['This wheel gets me!', 'Bullish!'],
+    unlucky: ['The wheel is rigged!', 'Who coded this?!'],
+    dared: ['All in, bro!', 'Let it ride!'],
+    wonDuel: ['Outplayed!', 'Zero rent! ZERO!'],
+    lostDuel: ['Lag! That was lag!', 'Double?! Delete that.'],
+    hunted: ['Haters gonna hate.', 'I’m trending!'],
+    finale: ['Final candle! LFG!', 'It’s now or never!'],
   },
   vivienne: {
     buy: ["Mine, darling.", "I'll take it… and you.", 'Wrap it in diamonds.'],
     pay: ['Put it on my tab, sweetie.', 'How very rude.', 'Darling, I never pay.'],
-    collect: ['Thank you, handsome~', "Keep 'em coming, darling.", 'Kisses!'],
+    collect: ['Thank you, gorgeous~', "Keep 'em coming, darling.", 'Kisses!'],
     card: ['Ooh, surprise me.', 'Read it to me, sugar.'],
     court: ['I want my lawyer… and a martini.', 'Handcuffs? How bold.'],
     monopoly: ['It\u2019s all mine, darlings.', 'Diamonds are forever.'],
@@ -30,6 +40,13 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     win: ['Was there ever any doubt?', 'Darlings, I won. Again.'],
     dice: ['Blow on these for me?', 'Lucky me~'],
     jealous: ['Show-off.', 'Hmph. Cute.'],
+    lucky: ['The wheel adores me.', 'Well played, wheel.'],
+    unlucky: ['How tiresome.', 'Spin it again.'],
+    dared: ['Feeling brave?', 'Let’s make it interesting.'],
+    wonDuel: ['Too easy.', 'Better luck next time, darling.'],
+    lostDuel: ['Beginner’s luck.', 'I’ll remember that.'],
+    hunted: ['Get in line, darlings.', 'A price on me? Only that much?'],
+    finale: ['Now it gets interesting.', 'Last dance, darlings.'],
   },
   lou: {
     buy: ['Mine now, pal!', 'Wrap it up!', 'Put it on the pile!'],
@@ -43,6 +60,13 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     win: ['Drinks on me! …Not really.', 'Big Lou wins again!'],
     dice: ['Daddy needs a new yacht!', 'Come to papa!'],
     jealous: ['Lucky bum.', 'Grr…'],
+    lucky: ['That’s what I’m talkin’ about!', 'Lucky Lou!'],
+    unlucky: ['Who greased this thing?!', 'Bah! Bum wheel.'],
+    dared: ['Ya feelin’ lucky?', 'Double or nothin’!'],
+    wonDuel: ['Fuggedaboutit!', 'Read ’em and weep!'],
+    lostDuel: ['Ya kiddin’ me?!', 'Them dice are loaded!'],
+    hunted: ['Come get some!', 'Try me, pal.'],
+    finale: ['No more Mister Nice Guy!', 'All the marbles!'],
   },
   ida: {
     buy: ['Exactly as calculated!', 'A sound investment!', 'For science!'],
@@ -56,19 +80,33 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     win: ['Q.E.D.!', 'Science wins!'],
     dice: ['Probability is on my side.', 'Calculating trajectory…'],
     jealous: ['Statistically improbable!', 'Hmm. Suspicious.'],
+    lucky: ['As my model predicted!', 'Favourable outcome!'],
+    unlucky: ['An outlier. Clearly.', 'Within the margin of error…'],
+    dared: ['The odds are exactly even!', 'A controlled experiment!'],
+    wonDuel: ['Hypothesis confirmed!', 'Physics is on my side!'],
+    lostDuel: ['Impossible! Recount!', 'Sample size of one!'],
+    hunted: ['I am the control group!', 'Interesting incentive…'],
+    finale: ['Terminal conditions reached!', 'The final experiment!'],
   },
   agatha: {
-    buy: ['A bargain, dearie!', 'Every penny counts!', 'Into the collection!'],
-    pay: ['Daylight robbery!', 'My pension!', 'Young people today!'],
-    collect: ['Hand it over, dearie!', 'Into the purse!', 'Hee hee hee!'],
+    buy: ['A bargain, dear!', 'Every penny counts!', 'Into the collection!'],
+    pay: ['Daylight robbery!', 'My trust fund!', 'I want a receipt.'],
+    collect: ['Hand it over, dear.', 'Into the purse!', 'Exact change, please.'],
     card: ['Oh my stars!', 'Speak up, dear!'],
-    court: ['Unhand me, you brute!', 'In my day, this was legal!'],
+    court: ['Unhand me, you brute!', 'Do you know my lawyers?'],
     monopoly: ['Mine, all mine!', 'Waste not, want not!'],
     payday: ['Into the piggy bank!', 'Lovely jubbly!'],
-    bankrupt: ['Not my savings!', 'Fetch my smelling salts!'],
-    win: ['Waste not, want not!', 'Granny wins!'],
+    bankrupt: ['Not my savings!', 'This will be in the papers!'],
+    win: ['Waste not, want not!', 'Thrift wins. It always does.'],
     dice: ['Gently now…', 'Come on, my lovelies.'],
     jealous: ['Hmph!', 'Scandalous!'],
+    lucky: ['How delicious.', 'I do love a bargain wheel.'],
+    unlucky: ['How ghastly.', 'I shall write to the management.'],
+    dared: ['Shall we, dear?', 'I never blink.'],
+    wonDuel: ['Not a penny!', 'Watch and learn.'],
+    lostDuel: ['Outrageous!', 'You’ll pay for that, dear.'],
+    hunted: ['Do keep up, dears.', 'Flattering, really.'],
+    finale: ['Gloves off, dears.', 'I’ve saved the best for last.'],
   },
   percival: {
     buy: ['How delightfully cheap.', "I'll have that.", 'Add it to the estate.'],
@@ -82,6 +120,13 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     win: ['As expected.', 'Breeding tells.'],
     dice: ['Roll, peasant cubes.', 'Fortune favours the well-bred.'],
     jealous: ['Nouveau riche.', 'How vulgar.'],
+    lucky: ['The wheel has taste.', 'Quite right too.'],
+    unlucky: ['Vulgar contraption.', 'I demand a better wheel.'],
+    dared: ['You wouldn’t dare.', 'En garde.'],
+    wonDuel: ['Bow, if you like.', 'One simply wins.'],
+    lostDuel: ['A technicality!', 'I was distracted by my reflection.'],
+    hunted: ['Admirers, all of them.', 'A bounty? How flattering.'],
+    finale: ['The grand finale, starring me.', 'Do try to lose gracefully.'],
   },
 };
 
