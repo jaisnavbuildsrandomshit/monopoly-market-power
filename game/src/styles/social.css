@@ -14,9 +14,9 @@
   pointer-events: auto;
 }
 .social-wheel {
-  --r: clamp(100px, 30vw, 150px);
-  --pod-w: clamp(66px, 19vw, 86px);
-  --pod-h: clamp(58px, 16vw, 70px);
+  --r: clamp(92px, min(30vw, 28vh), 150px);
+  --pod-w: clamp(64px, min(19vw, 18vh), 86px);
+  --pod-h: clamp(54px, min(16vw, 15vh), 70px);
   position: relative;
   width: calc(var(--r) * 2 + var(--pod-w) + 10px);
   height: calc(var(--r) * 2 + var(--pod-h) + 10px);
