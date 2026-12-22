@@ -30,7 +30,7 @@ export interface CastMember {
 export const CAST: Record<TokenKind, CastMember> = {
   rocket: { id: 'jet', token: 'rocket', name: 'Jet Moonshot', title: 'the crypto hotshot', voice: { f0: 235, wave: 'square', rate: 9.5, vibrato: 0.02, bright: 1.15 }, gags: ['phone', 'watch', 'legs'], lean: 0.16 },
   diamond: { id: 'vivienne', token: 'diamond', name: 'Vivienne Von Carat', title: 'the queen of the card room', voice: { f0: 255, wave: 'triangle', rate: 5, vibrato: 0.06, bright: 1.05 }, gags: ['olive', 'wink', 'kiss', 'hairflip', 'fan'], lean: 0.04 },
-  bars: { id: 'lou', token: 'bars', name: 'Big Lou Bullion', title: 'the gold magnate', voice: { f0: 92, wave: 'sawtooth', rate: 6.5, vibrato: 0.03, bright: 0.8 }, gags: ['cigar', 'laugh', 'slam'], lean: 0.1 },
+  bars: { id: 'lou', token: 'bars', name: 'Big Lou Bullion', title: 'the gold magnate', voice: { f0: 92, wave: 'sawtooth', rate: 6.5, vibrato: 0.03, bright: 0.8 }, gags: ['cuffs', 'laugh', 'slam'], lean: 0.1 },
   gear: { id: 'ida', token: 'gear', name: 'Professor Ida Sprocket', title: 'the maverick inventor', voice: { f0: 265, wave: 'sawtooth', rate: 10, vibrato: 0.03, bright: 1.25 }, gags: ['calculate', 'scribble', 'goggles'], lean: 0.2 },
   piggy: { id: 'agatha', token: 'piggy', name: 'Dame Agatha Pennywhistle', title: 'the thrifty heiress', voice: { f0: 345, wave: 'triangle', rate: 7, vibrato: 0.09, bright: 1.05 }, gags: ['lorgnette', 'bite', 'drum'], lean: 0.12 },
   crown: { id: 'percival', token: 'crown', name: 'Lord Percival Swank', title: 'the vain dandy', voice: { f0: 150, wave: 'sawtooth', rate: 5.5, vibrato: 0.04, bright: 1.35 }, gags: ['perfume', 'brow', 'cuffs'], lean: -0.02 },

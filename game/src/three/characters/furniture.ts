@@ -48,24 +48,6 @@ export function addProps(rig: Rig, id: CharId) {
       for (let k = 0; k < 3; k++) b.add(p, cyl(0.28, 0.28, 0.14, 14), metal, { r: [Math.PI / 2, 0, 0], p: [-1.1 + (k % 2) * 0.75, 2.7 - Math.floor(k / 2) * 0.75, 0.24], c: '#5a5f6a' });
       break;
     }
-    case 'lou': {
-      // A cigar parked in the corner of his mouth.
-      const c = new Object3D();
-      c.position.copy(rig.mouthAt).sub(rig.headAt);
-      c.position.x += 0.95;
-      // (In a holder of its own, so first person can hide it whatever the gestures do.)
-      const holder = new Object3D();
-      holder.add(c);
-      rig.bones.head.add(holder);
-      rig.firstPersonHidden.push(holder);
-      // Out to the side and a little up: he talks round it.
-      const lay: [number, number, number] = [-1.371, 0, -0.611];
-      b.add(c, capsule(0.36, 4.6, 16), cloth, { r: lay, p: [1.35, 0.3, -1.5], c: '#4a2a14' });
-      b.add(c, cyl(0.385, 0.385, 0.55, 18), metal, { r: lay, p: [0.62, 0.1, -0.48], c: '#d9a640' });
-      b.add(c, ball(12), new MeshBasicMaterial({ color: new Color('#ff5a1a').multiplyScalar(2.2), toneMapped: false }), { s: [0.37, 0.37, 0.37], p: [2.68, 0.68, -3.36] });
-      rig.props.cigar = c;
-      break;
-    }
     case 'agatha': {
       const l = held('lorgnette', -3.6, -1.6);
       b.add(l, cyl(0.12, 0.16, 6.4, 10), metal, { p: [0, -3.2, 0], c: '#e0b44c' });
@@ -140,10 +122,8 @@ export function buildPlaceProp(token: TokenKind): Object3D {
       break;
     }
     case 'lou': {
-      // A crystal ashtray with a smouldering spare cigar.
-      b.add(root, cyl(3, 2.6, 1, 8), glass, { p: [0, 0.5, 0] });
-      b.add(root, capsule(0.6, 6, 10), gloss, { r: [0, 0, Math.PI / 2], p: [1.2, 1.4, 0], c: '#5a3418' });
-      b.add(root, ball(8), new MeshBasicMaterial({ color: new Color('#ff5a1a').multiplyScalar(3), toneMapped: false }), { s: 0.55, p: [4.6, 1.4, 0] });
+      // Three gold bars, stacked where everybody can see them.
+      for (const [x, y, turn] of [[-1.55, 0.7, 0.06], [1.55, 0.7, -0.05], [0, 2.1, 0.12]]) b.add(root, rbox(2.8, 1.35, 5.4, 0.3), metal, { p: [x, y, 0], r: [0, turn, 0], c: '#e2ae3c' });
       break;
     }
     case 'ida': {
