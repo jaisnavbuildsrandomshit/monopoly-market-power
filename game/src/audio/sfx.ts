@@ -37,8 +37,7 @@ export type SfxName =
   | 'harp'
   | 'wheeltick'
   | 'wheelwin'
-  | 'finale'
-  | 'duel';
+  | 'finale';
 
 export interface Volumes {
   master: number;
@@ -319,12 +318,6 @@ const VOICES: Record<SfxName, (t: number, s: number) => void> = {
   wheelwin: (t) => {
     [659.25, 830.61, 987.77, 1318.51].forEach((f, k) => tone(f, t + k * 0.08, 0.8, { gain: 0.06, type: 'triangle' }));
     VOICES.coin(t + 0.36, 1);
-  },
-  // Double or nothing: a quick drum roll into one low hit.
-  duel: (t) => {
-    for (let k = 0; k < 5; k++) hiss(t + k * 0.055, 0.04, { freq: 420, q: 1.4, gain: 0.05 + k * 0.012 });
-    tone(105, t + 0.3, 0.45, { gain: 0.32, to: 48 });
-    hiss(t + 0.3, 0.16, { freq: 900, q: 0.7, gain: 0.13 });
   },
   // The last round: a rolling drum, a gong, and a rising call.
   finale: (t) => {

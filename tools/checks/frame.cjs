@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 (async () => {
   await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : ['low', 'high']).map(async (q) => {
-    const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+    const b = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     const p = await (await b.newContext({ viewport: { width: 480, height: 270 } })).newPage();
     await p.addInitScript((q) => {
       localStorage.setItem('market-power-settings-v1', JSON.stringify({ quality: q, autoQuality: false, sound: false, tips: false }));

@@ -173,7 +173,6 @@ describe('hurrying the table along', () => {
     const g = useGame.getState().game!;
     expect(faceoffOf(g)).toBe(null);
     expect(faceoffOf({ ...g, pending: { kind: 'buy', space: 1 } })).toBe(null);
-    expect(faceoffOf({ ...g, pending: { kind: 'duel', space: 1, owner: 1, rent: 90 } })).toEqual({ who: 1, to: 0, about: 'dare' });
     expect(faceoffOf({ ...g, pending: { kind: 'debt', amount: 90, to: 'bank', reason: '' } })).toBe(null);
     expect(faceoffOf({ ...g, pending: { kind: 'debt', amount: 90, to: 1, reason: '' } })).toEqual({ who: 1, to: 0, about: 'owed' });
     const side = { spaces: [], cash: 0, legal: 0 };
@@ -181,7 +180,6 @@ describe('hurrying the table along', () => {
   });
 
   it('speaks to "You" as you', () => {
-    expect(agree('You rolls against Rex: double or nothing')).toBe('You roll against Rex: double or nothing');
     expect(agree('You is under antitrust review')).toBe('You are under antitrust review');
     expect(agree('MegaMart is mortgaged, so You pays no rent.')).toBe('MegaMart is mortgaged, so you pay no rent.');
     expect(agree('Rex turned down You’s offer.')).toBe('Rex turned down your offer.');

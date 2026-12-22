@@ -71,3 +71,14 @@ describe('director timing', () => {
     expect(eventDuration({ t: 'concept', id: 'monopoly' }, 1)).toBe(0);
   });
 });
+
+it('resumes an old open invoice for its original amount and keeps the random sequence', () => {
+  const old = { ...fresh(), phase: 'duel', pending: { kind: 'duel', owner: 1, rent: 45, space: 1 }, sideBet: null };
+  const saved = loadGame({ getItem: () => JSON.stringify(old), setItem() {}, removeItem() {} })!;
+  expect(saved.phase).toBe('debt');
+  expect(saved.rng).toBe(old.rng);
+  expect(saved).not.toHaveProperty('sideBet');
+  const paid = applyAction(saved, { type: 'PAY_DEBT' });
+  expect(paid.error).toBeFalsy();
+  expect(paid.state.players[1].cash).toBe(old.players[1].cash + 45);
+});

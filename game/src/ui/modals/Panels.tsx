@@ -210,7 +210,7 @@ export function HelpPanel() {
           <strong>Payday</strong> at Opening Bell: $200 wage plus economic profit, minus upkeep. Open markets earn zero economic profit.
         </li>
         <li>
-          <strong>Watch the Market Wheel.</strong> It spins every round and changes one thing for everybody, from double rents to a jackpot. On a big rent you can roll the owner, double or nothing, and whoever runs away with the lead gets a bounty on their head.
+          <strong>Watch the Market Wheel.</strong> It spins every round and changes one thing for everybody, from double rents to business grants. On a big rent you can roll the owner, double or nothing, and whoever runs away with the lead gets a bounty on their head.
         </li>
         <li>
           <strong>Mind the regulator</strong> (full rules only). At 100 heat you are fined, sent to court and put under a consent decree.

@@ -6,8 +6,8 @@ import type { GameState, GroupId, WheelId, WheelState } from './types';
 
 /** The sixteen pockets, clockwise as seen from above. */
 export const WHEEL_SLOTS: WheelId[] = [
-  'boom', 'stimulus', 'sale', 'freeze', 'boom', 'jackpot', 'subsidy', 'bonus',
-  'boom', 'windfall', 'sale', 'stimulus', 'boom', 'freeze', 'jackpot', 'subsidy',
+  'boom', 'stimulus', 'sale', 'freeze', 'boom', 'grant', 'subsidy', 'bonus',
+  'boom', 'windfall', 'sale', 'stimulus', 'boom', 'freeze', 'grant', 'subsidy',
 ];
 
 export interface WheelInfo {
@@ -26,7 +26,6 @@ export const SALE_DISCOUNT = 0.3;
 export const FREEZE_CAP = 60;
 export const STIMULUS = 60;
 export const SUBSIDY_DISCOUNT = 0.5;
-export const JACKPOT_MIN = 150;
 export const WINDFALL_RATE = 0.1;
 export const WINDFALL_MAX = 150;
 export const BONUS_WAGE_MULT = 2;
@@ -62,11 +61,11 @@ export const WHEEL_INFO: Record<WheelId, WheelInfo> = {
     text: () => 'Plants cost half price this round.',
     idea: 'A subsidy lowers the cost of producing, so firms build more.',
   },
-  jackpot: {
-    name: 'Jackpot',
+  grant: {
+    name: 'Small-business grant',
+    text: () => 'Each player tied for lowest net worth receives $100.',
+    idea: 'A targeted grant helps small firms compete.',
     color: '#e0457b',
-    text: () => `The first doubles rolled this round wins the Public Fund (at least $${JACKPOT_MIN}).`,
-    idea: 'Expected value: a small chance of a big prize can still be worth having.',
   },
   windfall: {
     name: 'Windfall tax',
@@ -82,8 +81,6 @@ export const WHEEL_INFO: Record<WheelId, WheelInfo> = {
   },
 };
 
-/** Double or nothing is offered on rents from this much up. */
-export const DUEL_MIN_RENT = 25;
 /** The bounty on the leader: its size, what every round without a taker adds to it and up to where, the first round it can be set, and how far ahead the leader must be. */
 export const BOUNTY_AMOUNT = 100;
 export const BOUNTY_STEP = 50;

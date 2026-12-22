@@ -41,8 +41,6 @@ function show(e: GameEvent, colorOf: (p: number) => string): { colors: string[];
   switch (e.t) {
     case 'monopoly':
       return { colors: [colorOf(e.player), GROUPS[e.group].color], secs: 3.2 };
-    case 'duel':
-      return { colors: [colorOf(e.player), colorOf(e.owner)], secs: 3 };
     case 'bounty':
       return { colors: [colorOf(e.claimedBy ?? e.player), '#ffd27a'], secs: 2 };
     case 'finale':

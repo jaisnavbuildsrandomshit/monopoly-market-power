@@ -36,7 +36,18 @@ export function loadGame(storage: StorageLike | null = defaultStorage()): GameSt
     const raw = storage?.getItem(SAVE_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    return isGameState(parsed) ? parsed : null;
+    if (!isGameState(parsed)) return null;
+    // Resume retired prompts at the invoice. Never consume another random number.
+    const old = parsed as unknown as Record<string, unknown>;
+    delete old.sideBet;
+    if (String(parsed.wheel?.event) === 'jackpot') parsed.wheel = null;
+    if (old.phase === 'duel') {
+      const invoice = old.pending as { owner: number; rent: number; space: number } | null;
+      if (!invoice || !parsed.players[invoice.owner] || !Number.isSafeInteger(invoice.rent) || invoice.rent < 0) return null;
+      old.phase = 'debt';
+      old.pending = { kind: 'debt', to: invoice.owner, amount: invoice.rent, reason: 'Rent at saved firm' };
+    }
+    return parsed;
   } catch {
     return null;
   }

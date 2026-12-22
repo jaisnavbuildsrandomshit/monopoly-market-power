@@ -187,7 +187,7 @@ export interface GameStore {
 }
 
 const botDelay = (a: Action | null, speed: number) => {
-  const base = a?.type === 'BID' ? 220 : a?.type === 'DUEL' ? 900 : a?.type === 'ACK_CARD' ? 1600 : a?.type === 'RESPOND_TRADE' ? 900 : 520;
+  const base = a?.type === 'BID' ? 220 : a?.type === 'ACK_CARD' ? 1600 : a?.type === 'RESPOND_TRADE' ? 900 : 520;
   return base / Math.max(0.25, speed);
 };
 

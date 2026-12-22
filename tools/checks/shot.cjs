@@ -1,13 +1,13 @@
 // Pictures of the running game, saved to tools/checks/out (or $OUT). $URL is the page (default: npm run preview, see docs).
 // node shot.cjs <set 0|1|2> <quality> "name|opts" ["name|opts" ...]   opts: k=v&k=v
-//   cam=fov,pitch,eyeY,eyeZ  hud=1  dev=1 (owned, built board)  ev=wheel@0.8,slot=3 | duel@0.7  w,h  drag=dx,dy  clip=name  wait=ms  view=top  look=x,y,z,fov (free camera)  sel=n
+//   cam=fov,pitch,eyeY,eyeZ  hud=1  dev=1 (owned, built board)  ev=wheel@0.8,slot=3  w,h  drag=dx,dy  clip=name  wait=ms  view=top  look=x,y,z,fov (free camera)  sel=n
 const { chromium } = require('playwright');
 const S = (process.env.OUT ?? require('path').join(__dirname, 'out')) + '/';
 require('fs').mkdirSync(S, { recursive: true });
 (async () => {
   const [set, qual, ...jobs] = process.argv.slice(2);
   const t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + 's';
-  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const sets = [['rocket', 'diamond', 'bars', 'piggy'], ['bars', 'gear', 'crown', 'rocket'], ['diamond', 'crown', 'rocket', 'gear']];
   const ctx = await b.newContext({ viewport: { width: 256, height: 144 } });
   await ctx.addInitScript((q) => { localStorage.setItem('market-power-settings-v1', JSON.stringify({ quality: q, autoQuality: false, speed: 1, sound: false, tips: false, mouseLook: false })); }, qual);
@@ -41,7 +41,7 @@ require('fs').mkdirSync(S, { recursive: true });
       if (q.last) { const g = structuredClone(st.getState().game); g.dynamic = true; g.maxRounds = 12; g.round = 12; st.setState({ game: g }); }
       if (q.ev) {
         const [t, f] = q.ev.split('@'); const D = 90; const now = performance.now();
-        const ev = t === 'wheel' ? { t: 'wheel', slot: +(q.slot ?? 5), event: q.kind ?? 'jackpot', group: null, round: 2 } : t === 'duel' ? { t: 'duel', player: 0, owner: 2, d: [5, 2], rent: 90, result: 'win' } : t === 'gameOver' ? { t, winner: +(q.winner ?? 1), reason: '' } : t === 'dice' ? { t: 'dice', player: +(q.who ?? 0), d: [3, 4], doubles: false } : { t };
+        const ev = t === 'wheel' ? { t: 'wheel', slot: +(q.slot ?? 5), event: q.kind ?? 'grant', group: null, round: 2 } : t === 'gameOver' ? { t, winner: +(q.winner ?? 1), reason: '' } : t === 'dice' ? { t: 'dice', player: +(q.who ?? 0), d: [3, 4], doubles: false } : { t };
         if (q.play) { st.getState().updateSettings({ speed: 0.25 }); st.setState({ queue: [ev], playing: null }); }
         else st.setState({ queue: [], playing: { id: 5000 + Math.floor(Math.random() * 1000), event: ev, start: now - +f * D * 1000, dur: D } });
       } else if (!q.keep) st.setState({ queue: [], playing: null });

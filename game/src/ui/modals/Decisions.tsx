@@ -103,7 +103,6 @@ export function Decisions() {
       </PassGate>
     );
   if (game.phase === 'debt' && p?.kind === 'debt') return <DebtModal game={game} />;
-  if (game.phase === 'duel' && p?.kind === 'duel') return <DuelModal game={game} />;
   if (game.phase === 'trade' && p?.kind === 'trade')
     return (
       <PassGate game={game} player={p.offer.to}>
@@ -360,63 +359,6 @@ function DebtModal({ game }: { game: GameState }) {
         ) : null}
         <button className={`btn ${short ? '' : 'primary'}`} disabled={!!short} onClick={() => dispatch({ type: 'PAY_DEBT' })}>
           Pay {money(p.amount)}
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-const DUEL_ODDS = { win: '42%', tie: '17%', lose: '42%' };
-
-function DuelModal({ game }: { game: GameState }) {
-  const dispatch = useGame((s) => s.dispatch);
-  const p = game.pending;
-  const me = game.players[game.current];
-
-  // D gambles. Enter pays, also when no button has the focus.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || useGame.getState().panel) return;
-      const on = (e.target as HTMLElement | null)?.tagName;
-      if (on === 'INPUT' || on === 'SELECT' || on === 'TEXTAREA') return;
-      if (e.key === 'd' || e.key === 'D') dispatch({ type: 'DUEL', accept: true });
-      else if (e.key === 'Enter' && on !== 'BUTTON') dispatch({ type: 'DUEL', accept: false });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [dispatch]);
-
-  if (p?.kind !== 'duel') return null;
-  const owner = game.players[p.owner];
-  return (
-    <Modal sheet title={`You owe ${owner.name} ${money(p.rent)}`} kicker={`${me.name} at ${SPACES[p.space].name}`} tone={owner.color}>
-      <div className="versus" aria-hidden>
-        <Face p={me} />
-        <b>vs</b>
-        <Face p={owner} />
-      </div>
-      <p>Pay up, or roll one die each. On average you pay the same: only the risk changes.</p>
-      <ul className="odds" aria-label="If you roll">
-        <li className="win" style={{ flexGrow: 15 }}>
-          <b>{DUEL_ODDS.win}</b>
-          <span>Roll higher: pay nothing</span>
-        </li>
-        <li className="tie" style={{ flexGrow: 6 }}>
-          <b>{DUEL_ODDS.tie}</b>
-          <span>Equal: {money(p.rent)}</span>
-        </li>
-        <li className="lose" style={{ flexGrow: 15 }}>
-          <b>{DUEL_ODDS.lose}</b>
-          <span>Lower: pay {money(p.rent * 2)}</span>
-        </li>
-      </ul>
-      {me.cash < p.rent * 2 ? <p className="note warn">You have {money(me.cash)} in cash{me.cash < p.rent ? ', less than the rent.' : ', less than double the rent.'}</p> : null}
-      <div className="modal-actions te-duel-buttons">
-        <button className="btn primary big" data-autofocus onClick={() => dispatch({ type: 'DUEL', accept: false })}>
-          Pay {money(p.rent)} <kbd>Enter</kbd>
-        </button>
-        <button className="btn big" onClick={() => dispatch({ type: 'DUEL', accept: true })}>
-          Double or nothing <kbd>D</kbd>
         </button>
       </div>
     </Modal>

@@ -54,8 +54,6 @@ function focusOfEvent(e: GameEvent): Focus | null {
   switch (e.t) {
     case 'dice':
       return { p: diceWorld, tau: 0.22 };
-    case 'duel':
-      return { p: diceWorld, tau: 0.22, lean: 0.34 };
     case 'wheel':
       return { p: WHEEL_SPOT, tau: 0.4, lean: 0.4 };
     case 'finale': {

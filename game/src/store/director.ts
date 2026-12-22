@@ -8,7 +8,7 @@ export const RUSH = 3;
 /** Moments worth watching even in a hurry. */
 const SPECIAL: ReadonlySet<GameEvent['t']> = new Set(['wheel', 'finale', 'monopoly', 'gameOver']);
 /** Laid out in full when they start (throws, sounds), so a change of pace waits for the next event. */
-export const UNBROKEN: ReadonlySet<GameEvent['t']> = new Set(['dice', 'duel', 'wheel', 'finale', 'gameOver']);
+export const UNBROKEN: ReadonlySet<GameEvent['t']> = new Set(['dice', 'wheel', 'finale', 'gameOver']);
 
 /** The speed an event plays at right now: the setting, less motion, and any hurry. */
 export function paceOf(st: { settings: { speed: number; reduceMotion: boolean }; rush: boolean }, e: GameEvent): number {
@@ -63,7 +63,6 @@ export function eventDuration(e: GameEvent, speed: number): number {
       d = 1.8;
       break;
     case 'park':
-    case 'sidebet':
       d = 1.0;
       break;
     case 'trade':
@@ -74,9 +73,6 @@ export function eventDuration(e: GameEvent, speed: number): number {
       break;
     case 'wheel':
       d = 4.4;
-      break;
-    case 'duel':
-      d = 2.6;
       break;
     case 'bounty':
       d = 0.9;

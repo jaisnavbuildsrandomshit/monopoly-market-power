@@ -1,4 +1,3 @@
-/* Table events: the Market Wheel, double or nothing and the bounty. */
 
 .te-banner-slot {
   position: absolute;
@@ -49,16 +48,6 @@
   justify-content: center;
   align-items: center;
   gap: 10px;
-}
-.te-banner.duel.spinning {
-  grid-auto-flow: row;
-  gap: 3px;
-}
-.te-banner.duel.win {
-  --wc: var(--mint);
-}
-.te-banner.duel.lose {
-  --wc: var(--coral);
 }
 .te-disc {
   width: 20px;
@@ -141,27 +130,6 @@
   font-weight: 500;
 }
 
-.te-duel-odds {
-  margin: 8px 0 0;
-  font-size: 14px;
-}
-.te-duel-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.te-duel-buttons .btn {
-  justify-content: center;
-  min-height: 52px;
-}
-.te-duel-buttons kbd {
-  font: 600 11px/1 var(--ui);
-  opacity: 0.65;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  padding: 2px 5px;
-}
-
 @media (max-width: 760px) {
   .te-banner-slot {
     top: calc(max(6px, env(safe-area-inset-top)) + 166px);
@@ -193,14 +161,6 @@
     position: fixed;
     top: calc(max(6px, env(safe-area-inset-top)) + 84px);
     z-index: 20;
-  }
-  .te-duel-buttons kbd {
-    display: none;
-  }
-  /* The first-time tip moves up, so it does not cover the choice it is about. */
-  .app:has(.te-duel-buttons) .coach {
-    top: calc(max(6px, env(safe-area-inset-top)) + 170px);
-    bottom: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {

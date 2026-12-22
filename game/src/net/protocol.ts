@@ -5,7 +5,7 @@ import type { Action, GameEvent, GameState, PersonalityId, TokenKind } from '../
 // every new state to the guests; guests only send the actions they want to take.
 
 export const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const PEER_PREFIX = 'market-power-room-';
+export const PEER_PREFIX = 'market-power-econ2-';
 
 export function makeRoomCode(): string {
   let s = '';
@@ -59,6 +59,5 @@ export function seatMayAct(game: GameState, seat: number, action: Action): boole
   if (action.type === 'BID') return p?.kind === 'auction' && action.player === seat && p.bidders.includes(seat);
   if (action.type === 'RESPOND_TRADE') return p?.kind === 'trade' && p.offer.to === seat;
   if (action.type === 'PROPOSE_TRADE') return game.current === seat && action.offer.from === seat;
-  // Everything else, double or nothing included, is the current player's call.
   return game.current === seat;
 }

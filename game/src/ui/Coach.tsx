@@ -25,7 +25,6 @@ const TIPS: Record<string, Tip> = {
   rentGot: { id: 'rentGot', title: 'Cha-ching!', text: 'A rival landed on your firm and paid you rent. More firms, more rent.' },
   monopoly: { id: 'monopoly', title: 'A monopoly!', text: 'You own the whole set. Open Manage to set your price: higher prices earn more per visit, but too high and customers stay away.' },
   wheel: { id: 'wheel', title: 'The Market Wheel', text: 'It spins at the start of every round and changes one thing until the round ends. Tap the chip at the top to read it again.' },
-  duel: { id: 'duel', title: 'Double or nothing', text: 'On a big rent you can pay, or roll the owner one die each: higher cancels it, lower doubles it. On average it costs the same.' },
   bounty: { id: 'bounty', title: 'A price on the leader', text: 'Whoever is far ahead gets a bounty. The first rival to collect any rent from them wins it from the bank, and it grows every round nobody does.' },
   finale: { id: 'finale', title: 'The last round', text: 'Every rent counts double now, so one landing can still turn the game. When the round ends, the highest net worth wins: cash, firms and plants together.' },
   court: { id: 'court', title: 'Antitrust court', text: 'Pay the fine to get out now, or try to roll doubles. Too much market power draws the regulator.' },
@@ -52,7 +51,6 @@ function tipForState(g: GameState, busy: boolean): string | null {
   if (p?.kind === 'buy') return 'buy';
   if (p?.kind === 'auction') return 'auction';
   if (p?.kind === 'card') return 'card';
-  if (p?.kind === 'duel') return 'duel';
   if (g.players[g.current]?.inCourt && g.phase === 'preRoll') return 'court';
   if (g.phase === 'preRoll') return 'roll';
   if (g.phase === 'postRoll') return 'end';
@@ -88,10 +86,9 @@ export function Coach() {
   );
 
   if (!on || !game || reading) return null;
-  // The duel tip belongs to the choice itself, so it goes before anything that is waiting.
   const now = tipForState(game, busy);
   const waiting = eventTips.find((id) => !seen.has(id));
-  const pick = now === 'duel' && !seen.has(now) ? now : (waiting ?? now);
+  const pick = waiting ?? now;
   const tip = pick && !seen.has(pick) ? TIPS[pick] : null;
   if (!tip) return null;
   const close = () => mark(tip.id);

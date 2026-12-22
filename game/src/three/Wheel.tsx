@@ -64,7 +64,7 @@ const LABEL: Record<WheelId, { text: string; icon: string }> = {
   freeze: { text: 'FREEZE', icon: 'snow' },
   stimulus: { text: 'CASH', icon: 'note' },
   subsidy: { text: 'BUILD', icon: 'factory' },
-  jackpot: { text: 'JACKPOT', icon: 'seven' },
+  grant: { text: 'GRANT', icon: 'note' },
   windfall: { text: 'TAX', icon: 'columns' },
   bonus: { text: 'WAGES', icon: 'bell' },
 };

@@ -12,12 +12,11 @@ import { IconTarget } from './icons';
 import '../styles/tableevents.css';
 
 // What the interface shows for the table events: the wheel's banner and chip, the result of a
-// double or nothing, and the bounty on a player's card.
 
 /** Share of the event spent spinning or rolling before the result shows. */
 const REVEAL = 0.55;
 /** How long a result stays after its event, in milliseconds. */
-const HOLD = { wheel: 3500, duel: 2500, finale: 2500, gameOver: 0, deal: 0 };
+const HOLD = { wheel: 3500, finale: 2500, gameOver: 0, deal: 0 };
 /** The opening deal is announced over its first cards; then the view of everybody's faces is clear. */
 const DEAL_TITLE = 3;
 
@@ -61,16 +60,11 @@ export function TableEventBanner() {
         if (e.t === 'wheel') {
           setHeld(null);
           sfx.play('wheelwin', eventDuration(e, speed) * REVEAL);
-        } else if (e.t === 'duel') {
-          setHeld(null);
-          sfx.play('duel');
-          sfx.play(e.result === 'lose' ? 'stingBad' : 'coin', eventDuration(e, speed) * REVEAL);
         } else if (e.t === 'deal') setHeld(null);
         else if (e.t === 'finale') {
           setHeld(null);
           sfx.play('finale');
         } else if (e.t === 'bounty') sfx.play(e.claimedBy === null ? 'stingGood' : 'chaching');
-        else if (e.t === 'effect' && e.text.includes('wins the jackpot')) sfx.play('fanfare');
       }),
     [],
   );
@@ -88,7 +82,7 @@ export function TableEventBanner() {
   const result = !live || done;
   return (
     <div className="te-banner-slot" role="status">
-      {!game || !e ? null : e.t === 'wheel' ? <WheelBanner e={e} result={result} /> : e.t === 'duel' ? <DuelBanner game={game} e={e} result={result} /> : e.t === 'finale' ? <FinaleBanner /> : e.t === 'deal' ? dealt > DEAL_TITLE ? null : <DealBanner /> : <WinnerBanner game={game} e={e} />}
+      {!game || !e ? null : e.t === 'wheel' ? <WheelBanner e={e} result={result} /> : e.t === 'finale' ? <FinaleBanner /> : e.t === 'deal' ? dealt > DEAL_TITLE ? null : <DealBanner /> : <WinnerBanner game={game} e={e} />}
     </div>
   );
 }
@@ -148,18 +142,6 @@ function WinnerBanner({ game, e }: { game: GameState; e: Extract<Shown, { t: 'ga
   );
 }
 
-function DuelBanner({ game, e, result }: { game: GameState; e: Extract<Shown, { t: 'duel' }>; result: boolean }) {
-  const a = nameFor(game, e.player);
-  const b = nameFor(game, e.owner);
-  const outcome = e.result === 'win' ? 'rent cancelled' : e.result === 'tie' ? `the rent stands at ${money(e.rent)}` : `double rent, ${money(e.rent * 2)}`;
-  return (
-    <div className={`te-banner duel ${result ? e.result : 'spinning'}`}>
-      <span className="te-kicker">Double or nothing</span>
-      <strong>{result ? `${a} ${e.d[0]}, ${b} ${e.d[1]}: ${outcome}` : `${a} and ${b} roll…`}</strong>
-    </div>
-  );
-}
-
 /** The wheel's result for the rest of the round, in the top bar. Tap it for the sentence and the idea. */
 export function WheelChip({ game }: { game: GameState }) {
   // Not before the banner has given the result away.
@@ -182,9 +164,8 @@ export function WheelChip({ game }: { game: GameState }) {
   }, [open]);
   if (!w || hidden) return null;
   const info = WHEEL_INFO[w.event];
-  const spent = w.event === 'jackpot' && w.claimed;
-  const label = `${info.name}${w.group ? ` · ${GROUPS[w.group].name}` : ''}${spent ? ' · won' : ''}`;
-  const text = spent ? 'The jackpot has been won.' : info.text(w.group);
+  const label = `${info.name}${w.group ? ` · ${GROUPS[w.group].name}` : ''}`;
+  const text = info.text(w.group);
   return (
     <span className="te-chip-wrap" ref={ref} style={{ ['--wc' as string]: info.color }}>
       <button className="pill te-chip" title={`${text} ${info.idea}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>

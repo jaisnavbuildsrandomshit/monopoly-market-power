@@ -95,8 +95,6 @@ export function botAction(s: GameState, player: number): Action | null {
       return p?.kind === 'buy' && wantsToBuy(s, me, p.space) ? { type: 'BUY' } : { type: 'DECLINE' };
     case 'card':
       return { type: 'ACK_CARD' };
-    case 'duel':
-      return p?.kind === 'duel' ? { type: 'DUEL', accept: gambles(s, me, p.rent) } : null;
     case 'debt':
       return raiseCash(s, me);
     case 'preRoll':
@@ -104,42 +102,12 @@ export function botAction(s: GameState, player: number): Action | null {
         if (me.legal > 0) return { type: 'USE_LEGAL' };
         if (s.round <= 12 && me.cash >= personalityOf(me).reserve + BAIL) return { type: 'PAY_BAIL' };
       }
-      return manage(s, me, false) ?? sideBetFor(s, me) ?? { type: 'ROLL' };
+      return manage(s, me, false) ?? { type: 'ROLL' };
     case 'postRoll':
       return manage(s, me, true) ?? { type: 'END_TURN' };
     default:
       return null;
   }
-}
-
-/**
- * Rex and Otto sometimes take a small side bet when comfortable, about one roll in five.
- * Rex chases rents and big swings; Otto buys on impulse and is erratic. The other three
- * (Ada, Penny, Vera) know the house always wins and never bet. Deterministic from the state.
- */
-function sideBetFor(s: GameState, me: Player): Action | null {
-  if (me.bot !== 'rex' && me.bot !== 'otto') return null;
-  if (s.sideBet || me.inCourt || me.cash < personalityOf(me).reserve + 500) return null;
-  if (coin(s.turn, me.id, s.doublesInRow, 77) >= 0.2) return null;
-  const pick = coin(s.turn, me.id, s.doublesInRow, 78);
-  const bet = pick < 0.4 ? 'under' : pick < 0.8 ? 'over' : 'seven';
-  return { type: 'SIDE_BET', bet, stake: 20 };
-}
-
-/**
- * Double or nothing is a fair bet, so it is all about nerve. Anyone who cannot pay in cash gambles.
- * Otherwise Rex does on rents that are small to him, Otto flips a coin, Vera dares now and then,
- * and Ada and Penny would rather know what they pay.
- */
-function gambles(s: GameState, me: Player, rent: number): boolean {
-  if (me.cash < rent) return true;
-  const toss = coin(s.turn, me.id, s.doublesInRow, 91);
-  // A fair bet costs nothing on average, so how often they take it is a matter of taste for risk.
-  if (me.bot === 'rex') return rent < me.cash * 0.25;
-  if (me.bot === 'otto') return toss < 0.55;
-  if (me.bot === 'ada') return rent < me.cash * 0.05 && toss < 0.5;
-  if (me.bot === 'vera') return toss < 0.25;
-  return false;
 }
 
 function wantsToBuy(s: GameState, me: Player, i: number): boolean {

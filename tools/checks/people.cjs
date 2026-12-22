@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 (async () => {
   const a = process.argv.slice(2);
-  const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   await Promise.all(Array.from({ length: a.length / 2 }, (_, i) => i).map(async (i) => {
     const p = await b.newPage({ viewport: { width: 1800, height: 1000 } });
     const log = [];

@@ -211,14 +211,14 @@ export const CONCEPTS: Record<string, ConceptDef> = {
   },
   'expected-value': {
     title: 'Expected value',
-    body: 'The expected value of a gamble is the average result if you could repeat it many times: each outcome times its chance, added up. A fair bet has an expected value of zero; a bet with a house edge has a negative one.',
-    inGame: 'Every side bet loses about 17 cents per dollar on average, so the Public Fund grows. Double or nothing on rent is fair: on average you pay the same.',
+    body: 'Average the possible outcomes, weighting each by its probability.',
+    inGame: 'A busy firm with modest rent can earn more than an expensive one with few visitors.',
     graph: 'none',
   },
   'risk-aversion': {
     title: 'Risk aversion',
-    body: 'A risk-averse person would rather have a sure thing than a gamble with the same average result. A risk lover would take the gamble. Insurance exists because most people pay a little to avoid a big loss.',
-    inGame: 'Double or nothing costs the same on average as paying the rent. Choosing to pay is buying certainty.',
+    body: 'Some owners prefer steady income even if a volatile business earns as much on average.',
+    inGame: 'Hold a cash reserve so an unexpected tax bill does not force a sale.',
     graph: 'none',
   },
   endowment: {

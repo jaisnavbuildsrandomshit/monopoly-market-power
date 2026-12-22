@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { botAction } from '../src/engine/ai';
 import { BOARD_SIZE, GROUPS, SPACES } from '../src/engine/board';
-import { applyAction, createGame, netWorth, paydayFor, plantCostFor, plantRefund, rentFor } from '../src/engine/engine';
+import { createGame, netWorth, paydayFor, plantCostFor, plantRefund, rentFor } from '../src/engine/engine';
 import type { GameEvent, GameState, PersonalityId, WheelId } from '../src/engine/types';
-import { BOUNTY_MAX, DUEL_MIN_RENT, FINALE_MULT, FREEZE_CAP, isFinale, priceOf, WHEEL_SLOTS, wheelNow } from '../src/engine/wheel';
-import { seatMayAct } from '../src/net/protocol';
+import { BOUNTY_MAX, FINALE_MULT, FREEZE_CAP, isFinale, priceOf, WHEEL_SLOTS, wheelNow } from '../src/engine/wheel';
 import { playBotGame } from './botgame';
 import { act, edit, kinds, newGame, own } from './helpers';
 
@@ -164,122 +163,11 @@ describe('the Market Wheel', () => {
     expect(tie.state.players.map((p) => p.cash)).toEqual([897, 1044, 1044]);
   });
 
-  it('pays the jackpot to the first doubles only', () => {
-    const s = withWheel(edit(table([[2, 2], [3, 3]]), (x) => void (x.fund = 40)), 'jackpot');
-    const first = act(s, { type: 'ROLL' });
-    const win = pays(first.events).filter((e) => e.reason === 'Jackpot');
-    expect(win.reduce((t, e) => t + e.amount, 0)).toBe(150);
-    expect(first.state.wheel!.claimed).toBe(true);
-    const again = act(edit(first.state, (x) => {
-      x.phase = 'preRoll';
-      x.pending = null;
-      x.fund = 500;
-    }), { type: 'ROLL' });
-    expect(pays(again.events).filter((e) => e.reason === 'Jackpot')).toEqual([]);
-  });
-
-  it('counts doubles rolled in court, and takes a big fund whole', () => {
-    const s = withWheel(edit(table([[1, 1]]), (x) => {
-      x.fund = 420;
-      x.players[0].inCourt = true;
-      x.players[0].pos = 10;
-    }), 'jackpot');
-    const r = act(s, { type: 'ROLL' });
-    expect(pays(r.events).find((e) => e.reason === 'Jackpot')!.amount).toBe(420);
-  });
-});
-
-describe('double or nothing', () => {
-  /** Player 0 rolls onto a luxury firm with plants, owned by player 1. */
-  function atRent(dice: [number, number][], level = 1, extra?: (x: GameState) => void) {
-    const i = LUXURY[0];
-    const s = edit(own(table([[1, 2], ...dice]), 1, ...LUXURY), (x) => {
-      for (const m of LUXURY) x.props[m].level = level;
-      x.players[0].pos = i - 3;
-      extra?.(x);
-    });
-    return act(s, { type: 'ROLL' });
-  }
-
-  it('opens a duel from $25 of rent and charges smaller rents', () => {
-    const big = atRent([]);
-    expect(DUEL_MIN_RENT).toBe(25);
-    expect((big.state.pending as { rent: number }).rent).toBeGreaterThanOrEqual(DUEL_MIN_RENT);
-    expect(big.state.phase).toBe('duel');
-    expect(big.state.pending).toMatchObject({ kind: 'duel', owner: 1, space: LUXURY[0] });
-    expect(seatMayAct(big.state, 0, { type: 'DUEL', accept: true })).toBe(true);
-    expect(seatMayAct(big.state, 1, { type: 'DUEL', accept: true })).toBe(false);
-    const cheap = act(edit(own(table([[1, 2]]), 1, STREET[0]), (x) => void (x.players[0].pos = STREET[0] - 3 + BOARD_SIZE)), { type: 'ROLL' });
-    expect(cheap.state.phase).not.toBe('duel');
-    expect(pays(cheap.events).some((e) => e.to === 1)).toBe(true);
-  });
-
-  const rentOf = (s: GameState) => (s.pending as { rent: number }).rent;
-
-  it.each([
-    ['pay', false, [], 1],
-    ['win', true, [[5, 2]], 0],
-    ['tie', true, [[4, 4]], 1],
-    ['lose', true, [[1, 6]], 2],
-  ] as const)('%s', (_, accept, dice, times) => {
-    const at = atRent(dice.map((d) => [d[0], d[1]] as [number, number]));
-    const rent = rentOf(at.state);
-    const r = act(at.state, { type: 'DUEL', accept });
-    expect(r.state.players[0].cash).toBe(at.state.players[0].cash - times * rent);
-    expect(r.state.players[0].stats.rentPaid).toBe(times * rent);
-    expect(r.state.players[1].stats.rentEarned).toBe(times * rent);
-    expect(r.state.phase).toBe('postRoll');
-    expect(r.state.lastRoll).toEqual([1, 2]);
-    expect(kinds(r.events).includes('duel')).toBe(accept);
-  });
-
-  it('a lost duel can open a debt, which pays and goes on', () => {
-    const at = atRent([[1, 6]], 1, (x) => void (x.players[0].cash = 100));
-    const r = act(at.state, { type: 'DUEL', accept: true });
-    expect(r.state.phase).toBe('debt');
-    expect(r.state.pending).toMatchObject({ kind: 'debt', to: 1, amount: rentOf(at.state) * 2 });
-    const paid = act(edit(r.state, (x) => void (x.players[0].cash = 5000)), { type: 'PAY_DEBT' });
-    expect(paid.state.phase).toBe('postRoll');
-    const bust = act(r.state, { type: 'BANKRUPT' });
-    expect(bust.state.players[0].bankrupt).toBe(true);
-    expect(bust.state.current).toBe(1);
-  });
-
-  it('keeps the extra roll after doubles', () => {
-    const i = LUXURY[0];
-    const s = edit(own(table([[2, 2], [5, 1]]), 1, ...LUXURY), (x) => {
-      for (const m of LUXURY) x.props[m].level = 3;
-      x.players[0].pos = i - 4;
-    });
-    const r = act(act(s, { type: 'ROLL' }).state, { type: 'DUEL', accept: true });
-    expect(r.state.phase).toBe('preRoll');
-    expect(r.state.current).toBe(0);
-  });
-
-  it('rejects a duel when nothing is owed', () => {
-    expect(applyAction(table(), { type: 'DUEL', accept: true }).error).toBeTruthy();
-  });
-
-  it('bots follow their nerve', () => {
-    const at = atRent([]).state;
-    const answer = (bot: PersonalityId, cash: number) => botAction(edit(at, (x) => {
-      x.players[0].bot = bot;
-      x.players[0].cash = cash;
-    }), 0);
-    for (const bot of ['ada', 'penny', 'rex', 'vera', 'otto'] as const) expect(answer(bot, 0)).toEqual({ type: 'DUEL', accept: true });
-    expect(answer('ada', rentOf(at) * 10)).toEqual({ type: 'DUEL', accept: false });
-    expect(answer('penny', 9000)).toEqual({ type: 'DUEL', accept: false });
-    expect(answer('rex', 9000)).toEqual({ type: 'DUEL', accept: true });
-    expect(answer('rex', rentOf(at) * 2)).toEqual({ type: 'DUEL', accept: false });
-    // Ada takes a fair bet about half the time, but only when losing it would hardly hurt.
-    const rich = Array.from({ length: 40 }, (_, turn) => botAction(edit(at, (x) => {
-      x.players[0].bot = 'ada';
-      x.players[0].cash = 9000;
-      x.turn = turn + 1;
-    }), 0) as { accept: boolean });
-    const yes = rich.filter((a) => a.accept).length;
-    expect(yes).toBeGreaterThan(8);
-    expect(yes).toBeLessThan(32);
+  it('targets the lowest net worth, including ties, without taxing the fund', () => {
+    const s = edit(table(), x => { x.players[1].cash += 500 });
+    const r = spinTo(s, 'grant');
+    expect(pays(r.events).filter(e => e.reason === 'Small-business grant').map(e => [e.to,e.amount])).toEqual([[0,100],[2,100]]);
+    expect(r.state.fund).toBe(s.fund);
   });
 });
 
@@ -342,14 +230,15 @@ describe('the bounty on the leader', () => {
     expect(r.state.bounty).toBe(null);
   });
 
-  it('is not claimed by rent the leader collects, or by a won duel', () => {
+  it('is claimed immediately on a large invoice', () => {
     const s = edit(own(table([[1, 2], [6, 1]]), 1, ...LUXURY), (x) => {
       for (const m of LUXURY) x.props[m].level = 3;
       x.players[0].pos = LUXURY[0] - 3;
       x.bounty = { player: 0, amount: 100 };
     });
-    const won = act(act(s, { type: 'ROLL' }).state, { type: 'DUEL', accept: true });
-    expect(won.state.bounty).toEqual({ player: 0, amount: 100 });
+    const r = act(s, { type: 'ROLL' });
+    expect(r.state.bounty).toBeNull();
+    expect(r.state.players[1].cash - s.players[1].cash).toBe(100 + rentFor(s, LUXURY[0], 3));
   });
 });
 
@@ -422,11 +311,10 @@ describe('table events in whole games', () => {
       expect(state.phase).toBe('gameOver');
       for (const l of state.log) {
         if (l.text.startsWith('The Market Wheel')) seen.add('wheel');
-        if (l.text.startsWith('Double or nothing')) seen.add('duel');
         if (l.text.includes('claims the')) seen.add('bounty');
       }
     }
-    expect([...seen].sort()).toEqual(['bounty', 'duel', 'wheel']);
+    expect([...seen].sort()).toEqual(['bounty', 'wheel']);
   }, 60000);
 
   it('old saves without the new fields still play', () => {

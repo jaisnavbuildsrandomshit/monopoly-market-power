@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const t0 = Date.now(), say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0) + 's', ...a);
   const base = (process.env.URL ?? 'http://127.0.0.1:4173/') + '?peer=127.0.0.1:9000';
   const mk = async (who) => {
-    const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+    const b = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
     const ctx = await b.newContext({ viewport: { width: 240, height: 140 } });
     await ctx.addInitScript(() => localStorage.setItem('market-power-settings-v1', JSON.stringify({ quality: 'low', autoQuality: false, speed: 4, sound: false, tips: false, mouseLook: false })));
     const p = await ctx.newPage(); p.b = b;
@@ -34,7 +34,7 @@ const { chromium } = require('playwright');
       if (g.phase === 'trade') { if (p.offer.to === me) d({ type: 'RESPOND_TRADE', accept: false }); return; }
       if (g.current !== me) return;
       const cash = g.players[me].cash;
-      d({ preRoll: { type: 'ROLL' }, postRoll: { type: 'END_TURN' }, buy: p?.kind === 'buy' ? { type: cash > 500 ? 'BUY' : 'DECLINE' } : null, card: { type: 'ACK_CARD' }, duel: { type: 'DUEL', accept: true }, debt: { type: cash >= (p?.amount ?? 0) ? 'PAY_DEBT' : 'BANKRUPT' } }[g.phase]);
+      d({ preRoll: { type: 'ROLL' }, postRoll: { type: 'END_TURN' }, buy: p?.kind === 'buy' ? { type: cash > 500 ? 'BUY' : 'DECLINE' } : null, card: { type: 'ACK_CARD' }, debt: { type: cash >= (p?.amount ?? 0) ? 'PAY_DEBT' : 'BANKRUPT' } }[g.phase]);
     }, 400);
   });
   await Promise.all([drive(host), drive(guest)]);

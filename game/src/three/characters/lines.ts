@@ -4,10 +4,8 @@ import type { CharId } from './cast';
 
 export type Moment =
   | 'buy' | 'pay' | 'collect' | 'card' | 'court' | 'monopoly' | 'payday' | 'bankrupt' | 'win' | 'dice' | 'jealous'
-  /** The Market Wheel was kind to them or not; a double or nothing starts, is won or lost; a bounty on them; the last round. */
-  | 'lucky' | 'unlucky' | 'dared' | 'wonDuel' | 'lostDuel' | 'hunted' | 'finale'
-  /** Said across the table while you decide: you owe them rent and could gamble, they offer a trade, you cannot pay. */
-  | 'dare' | 'offer' | 'owed';
+  | 'lucky' | 'unlucky' | 'hunted' | 'finale'
+  | 'offer' | 'owed';
 
 export const LINES: Record<CharId, Record<Moment, string[]>> = {
   jet: {
@@ -24,12 +22,8 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     jealous: ['Bro, no way.', 'Teach me your ways…'],
     lucky: ['This wheel gets me!', 'Bullish!'],
     unlucky: ['The wheel is rigged!', 'Who coded this?!'],
-    dared: ['All in, bro!', 'Let it ride!'],
-    wonDuel: ['Outplayed!', 'Zero rent! ZERO!'],
-    lostDuel: ['Lag! That was lag!', 'Double?! Delete that.'],
     hunted: ['Haters gonna hate.', 'I’m trending!'],
     finale: ['Final candle! LFG!', 'It’s now or never!'],
-    dare: ['Double or nothing, bro?', 'Pay up… or roll up.'],
     offer: ['Win-win, trust me.', 'Limited-time drop!'],
     owed: ['Tick tock, bro.', 'I take crypto.'],
   },
@@ -47,12 +41,8 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     jealous: ['Show-off.', 'Hmph. Cute.'],
     lucky: ['The wheel adores me.', 'Well played, wheel.'],
     unlucky: ['How tiresome.', 'Spin it again.'],
-    dared: ['Feeling brave?', 'Let’s make it interesting.'],
-    wonDuel: ['Too easy.', 'Better luck next time, darling.'],
-    lostDuel: ['Beginner’s luck.', 'I’ll remember that.'],
     hunted: ['Get in line, darlings.', 'A price on me? Only that much?'],
     finale: ['Now it gets interesting.', 'Last dance, darlings.'],
-    dare: ['Care to gamble, darling?', 'Pay me… or play me.'],
     offer: ['A little deal, darling?', 'You know you want it.'],
     owed: ['I do hate waiting.', 'Every last dollar, darling.'],
   },
@@ -70,12 +60,8 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     jealous: ['Lucky bum.', 'Grr…'],
     lucky: ['That’s what I’m talkin’ about!', 'Lucky Lou!'],
     unlucky: ['Who greased this thing?!', 'Bah! Bum wheel.'],
-    dared: ['Ya feelin’ lucky?', 'Double or nothin’!'],
-    wonDuel: ['Fuggedaboutit!', 'Read ’em and weep!'],
-    lostDuel: ['Ya kiddin’ me?!', 'Them dice are loaded!'],
     hunted: ['Come get some!', 'Try me, pal.'],
     finale: ['No more Mister Nice Guy!', 'All the marbles!'],
-    dare: ['Pay up, or roll for it!', 'Ya got the guts, pal?'],
     offer: ['Got a deal for ya.', 'Shake on it, pal?'],
     owed: ['Where’s my money, pal?', 'I ain’t a charity.'],
   },
@@ -93,12 +79,8 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     jealous: ['Statistically improbable!', 'Hmm. Suspicious.'],
     lucky: ['As my model predicted!', 'Favourable outcome!'],
     unlucky: ['An outlier. Clearly.', 'Within the margin of error…'],
-    dared: ['The odds are exactly even!', 'A controlled experiment!'],
-    wonDuel: ['Hypothesis confirmed!', 'Physics is on my side!'],
-    lostDuel: ['Impossible! Recount!', 'Sample size of one!'],
     hunted: ['I am the control group!', 'Interesting incentive…'],
     finale: ['Terminal conditions reached!', 'The final experiment!'],
-    dare: ['Care to test your luck?', 'An experiment, perhaps?'],
     offer: ['Mutual gains! I did the maths.', 'Both of us end up better off!'],
     owed: ['Your balance is negative.', 'The sum is quite clear.'],
   },
@@ -116,12 +98,8 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     jealous: ['Hmph!', 'Scandalous!'],
     lucky: ['How delicious.', 'I do love a bargain wheel.'],
     unlucky: ['How ghastly.', 'I shall write to the management.'],
-    dared: ['Shall we, dear?', 'I never blink.'],
-    wonDuel: ['Not a penny!', 'Watch and learn.'],
-    lostDuel: ['Outrageous!', 'You’ll pay for that, dear.'],
     hunted: ['Do keep up, dears.', 'Flattering, really.'],
     finale: ['Gloves off, dears.', 'I’ve saved the best for last.'],
-    dare: ['Pay, or play, dear?', 'I’ll wager you won’t.'],
     offer: ['A fair swap, dear.', 'I kept the receipt.'],
     owed: ['I can wait. Briefly.', 'Turn out your pockets, dear.'],
   },
@@ -139,12 +117,8 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     jealous: ['Nouveau riche.', 'How vulgar.'],
     lucky: ['The wheel has taste.', 'Quite right too.'],
     unlucky: ['Vulgar contraption.', 'I demand a better wheel.'],
-    dared: ['You wouldn’t dare.', 'En garde.'],
-    wonDuel: ['Bow, if you like.', 'One simply wins.'],
-    lostDuel: ['A technicality!', 'I was distracted by my reflection.'],
     hunted: ['Admirers, all of them.', 'A bounty? How flattering.'],
     finale: ['The grand finale, starring me.', 'Do try to lose gracefully.'],
-    dare: ['Pay. Or amuse me.', 'Do you dare?'],
     offer: ['I am feeling generous.', 'A trifle for a trifle.'],
     owed: ['One does not owe a Swank.', 'Sell something. Quickly.'],
   },

@@ -12,7 +12,6 @@ import { REACTIONS } from '../net/protocol';
 import { SocialButton, SocialOverlay, SocialWheel } from './SocialWheel';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { moodOf } from '../three/World';
-import { SideBet } from './SideBet';
 import { BountyBadge, Changed, TableEventBanner, WheelChip } from './TableEvents';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
@@ -209,12 +208,8 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
       return `${name(e.player)} controls ${GROUPS[e.group].name}`;
     case 'court':
       return `${name(e.player)} is under antitrust review`;
-    case 'sidebet':
-      return e.won ? `${name(e.player)} wins the side bet: +${money(e.payout)}` : `${name(e.player)} loses a ${money(e.stake)} side bet`;
     case 'wheel':
       return 'The Market Wheel';
-    case 'duel':
-      return `${name(e.player)} rolls against ${name(e.owner)}: double or nothing`;
     case 'finale':
       return 'The last round: rents are doubled';
     case 'bounty':
@@ -313,7 +308,6 @@ function ActionBar({ game }: { game: GameState }) {
           <button className="btn" onClick={() => openPanel('trade')}>
             <IconTrade /> Trade
           </button>
-          {roll ? <SideBet game={game} /> : null}
           {roll ? (
             <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'ROLL' })}>
               <IconDice /> Roll dice

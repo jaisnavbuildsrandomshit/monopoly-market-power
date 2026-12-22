@@ -35,23 +35,19 @@ import {
   BOUNTY_LEAD,
   BOUNTY_MAX,
   BOUNTY_STEP,
-  DUEL_MIN_RENT,
   FINALE_MULT,
   isFinale,
-  JACKPOT_MIN,
   priceOf,
   STIMULUS,
   WHEEL_INFO,
   WHEEL_SLOTS,
   WINDFALL_MAX,
   WINDFALL_RATE,
-  wheelNow,
   wheelPlantCost,
   wheelRentCap,
   wheelRentMult,
   wheelWageMult,
 } from './wheel';
-import { betPayout, betWins, validStake, STAKE_STEP, type BetKind } from './sidebet';
 import { dealFirms } from './deal';
 import { nextInt, nextRandom, shuffled } from './rng';
 import type {
@@ -152,7 +148,6 @@ export function createGame(cfg: GameConfig): GameState {
     dynamic: cfg.dynamic ?? false,
     wheel: null,
     bounty: null,
-    sideBet: null,
     forcedDice: cfg.dice ? cfg.dice.map((d) => [d[0], d[1]] as [number, number]) : [],
   };
   for (const d of ['shock', 'policy'] as const) {
@@ -187,15 +182,11 @@ function handle(ctx: Ctx, a: Action): string | void {
       transfer(ctx, me.id, 'fund', fineFor(s, me.id, BAIL), 'Court settlement');
       release(ctx, me, 'paid the settlement');
       return;
-    case 'SIDE_BET':
-      return placeSideBet(ctx, a.bet, a.stake);
     case 'END_TURN':
       if (s.phase !== 'postRoll' || s.pending) return 'Finish your turn first.';
       return endTurn(ctx);
     case 'BUY':
       return buy(ctx);
-    case 'DUEL':
-      return duel(ctx, a.accept);
     case 'DECLINE':
       return decline(ctx);
     case 'BID':
@@ -259,10 +250,8 @@ function rollAndMove(ctx: Ctx): string | void {
   const { s } = ctx;
   const me = s.players[s.current];
   const [a, b] = rollDice(ctx);
-  resolveSideBet(ctx, a + b);
   const doubles = a === b;
   if (doubles) {
-    winJackpot(ctx, me);
     s.doublesInRow += 1;
     if (s.doublesInRow >= 3) {
       log(s, me.id, `${me.name} rolled doubles three times in a row.`);
@@ -282,10 +271,8 @@ function rollInCourt(ctx: Ctx): string | void {
   const { s } = ctx;
   const me = s.players[s.current];
   const [a, b] = rollDice(ctx);
-  s.sideBet = null; // no bets from court
   s.extraRoll = false;
   if (a === b) {
-    winJackpot(ctx, me);
     release(ctx, me, 'rolled doubles');
   } else {
     me.courtTries += 1;
@@ -384,48 +371,10 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
   else learn(ctx, structureOf(s, SPACES[i].group!) === 'open' ? 'supply-demand' : 'monopoly');
   const owner = s.players[pr.owner];
   log(s, me.id, `${me.name} owes ${owner.name} $${rent} at ${SPACES[i].name}.`);
-  if (s.dynamic && rent >= DUEL_MIN_RENT) {
-    s.pending = { kind: 'duel', space: i, owner: owner.id, rent };
-    s.phase = 'duel';
-    learn(ctx, 'risk-aversion');
-    return;
-  }
   charge(ctx, me, owner.id, rent, rentReason(i, perkTags));
 }
 
 const rentReason = (space: number, tags: string[]) => `Rent at ${SPACES[space].name}${tags.length ? ` (${tags.join(', ')})` : ''}`;
-
-/** Answer a rent due: pay it, or roll the owner for double or nothing. */
-function duel(ctx: Ctx, accept: boolean): string | void {
-  const { s } = ctx;
-  const p = s.pending;
-  if (s.phase !== 'duel' || p?.kind !== 'duel') return 'There is no rent to gamble on.';
-  const me = s.players[s.current];
-  const tags = s.perks ? rentPerk(s, p.owner, me.id).tags : [];
-  let due = p.rent;
-  s.pending = null;
-  if (accept) {
-    const d = duelDice(s);
-    const result = d[0] > d[1] ? 'win' : d[0] === d[1] ? 'tie' : 'lose';
-    due = result === 'win' ? 0 : result === 'tie' ? p.rent : p.rent * 2;
-    ctx.ev.push({ t: 'duel', player: me.id, owner: p.owner, d, rent: p.rent, result });
-    learn(ctx, 'expected-value');
-    const outcome = result === 'win' ? 'rent cancelled' : result === 'tie' ? 'the rent stands' : 'double rent';
-    log(s, me.id, `Double or nothing: ${me.name} rolled ${d[0]}, ${s.players[p.owner].name} ${d[1]}, so ${outcome}.`);
-  }
-  charge(ctx, me, p.owner, due, rentReason(p.space, accept && due > p.rent ? [...tags, 'doubled'] : tags));
-  // A debt opened by charge() waits for payment; otherwise the turn goes on as after any rent.
-  if (!(s.pending as GameState['pending'])) continueTurn(ctx);
-}
-
-/** One die each, without touching the movement roll. */
-function duelDice(s: GameState): [number, number] {
-  if (s.forcedDice.length) return s.forcedDice.shift()!;
-  let a: number, b: number;
-  [a, s.rng] = nextInt(s.rng, 6);
-  [b, s.rng] = nextInt(s.rng, 6);
-  return [a + 1, b + 1];
-}
 
 /**
  * What a visitor pays on space i (before checking mortgages), perks included. The payer
@@ -676,7 +625,6 @@ function endTurn(ctx: Ctx): string | void {
     if (!s.players[next].bankrupt) break;
   }
   s.current = next;
-  s.sideBet = null;
   s.doublesInRow = 0;
   s.extraRoll = false;
   s.turn += 1;
@@ -728,10 +676,17 @@ function spinWheel(ctx: Ctx) {
   if (event === 'stimulus') {
     for (const p of activePlayers(s)) transfer(ctx, 'bank', p.id, STIMULUS, WHEEL_INFO.stimulus.name);
     log(s, null, `The bank paid every player $${STIMULUS}.`);
+  } else if (event === 'grant') {
+    const living = activePlayers(s);
+    const lowest = Math.min(...living.map(p => netWorth(s, p.id)));
+    for (const p of living.filter(p => netWorth(s, p.id) === lowest)) {
+      transfer(ctx, 'bank', p.id, 100, WHEEL_INFO.grant.name);
+      log(s, p.id, `${p.name} receives a $100 small-business grant.`);
+    }
   } else if (event === 'windfall') {
     windfallTax(ctx);
   }
-  const concept = { boom: 'demand-shift', sale: 'supply-demand', freeze: 'price-ceiling', stimulus: 'demand-shift', subsidy: 'subsidy', jackpot: 'expected-value', windfall: null, bonus: 'supply-demand' }[event];
+  const concept = { boom: 'demand-shift', sale: 'supply-demand', freeze: 'price-ceiling', stimulus: 'demand-shift', subsidy: 'subsidy', grant: 'subsidy', windfall: null, bonus: 'supply-demand' }[event];
   if (concept) learn(ctx, concept);
 }
 
@@ -752,21 +707,6 @@ function windfallTax(ctx: Ctx) {
   const text = `${rich.name} pays $${due} windfall tax, shared by the others.`;
   ctx.ev.push({ t: 'effect', text });
   log(s, rich.id, text);
-}
-
-/** Jackpot round: the first doubles rolled takes the Public Fund, topped up by the bank. */
-function winJackpot(ctx: Ctx, me: Player) {
-  const { s } = ctx;
-  const w = wheelNow(s);
-  if (w?.event !== 'jackpot' || w.claimed) return;
-  w.claimed = true;
-  const prize = Math.max(JACKPOT_MIN, s.fund);
-  const fromFund = Math.max(0, Math.min(prize, s.fund));
-  transfer(ctx, 'fund', me.id, fromFund, 'Jackpot');
-  transfer(ctx, 'bank', me.id, prize - fromFund, 'Jackpot');
-  const text = `${me.name} rolled doubles and wins the jackpot: $${prize}.`;
-  ctx.ev.push({ t: 'effect', text });
-  log(s, me.id, text);
 }
 
 /** At the start of a round: put a price on a clear leader. Every round they stay out of reach it grows, and it moves on or lapses with the lead. */
@@ -880,42 +820,6 @@ export function log(s: GameState, player: number | null, text: string) {
 }
 
 export const groupOf = (space: number): GroupId | undefined => SPACES[space]?.group;
-
-// ---------------------------------------------------------------------------
-// Side bets: the house always wins
-// ---------------------------------------------------------------------------
-
-function placeSideBet(ctx: Ctx, bet: BetKind, stake: number): string | void {
-  const { s } = ctx;
-  const me = s.players[s.current];
-  if (s.phase !== 'preRoll' || s.pending || me.inCourt) return 'Side bets are placed before you roll.';
-  if (stake === 0) {
-    s.sideBet = null;
-    return;
-  }
-  if (bet !== 'under' && bet !== 'seven' && bet !== 'over') return 'Pick under 7, exactly 7 or over 7.';
-  if (!validStake(stake)) return 'Stakes run from $10 to $100, in tens.';
-  if (stake > me.cash) return 'You cannot stake more cash than you have.';
-  s.sideBet = { player: me.id, bet, stake };
-}
-
-/** Settle the open bet against the roll just made. The stake leaves when the dice do. */
-function resolveSideBet(ctx: Ctx, total: number) {
-  const { s } = ctx;
-  const sb = s.sideBet;
-  s.sideBet = null;
-  if (!sb || sb.player !== s.current) return;
-  const me = s.players[s.current];
-  const stake = Math.min(sb.stake, Math.floor(me.cash / STAKE_STEP) * STAKE_STEP);
-  if (stake <= 0) return;
-  const won = betWins(sb.bet, total);
-  const payout = won ? stake * betPayout(sb.bet) : 0;
-  ctx.ev.push({ t: 'sidebet', player: me.id, bet: sb.bet, stake, won, payout });
-  if (won) transfer(ctx, 'bank', me.id, payout, 'Side bet won');
-  else transfer(ctx, me.id, 'fund', stake, 'Side bet lost');
-  learn(ctx, 'expected-value');
-  log(s, me.id, won ? `${me.name} won $${payout} on a side bet.` : `${me.name} lost a $${stake} side bet to the Public Fund.`);
-}
 
 // ---------------------------------------------------------------------------
 // Buying and the Vickrey auction
@@ -1159,7 +1063,6 @@ export function bankrupt(ctx: Ctx, me: Player) {
   me.bankrupt = true;
   if (s.bounty?.player === me.id) s.bounty = null;
   me.inCourt = false;
-  s.sideBet = null;
   s.pending = null;
   ctx.ev.push({ t: 'bankrupt', player: me.id, creditor });
   log(s, me.id, `${me.name} is bankrupt.`);

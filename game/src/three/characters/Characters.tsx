@@ -418,33 +418,6 @@ export function Characters() {
           });
           break;
         }
-        case 'duel': {
-          // Both throw a die; when the dice settle one gloats and the other does not.
-          const a = actorOf(e.player);
-          const b = actorOf(e.owner);
-          a?.react('throw');
-          window.setTimeout(() => b?.react('throw'), 220);
-          speak(e.player, 'dared', 0.8);
-          after(LAND, () => {
-            const [won, lost] = e.result === 'win' ? [e.player, e.owner] : [e.owner, e.player];
-            if (e.result === 'tie') {
-              a?.react('brow');
-              b?.react('brow');
-              return;
-            }
-            const w = actorOf(won);
-            const l = actorOf(lost);
-            if (w) headOf(lost, w.actorLook);
-            if (l) headOf(won, l.actorLook);
-            w?.react('clap');
-            l?.react('ouch');
-            w?.feel('smug', 5);
-            l?.feel('sulk', 5);
-            speak(won, 'wonDuel', 0.9);
-            window.setTimeout(() => speak(lost, 'lostDuel', 0.8), 800);
-          });
-          break;
-        }
         case 'bounty':
           if (e.claimedBy === null) {
             // A price on someone's head: they shrug it off while the others start plotting.
@@ -498,7 +471,7 @@ export function Characters() {
         if (a) {
           if (facing.to === viewerSeat) a.actorLook.copy(camera.position);
           else headOf(facing.to, a.actorLook);
-          a.feel(({ offer: 'charm', dare: 'dare', owed: 'stern' } as const)[facing.about], 20);
+          a.feel(({ offer: 'charm', owed: 'stern' } as const)[facing.about], 20);
           a.react(facing.about);
         }
         speak(facing.who, facing.about);
@@ -546,8 +519,8 @@ export function Characters() {
       const idle = a.idleLook;
       const phase = Math.sin(t * 0.21 + seat * 1.7);
       const show = st.playing?.event;
-      a.keen = show && (show.t === 'wheel' || show.t === 'duel') ? 1 : show?.t === 'dice' ? 0.5 : g && isFinale(g) ? 0.35 : 0;
-      if (show?.t === 'dice' || show?.t === 'move' || show?.t === 'wheel' || show?.t === 'duel') {
+      a.keen = show && (show.t === 'wheel') ? 1 : show?.t === 'dice' ? 0.5 : g && isFinale(g) ? 0.35 : 0;
+      if (show?.t === 'dice' || show?.t === 'move' || show?.t === 'wheel') {
         idle.kind = 'board';
         if (show.t === 'move') idle.point.copy(tokenWorld[show.player]);
         else if (show.t === 'wheel') idle.point.set(Math.sin(t * 5) * 4 * wheelView.spin, SURFACE_WORLD, Math.cos(t * 5) * 4 * wheelView.spin);

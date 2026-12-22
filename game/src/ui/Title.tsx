@@ -299,7 +299,7 @@ export function Setup() {
           </label>
           <label className="toggle">
             <input id="setup-dynamic" type="checkbox" checked={dynamic} onChange={(e) => setDynamic(e.target.checked)} />
-            <span>Table events. The Market Wheel, double or nothing on rent, a bounty on the leader and a last round with double rents.</span>
+            <span>Table events. The Market Wheel, business grants, a bounty on the leader and a last round with double rents.</span>
           </label>
           <label className="toggle">
             <input id="setup-deal" type="checkbox" checked={deal} onChange={(e) => setDeal(e.target.checked)} />

@@ -35,7 +35,7 @@ export interface Neon {
 /** Our own neon signs, one on each wall (positions match the model). */
 export const NEONS: Neon[] = [
   { text: 'MARKET POWER', x: 0, y: 131, z: -236, ry: 0, w: 135, color: '#ffb347' },
-  { text: 'JACKPOT', x: -236, y: 130, z: 0, ry: Math.PI / 2, w: 115, color: '#ff3d9a' },
+  { text: 'MARKETS', x: -236, y: 130, z: 0, ry: Math.PI / 2, w: 115, color: '#ff3d9a' },
   { text: 'HIGH STAKES', x: 236, y: 130, z: -10, ry: -Math.PI / 2, w: 125, color: '#3fe0ff' },
   { text: 'ALL IN', x: 0, y: 131, z: 236, ry: Math.PI, w: 95, color: '#b06bff' },
 ];

@@ -5,7 +5,7 @@ import { useGame } from '../store/gameStore';
 import { POSES, SURFACE_Y } from './layout';
 
 // A shaft of light over the square somebody is deciding about, so everybody at the table can see which
-// firm is for sale, under the hammer or worth a gamble.
+// firm is for sale, under the hammer .
 
 const HEIGHT = 3.4;
 const GOLD = '#ffc766';
@@ -89,7 +89,7 @@ export function AskLight() {
     if (!m) return;
     const { game, playing, settings } = useGame.getState();
     const p = game?.pending;
-    const space = !playing && p && (p.kind === 'buy' || p.kind === 'auction' || p.kind === 'duel') ? p.space : -1;
+    const space = !playing && p && (p.kind === 'buy' || p.kind === 'auction') ? p.space : -1;
     // It goes out before it comes up somewhere else.
     if (space >= 0 && space !== at.current && power.current < 0.05) at.current = space;
     const want = space >= 0 && space === at.current ? 1 : 0;
@@ -110,7 +110,7 @@ export function AskLight() {
     }
     mat.uniforms.uTime.value = settings.reduceMotion ? 0 : t;
     mat.uniforms.uPower.value = power.current * (settings.reduceMotion ? 1 : 0.86 + 0.14 * Math.sin(t * 3.2));
-    mat.uniforms.uColor.value.set(p?.kind === 'duel' ? (game?.players[p.owner].color ?? GOLD) : GOLD);
+    mat.uniforms.uColor.value.set(GOLD);
   });
 
   return (

@@ -23,7 +23,6 @@ function checkInvariants(s: GameState) {
     expect(s.props[i].level).toBeGreaterThanOrEqual(0);
     expect(s.props[i].level).toBeLessThanOrEqual(5);
   }
-  if (s.phase === 'duel') expect(s.pending?.kind).toBe('duel');
   if (s.phase === 'buy') expect(s.pending?.kind).toBe('buy');
   if (s.phase === 'auction') expect(s.pending?.kind).toBe('auction');
   if (s.phase === 'debt') expect(s.pending?.kind).toBe('debt');
