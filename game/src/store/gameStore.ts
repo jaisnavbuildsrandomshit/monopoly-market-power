@@ -186,8 +186,10 @@ export interface GameStore {
   updateSettings(patch: Partial<Settings>): void;
 }
 
+let synced: GameState | undefined;
+
 const botDelay = (a: Action | null, speed: number) => {
-  const base = a?.type === 'BID' ? 220 : a?.type === 'ACK_CARD' ? 1600 : a?.type === 'RESPOND_TRADE' ? 900 : 520;
+  const base = a?.type === 'BID' ? 80 : a?.type === 'ACK_CARD' ? 950 : a?.type === 'RESPOND_TRADE' ? 480 : 185;
   return base / Math.max(0.25, speed);
 };
 
@@ -310,8 +312,11 @@ export const useGame = create<GameStore>()((set, get) => ({
     const g = st.game;
     if (!g || st.screen !== 'game') return;
     if (st.queue.length || st.playing) return;
-    const v = visualFrom(g);
-    if (JSON.stringify(v) !== JSON.stringify(st.visual)) set({ visual: v });
+    if (synced !== g) {
+      synced = g;
+      const v = visualFrom(g);
+      if (JSON.stringify(v) !== JSON.stringify(st.visual)) set({ visual: v });
+    }
     if (g.phase === 'gameOver' || !netHooks.runsBots()) return;
     const who = actorOf(g);
     if (!g.players[who]?.bot) {
@@ -319,12 +324,12 @@ export const useGame = create<GameStore>()((set, get) => ({
       if (st.botAt !== null) set({ botAt: null });
       return;
     }
+    if (st.botAt !== null && now < st.botAt) return;
     const next = botAction(g, who);
     if (st.botAt === null) {
       set({ botAt: now + botDelay(next, st.settings.speed * (st.rush ? RUSH : 1)) });
       return;
     }
-    if (now < st.botAt) return;
     set({ botAt: null });
     if (!next) {
       set({ lastError: `${g.players[who].name} has no move in ${g.phase}.` });

@@ -31,7 +31,7 @@ export function Title() {
     <main className="title-screen">
       <div className="title-card">
         <h1 className="wordmark">Market Power</h1>
-        <p className="tagline">Take a seat at the high rollers' table. Buy firms, set your prices and outplay three glamorous rivals who want your money. A board game about how markets really work.</p>
+        <p className="tagline">Buy firms, build an industry and set your prices. Highest net worth wins.</p>
         <div className="title-actions">
           <button
             className="btn primary big"
@@ -101,7 +101,7 @@ export function Title() {
             <IconBook /> Econ codex
           </button>
         </div>
-        <p className="quick-note">Quick game: you play {CAST[favourite].name} against three rivals. Twelve rounds, simple rules, tips on.</p>
+        <p className="quick-note">Quick game: you play {CAST[favourite].name} against three rivals. 12 rounds · est. 6–8 minutes.</p>
         <p className="fineprint">An original game. Every model, texture and sound is generated in code.</p>
       </div>
     </main>
@@ -135,9 +135,9 @@ function startingSeats(): Seat[] {
 }
 
 const LENGTHS: { label: string; rounds: number | null; note: string }[] = [
-  { label: 'Short', rounds: 15, note: 'About 15 minutes' },
-  { label: 'Standard', rounds: 25, note: 'About 25 minutes' },
-  { label: 'Long', rounds: 40, note: 'About 40 minutes' },
+  { label: 'Quick', rounds: 12, note: 'Est. 6–8 minutes' },
+  { label: 'Standard', rounds: 25, note: 'Est. 12 minutes' },
+  { label: 'Long', rounds: 40, note: 'Est. 20 minutes' },
   { label: 'Endless', rounds: null, note: 'Last firm standing' },
 ];
 
@@ -147,7 +147,7 @@ export function Setup() {
   const settings = useGame((s) => s.settings);
   const updateSettings = useGame((s) => s.updateSettings);
   const [seats, setSeats] = useState<Seat[]>(() => draft?.seats ?? startingSeats());
-  const [length, setLength] = useState(draft?.length ?? 1);
+  const [length, setLength] = useState(draft?.length ?? 0);
   const [simple, setSimple] = useState(draft?.simple ?? true);
   const [perks, setPerks] = useState(draft?.perks ?? true);
   const [dynamic, setDynamic] = useState(draft?.dynamic ?? true);

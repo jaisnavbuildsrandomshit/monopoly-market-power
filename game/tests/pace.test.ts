@@ -4,6 +4,7 @@
 import { describe, it } from 'vitest';
 import { botAction } from '../src/engine/ai';
 import { applyAction, createGame } from '../src/engine/engine';
+import { openingEvents } from '../src/engine/deal';
 import { eventDuration } from '../src/store/director';
 import { TOKENS } from './botgame';
 import { seat } from './helpers';
@@ -17,6 +18,7 @@ declare const process: { env: Record<string, string | undefined>; stdout: { writ
     const by: Record<string, number> = {};
     for (let g = 0; g < games; g++) {
       let s = createGame({ seats: (['ada', 'rex', 'penny', 'otto'] as const).map((b, i) => ({ ...seat(`B${i}`, b), token: TOKENS[(g + i) % 6] })), seed: 500 + g, maxRounds, simple, perks: true, dynamic: true, deal: true });
+      for (const e of openingEvents(s)) total += eventDuration(e, 1);
       while (s.phase !== 'gameOver') {
         const p = s.pending;
         const who = p?.kind === 'auction' ? p.bidders.find((b) => p.bids[b] === undefined)! : p?.kind === 'trade' ? p.offer.to : s.current;
@@ -31,5 +33,5 @@ declare const process: { env: Record<string, string | undefined>; stdout: { writ
     }
     const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([k, v]) => `${k} ${Math.round(v / games)}s`).join(', ');
     process.stdout.write(`${label}: ${(total / games / 60).toFixed(1)} min of animation, ${Math.round(turns / games)} turns, ${Math.round(actions / games)} actions per player (${top})\n`);
-  });
+  }, 120000);
 });

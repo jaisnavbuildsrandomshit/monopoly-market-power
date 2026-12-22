@@ -82,3 +82,10 @@ it('resumes an old open invoice for its original amount and keeps the random seq
   expect(paid.error).toBeFalsy();
   expect(paid.state.players[1].cash).toBe(old.players[1].cash + 45);
 });
+
+it('lets routine transfers fly during the next action and leaves big rents visible', () => {
+  const pay = { t: 'pay', from: 1, to: 2, reason: 'Rent', amount: 20 } as const;
+  expect(eventDuration(pay, 1)).toBe(0);
+  expect(eventDuration({ ...pay, amount: 250 }, 1)).toBeGreaterThan(0.7);
+  expect(eventDuration({ ...pay, amount: 250, to: 'bank' }, 1)).toBe(0);
+});

@@ -1,7 +1,7 @@
 import type { GameEvent } from '../engine/types';
 
 /** Seconds per tile when a token walks. */
-export const HOP_SECONDS = 0.26;
+export const HOP_SECONDS = 0.106;
 
 /** How much faster the table plays while somebody hurries it along. */
 export const RUSH = 3;
@@ -21,77 +21,77 @@ export function eventDuration(e: GameEvent, speed: number): number {
   let d: number;
   switch (e.t) {
     case 'dice':
-      d = 1.7;
+      d = 0.83;
       break;
     case 'move':
-      d = e.kind === 'jump' ? 0.9 : 0.12 + HOP_SECONDS * e.path.length;
+      d = e.kind === 'jump' ? 0.48 : Math.min(1.36, 0.14 + HOP_SECONDS * e.path.length);
       break;
     case 'payday':
-      d = 0.9;
+      d = 0.33;
       break;
     case 'pay':
-      d = 0.75;
+      d = e.amount >= 200 && typeof e.to === 'number' && typeof e.from === 'number' ? 0.88 : 0;
       break;
     case 'buy':
-      d = 0.8;
+      d = 0.46;
       break;
     case 'auction':
-      d = 1.0;
+      d = 0.68;
       break;
     case 'build':
-      d = 0.9;
+      d = 0.34;
       break;
     case 'sell':
-      d = 0.5;
+      d = 0.18;
       break;
     case 'mortgage':
-      d = 0.4;
+      d = 0.16;
       break;
     case 'card':
-      d = 0.5;
+      d = 0.32;
       break;
     case 'court':
-      d = 0.9;
+      d = 0.73;
       break;
     case 'release':
-      d = 0.4;
+      d = 0.2;
       break;
     case 'monopoly':
-      d = 2.2;
+      d = 1.95;
       break;
     case 'antitrust':
-      d = 1.8;
+      d = 1.5;
       break;
     case 'park':
-      d = 1.0;
+      d = 0.55;
       break;
     case 'trade':
-      d = 0.9;
+      d = 0.61;
       break;
     case 'bankrupt':
-      d = 1.8;
+      d = 1.65;
       break;
     case 'wheel':
-      d = 4.4;
+      d = 1.92;
       break;
     case 'bounty':
-      d = 0.9;
+      d = 0.46;
       break;
     case 'finale':
-      d = 3.2;
+      d = 2.35;
       break;
     case 'deal':
-      d = 0.62;
+      d = 0.24;
       break;
     case 'gameOver':
-      d = 5.4; // the winner's moment, before the results
+      d = 4.95; // the winner's moment, before the results
       break;
     case 'turn':
-      d = 0.6;
+      d = 0.16;
       break;
     case 'price':
     case 'strategy':
-      d = 0.2;
+      d = 0.08;
       break;
     default:
       d = 0;

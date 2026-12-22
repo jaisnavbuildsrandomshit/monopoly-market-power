@@ -85,7 +85,7 @@ const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
 
 export function Dice() {
   const dice = useMemo(() => [makeDie(), makeDie()], []);
-  const anim = useRef<{ id: number; thr: Throw; fix: Quaternion[]; angle: number } | null>(null);
+  const anim = useRef<{ id: number; thr: Throw; fix: Quaternion[]; angle: number; end: number; duration: number } | null>(null);
   const settled = useRef(false);
   const skin = useRef<(DiceId | null)[]>([null, null]);
   const roller = useRef(0);
@@ -124,14 +124,15 @@ export function Dice() {
     }
     if (play && thrown) {
       const e = thrown;
-      const rollFor = 0.86;
+      // The last 15% settles while the first step is already under way.
+      const rollFor = st.settings.reduceMotion ? 1 : 1.15;
       if (!anim.current || anim.current.id !== play.id) {
         const seed = (st.game?.seed ?? 1) * 31 + play.id * 7919;
         // A throw made by hand on this device carries its gesture; every other throw is the ordinary one.
         const thr = simulateThrow(seed, diceHand.takeGesture(e.player));
         const last = thr.rot.length - 1;
         const fix = [0, 1].map((k) => faceFix(topFace(toThreeQuat(thr.rot[last][k])), e.d[k]));
-        anim.current = { id: play.id, thr, fix, angle: SEAT_ANGLE[e.player % 4] };
+        anim.current = { id: play.id, thr, fix, angle: SEAT_ANGLE[e.player % 4], end: play.start + play.dur * rollFor * 1000, duration: play.dur * rollFor * 1000 };
         settled.current = false;
         // Clacks land exactly where the physics says a die hit something.
         const playback = (play.dur * rollFor) / Math.max(0.001, thr.seconds);
@@ -149,10 +150,11 @@ export function Dice() {
     }
     if (anim.current && !settled.current) {
       // Hold the final pose so the result stays readable.
-      const { thr, fix, angle } = anim.current;
-      const f = thr.pos.length - 1;
+      const { thr, fix, angle, end, duration } = anim.current;
+      const tail = Math.max(0, Math.min(1, 1 + (st.now - end) / duration));
+      const f = Math.floor((thr.pos.length - 1) * tail);
       dice.forEach((d, k) => poseDie(d, thr, fix[k], f, k, angle));
-      settled.current = true;
+      settled.current = tail === 1;
     }
 
     // Before a roll the dice wait by the roller's hand (for everyone: a bot's dice slide to its seat too).
