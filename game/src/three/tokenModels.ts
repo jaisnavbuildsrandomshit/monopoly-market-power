@@ -27,7 +27,7 @@ import { finishMaterials, type PieceMats } from './skins';
 // underside and an enamel ring in the player's colour. Every static part is merged by material, so a
 // whole piece is a handful of draw calls.
 
-const lathe = (pts: [number, number][], segments = 72) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), segments);
+const lathe = (pts: [number, number][], segments = 48) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), segments);
 
 /** Collects parts, bakes their transforms and merges them per material. */
 class Parts {
@@ -61,7 +61,7 @@ const HALF_PI = Math.PI / 2;
 const flatX: [number, number, number] = [HALF_PI, 0, 0];
 
 /** A ring lying flat (a torus turned onto its side). */
-function ring(p: Parts, mat: Material, r: number, tube: number, y: number, x = 0, z = 0, seg = 64) {
+function ring(p: Parts, mat: Material, r: number, tube: number, y: number, x = 0, z = 0, seg = 40) {
   p.add(new TorusGeometry(r, tube, 10, seg), mat, x, y, z, flatX);
 }
 
@@ -218,7 +218,7 @@ function gear({ p, m, classic }: Ctx) {
 
 function piggy({ p, m, classic }: Ctx) {
   const skin = classic ? m.accent : m.body;
-  p.add(new SphereGeometry(0.33, 56, 40), skin, 0, 0.48, 0, [0, 0, 0], [0.98, 0.92, 1.24]);
+  p.add(new SphereGeometry(0.33, 32, 24), skin, 0, 0.48, 0, [0, 0, 0], [0.98, 0.92, 1.24]);
   // Snout: a bevelled disc with two nostrils.
   p.add(lathe([[0, 0], [0.105, 0], [0.12, 0.012], [0.12, 0.06], [0.105, 0.075], [0, 0.075]], 32), skin, 0, 0.47, 0.4, flatX);
   for (const dx of [-0.04, 0.04]) p.add(new SphereGeometry(0.018, 10, 8), m.dark, dx, 0.47, 0.478, [0, 0, 0], [0.8, 1.2, 0.5]);
@@ -290,13 +290,13 @@ const BASE_TOP = 0.092;
 /** The turned base: lacquer, a bead of trim, a felt underside and an engraved ring in the player's colour. */
 function base(g: Group, m: PieceMats) {
   const p = new Parts();
-  p.add(lathe([[0, 0.014], [0.39, 0.014], [0.425, 0.03], [0.448, 0.055], [0.446, 0.078], [0.428, 0.09], [0.4, 0.094], [0.345, 0.094], [0.335, 0.088], [0.335, BASE_TOP - 0.004], [0.385, BASE_TOP], [0, BASE_TOP]], 96), m.dark);
-  p.add(new TorusGeometry(0.4, 0.007, 8, 96), m.trim, 0, BASE_TOP + 0.002, 0, flatX);
-  p.add(new TorusGeometry(0.447, 0.006, 8, 96), m.trim, 0, 0.056, 0, flatX);
+  p.add(lathe([[0, 0.014], [0.39, 0.014], [0.425, 0.03], [0.448, 0.055], [0.446, 0.078], [0.428, 0.09], [0.4, 0.094], [0.345, 0.094], [0.335, 0.088], [0.335, BASE_TOP - 0.004], [0.385, BASE_TOP], [0, BASE_TOP]], 48), m.dark);
+  p.add(new TorusGeometry(0.4, 0.007, 8, 48), m.trim, 0, BASE_TOP + 0.002, 0, flatX);
+  p.add(new TorusGeometry(0.447, 0.006, 8, 48), m.trim, 0, 0.056, 0, flatX);
   p.add(new CylinderGeometry(0.385, 0.385, 0.016, 64), m.felt, 0, 0.007, 0);
   p.build(g);
   // The enamel ring sits in a groove in the top face (its own mesh: it lights up on the player's turn).
-  const r = new Mesh(new TorusGeometry(0.368, 0.021, 14, 128), m.glow);
+  const r = new Mesh(new TorusGeometry(0.368, 0.021, 8, 64), m.glow);
   r.rotation.x = HALF_PI;
   r.position.y = BASE_TOP - 0.004;
   r.name = 'ring';
@@ -327,12 +327,4 @@ export function makeToken(kind: TokenKind, color: string): Group {
   return makePiece(kind, color, 'classic');
 }
 
-export const TOKEN_KINDS: TokenKind[] = ['rocket', 'diamond', 'bars', 'gear', 'piggy', 'crown'];
-export const TOKEN_LABEL: Record<TokenKind, string> = {
-  rocket: 'Rocket',
-  diamond: 'Diamond',
-  bars: 'Gold bars',
-  gear: 'Gear',
-  piggy: 'Piggy bank',
-  crown: 'Crown',
-};
+export { TOKEN_KINDS, TOKEN_LABEL } from '../engine/tokens';

@@ -18,6 +18,7 @@ export interface Settings {
   speed: number;
   quality: Quality;
   autoQuality: boolean;
+  flatBoard: boolean;
   sound: boolean;
   music: boolean;
   ambience: boolean;
@@ -101,8 +102,9 @@ const isSmallDevice = () => {
 
 const DEFAULT_SETTINGS: Settings = {
   speed: 1,
-  quality: typeof window !== 'undefined' && 'marketPowerDesktop' in window ? 'insane' : isSmallDevice() ? 'high' : 'ultra',
+  quality: typeof window !== 'undefined' && 'marketPowerDesktop' in window ? 'insane' : isSmallDevice() ? 'low' : typeof navigator !== 'undefined' && navigator.hardwareConcurrency < 6 ? 'medium' : 'high',
   autoQuality: true,
+  flatBoard: false,
   sound: true,
   music: false,
   ambience: true,

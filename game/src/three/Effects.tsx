@@ -22,13 +22,13 @@ export function Effects() {
   const volumetric = useMemo(() => {
     if (!q.post) return null;
     const heavy = quality === 'insane' || quality === 'ultra';
-    return new VolumetricLightPass(camera, { steps: heavy ? 40 : quality === 'high' ? 28 : 16, scale: quality === 'insane' ? 0.75 : quality === 'medium' ? 0.35 : 0.5, octaves: heavy ? 3 : 2 });
+    return new VolumetricLightPass(camera, { steps: heavy ? 32 : quality === 'high' ? 16 : 10, scale: quality === 'insane' ? 0.75 : quality === 'medium' ? 0.28 : 0.375, octaves: heavy ? 3 : 2 });
   }, [camera, quality, q.post]);
   useEffect(() => () => volumetric?.dispose(), [volumetric]);
   if (!q.post) return null;
   // The composer needs a flat list of effect elements (no fragments or falsy children).
   const fx: ReactElement[] = [];
-  if (q.ao) fx.push(<N8AO key="ao" aoRadius={1.2} distanceFalloff={0.6} intensity={2.6} halfRes={false} quality={quality === 'ultra' || quality === 'insane' ? 'ultra' : 'high'} />);
+  if (q.ao) fx.push(<N8AO key="ao" aoRadius={1.2} distanceFalloff={0.6} intensity={2.6} halfRes={quality === 'high'} quality={quality === 'ultra' || quality === 'insane' ? 'ultra' : 'high'} />);
   if (volumetric) fx.push(<primitive key="vol" object={volumetric} />);
   fx.push(
     <DepthOfField
@@ -38,7 +38,7 @@ export function Effects() {
       }}
       worldFocusRange={90}
       bokehScale={quality === 'medium' ? 2 : 3.2}
-      resolutionScale={quality === 'medium' ? 0.5 : 0.75}
+      resolutionScale={quality === 'medium' ? 0.35 : 0.5}
     />,
   );
   fx.push(<Bloom key="bloom" mipmapBlur intensity={0.7} luminanceThreshold={0.95} luminanceSmoothing={0.25} radius={0.72} />);

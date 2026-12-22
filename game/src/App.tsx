@@ -1,16 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import './fonts';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AudioDirector } from './audio/AudioDirector';
 import { controlsSeat, useOnline } from './net/online';
-import { OnlineLobby } from './ui/Online';
+
 import { actorOf, isBusy, useGame } from './store/gameStore';
-import { Stage } from './three/Stage';
-import { Hud, LogPanel, Toasts } from './ui/Hud';
-import { Coach } from './ui/Coach';
-import { Decisions } from './ui/modals/Decisions';
-import { ManagePanel, TradePanel } from './ui/modals/Manage';
-import { CodexPanel, HelpPanel, SettingsPanel } from './ui/modals/Panels';
+
 import { Setup, Title } from './ui/Title';
-import { Wardrobe } from './ui/Wardrobe';
+
+const OnlineLobby = lazy(() => import('./ui/Online').then(m => ({default: m.OnlineLobby})));
+const FlatBoard = lazy(() => import('./ui/FlatBoard').then(m => ({default: m.FlatBoard})));
+const Stage = lazy(() => import('./three/Stage').then(m => ({default: m.Stage})));
+const Hud = lazy(() => import('./ui/Hud').then(m => ({default: m.Hud})));
+const LogPanel = lazy(() => import('./ui/Hud').then(m => ({default: m.LogPanel})));
+const Toasts = lazy(() => import('./ui/Hud').then(m => ({default: m.Toasts})));
+const Coach = lazy(() => import('./ui/Coach').then(m => ({default: m.Coach})));
+const Decisions = lazy(() => import('./ui/modals/Decisions').then(m => ({default: m.Decisions})));
+const ManagePanel = lazy(() => import('./ui/modals/Manage').then(m => ({default: m.ManagePanel})));
+const TradePanel = lazy(() => import('./ui/modals/Manage').then(m => ({default: m.TradePanel})));
+const CodexPanel = lazy(() => import('./ui/modals/Panels').then(m => ({default: m.CodexPanel})));
+const HelpPanel = lazy(() => import('./ui/modals/Panels').then(m => ({default: m.HelpPanel})));
+const SettingsPanel = lazy(() => import('./ui/modals/Panels').then(m => ({default: m.SettingsPanel})));
+const Wardrobe = lazy(() => import('./ui/Wardrobe').then(m => ({default: m.Wardrobe})));
 
 function hasWebGL2(): boolean {
   try {
@@ -61,6 +71,7 @@ function useHotkeys() {
           btn.click();
         }
       };
+      if ((e.key === ' ' || e.key === 'Enter') && t?.tagName === 'BUTTON') return;
       if (e.key === ' ' || e.key === 'Enter') click('space');
       else if (e.key === 'b' || e.key === 'B') click('b');
       else if (e.key === 'a' || e.key === 'A') click('a');
@@ -75,6 +86,11 @@ export function App() {
   const screen = useGame((s) => s.screen);
   const panel = useGame((s) => s.panel);
   const [webgl] = useState(hasWebGL2);
+  // Checks and online rooms can observe readiness without mounting a renderer in the menu.
+  useEffect(() => {
+    if (screen !== 'game') useGame.getState().tick(performance.now());
+  }, [screen]);
+  const map = useGame(s => s.settings.flatBoard);
   const [lost, setLost] = useState(false);
   useHotkeys();
 
@@ -89,22 +105,19 @@ export function App() {
 
   return (
     <div className={`app screen-${screen}`}>
-      {webgl ? screen === 'wardrobe' ? null : <Stage /> : <div className="no-webgl-bg" />}
-      {!webgl || lost ? (
-        <div className="gl-notice" role="alert">
-          <strong>{lost ? 'The 3D view stopped.' : 'This browser could not start 3D graphics.'}</strong>
-          <p>{lost ? 'Your graphics card reset. Your game is saved: reload the page to continue.' : 'Market Power needs WebGL 2. Try an up-to-date Chrome, Edge, Firefox or Safari, or turn on hardware acceleration.'}</p>
-          {lost ? (
-            <button className="btn primary" onClick={() => location.reload()}>
-              Reload
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      {screen === 'game' && (
+        <Suspense fallback={<div className="preparing" role="status">Setting the table…</div>}>
+          {webgl && !lost && !map ? <Stage /> : <FlatBoard />}
+        </Suspense>
+      )}
       {screen === 'title' ? <Title /> : null}
       {screen === 'setup' ? <Setup /> : null}
+      <Suspense fallback={<div className="preparing" role="status">Loading…</div>}>
       {screen === 'online' ? <OnlineLobby /> : null}
-      {screen === 'wardrobe' ? <Wardrobe /> : null}
+      {screen === 'wardrobe' && (webgl && !lost ? <Wardrobe /> :
+        <div className="gl-notice" role="alert">The wardrobe needs 3D graphics.
+          <button className="btn" onClick={() => useGame.getState().goto('title')}>Back to menu</button>
+        </div>)}
       {screen === 'game' ? <Hud /> : null}
       {screen === 'game' ? <Decisions /> : null}
       {screen === 'game' ? <Coach /> : null}
@@ -114,7 +127,8 @@ export function App() {
       {panel === 'log' ? <LogPanel /> : null}
       {panel === 'manage' && screen === 'game' ? <ManagePanel /> : null}
       {panel === 'trade' && screen === 'game' ? <TradePanel /> : null}
-      <Toasts />
+      {screen === 'game' && <Toasts />}
+      </Suspense>
       <AudioDirector />
     </div>
   );

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { BoxGeometry, LatheGeometry, MeshPhysicalMaterial, TorusGeometry, Vector2 } from 'three';
+import { PlaneGeometry, LatheGeometry, MeshPhysicalMaterial, TorusGeometry, Vector2 } from 'three';
 import { PERSONALITIES } from '../engine/ai';
 import type { Player } from '../engine/types';
 import { useGame } from '../store/gameStore';
@@ -51,7 +51,7 @@ const SAUCER_PROFILE: [number, number][] = [
   [0, 0.16],
 ];
 
-const lathe = (pts: [number, number][]) => new LatheGeometry(pts.map(([r, y]) => new Vector2(r, y)), 64);
+const lathe = (pts: [number, number][]) => new LatheGeometry(pts.map(([r, y]) => new Vector2(r, y)), 28);
 
 function useCupKit() {
   return useMemo(() => {
@@ -87,7 +87,7 @@ function useCupKit() {
     });
     // A liquid is smooth: a small, sharp sun glint over dark coffee, not a broad sheen.
     const coffee = new MeshPhysicalMaterial({ map: crema, roughness: 0.1, envMapIntensity: 0.55 });
-    const handle = new TorusGeometry(0.42, 0.1, 14, 28, Math.PI * 1.25);
+    const handle = new TorusGeometry(0.42, 0.1, 8, 20, Math.PI * 1.25);
     return { porcelain, gold, coffee, cup: lathe(CUP_PROFILE), saucer: lathe(SAUCER_PROFILE), handle };
   }, []);
 }
@@ -161,20 +161,18 @@ function PlaceCard({ p, ready }: { p: Player; ready: boolean }) {
   );
   const mats = useMemo(() => {
     const linen = surfaces.linen(1.2);
-    const edge = new MeshPhysicalMaterial({ color: '#efe7d6', roughness: 0.8 });
     const front = new MeshPhysicalMaterial({ map: face, roughness: 0.72, normalMap: linen, normalScale: new Vector2(0.3, 0.3), sheen: 0.4, sheenRoughness: 0.8, sheenColor: '#ffffff' });
-    // Box faces: +x, −x, +y, −y, +z (outer face of the near panel), −z.
-    return { near: [edge, edge, edge, edge, front, edge], far: [edge, edge, edge, edge, edge, front] };
+    return front;
   }, [face]);
-  const geo = useMemo(() => new BoxGeometry(CARD_W, CARD_H, 0.035), []);
+  const geo = useMemo(() => new PlaneGeometry(CARD_W, CARD_H), []);
   const y = TABLE_TOP + (CARD_H / 2) * Math.cos(CARD_TILT);
   const dz = (CARD_H / 2) * Math.sin(CARD_TILT);
   if (!face) return null;
   return (
     <group position={[CARD_AT[0], 0, CARD_AT[1]]}>
       {/* A folded tent card: the name faces the player and, on the back panel, the table. */}
-      <mesh geometry={geo} material={mats.near} position={[0, y, dz]} rotation-x={-CARD_TILT} castShadow receiveShadow />
-      <mesh geometry={geo} material={mats.far} position={[0, y, -dz]} rotation-x={CARD_TILT} castShadow receiveShadow />
+      <mesh geometry={geo} material={mats} position={[0, y, dz]} rotation-x={-CARD_TILT} castShadow receiveShadow />
+      <mesh geometry={geo} material={mats} position={[0, y, -dz]} rotation={[CARD_TILT, Math.PI, 0]} castShadow receiveShadow />
     </group>
   );
 }

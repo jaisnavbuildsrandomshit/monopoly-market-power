@@ -66,7 +66,11 @@ export function Hall() {
       if (!mesh.isMesh) return;
       mesh.castShadow = false;
       mesh.receiveShadow = mesh.name === 'carpet';
-      mesh.frustumCulled = false;
+      mesh.frustumCulled = true;
+      if (mesh.name !== 'rotor') {
+        mesh.updateMatrix();
+        mesh.matrixAutoUpdate = false;
+      }
       const m = mesh.material as MeshStandardMaterial;
       if (seen.has(m)) return;
       seen.add(m);
@@ -129,7 +133,7 @@ export function Hall() {
     const prev = [lmUniforms.uLmWarm.value.clone(), lmUniforms.uLmNeon.value.clone()];
     applyLight(1, 1);
     const pmrem = new PMREMGenerator(gl);
-    const target = pmrem.fromScene(envScene, 0, 0.5, 1200, { size: 256, position: new Vector3(0, 24, 0) });
+    const target = pmrem.fromScene(envScene, 0, 0.5, 1200, { size: 128, position: new Vector3(0, 24, 0) });
     scene.environment = target.texture;
 
     scene.environmentIntensity = 0.55;

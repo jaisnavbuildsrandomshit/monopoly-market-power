@@ -6,7 +6,7 @@ import type { GameState } from '../engine/types';
 import { isFinale } from '../engine/wheel';
 import { useGame, type Quality } from '../store/gameStore';
 import { windUniforms } from './foliage';
-import { lightState, PENDANT_ANGLE, PENDANT_PENUMBRA, PENDANTS, TABLE_TOP } from './lighting';
+import { lightState, shadowDirty, PENDANT_ANGLE, PENDANT_PENUMBRA, PENDANTS, TABLE_TOP } from './lighting';
 import { Lounge } from './Terrace';
 
 // ---------------------------------------------------------------------------
@@ -41,9 +41,9 @@ const PENDANT_CD = 2900;
 export const QUALITY: Record<Quality, { dpr: [number, number]; shadow: number; ao: boolean; post: boolean }> = {
   insane: { dpr: [2, 2], shadow: 8192, ao: true, post: true },
   ultra: { dpr: [1.5, 2], shadow: 8192, ao: true, post: true },
-  high: { dpr: [1, 2], shadow: 4096, ao: true, post: true },
+  high: { dpr: [1, 1.5], shadow: 3072, ao: true, post: true },
   medium: { dpr: [1, 1.25], shadow: 2048, ao: false, post: true },
-  low: { dpr: [0.75, 1], shadow: 1024, ao: false, post: false },
+  low: { dpr: [0.75, 1], shadow: 0, ao: false, post: false },
 };
 
 /** A cheap repeatable flicker: mostly on, with brief dips, more of them as the market sours. */
@@ -83,7 +83,9 @@ export function World() {
     lightState.pendants = pendants;
     const size = Math.max(1024, q.shadow / 2);
     for (const s of pendants) {
-      s.castShadow = q.shadow > 0;
+      s.castShadow = q.shadow > 0 && (s === pendants[0] || q.shadow > 4096);
+      s.shadow.autoUpdate = false;
+      s.shadow.needsUpdate = true;
       if (s.shadow.mapSize.x !== size) {
         s.shadow.mapSize.set(size, size);
         s.shadow.map?.dispose();
@@ -102,6 +104,11 @@ export function World() {
     // The last round: the lamps burn redder, the neon hums brighter, and the lights surge as it is announced.
     const st = useGame.getState();
     const playing = st.playing;
+    const moving = !!playing || shadowDirty.frames > 0;
+    if (shadowDirty.frames > 0) shadowDirty.frames--;
+    for (const lamp of pendants) {
+      if (lamp.castShadow && moving) lamp.shadow.needsUpdate = true;
+    }
     const finale = !!st.game && st.game.phase !== 'gameOver' && isFinale(st.game) && !st.queue.some((e) => e.t === 'finale');
     last.current += ((finale ? 1 : 0) - last.current) * Math.min(1, dt * 1.6);
     const surge = playing?.event.t === 'finale' && !st.settings.reduceMotion ? 0.5 + 0.5 * Math.sin(t * 9) : 0;

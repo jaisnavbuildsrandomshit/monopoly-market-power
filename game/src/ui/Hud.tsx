@@ -76,7 +76,7 @@ function TopBar({ game }: { game: GameState }) {
           </span>
         ) : (
           <span className="round">
-            Round {game.round}
+            Round {Math.min(game.round, game.maxRounds ?? game.round)}
             {game.maxRounds ? ` of ${game.maxRounds}` : ''}
           </span>
         )}

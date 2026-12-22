@@ -79,7 +79,7 @@ function tileFaces(): BufferGeometry {
 /** Thin enamel slabs under each tile face so the gaps show the lacquer below. */
 function tileBodies(): BufferGeometry {
   const parts = POSES.map((p) => {
-    const g = new RoundedBoxGeometry(p.w - GAP * 1.6, 0.08, p.d - GAP * 1.6, 2, 0.03);
+    const g = new RoundedBoxGeometry(p.w - GAP * 1.6, 0.08, p.d - GAP * 1.6, 1, 0.03);
     g.rotateY(p.rotY);
     g.translate(p.x, SURFACE_Y - 0.045, p.z);
     return g;
@@ -98,7 +98,7 @@ function slabGeometry(size: number, depth: number, bevel: number): ExtrudeGeomet
   s.quadraticCurveTo(-a, a, -a, a - r).lineTo(-a, -a + r);
   s.quadraticCurveTo(-a, -a, -a + r, -a);
   s.holes.push(new Path().absarc(0, 0, WHEEL_R + bevel + 0.05, 0, Math.PI * 2, true));
-  const g = new ExtrudeGeometry(s, { depth: depth - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 48 });
+  const g = new ExtrudeGeometry(s, { depth: depth - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 16 });
   g.translate(0, 0, -depth / 2 + bevel).rotateX(-Math.PI / 2);
   const uv = g.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / size + 0.5, uv.getY(i) / size + 0.5);

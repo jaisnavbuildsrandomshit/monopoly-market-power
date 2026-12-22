@@ -37,24 +37,26 @@ const STEP_DOWN: Record<Quality, Quality> = { insane: 'ultra', ultra: 'high', hi
 
 export function Stage() {
   const quality = useGame((s) => s.settings.quality);
-  const auto = useGame((s) => s.settings.autoQuality);
+  const small = quality === 'low';
+  const scale = small || quality === 'medium' ? 1 : 2;
   const q = QUALITY[quality];
   const [atlas, setAtlas] = useState<CanvasTexture | null>(null);
 
   useEffect(() => {
     let live = true;
     // Sharper tile text where the GPU can afford a 4K atlas.
-    FONTS_READY.then(() => live && setAtlas(buildAtlas(quality === 'low' || quality === 'medium' ? 1 : 2)));
+    FONTS_READY.then(() => live && setAtlas(buildAtlas(scale)));
     return () => {
       live = false;
     };
-  }, []);
+  }, [scale]);
+  useEffect(() => () => atlas?.dispose(), [atlas]);
 
   return (
     <Canvas
       key={q.post ? 'post' : 'plain'}
       className="stage"
-      shadows={q.shadow > 0 ? 'soft' : false}
+      shadows={q.shadow > 0}
       dpr={q.dpr}
       flat={q.post}
       gl={{ antialias: !q.post, powerPreference: 'high-performance', stencil: false }}
@@ -65,12 +67,13 @@ export function Stage() {
     >
       <Director />
       <PerformanceMonitor
-        ms={400}
-        iterations={6}
-        threshold={0.8}
+        ms={500}
+        iterations={4}
+        threshold={0.75}
+        bounds={() => [26, 52]}
         onDecline={() => {
           const st = useGame.getState();
-          if (st.settings.autoQuality && STEP_DOWN[st.settings.quality] !== st.settings.quality) {
+          if (st.screen === 'game' && st.settings.autoQuality && STEP_DOWN[st.settings.quality] !== st.settings.quality) {
             st.updateSettings({ quality: STEP_DOWN[st.settings.quality] });
           }
         }}
@@ -83,8 +86,8 @@ export function Stage() {
           <Wheel />
           <CenterProps />
           <Buildings />
-          <Street />
-          <Life />
+          {!small && <Street />}
+          {!small && <Life />}
           <Tokens />
           <Dice />
           <Coins />
@@ -93,14 +96,13 @@ export function Stage() {
         <DiceHand />
         <Money />
         {atlas ? <Deeds atlas={atlas} /> : null}
-        <Seats />
+        {!small && <Seats />}
         <Characters />
         <Crowd />
         <Pranks />
         <Effects />
       </Suspense>
       <CameraRig />
-      {auto ? null : null}
     </Canvas>
   );
 }

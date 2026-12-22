@@ -82,6 +82,10 @@ export function SettingsPanel() {
           <IconClose />
         </button>
       </header>
+      <label className="toggle">
+        <input type="checkbox" checked={settings.flatBoard} onChange={e => update({ flatBoard: e.target.checked })}/>
+        <span>Use a 2D board map to save graphics power</span>
+      </label>
       <fieldset className="segmented stack" aria-label="Graphics quality">
         <legend>Graphics</legend>
         {QUALITIES.map((q) => (

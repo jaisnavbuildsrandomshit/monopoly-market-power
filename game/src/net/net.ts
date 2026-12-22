@@ -1,4 +1,5 @@
-import Peer, { type DataConnection } from 'peerjs';
+import type Peer from 'peerjs';
+import type { DataConnection } from 'peerjs';
 import { makeRoomCode, PEER_PREFIX, type NetMsg } from './protocol';
 
 // PeerJS gives each browser an address on its public matchmaking server; after the
@@ -46,7 +47,8 @@ export class HostNet {
   }
 
   /** Claim a free room code on the matchmaking server (retries if a code is taken). */
-  static open(attempts = 4): Promise<HostNet> {
+  static async open(attempts = 4): Promise<HostNet> {
+    const { default: Peer } = await import('peerjs');
     return new Promise((resolve, reject) => {
       const tryOnce = (left: number) => {
         const code = makeRoomCode();
@@ -95,7 +97,8 @@ export class GuestNet {
     conn.on('error', () => this.onClose());
   }
 
-  static join(code: string, timeoutMs = 15000): Promise<GuestNet> {
+  static async join(code: string, timeoutMs = 15000): Promise<GuestNet> {
+    const { default: Peer } = await import('peerjs');
     return new Promise((resolve, reject) => {
       const peer = new Peer(peerOptions());
       const timer = setTimeout(() => {

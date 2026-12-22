@@ -23,6 +23,7 @@ import { foliageMaterial, frondGeometry } from './foliage';
 import { Kit } from './kit';
 import { FRAME_WORLD } from './layout';
 import { FLOOR_Y, lightState, PENDANTS, TABLE_HALF, TABLE_TOP } from './lighting';
+import { Skyline } from './lounge/Skyline';
 import { Hall } from './lounge/Hall';
 
 // The high-roller lounge at night. The hall itself (walls, bar, slots, roulette, booths, chandeliers) is a
@@ -227,12 +228,13 @@ function Palms() {
 
 /** The lounge, the table and every set piece around it. */
 export function Lounge() {
+  const small = useGame(s => s.settings.quality === 'low');
   return (
     <group>
-      <Hall />
+      {small ? <Skyline /> : <Hall />}
       <CasinoTable />
       <Pendants />
-      <Palms />
+      {!small && <Palms />}
     </group>
   );
 }

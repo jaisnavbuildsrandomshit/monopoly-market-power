@@ -4,7 +4,7 @@ import { PERKS } from '../engine/perks';
 import type { PersonalityId, SeatConfig, TokenKind } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { loadGame } from '../store/persist';
-import { TOKEN_KINDS, TOKEN_LABEL } from '../three/tokenModels';
+import { TOKEN_KINDS, TOKEN_LABEL } from '../engine/tokens';
 import { CAST } from '../three/characters/cast';
 import { IconBook, IconHelp } from './icons';
 import { Portrait } from './Portrait';
@@ -29,8 +29,14 @@ export function Title() {
   const canContinue = !!saved && saved.phase !== 'gameOver';
   return (
     <main className="title-screen">
+      <div className="company" aria-hidden="true">
+        {(['gear', 'crown', 'piggy', 'bars', 'rocket', 'diamond'] as const).map(t => (
+          <div className="cast-frame" key={t}><Portrait kind={t} /><span>{t === 'diamond' ? 'Vivienne' : CAST[t].name.split(' ').slice(0,2).join(' ')}</span></div>
+        ))}
+      </div>
       <div className="title-card">
-        <h1 className="wordmark">Market Power</h1>
+        <div className="edition">The economics board game</div>
+        <h1 className="wordmark">Market <span>Power</span></h1>
         <p className="tagline">Buy firms, build an industry and set your prices. Highest net worth wins.</p>
         <div className="title-actions">
           <button
@@ -101,8 +107,8 @@ export function Title() {
             <IconBook /> Econ codex
           </button>
         </div>
-        <p className="quick-note">Quick game: you play {CAST[favourite].name} against three rivals. 12 rounds · est. 6–8 minutes.</p>
-        <p className="fineprint">An original game. Every model, texture and sound is generated in code.</p>
+        <p className="quick-note">Play as {CAST[favourite].name} against three rivals.<br />12 rounds · est. 6–8 minutes</p>
+
       </div>
     </main>
   );

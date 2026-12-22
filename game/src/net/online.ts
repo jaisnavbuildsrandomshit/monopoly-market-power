@@ -5,7 +5,7 @@ import { PLAYER_COLORS } from '../ui/Title';
 import { claimToken, dressSeat, TOKEN_ORDER } from '../cosmetics/lobby';
 import { botLook, useProfile } from '../cosmetics/profile';
 import type { Look } from '../cosmetics/types';
-import { TOKEN_KINDS } from '../three/tokenModels';
+import { TOKEN_KINDS } from '../engine/tokens';
 import { GuestNet, HostNet } from './net';
 import { remoteGaze, type Gaze } from '../three/characters/gaze';
 import { botsMayAnswerEmote, socialNet, useSocial } from '../store/social';

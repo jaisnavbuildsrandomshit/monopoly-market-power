@@ -8,15 +8,13 @@ import type { GameEvent, Player, TokenKind } from '../../engine/types';
 import { isFinale } from '../../engine/wheel';
 import { useOnline } from '../../net/online';
 import { faceoffOf } from '../../store/faceoff';
-import { isBusy, stageHooks, useGame } from '../../store/gameStore';
+import { isBusy, onGameEvent, stageHooks, useGame } from '../../store/gameStore';
 import { EMOTES } from '../../store/socialRules';
 import { clipQueue } from '../pranksShared';
 import { camSeat, diceWorld, headWorld, SEAT_ANGLE, tokenWorld } from '../CameraRig';
 import { FLOOR_Y, lightState, TABLE_TOP } from '../lighting';
 import { SURFACE_WORLD } from '../layout';
 import { LAND, wheelView } from '../Wheel';
-import { useProfile } from '../../cosmetics/profile';
-import { quickGameSeats } from '../../cosmetics/seats';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
@@ -235,20 +233,11 @@ export function Characters() {
     };
   }, [runtime]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The opening deal waits for them, and the usual cast of a quick game loads while you are still on the title screen.
+  // Wait for the seated cast before dealing.
   useEffect(() => {
     stageHooks.seated = () => screen === 'game' && runtime.every((r) => !r.actor || r.born > 0.5);
     return () => void (stageHooks.seated = () => true);
   }, [runtime, screen]);
-  const favourite = useProfile((s) => s.favourite);
-  useEffect(() => {
-    if (screen !== 'title') return;
-    const t = window.setTimeout(() => {
-      for (const s of quickGameSeats({ name: '', token: favourite, look: DEFAULT_LOOK }, [], 0)) loadModel(s.token, detail).catch(() => {});
-    }, 2500);
-    return () => window.clearTimeout(t);
-  }, [screen, favourite, detail]);
-
   // The winner's spotlight.
   const spot = useMemo(() => {
     const s = new SpotLight('#fff1d0', 0, 0, 0.28, 0.5, 2);
@@ -274,6 +263,16 @@ export function Characters() {
     if (others.length) speak(others[Math.floor(Math.random() * others.length)], 'jealous', chance);
   };
 
+  const actors = useMemo(() => runtime.map(r => r.actor), [runtime]);
+  const ranks = useMemo(() => game?.players.filter(p => !p.bankrupt).sort((a,b) => b.cash - a.cash) ?? [], [game]);
+  // Routine invoices start and finish in the same tick, between rendered frames.
+  useEffect(() => onGameEvent((e, when) => {
+    if (when !== 'start' || e.t !== 'pay' || e.amount >= 200 ||
+        typeof e.to !== 'number' || typeof e.from !== 'number') return;
+    actors[e.from % 4]?.react('pay');
+    actors[e.to % 4]?.react('collect');
+    speak(e.to, 'collect', 0.4);
+  }), [actors]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastEvent = useRef(-1);
   const lastFaceoff = useRef('');
   const lastReaction = useRef(0);
@@ -298,7 +297,7 @@ export function Characters() {
     const g = st.game;
     const inGame = st.screen === 'game' && !!g;
     const viewerSeat = inGame && st.settings.view !== 'top' ? camSeat.seat : -1;
-    const actors = runtime.map((r) => r.actor);
+
     const actorOf = (i: number | null | undefined) => (typeof i === 'number' ? runtime[i % 4]?.actor ?? null : null);
     const headOf = (i: number, out: Vector3) => {
       const a = actorOf(i);
@@ -508,7 +507,7 @@ export function Characters() {
 
     // --- Who looks where at rest: the player whose turn it is, the dice, the viewer now and then.
     const current = g ? g.current % 4 : -1;
-    const ranks = g ? [...g.players].filter((p) => !p.bankrupt).sort((a, b) => b.cash - a.cash) : [];
+
     runtime.forEach((r, seat) => {
       const a = r.actor;
       if (!a) return;

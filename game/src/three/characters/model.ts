@@ -468,7 +468,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK) {
     m.bind(skeleton, new Matrix4());
     m.boundingSphere = sphere;
     // Glittering little things don't need shadows of their own.
-    m.castShadow = !['eye', 'gem', 'teeth', 'fuzz'].includes(p.mat);
+    m.castShadow = model.detail === 'full' && p.region !== 'head' && ['main','skin','glove'].includes(p.mat);
     m.receiveShadow = true;
     if (Object.keys(p.morphs).length) {
       m.morphTargetDictionary = p.morphs;

@@ -298,7 +298,7 @@ export function Wheel() {
     const ring = new Mesh(new TorusGeometry(7.06, 0.035, 8, 128).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: GOLD_LIGHT, toneMapped: false }));
     ring.position.y = -0.07;
     const glow = new Mesh(pocketGlow(), new MeshBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }));
-    const ball = new Mesh(new SphereGeometry(BALL, 32, 24), new MeshPhysicalMaterial({ color: '#fff8e8', roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.06, emissive: '#fff1d0', emissiveIntensity: 0.12 }));
+    const ball = new Mesh(new SphereGeometry(BALL, 18, 12), new MeshPhysicalMaterial({ color: '#fff8e8', roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.14, emissive: '#fff1d0', emissiveIntensity: 0.12 }));
     ball.castShadow = true;
     // The glass: only its reflections, and the shadows that fall on it.
     const disc = new CircleGeometry(WHEEL_R - 0.03, 96).rotateX(-Math.PI / 2);

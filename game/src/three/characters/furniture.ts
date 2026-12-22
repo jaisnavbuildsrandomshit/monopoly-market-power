@@ -18,10 +18,10 @@ import { Builder, type Rig } from './rig';
 // Things around the players: their chairs, what they keep on the table and what they pull out for a gag.
 
 const ball = (seg = 28) => new SphereGeometry(1, seg, Math.round(seg * 0.7));
-const capsule = (r: number, len: number, seg = 14) => new CapsuleGeometry(r, len, 6, seg);
+const capsule = (r: number, len: number, seg = 14) => new CapsuleGeometry(r, len, 4, seg);
 const cyl = (rt: number, rb: number, h: number, seg = 20, open = false) => new CylinderGeometry(rt, rb, h, seg, 1, open);
 const torus = (R: number, r: number, arc = Math.PI * 2, seg = 32) => new TorusGeometry(R, r, 10, seg, arc);
-const rbox = (w: number, h: number, d: number, r = 0.4) => new RoundedBoxGeometry(w, h, d, 3, r);
+const rbox = (w: number, h: number, d: number, r = 0.4) => new RoundedBoxGeometry(w, h, d, 2, r);
 
 /**
  * Hand and face props for one character, hidden until a gag shows them. In a hand's own space the fingers
@@ -79,12 +79,12 @@ export function addProps(rig: Rig, id: CharId) {
 export function buildChair(accent: string): Object3D {
   const b = new Builder();
   const root = b.bone('root', null);
-  const leather = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3, sheen: 0.4, sheenColor: new Color('#a05040') });
+  const leather = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.47, clearcoat: 0.32, clearcoatRoughness: 0.3, sheen: 0.4, sheenColor: new Color('#a05040') });
   const brass = new MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.3 });
   const wood = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.35, clearcoat: 0.8 });
   // Seat cushion, tufted backrest, rolled arms, four legs and brass studs.
-  b.add(root, rbox(26, 6, 24, 2.5), leather, { p: [0, 20, 0], c: '#5a1018' });
-  b.add(root, rbox(26, 30, 5, 2.4), leather, { p: [0, 38, 11.5], r: [-0.12, 0, 0], c: '#5a1018' });
+  b.add(root, rbox(26, 6, 24, 2.5), leather, { p: [0, 20, 0], c: '#551a26' });
+  b.add(root, rbox(26, 30, 5, 2.4), leather, { p: [0, 38, 11.5], r: [-0.12, 0, 0], c: '#551a26' });
   for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) b.add(root, ball(8), brass, { s: 0.55, p: [-8.4 + c * 5.6, 30 + r * 8, 8.6 + r * 1], c: '#d4ab55' });
   for (const side of [-1, 1]) {
     b.add(root, capsule(2.6, 20, 12), leather, { r: [Math.PI / 2, 0, 0], p: [side * 13.5, 27, 0.5], c: '#4a0d14' });
