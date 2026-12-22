@@ -31,7 +31,7 @@ function checkInvariants(s: GameState) {
 
 export const TOKENS: TokenKind[] = ['rocket', 'diamond', 'bars', 'gear', 'piggy', 'crown'];
 
-export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25, simple = false, perks = false, tokens?: TokenKind[], dynamic = false): { state: GameState; steps: number } {
+export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25, simple = false, perks = false, tokens?: TokenKind[], dynamic = false, deal = false): { state: GameState; steps: number } {
   let s = createGame({
     seats: bots.map((b, i) => ({ ...seat(`Bot${i}`, b), token: tokens?.[i] ?? TOKENS[(seed + i) % TOKENS.length] })),
     seed,
@@ -39,6 +39,7 @@ export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25,
     simple,
     perks,
     dynamic,
+    deal,
   });
   let steps = 0;
   while (s.phase !== 'gameOver') {

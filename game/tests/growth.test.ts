@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { act, edit, newGame, own, seat } from './helpers';
-import { applyAction, charge, createGame, expansionFor, rentFor, type Ctx } from '../src/engine/engine';
+import { applyAction, charge, contractProgress, createGame, expansionFor, rentFor, type Ctx } from '../src/engine/engine';
 import { tradeThreshold } from '../src/engine/ai';
 import { GROUPS, GROUP_IDS } from '../src/engine/board';
 import { seatMayAct } from '../src/net/protocol';
@@ -62,10 +62,14 @@ it('settles the third round contract before scoring and excludes inactive firms'
   s.phase = 'postRoll';
   s.current = 2;
   s.maxRounds = s.round = 3;
+  expect(contractProgress(s,0)).toBe(3);
+  expect(contractProgress({...s,round:2},0)).toBeNull();
+  expect(contractProgress({...s,dynamic:false},0)).toBeNull();
   const won = act(s,{type:'END_TURN'});
   expect(won.state.phase).toBe('gameOver');
   expect(won.state.players[0].cash).toBe(s.players[0].cash+60);
   s.props[spaces[0]].mortgaged = true;
+  expect(contractProgress(s,0)).toBe(2);
   expect(act(s,{type:'END_TURN'}).state.players[0].cash).toBe(s.players[0].cash);
 });
 

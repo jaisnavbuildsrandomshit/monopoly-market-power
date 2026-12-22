@@ -3,7 +3,7 @@ import { PERSONALITIES } from '../engine/ai';
 import { BAIL, GROUPS, GROUP_IDS, NETWORK_RENT, SPACES, UTILITY_MULT, WAGE } from '../engine/board';
 import { CONCEPTS } from '../engine/concepts';
 import { elasticityAt } from '../engine/econ';
-import { expansionFor, effectivePi, hhi, netWorth, plantCostFor, rentFor, structureOf } from '../engine/engine';
+import { contractProgress, expansionFor, effectivePi, hhi, netWorth, plantCostFor, rentFor, structureOf } from '../engine/engine';
 import { FINALE_MULT, isFinale, priceOf, wheelWageMult } from '../engine/wheel';
 import { PERKS } from '../engine/perks';
 import type { GameState, Player } from '../engine/types';
@@ -11,7 +11,7 @@ import { controlsSeat, useOnline } from '../net/online';
 import { REACTIONS } from '../net/protocol';
 import { SocialButton, SocialOverlay, SocialWheel } from './SocialWheel';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
-import { moodOf } from '../three/World';
+import { moodOf } from '../engine/mood';
 import { BountyBadge, Changed, TableEventBanner, WheelChip } from './TableEvents';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
@@ -294,12 +294,17 @@ function ActionBar({ game }: { game: GameState }) {
   if (game.phase === 'preRoll' || game.phase === 'postRoll') {
     const roll = game.phase === 'preRoll';
     const expansion = expansionFor(game);
+    const industries = contractProgress(game, me.id);
     return (
       <div className="actionbar">
         <div className="bar-note" style={{ ['--pc' as string]: me.color }}>
           <Portrait kind={me.token} />
           <span>
-            <strong>{me.name}</strong>, {roll ? (game.extraRoll ? 'doubles: roll again' : 'your turn') : 'manage your firms or end your turn'}
+            {industries !== null ? (
+              <strong title="Hold active firms in three industries at round end">
+                $60 contract · {industries >= 3 ? 'Ready' : industries + '/3 industries'}
+              </strong>
+            ) : <><strong>{me.name}</strong>, {roll ? (game.extraRoll ? 'doubles: roll again' : 'your turn') : 'manage your firms or end your turn'}</>}
           </span>
         </div>
         <div className="bar-buttons">

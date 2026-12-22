@@ -5,7 +5,7 @@ import type { CharId } from './cast';
 export type Moment =
   | 'buy' | 'pay' | 'collect' | 'card' | 'court' | 'monopoly' | 'payday' | 'bankrupt' | 'win' | 'dice' | 'jealous'
   | 'lucky' | 'unlucky' | 'hunted' | 'finale'
-  | 'offer' | 'owed';
+  | 'offer' | 'owed' | 'snub';
 
 export const LINES: Record<CharId, Record<Moment, string[]>> = {
   jet: {
@@ -24,6 +24,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     unlucky: ['The wheel is rigged!', 'Who coded this?!'],
     hunted: ['Haters gonna hate.', 'I’m trending!'],
     finale: ['Final candle! LFG!', 'It’s now or never!'],
+    snub: ['Second pitch. No free samples.'],
     offer: ['Win-win, trust me.', 'Limited-time drop!'],
     owed: ['Tick tock, bro.', 'I take crypto.'],
   },
@@ -43,6 +44,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     unlucky: ['How tiresome.', 'Spin it again.'],
     hunted: ['Get in line, darlings.', 'A price on me? Only that much?'],
     finale: ['Now it gets interesting.', 'Last dance, darlings.'],
+    snub: ['I remember your last answer.'],
     offer: ['A little deal, darling?', 'You know you want it.'],
     owed: ['I do hate waiting.', 'Every last dollar, darling.'],
   },
@@ -62,6 +64,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     unlucky: ['Who greased this thing?!', 'Bah! Bum wheel.'],
     hunted: ['Come get some!', 'Try me, pal.'],
     finale: ['No more Mister Nice Guy!', 'All the marbles!'],
+    snub: ['You passed. Price went up.'],
     offer: ['Got a deal for ya.', 'Shake on it, pal?'],
     owed: ['Where’s my money, pal?', 'I ain’t a charity.'],
   },
@@ -81,6 +84,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     unlucky: ['An outlier. Clearly.', 'Within the margin of error…'],
     hunted: ['I am the control group!', 'Interesting incentive…'],
     finale: ['Terminal conditions reached!', 'The final experiment!'],
+    snub: ['I revised the rejection fee.'],
     offer: ['Mutual gains! I did the maths.', 'Both of us end up better off!'],
     owed: ['Your balance is negative.', 'The sum is quite clear.'],
   },
@@ -100,6 +104,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     unlucky: ['How ghastly.', 'I shall write to the management.'],
     hunted: ['Do keep up, dears.', 'Flattering, really.'],
     finale: ['Gloves off, dears.', 'I’ve saved the best for last.'],
+    snub: ['I kept your last refusal, dear.'],
     offer: ['A fair swap, dear.', 'I kept the receipt.'],
     owed: ['I can wait. Briefly.', 'Turn out your pockets, dear.'],
   },
@@ -119,6 +124,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     unlucky: ['Vulgar contraption.', 'I demand a better wheel.'],
     hunted: ['Admirers, all of them.', 'A bounty? How flattering.'],
     finale: ['The grand finale, starring me.', 'Do try to lose gracefully.'],
+    snub: ['I rarely ask twice.'],
     offer: ['I am feeling generous.', 'A trifle for a trifle.'],
     owed: ['One does not owe a Swank.', 'Sell something. Quickly.'],
   },

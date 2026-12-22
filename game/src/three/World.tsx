@@ -2,30 +2,12 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Color, SpotLight } from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import type { GameState } from '../engine/types';
+import { moodOf } from '../engine/mood';
 import { isFinale } from '../engine/wheel';
 import { useGame, type Quality } from '../store/gameStore';
 import { windUniforms } from './foliage';
 import { lightState, shadowDirty, PENDANT_ANGLE, PENDANT_PENUMBRA, PENDANTS, TABLE_TOP } from './lighting';
 import { Lounge } from './Terrace';
-
-// ---------------------------------------------------------------------------
-// Market mood: 1 = bull (warm, lively lamps and steady neon), 0 = bear (dim, cold light, flickering signs).
-// Driven by live card effects.
-// ---------------------------------------------------------------------------
-
-const BEARISH = new Set(['recession', 'coffee-blight', 'chip-shortage', 'oil-spike', 'new-substitute', 'price-war', 'rent-control', 'public-health']);
-const BULLISH = new Set(['boom', 'viral-food', 'blockbuster', 'network-boom', 'tech-breakthrough', 'flu-season']);
-
-export function moodOf(g: GameState | null): number {
-  if (!g) return 0.85;
-  let m = 0.85;
-  for (const e of g.effects) {
-    if (BEARISH.has(e.card)) m -= 0.3;
-    if (BULLISH.has(e.card)) m += 0.12;
-  }
-  return Math.max(0, Math.min(1, m));
-}
 
 const WARM = new Color('#ffc98a');
 const COLD = new Color('#c4d2ff');

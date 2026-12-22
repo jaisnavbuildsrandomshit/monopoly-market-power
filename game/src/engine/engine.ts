@@ -829,12 +829,16 @@ function antitrustAction(ctx: Ctx, me: Player) {
   log(s, me.id, `Regulators fined ${me.name} $${paid} and imposed a consent decree: prices at P = MC for 3 turns.`);
 }
 
+export function contractProgress(s: GameState, id: number) {
+  if (!s.dynamic || !s.concepts.includes('endowment') || s.round % 3 !== 0) return null;
+  return GROUP_IDS.filter(g => GROUPS[g].members.some(i => s.props[i].owner === id && !s.props[i].mortgaged)).length;
+}
+
 function endRound(ctx: Ctx) {
   const { s } = ctx;
   if (s.dynamic && s.concepts.includes('endowment') && s.round % 3 === 0) {
     for (const p of activePlayers(s)) {
-      const industries = GROUP_IDS.filter(g => GROUPS[g].members.some(i => s.props[i].owner === p.id && !s.props[i].mortgaged));
-      if (industries.length < 3) continue;
+      if ((contractProgress(s, p.id) ?? 0) < 3) continue;
       transfer(ctx, 'bank', p.id, 60, 'Public contract');
       log(s, p.id, `${p.name} earns $60 for supplying three industries.`);
     }
