@@ -18,6 +18,7 @@ import tableUrl from '../assets/casino/table.glb?url';
 import { useFontsReady } from './CenterProps';
 import { foliageMaterial, frondGeometry } from './foliage';
 import { Kit } from './kit';
+import { FRAME_WORLD } from './layout';
 import { FLOOR_Y, lightState, PENDANTS, TABLE_HALF, TABLE_TOP } from './lighting';
 import { Hall } from './lounge/Hall';
 
@@ -49,7 +50,7 @@ function rng(seed: number) {
   };
 }
 
-/** The card table's felt: deep green with fibres, gold lines round the board and a chip ring at each seat. */
+/** The card table's felt: deep green with fibres, gold lines round the board and a suit in each corner. */
 function felt(): CanvasTexture {
   const S = 2048;
   const k = S / FELT;
@@ -69,26 +70,29 @@ function felt(): CanvasTexture {
     g.strokeStyle = '#c9a24e';
     g.lineWidth = 6;
     const ring = (half: number) => g.strokeRect(S / 2 - half * k, S / 2 - half * k, half * 2 * k, half * 2 * k);
-    ring(14.4);
+    ring(FRAME_WORLD + 0.55);
     g.lineWidth = 2.5;
-    ring(15.2);
+    ring(FRAME_WORLD + 1);
     ring(24.2);
+    // A suit in a gold ring at each corner, between the players.
+    const at = (FRAME_WORLD + 1 + 24.2) / 2;
     g.fillStyle = '#c9a24e';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `700 ${Math.round(1.25 * k)}px "Bricolage Grotesque", system-ui, sans-serif`;
-    for (let s = 0; s < 4; s++) {
+    ['\u2660', '\u2665', '\u2666', '\u2663'].forEach((suit, s) => {
       g.save();
       g.translate(S / 2, S / 2);
       g.rotate((s * Math.PI) / 2);
-      // A chip ring in front of each seat and the house rule printed in gold.
+      g.translate(at * k, at * k);
+      g.rotate(-Math.PI / 4);
       g.beginPath();
-      g.arc(-9 * k, 19.6 * k, 2.4 * k, 0, Math.PI * 2);
-      g.lineWidth = 3;
+      g.arc(0, 0, 1.25 * k, 0, Math.PI * 2);
+      g.lineWidth = 4;
       g.stroke();
-      g.fillText('HIGH  ROLLERS  ONLY', 0, 21.9 * k);
+      g.font = `${Math.round(1.7 * k)}px "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols", system-ui, sans-serif`;
+      g.fillText(`${suit}\ufe0e`, 0, 0.06 * k);
       g.restore();
-    }
+    });
   });
 }
 

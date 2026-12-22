@@ -1,12 +1,9 @@
 import { useMemo } from 'react';
-import { CanvasTexture, SRGBColorSpace } from 'three';
-import { INNER } from './layout';
+import { CanvasTexture, Path, Shape, ShapeGeometry, SRGBColorSpace } from 'three';
+import { INNER, WHEEL_R } from './layout';
 
-// The middle of the board: a quiet floor of dark felt inside a thin gold frame. The roulette wheel
-// stands in the middle of it, so nothing here rises and the centre is left plain.
-
-/** The circle kept for the wheel, in board units. */
-const WHEEL = 7.2;
+// The middle of the board: a quiet floor of dark felt inside a thin gold frame, round the opening that
+// holds the Market Wheel (see Wheel).
 
 function floorTexture(): CanvasTexture {
   const S = 2048;
@@ -58,14 +55,10 @@ function floorTexture(): CanvasTexture {
       g.stroke();
     }
   }
-  // Under the wheel: black lacquer ringed in gold.
-  g.fillStyle = '#0d0a0e';
-  g.beginPath();
-  g.arc(mid, mid, WHEEL * k, 0, Math.PI * 2);
-  g.fill();
+  // Gold round the opening.
   for (const [r, width] of [
-    [WHEEL, 10],
-    [WHEEL + 0.18, 3],
+    [WHEEL_R + 0.12, 14],
+    [WHEEL_R + 0.34, 4],
   ]) {
     g.lineWidth = width;
     g.beginPath();
@@ -78,12 +71,23 @@ function floorTexture(): CanvasTexture {
   return t;
 }
 
+function floorShape(): ShapeGeometry {
+  const a = INNER - 0.15;
+  const s = new Shape();
+  s.moveTo(-a, -a).lineTo(a, -a).lineTo(a, a).lineTo(-a, a).closePath();
+  s.holes.push(new Path().absarc(0, 0, WHEEL_R, 0, Math.PI * 2, true));
+  const g = new ShapeGeometry(s, 64);
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / (INNER * 2) + 0.5, uv.getY(i) / (INNER * 2) + 0.5);
+  return g;
+}
+
 export function Park() {
   // Lamps and topiary are part of the street layer.
   const tex = useMemo(floorTexture, []);
+  const geo = useMemo(floorShape, []);
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[0, 0.035, 0]} receiveShadow>
-      <planeGeometry args={[INNER * 2 - 0.3, INNER * 2 - 0.3]} />
+    <mesh geometry={geo} rotation-x={-Math.PI / 2} position={[0, 0.035, 0]} receiveShadow>
       <meshStandardMaterial map={tex} roughness={0.6} envMapIntensity={1.2} />
     </mesh>
   );

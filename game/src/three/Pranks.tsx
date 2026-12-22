@@ -238,6 +238,8 @@ function buildRose(): Group {
 
 const GRAVITY = 90;
 const TABLE_R = 28.5;
+/** How far from the table's middle a rose is laid down: on the felt in front of the player. */
+const ROSE_AT = 22.6;
 /** Ground under a point: the felt when it is over the table, otherwise the carpet. */
 const groundAt = (x: number, z: number) => (Math.hypot(x, z) < TABLE_R ? TABLE_TOP : FLOOR_Y);
 
@@ -418,7 +420,7 @@ class Throw {
       this.root.add(o);
       const f = faceDir(p.to);
       const sv = new Vector3(f.z, 0, -f.x);
-      this.lap.copy(headWorld[p.to % 4]).addScaledVector(f, -(41 - 24 + 3.4)).addScaledVector(sv, -3.5);
+      this.lap.copy(f).multiplyScalar(-ROSE_AT).addScaledVector(sv, -4.6);
       this.lap.y = TABLE_TOP + 0.62;
       this.bits = [{ ...this.bit(o, new Vector3()), life: 5.2, size: 0.95, settled: false }];
       this.bits[0].vel.set(0, 0, 0);

@@ -68,7 +68,30 @@ function flatten(q: Quaternion): Quaternion {
 }
 const UP = new Vector3(0, 1, 0);
 
+/** The dice must lie this far apart (centre to centre), so neither number hides behind the other die. */
+const APART = DIE * 1.45;
+
+/**
+ * A throw whose dice end side by side. Now and then one lands on the other or leans against it: that throw
+ * is taken again with a slightly different spin (the same one on every device).
+ */
 export function simulateThrow(seed: number, gesture?: Gesture): Throw {
+  let best: Throw | null = null;
+  let bestGap = -1;
+  for (let i = 0; i < 8; i++) {
+    const t = throwOnce(seed + i * 7717, gesture);
+    const [a, b] = t.pos[t.pos.length - 1];
+    const gap = Math.hypot(a[0] - b[0], a[2] - b[2]);
+    if (gap > bestGap) {
+      bestGap = gap;
+      best = t;
+    }
+    if (gap >= APART) break;
+  }
+  return best!;
+}
+
+function throwOnce(seed: number, gesture?: Gesture): Throw {
   let s = seed >>> 0 || 1;
   const rnd = () => {
     const [v, n] = nextRandom(s);

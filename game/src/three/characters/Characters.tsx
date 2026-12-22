@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
 import { sfx } from '../../audio/sfx';
 import type { GameEvent, Player, TokenKind } from '../../engine/types';
 import { useOnline } from '../../net/online';
@@ -18,6 +18,7 @@ import { attachBody, buildControl, type Detail, loadModel } from './model';
 import { CartoonFx, spawn } from './fx';
 import { Actor, setFade, setFirstPerson } from './motion';
 import { remoteGaze } from './gaze';
+import { portraitLens } from './lens';
 import { lineFor, type Moment } from './lines';
 
 // The people at the table. Each seat has a casino chair, and each player a character keyed to their
@@ -29,7 +30,15 @@ export const SEAT_Z = 41;
 /** Strength of the portrait light on the cast, and of the neon edge behind each seat. */
 const KEY_LIGHT = 0.8;
 const RIM_LIGHT = 1.5;
+/** Where someone's signature prop stands on the felt, in the seat frame. */
+const PROP_AT: [number, number] = [-13.4, 22.4];
+/** The middle of a player's hands on the table: what stays put when the lens squeezes them. */
+const HANDS_AT = 26;
 const WHITE = new Color('#ffffff');
+const UP = new Vector3(0, 1, 0);
+/** Each seat's turn, and back. */
+const SEAT_TURN = SEAT_ANGLE.map((a) => new Matrix4().makeRotationY(a));
+const SEAT_BACK = SEAT_ANGLE.map((a) => new Matrix4().makeRotationY(-a));
 /** The sign on the wall behind each seat lends its colour (seats go round from +z, −x, −z, +x). */
 const RIM = ['#b06bff', '#ff3d9a', '#ffb347', '#3fe0ff'].map((c) => new Color(c));
 
@@ -117,6 +126,11 @@ interface SeatRuntime {
   /** What they picked in the wardrobe. */
   worn: Dressed | null;
   group: Group;
+  /** Between the seat and the body: the squeeze that undoes the wide lens (lens.ts), and the head before it. */
+  lens: Group;
+  lensWorld: Matrix4;
+  head: Vector3;
+  pivot: Vector3;
   body: Group;
   hatch: { root: Object3D; flaps: Object3D[] };
   cage: Object3D;
@@ -153,7 +167,10 @@ export function Characters() {
       group.rotation.y = SEAT_ANGLE[seat];
       const body = new Group();
       body.position.set(0, FLOOR_Y, SEAT_Z);
-      group.add(body);
+      const lens = new Group();
+      lens.matrixAutoUpdate = false;
+      lens.add(body);
+      group.add(lens);
       body.add(buildChair(info?.color ?? '#6b5a4a'));
       const hatch = makeHatch();
       hatch.root.position.set(0, FLOOR_Y + 0.05, SEAT_Z);
@@ -171,10 +188,11 @@ export function Characters() {
         actor = new Actor(rig, CAST[info.token], seat);
         worn = dress(rig, info.token, info.look, info.color);
         const prop = buildPlaceProp(info.token);
-        prop.position.set(-8.5, TABLE_TOP, 18.5);
+        prop.position.set(PROP_AT[0], TABLE_TOP, PROP_AT[1]);
         group.add(prop);
       }
-      list.push({ actor, worn, group, body, hatch, cage, cageY: 200, drop: { t: 0, phase: info?.player?.bankrupt ? 'done' : 'none' }, fade: 1, born: -1 });
+      const turned = (x: number, y: number, z: number) => new Vector3(x, y, z).applyAxisAngle(UP, SEAT_ANGLE[seat]);
+      list.push({ actor, worn, group, lens, lensWorld: new Matrix4(), head: turned(0, 22, 39), pivot: turned(0, 0, HANDS_AT), body, hatch, cage, cageY: 200, drop: { t: 0, phase: info?.player?.bankrupt ? 'done' : 'none' }, fade: 1, born: -1 });
     }
     return list;
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -455,11 +473,20 @@ export function Characters() {
       r.cage.position.y = FLOOR_Y + 18 + r.cageY + (a.caged ? Math.sin(t * 9) * Math.max(0, r.cageY) * 0.02 : 0);
       r.cage.visible = r.cageY < 190;
 
-      // First person and the dithered fade near the camera.
+      // First person, and the pose (worked out as if there were no lens).
       const mine = seat === viewerSeat;
       setFirstPerson(a.rig, mine);
-      a.rig.bones.head.getWorldPosition(tmp.head);
+      a.rig.lens = mine ? null : portraitLens(r.lensWorld, camera, r.head, r.pivot);
+      r.lens.matrix.identity();
+      r.lens.matrixWorldNeedsUpdate = true;
+      a.update(dt, t, null);
+      a.rig.bones.head.getWorldPosition(r.head);
+      if (a.rig.lens) r.lens.matrix.multiplyMatrices(SEAT_BACK[seat], r.lensWorld).multiply(SEAT_TURN[seat]);
+      r.lens.updateMatrixWorld(true);
+      tmp.head.setFromMatrixPosition(a.rig.bones.head.matrixWorld);
       headWorld[seat].copy(tmp.head).add(tmp.b.set(0, 6, 0));
+
+      // The dithered fade near the camera.
       const dist = tmp.head.distanceTo(camera.position);
       const goal = mine ? 1 : Math.min(1, Math.max(0, (dist - 9) / 10));
       r.fade += (goal - r.fade) * (1 - Math.exp(-dt * 10));
@@ -477,7 +504,6 @@ export function Characters() {
         lit.uRim.value.set(n.r, n.g, n.b, RIM_LIGHT * lightState.neonPower);
       }
 
-      a.update(dt, t, null);
       r.worn?.show(!mine && shown > 0.5);
       r.worn?.update(dt, t);
     });

@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { TABLE_TOP } from './lighting';
 
 // Board geometry. Origin at the centre, board surface at y = 0.
 // 36 spaces, start corner at bottom-right (+x, +z), play runs clockwise as seen from above
@@ -12,6 +13,29 @@ export const HALF = BOARD / 2;
 export const RING = HALF - CORNER / 2; // 11.3: centre line of the tile ring
 export const INNER = HALF - CORNER; // 9.6: inner edge of the tile ring
 export const SURFACE_Y = 0.07;
+/** The round opening in the middle that holds the Market Wheel. */
+export const WHEEL_R = 7.2;
+
+/**
+ * Everything that stands on the board is laid out in board units (below) and drawn this much larger, inside
+ * one scaled group (see Stage) that rests on the table top. The camera, the players and the light live in
+ * world units: toWorld and toBoard go between the two (in place).
+ */
+export const BOARD_SCALE = 1.42;
+export const BOARD_LIFT = TABLE_TOP * (1 - BOARD_SCALE);
+export const toWorld = (v: Vector3): Vector3 => {
+  v.multiplyScalar(BOARD_SCALE);
+  v.y += BOARD_LIFT;
+  return v;
+};
+export const toBoard = (v: Vector3): Vector3 => {
+  v.y -= BOARD_LIFT;
+  return v.divideScalar(BOARD_SCALE);
+};
+/** The board's playing surface in the world. */
+export const SURFACE_WORLD = SURFACE_Y * BOARD_SCALE + BOARD_LIFT;
+/** Half the board's outer frame in the world. */
+export const FRAME_WORLD = 14.1 * BOARD_SCALE;
 
 export interface SpacePose {
   /** Tile centre on the board surface. */

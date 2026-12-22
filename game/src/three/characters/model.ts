@@ -568,6 +568,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK) {
     const f = pose.face;
     const parted = f.open > 0.03 || f.grin > 0.05 || f.wide > 0.4;
     for (const m of teeth) m.visible = parted && !rig.firstPerson;
+    if (rig.lens) for (const x of list) x.matrixWorld.premultiply(rig.lens);
   };
 
   rig.model = {

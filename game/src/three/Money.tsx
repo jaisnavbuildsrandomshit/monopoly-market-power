@@ -6,13 +6,13 @@ import { FONTS_READY } from '../fonts';
 import { eventDuration } from '../store/director';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { TABLE_TOP } from './Terrace';
-import { FUND_SPOT, BANK_SPOT } from './layout';
+import { FUND_SPOT, BANK_SPOT, toWorld } from './layout';
 
 // Paper money of the game's own design: each player keeps a strapped stack on the table,
 // and bills flutter from stack to stack whenever money changes hands.
 
-const BILL_W = 1.9;
-const BILL_D = 0.86;
+const BILL_W = 4.2;
+const BILL_D = 1.9;
 
 export function banknoteCanvas(value = 100): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -73,7 +73,7 @@ async function getNoteTexture() {
 
 /** Where each seat keeps its money: front, left, back, right of the board. */
 export function stackSpot(seat: number): Vector3 {
-  const spots = [new Vector3(-6, 0, 16.4), new Vector3(-16.4, 0, -6), new Vector3(6, 0, -16.4), new Vector3(16.4, 0, 6)];
+  const spots = [new Vector3(-6.6, 0, 22.4), new Vector3(-22.4, 0, -6.6), new Vector3(6.6, 0, -22.4), new Vector3(22.4, 0, 6.6)];
   return spots[seat % 4].clone().setY(TABLE_TOP);
 }
 const stackRot = (seat: number) => [0, -Math.PI / 2, Math.PI, Math.PI / 2][seat % 4];
@@ -106,20 +106,23 @@ export function Money() {
   );
 }
 
-const SHEET = 0.009;
-const MAX_SHEETS = 240;
-/** One banknote per $25: a $1,500 stack is sixty notes, about half a unit tall. */
+const SHEET = 0.024;
+const MAX_SHEETS = 200;
+/** One banknote per $25: a $1,500 stack is sixty notes, about a unit and a half tall. */
 const sheetsFor = (cash: number) => cash / 25;
+/** A paper strap in the player's colour round every bundle of this many notes. */
+const BUNDLE = 20;
 
 function Stack({ seat, cash, color, top, side }: { seat: number; cash: number; color: string; top: MeshStandardMaterial; side: MeshStandardMaterial }) {
   const group = useRef<Object3D>(null);
   const sheets = useRef<InstancedMesh>(null);
   const cap = useRef<Object3D>(null);
-  const strap = useRef<Object3D>(null);
+  const straps = useRef<InstancedMesh>(null);
   const shown = useRef(sheetsFor(cash));
   const pos = stackSpot(seat);
   const strapMat = useMemo(() => new MeshStandardMaterial({ color, roughness: 0.6 }), [color]);
   const sheetGeo = useMemo(() => new BoxGeometry(BILL_W, SHEET * 0.92, BILL_D), []);
+  const strapGeo = useMemo(() => new BoxGeometry(0.62, SHEET * BUNDLE * 0.62, BILL_D + 0.07), []);
   // Each note sits a little askew, and paper is never quite one colour.
   useLayoutEffect(() => {
     const m = sheets.current;
@@ -132,14 +135,25 @@ function Stack({ seat, cash, color, top, side }: { seat: number; cash: number; c
       return seed / 2147483647;
     };
     for (let i = 0; i < MAX_SHEETS; i++) {
-      o.position.set((rnd() - 0.5) * 0.05, i * SHEET + SHEET / 2, (rnd() - 0.5) * 0.04);
-      o.rotation.set(0, (rnd() - 0.5) * 0.07, 0);
+      // Each bundle was put down by hand, a little off the last one.
+      const b = Math.floor(i / BUNDLE);
+      o.position.set(Math.sin(b * 2.3 + seat) * 0.13 + (rnd() - 0.5) * 0.09, i * SHEET + SHEET / 2, Math.cos(b * 1.7 + seat) * 0.08 + (rnd() - 0.5) * 0.07);
+      o.rotation.set(0, Math.sin(b * 1.9 + seat * 2) * 0.09 + (rnd() - 0.5) * 0.04, 0);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
       m.setColorAt(i, c.set('#e3dcc2').offsetHSL(0, 0, (rnd() - 0.5) * 0.06));
     }
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    const s = straps.current;
+    if (!s) return;
+    for (let b = 0; b < MAX_SHEETS / BUNDLE; b++) {
+      o.position.set(Math.sin(b * 2.3 + seat) * 0.13, (b + 0.5) * BUNDLE * SHEET, Math.cos(b * 1.7 + seat) * 0.08);
+      o.rotation.set(0, Math.sin(b * 1.9 + seat * 2) * 0.09, 0);
+      o.updateMatrix();
+      s.setMatrixAt(b, o.matrix);
+    }
+    s.instanceMatrix.needsUpdate = true;
   }, [seat]);
   useFrame((_, dt) => {
     shown.current += (sheetsFor(cash) - shown.current) * Math.min(1, dt * 5);
@@ -147,10 +161,13 @@ function Stack({ seat, cash, color, top, side }: { seat: number; cash: number; c
     if (sheets.current) sheets.current.count = n;
     const y = n * SHEET;
     if (cap.current) cap.current.position.y = y + 0.001;
-    if (strap.current) {
-      strap.current.position.y = y / 2;
-      strap.current.scale.set(1, Math.min(1, y / 0.2), 1);
+    if (cap.current) {
+      const b = Math.floor(Math.max(0, n - 1) / BUNDLE);
+      cap.current.position.x = Math.sin(b * 2.3 + seat) * 0.13;
+      cap.current.position.z = Math.cos(b * 1.7 + seat) * 0.08;
+      cap.current.rotation.z = Math.sin(b * 1.9 + seat * 2) * 0.09;
     }
+    if (straps.current) straps.current.count = Math.ceil(n / BUNDLE);
     if (group.current) group.current.visible = cash > 0 && n > 0;
   });
   return (
@@ -159,9 +176,7 @@ function Stack({ seat, cash, color, top, side }: { seat: number; cash: number; c
       <mesh ref={cap} material={top} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[BILL_W, BILL_D]} />
       </mesh>
-      <mesh ref={strap} material={strapMat} castShadow>
-        <boxGeometry args={[0.32, 0.2, BILL_D + 0.03]} />
-      </mesh>
+      <instancedMesh ref={straps} args={[strapGeo, strapMat, MAX_SHEETS / BUNDLE]} castShadow frustumCulled={false} />
     </group>
   );
 }
@@ -176,9 +191,9 @@ interface Bill {
 }
 
 function partySpot(p: Party): Vector3 {
-  if (typeof p === 'number') return stackSpot(p).add(new Vector3(0, 0.6, 0));
-  if (p === 'fund') return FUND_SPOT.clone().add(new Vector3(0, 1.8, 0));
-  return BANK_SPOT.clone().add(new Vector3(0, 0.8, 0));
+  if (typeof p === 'number') return stackSpot(p).add(new Vector3(0, 1.4, 0));
+  if (p === 'fund') return toWorld(FUND_SPOT.clone().add(new Vector3(0, 1.8, 0)));
+  return toWorld(BANK_SPOT.clone().add(new Vector3(0, 0.8, 0)));
 }
 
 function FlyingBills({ top }: { top: MeshStandardMaterial }) {

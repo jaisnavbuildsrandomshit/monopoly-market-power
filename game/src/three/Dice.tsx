@@ -1,13 +1,13 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, SphereGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sfx } from '../audio/sfx';
 import { useGame } from '../store/gameStore';
 import { diceWorld, SEAT_ANGLE } from './CameraRig';
 import { AXES, DIE, FACE_ON_AXIS, faceFix, simulateThrow, topFace, toThreeQuat, type Throw } from './diceSim';
-import { SURFACE_Y } from './layout';
+import { SURFACE_Y, toWorld } from './layout';
 import { DEFAULT_LOOK, type DiceId } from '../cosmetics/types';
 import { diceMaterials } from './skins';
 import { diceHand } from './DiceHand';
@@ -85,9 +85,22 @@ const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
 
 export function Dice() {
   const dice = useMemo(() => [makeDie(), makeDie()], []);
+  // Double or nothing: a ring in each player's colour runs under the die that is theirs.
+  const rings = useMemo(
+    () =>
+      [0, 1].map(() => {
+        const r = new Mesh(new RingGeometry(0.74, 0.9, 48).rotateX(-Math.PI / 2), new MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+        r.visible = false;
+        r.renderOrder = 3;
+        return r;
+      }),
+    [],
+  );
   const anim = useRef<{ id: number; thr: Throw; fix: Quaternion[]; angle: number } | null>(null);
   const settled = useRef(false);
-  const skin = useRef<DiceId | null>(null);
+  const skin = useRef<(DiceId | null)[]>([null, null]);
+  /** Whose die is whose, while a double or nothing is on the table. */
+  const duel = useRef<[number, number] | null>(null);
   const roller = useRef(0);
   const placed = useRef(false);
 
@@ -97,25 +110,40 @@ export function Dice() {
     const play = st.playing;
     // Waiting for a roll with nothing happening: the dice belong to whoever's turn it is.
     const canGlide = !!game && game.phase === 'preRoll' && !play && st.queue.length === 0;
-    if (play && play.event.t === 'dice') roller.current = play.event.player;
-    else if (!anim.current || canGlide) roller.current = game?.current ?? 0;
-    const want: DiceId = game?.players[roller.current]?.look?.dice ?? DEFAULT_LOOK.dice;
-    if (skin.current !== want) {
-      skin.current = want;
-      dice.forEach((d) => dress(d, want));
+    const thrown = play && (play.event.t === 'dice' || play.event.t === 'duel') ? play.event : null;
+    if (thrown) {
+      roller.current = thrown.player;
+      duel.current = thrown.t === 'duel' ? [thrown.player, thrown.owner] : null;
     }
+    else if (!anim.current || canGlide) {
+      roller.current = game?.current ?? 0;
+      duel.current = null;
+    }
+    dice.forEach((d, k) => {
+      const whose = duel.current ? duel.current[k] : roller.current;
+      const want: DiceId = game?.players[whose]?.look?.dice ?? DEFAULT_LOOK.dice;
+      if (skin.current[k] !== want) {
+        skin.current[k] = want;
+        dress(d, want);
+      }
+      const ring = rings[k];
+      ring.visible = !!duel.current;
+      if (duel.current) (ring.material as MeshBasicMaterial).color.set(game?.players[whose]?.color ?? '#ffffff').multiplyScalar(1.7);
+    });
 
     if (diceHand.holding) {
       dice.forEach((d, k) => {
         d.position.copy(diceHand.pos[k]);
         d.quaternion.copy(diceHand.quat[k]);
       });
-      diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5);
+      toWorld(diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5));
       diceHand.sync(dice[0], dice[1], roller.current);
       return;
     }
-    if (play && play.event.t === 'dice') {
-      const e = play.event;
+    if (play && thrown) {
+      const e = thrown;
+      // The numbers of a double or nothing are shown sooner, so the dice must have stopped by then.
+      const rollFor = e.t === 'duel' ? 0.55 : 0.86;
       if (!anim.current || anim.current.id !== play.id) {
         const seed = (st.game?.seed ?? 1) * 31 + play.id * 7919;
         // A throw made by hand on this device carries its gesture; every other throw is the ordinary one.
@@ -125,14 +153,17 @@ export function Dice() {
         anim.current = { id: play.id, thr, fix, angle: SEAT_ANGLE[e.player % 4] };
         settled.current = false;
         // Clacks land exactly where the physics says a die hit something.
-        const playback = (play.dur * 0.86) / Math.max(0.001, thr.seconds);
+        const playback = (play.dur * rollFor) / Math.max(0.001, thr.seconds);
         for (const hit of thr.impacts.slice(0, 14)) sfx.play('clack', hit.t * playback, hit.strength);
       }
       const { thr, fix, angle } = anim.current;
-      const p = Math.max(0, Math.min(1, (st.now - play.start) / (play.dur * 1000) / 0.86));
+      const p = Math.max(0, Math.min(1, (st.now - play.start) / (play.dur * 1000) / rollFor));
       const f = Math.min(thr.pos.length - 1, Math.floor(p * (thr.pos.length - 1)));
-      dice.forEach((d, k) => poseDie(d, thr, fix[k], f, k, angle));
-      diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5);
+      dice.forEach((d, k) => {
+        poseDie(d, thr, fix[k], f, k, angle);
+        rings[k].position.set(d.position.x, SURFACE_Y + 0.012, d.position.z);
+      });
+      toWorld(diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5));
       diceHand.sync(dice[0], dice[1], roller.current);
       return;
     }
@@ -159,7 +190,7 @@ export function Dice() {
       });
       placed.current = true;
     }
-    diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5);
+    toWorld(diceWorld.addVectors(dice[0].position, dice[1].position).multiplyScalar(0.5));
     diceHand.sync(dice[0], dice[1], roller.current);
   });
 
@@ -167,6 +198,8 @@ export function Dice() {
     <>
       <primitive object={dice[0]} />
       <primitive object={dice[1]} />
+      <primitive object={rings[0]} />
+      <primitive object={rings[1]} />
     </>
   );
 }

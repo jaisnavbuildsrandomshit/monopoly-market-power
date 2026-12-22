@@ -9,13 +9,15 @@ import { surfaces } from './surfaces';
 import { TABLE_TOP } from './Terrace';
 
 // Each player's place at the table: a folded name card and a cup of coffee, so in first person the
-// table reads as occupied. Laid out in the seat-0 frame (the player sits at +z), then turned per seat.
+// table reads as occupied. Laid out in the seat-0 frame (the player sits at +z), then turned per seat, on
+// the strip of felt between the board and the rail.
 
 const CARD_W = 3.4;
 const CARD_H = 1.6;
 const CARD_TILT = 0.27;
-const CARD_AT: [number, number] = [2.6, 17.3];
-const CUP_AT: [number, number] = [7.6, 16.3];
+const CARD_AT: [number, number] = [1.2, 22.7];
+const CUP_AT: [number, number] = [11.4, 22.3];
+const CUP_SIZE = 0.92;
 
 /** Lathe profile of a small porcelain cup: outer wall up to the lip, then the inner wall back down. */
 const CUP_PROFILE: [number, number][] = [
@@ -92,7 +94,7 @@ function useCupKit() {
 
 function Cup({ kit, turn }: { kit: ReturnType<typeof useCupKit>; turn: number }) {
   return (
-    <group position={[CUP_AT[0], TABLE_TOP, CUP_AT[1]]} rotation-y={turn}>
+    <group position={[CUP_AT[0], TABLE_TOP, CUP_AT[1]]} rotation-y={turn} scale={CUP_SIZE}>
       <mesh geometry={kit.saucer} material={kit.porcelain} castShadow receiveShadow />
       <mesh position-y={0.36} rotation-x={-Math.PI / 2} material={kit.gold}>
         <torusGeometry args={[2.33, 0.018, 6, 96]} />

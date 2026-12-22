@@ -7,10 +7,10 @@ import { useGame } from '../store/gameStore';
 import { createRollHint, markThrown } from '../ui/RollHint';
 import { SEAT_ANGLE } from './CameraRig';
 import { COURT, HOLD_Y, type Gesture } from './diceSim';
-import { SURFACE_Y } from './layout';
+import { SURFACE_Y, toBoard, toWorld } from './layout';
 
 /**
- * The roller's own hands on the dice. While a die is held, `pos` and `quat` (world space) are the pose
+ * The roller's own hands on the dice. While a die is held, `pos` and `quat` (board units) are the pose
  * <Dice/> shows; on release a gesture is parked here for the next dice event to pick up. The number rolled
  * is always the engine's: the gesture only changes how the dice travel.
  */
@@ -79,7 +79,10 @@ export function DiceHand() {
       const r = el.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1, -(((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1));
       caster.setFromCamera(ndc, camera);
-      return ray.copy(caster.ray);
+      // Into board units, like everything else here (a uniform scale leaves the direction alone).
+      ray.copy(caster.ray);
+      toBoard(ray.origin);
+      return ray;
     };
     const overDice = (e: PointerEvent) => {
       const rr = rayAt(e);
@@ -193,7 +196,7 @@ export function DiceHand() {
     // The hint follows the dice on screen.
     const h = (hint.current ??= createRollHint(gl.domElement.parentElement ?? document.body));
     if (!diceHand.holding) {
-      tmpV.copy(diceHand.cur.pos[0]).add(diceHand.cur.pos[1]).multiplyScalar(0.5).project(camera);
+      toWorld(tmpV.copy(diceHand.cur.pos[0]).add(diceHand.cur.pos[1]).multiplyScalar(0.5)).project(camera);
       const onScreen = tmpV.z < 1 && Math.abs(tmpV.x) < 1.2 && Math.abs(tmpV.y) < 1.2;
       h.update(L.can, false, onScreen ? (tmpV.x * 0.5 + 0.5) * gl.domElement.clientWidth : null, onScreen ? (-tmpV.y * 0.5 + 0.5) * gl.domElement.clientHeight : null);
       return;

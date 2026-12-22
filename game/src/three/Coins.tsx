@@ -6,7 +6,7 @@ import { sfx } from '../audio/sfx';
 import { eventDuration } from '../store/director';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { tokenWorld } from './CameraRig';
-import { BANK_SPOT, FUND_SPOT, onTile } from './layout';
+import { BANK_SPOT, FUND_SPOT, onTile, toBoard } from './layout';
 
 const MAX = 90;
 
@@ -20,7 +20,7 @@ interface Coin {
 }
 
 function spotOf(p: Party, space?: number): Vector3 {
-  if (typeof p === 'number') return tokenWorld[p].clone().add(new Vector3(0, 0.7, 0));
+  if (typeof p === 'number') return toBoard(tokenWorld[p].clone()).add(new Vector3(0, 0.7, 0));
   if (p === 'fund') return FUND_SPOT.clone().add(new Vector3(0, 1.4, 0));
   if (space !== undefined) return onTile(space, 0, 0.9, 0.6);
   return BANK_SPOT.clone();

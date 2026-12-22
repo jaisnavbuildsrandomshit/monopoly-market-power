@@ -1,37 +1,30 @@
 import { CanvasTexture, LinearMipmapLinearFilter, SRGBColorSpace } from 'three';
-import { GROUPS, SPACES } from '../engine/board';
+import { SPACES } from '../engine/board';
 import type { GroupId } from '../engine/types';
 
-// One 2048² canvas holds the face of every tile. Cells are drawn with "up" toward the board centre.
+// One 2048² canvas holds the face of every tile: enamel in the colour of its industry, laid between gold
+// lines, with a bold icon, the name and the price. Cells are drawn with "up" toward the board centre.
 
 export const ATLAS = 2048;
 const CW = 256; // regular cell width (tile along-edge)
 const CH = 363; // regular cell height (tile depth), 2.4 : 3.4
 const CC = 363; // corner cell
-const INK = '#24140c';
-const PAPER_B = '#140d10';
-const IVORY = '#f4ead4';
-const GOLD = '#c9a04e';
+const IVORY = '#fff3d6';
+const GOLD = '#e3b65a';
+const NIGHT = '#170f14';
 
 /**
- * A second canvas carries roughness (green) and metalness (blue) for the same cells, so the gold leaf on
- * the board is real metal under the lamps and the ivory cards have a soft lacquer sheen.
+ * A second canvas carries roughness (green) and metalness (blue) for the same cells: the gold lines are
+ * real metal under the lamps, the enamel has a glassy sheen and the price plates a softer one.
  */
 let orm: Ctx | null = null;
-const ORM_FELT = 'rgb(0,235,0)';
-const ORM_CARD = 'rgb(0,140,0)';
-const ORM_MARBLE = 'rgb(0,70,0)';
-const ORM_GOLD = 'rgb(0,72,255)';
+const ORM_ENAMEL = 'rgb(0,128,0)';
+const ORM_PLATE = 'rgb(0,165,0)';
+const ORM_GOLD = 'rgb(0,72,235)';
 const ormRect = (fill: string, x: number, y: number, w: number, h: number) => {
   if (!orm) return;
   orm.fillStyle = fill;
   orm.fillRect(x, y, w, h);
-};
-const ormStroke = (x: number, y: number, w: number, h: number, width: number) => {
-  if (!orm) return;
-  orm.strokeStyle = ORM_GOLD;
-  orm.lineWidth = width;
-  orm.strokeRect(x, y, w, h);
 };
 
 export interface Cell {
@@ -52,87 +45,63 @@ type Ctx = CanvasRenderingContext2D;
 const FONT = '"Inter Variable", "Inter", system-ui, sans-serif';
 const DISPLAY = '"Bricolage Grotesque", "Inter Variable", system-ui, sans-serif';
 
-/** A cell reads, from the board centre outward: the lot, the curb, the sidewalk, then the printed sign. */
-const LOT = 120; // px from the inner edge (1.12 units)
-const WALK = 100; // sidewalk depth (0.94 units)
-
-function noiseFill(c: Ctx, r: Cell, base: string, specks: string[], count: number, size = 1.6) {
-  c.fillStyle = base;
-  c.fillRect(r.x, r.y, r.w, r.h);
-  for (let n = 0; n < count; n++) {
-    c.fillStyle = specks[n % specks.length];
-    c.globalAlpha = 0.18 + Math.random() * 0.25;
-    const s = size * (0.6 + Math.random());
-    c.fillRect(r.x + Math.random() * r.w, r.y + Math.random() * r.h, s, s);
-  }
-  c.globalAlpha = 1;
+/** How a tile is enamelled: the field, its shadowed end under the building, the lettering and the price plate. */
+interface Enamel {
+  base: string;
+  deep: string;
+  ink: string;
+  plate: string;
+  plateInk: string;
 }
+const enamel = (base: string, deep: string, ink = IVORY, plate = IVORY, plateInk = NIGHT): Enamel => ({ base, deep, ink, plate, plateInk });
 
-/** Grass with a gravel margin: an empty plot. */
-function lot(c: Ctx, r: Cell) {
-  noiseFill(c, r, '#0f3326', ['#0a281d', '#154533', '#0c2e22'], 1400, 1.8);
-  ormRect(ORM_FELT, r.x, r.y, r.w, r.h);
-  // A fine gold line round the lot.
+/** Deeper than the printed industry colours, and further apart: warm lamps pull oranges, browns and golds together. */
+export const GROUP_ENAMEL: Record<GroupId, Enamel> = {
+  street: enamel('#e2571a', '#8a2a0a'),
+  coffee: enamel('#7b4526', '#3a1c0f'),
+  fresh: enamel('#4c9f2c', '#1d5214'),
+  health: enamel('#109a9a', '#074a50'),
+  fun: enamel('#d42c86', '#74104a'),
+  tech: enamel('#2b5cec', '#122a7c'),
+  luxury: enamel('#221c2a', '#0d0a12', '#ffd672', '#e9bd5c', '#1a1010'),
+};
+const STEEL = enamel('#3a4657', '#171e28', '#eef4ff', '#d5deea', '#141a22');
+const RED = enamel('#c01a30', '#5e0816');
+const PAPER = enamel('#ead9b4', '#8d7647', '#1d2c63', '#1d2c63', '#fff3d6');
+
+const line = (c: Ctx, x: number, y: number, w: number, h: number, width: number) => {
   c.strokeStyle = GOLD;
-  c.lineWidth = 2;
-  c.strokeRect(r.x + 8, r.y + 8, r.w - 16, r.h - 12);
-  ormStroke(r.x + 8, r.y + 8, r.w - 16, r.h - 12, 2.5);
-}
-
-/** Paved plaza for landmarks. */
-function plaza(c: Ctx, r: Cell, tone = '#d2cec6') {
-  // Checkered marble, tinted toward the space's tone.
-  const t = 32;
-  for (let y = r.y; y < r.y + r.h; y += t) {
-    for (let x = r.x; x < r.x + r.w; x += t) {
-      const dark = (Math.floor((x - r.x) / t) + Math.floor((y - r.y) / t)) % 2 === 0;
-      c.fillStyle = dark ? '#1b1416' : tone;
-      c.fillRect(x, y, Math.min(t, r.x + r.w - x), Math.min(t, r.y + r.h - y));
-    }
-  }
-  c.strokeStyle = 'rgba(201,160,78,0.6)';
-  c.lineWidth = 1.2;
-  for (let y = r.y + t; y < r.y + r.h; y += t) {
-    c.beginPath();
-    c.moveTo(r.x, y);
-    c.lineTo(r.x + r.w, y);
-    c.stroke();
-  }
-  for (let x = r.x + t; x < r.x + r.w; x += t) {
-    c.beginPath();
-    c.moveTo(x, r.y);
-    c.lineTo(x, r.y + r.h);
-    c.stroke();
-  }
-  ormRect(ORM_MARBLE, r.x, r.y, r.w, r.h);
-}
-
-/** Sidewalk pavers in a running bond, with a curb toward the lot. */
-function sidewalk(c: Ctx, r: Cell) {
-  noiseFill(c, r, '#2a2125', ['#3a2e33', '#1c1518', '#4a3a40'], 500, 2.2);
-  ormRect(ORM_MARBLE, r.x, r.y, r.w, r.h);
-  c.strokeStyle = 'rgba(201,160,78,0.28)';
-  c.lineWidth = 1.4;
-  const rows = Math.round(r.h / 24);
-  for (let k = 0; k <= rows; k++) {
-    const y = r.y + (k * r.h) / rows;
-    c.beginPath();
-    c.moveTo(r.x, y);
-    c.lineTo(r.x + r.w, y);
-    c.stroke();
-    for (let x = r.x + (k % 2 ? 18 : 0); x < r.x + r.w; x += 36) {
-      c.beginPath();
-      c.moveTo(x, y);
-      c.lineTo(x, y + r.h / rows);
-      c.stroke();
-    }
-  }
-  // A gold curb.
+  c.lineWidth = width;
+  c.strokeRect(x, y, w, h);
+  if (!orm) return;
+  orm.strokeStyle = ORM_GOLD;
+  orm.lineWidth = width + 0.6;
+  orm.strokeRect(x, y, w, h);
+};
+const bar = (c: Ctx, x: number, y: number, w: number, h: number) => {
   c.fillStyle = GOLD;
-  c.fillRect(r.x, r.y, r.w, 5);
-  ormRect(ORM_GOLD, r.x, r.y, r.w, 5);
-  c.fillStyle = 'rgba(0,0,0,0.45)';
-  c.fillRect(r.x, r.y + 5, r.w, 3);
+  c.fillRect(x, y, w, h);
+  ormRect(ORM_GOLD, x, y, w, h);
+};
+
+/** Rays fanning out from a point, clipped to the cell: the engraving under the enamel. */
+function rays(c: Ctx, r: Cell, cx: number, cy: number, n: number, color: string) {
+  c.save();
+  c.beginPath();
+  c.rect(r.x, r.y, r.w, r.h);
+  c.clip();
+  c.fillStyle = color;
+  const R = r.h * 1.4;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    const b = a + Math.PI / n;
+    c.beginPath();
+    c.moveTo(cx, cy);
+    c.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+    c.lineTo(cx + Math.cos(b) * R, cy + Math.sin(b) * R);
+    c.fill();
+  }
+  c.restore();
 }
 
 function wrap(c: Ctx, text: string, maxW: number): string[] {
@@ -150,61 +119,31 @@ function wrap(c: Ctx, text: string, maxW: number): string[] {
   return lines;
 }
 
-/** The printed sign on the outer band: an optional colour header, the name, and a price or note. */
-function sign(c: Ctx, r: Cell, name: string, note: string, color?: string) {
-  const x = r.x + 9;
-  const y = r.y + 7;
-  const w = r.w - 18;
-  const h = r.h - 15;
-  c.fillStyle = 'rgba(0,0,0,0.5)';
-  c.fillRect(x + 2, y + 3, w, h);
-  c.fillStyle = IVORY;
-  c.fillRect(x, y, w, h);
-  ormRect(ORM_CARD, x, y, w, h);
-  let top = y + 10;
-  if (color) {
-    c.fillStyle = color;
-    c.fillRect(x, y, w, 22);
-    c.fillStyle = 'rgba(255,255,255,0.28)';
-    c.fillRect(x, y, w, 4);
-    c.fillStyle = GOLD;
-    c.fillRect(x, y + 22, w, 3);
-    ormRect(ORM_GOLD, x, y + 22, w, 3);
-    top = y + 30;
+/** The name as large as it will go on at most two lines, centred on (x, y). */
+function lettering(c: Ctx, text: string, x: number, y: number, maxW: number, maxH: number, size: number, color: string, shadow: string) {
+  let lines: string[];
+  for (; ; size -= 1) {
+    c.font = `800 ${size}px ${DISPLAY}`;
+    lines = wrap(c, text, maxW);
+    const fits = lines.length <= 2 && lines.length * size * 0.98 <= maxH && lines.every((l) => c.measureText(l).width <= maxW);
+    if (fits || size < 16) break;
   }
-  // A double gold border.
-  c.strokeStyle = GOLD;
-  c.lineWidth = 4;
-  c.strokeRect(x + 2, y + 2, w - 4, h - 4);
-  ormStroke(x + 2, y + 2, w - 4, h - 4, 4.5);
-  c.lineWidth = 1.5;
-  c.strokeRect(x + 8, y + 8, w - 16, h - 16);
-  ormStroke(x + 8, y + 8, w - 16, h - 16, 2);
-  const maxW = w - 22;
-  c.fillStyle = INK;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  let size = 40;
-  c.font = `700 ${size}px ${DISPLAY}`;
-  let lines = wrap(c, name, maxW);
-  while ((lines.length > 2 || lines.some((l) => c.measureText(l).width > maxW)) && size > 15) {
-    size -= 1;
-    c.font = `700 ${size}px ${DISPLAY}`;
-    lines = wrap(c, name, maxW);
-  }
-  const noteY = y + h - 19;
-  const nameMid = (top + noteY - 14) / 2;
-  lines.forEach((l, k) => c.fillText(l, r.x + r.w / 2, nameMid + (k - (lines.length - 1) / 2) * size * 1.02));
-  c.font = `800 ${note.length > 9 ? 20 : 31}px ${FONT}`;
-  c.fillStyle = '#8a1c22';
-  c.fillText(note, r.x + r.w / 2, noteY);
+  lines.forEach((l, k) => {
+    const at = y + (k - (lines.length - 1) / 2) * size * 0.98;
+    c.fillStyle = shadow;
+    c.fillText(l, x, at + 3);
+    c.fillStyle = color;
+    c.fillText(l, x, at);
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Icons: simple confident vector shapes, drawn around (x, y) at scale s (≈ 1 → 80 px).
 // ---------------------------------------------------------------------------
 
-type Icon = (c: Ctx, x: number, y: number, s: number, color: string) => void;
+type Icon = (c: Ctx, x: number, y: number, s: number, color: string, cut: string) => void;
 
 const fillPath = (c: Ctx, color: string, draw: () => void) => {
   c.beginPath();
@@ -214,13 +153,13 @@ const fillPath = (c: Ctx, color: string, draw: () => void) => {
 };
 
 const ICONS: Record<string, Icon> = {
-  truck(c, x, y, s, col) {
+  truck(c, x, y, s, col, cut) {
     c.fillStyle = col;
     c.fillRect(x - 38 * s, y - 20 * s, 52 * s, 34 * s);
     c.fillRect(x + 14 * s, y - 6 * s, 22 * s, 20 * s);
-    c.fillStyle = '#1d2a26';
-    for (const dx of [-24, 22]) fillPath(c, '#1d2a26', () => c.arc(x + dx * s, y + 18 * s, 8 * s, 0, Math.PI * 2));
-    c.fillStyle = '#fff';
+    c.fillStyle = cut;
+    for (const dx of [-24, 22]) fillPath(c, cut, () => c.arc(x + dx * s, y + 18 * s, 8 * s, 0, Math.PI * 2));
+    c.fillStyle = cut;
     c.fillRect(x - 30 * s, y - 12 * s, 36 * s, 10 * s);
   },
   cup(c, x, y, s, col) {
@@ -236,7 +175,7 @@ const ICONS: Record<string, Icon> = {
     c.beginPath();
     c.arc(x + 24 * s, y, 10 * s, -Math.PI / 2, Math.PI / 2);
     c.stroke();
-    c.strokeStyle = '#8a6a4a';
+    c.strokeStyle = col;
     c.lineWidth = 4 * s;
     for (const dx of [-10, 4]) {
       c.beginPath();
@@ -250,7 +189,7 @@ const ICONS: Record<string, Icon> = {
       c.arc(x - 10 * s, y + 4 * s, 22 * s, 0, Math.PI * 2);
       c.arc(x + 10 * s, y + 4 * s, 22 * s, 0, Math.PI * 2);
     });
-    fillPath(c, '#3f7a2a', () => c.ellipse(x + 10 * s, y - 26 * s, 12 * s, 6 * s, -0.5, 0, Math.PI * 2));
+    fillPath(c, col, () => c.ellipse(x + 10 * s, y - 26 * s, 12 * s, 6 * s, -0.5, 0, Math.PI * 2));
   },
   cross(c, x, y, s, col) {
     c.fillStyle = col;
@@ -267,10 +206,10 @@ const ICONS: Record<string, Icon> = {
       c.closePath();
     });
   },
-  chip(c, x, y, s, col) {
+  chip(c, x, y, s, col, cut) {
     c.fillStyle = col;
     c.fillRect(x - 22 * s, y - 22 * s, 44 * s, 44 * s);
-    c.fillStyle = '#dfe6ff';
+    c.fillStyle = cut;
     c.fillRect(x - 10 * s, y - 10 * s, 20 * s, 20 * s);
     c.fillStyle = col;
     for (let k = -2; k <= 2; k++) {
@@ -280,7 +219,7 @@ const ICONS: Record<string, Icon> = {
       c.fillRect(x + 22 * s, y + k * 8 * s - 2 * s, 10 * s, 4 * s);
     }
   },
-  gem(c, x, y, s, col) {
+  gem(c, x, y, s, col, cut) {
     fillPath(c, col, () => {
       c.moveTo(x - 30 * s, y - 10 * s);
       c.lineTo(x - 16 * s, y - 26 * s);
@@ -289,7 +228,7 @@ const ICONS: Record<string, Icon> = {
       c.lineTo(x, y + 28 * s);
       c.closePath();
     });
-    c.strokeStyle = 'rgba(255,255,255,0.7)';
+    c.strokeStyle = cut;
     c.lineWidth = 3 * s;
     c.beginPath();
     c.moveTo(x - 30 * s, y - 10 * s);
@@ -301,15 +240,15 @@ const ICONS: Record<string, Icon> = {
     c.lineTo(x + 14 * s, y - 10 * s);
     c.stroke();
   },
-  train(c, x, y, s, col) {
+  train(c, x, y, s, col, cut) {
     c.fillStyle = col;
     c.beginPath();
     c.roundRect(x - 26 * s, y - 30 * s, 52 * s, 50 * s, 10 * s);
     c.fill();
-    c.fillStyle = '#e8eef5';
+    c.fillStyle = cut;
     c.fillRect(x - 18 * s, y - 22 * s, 36 * s, 16 * s);
-    fillPath(c, '#1d2a26', () => c.arc(x - 12 * s, y + 8 * s, 5 * s, 0, Math.PI * 2));
-    fillPath(c, '#1d2a26', () => c.arc(x + 12 * s, y + 8 * s, 5 * s, 0, Math.PI * 2));
+    fillPath(c, cut, () => c.arc(x - 12 * s, y + 8 * s, 5 * s, 0, Math.PI * 2));
+    fillPath(c, cut, () => c.arc(x + 12 * s, y + 8 * s, 5 * s, 0, Math.PI * 2));
     c.strokeStyle = col;
     c.lineWidth = 5 * s;
     c.beginPath();
@@ -421,7 +360,7 @@ const ICONS: Record<string, Icon> = {
     for (const dx of [-26, -9, 9, 26]) c.fillRect(x + dx * s - 5 * s, y - 12 * s, 10 * s, 36 * s);
     c.fillRect(x - 38 * s, y + 26 * s, 76 * s, 8 * s);
   },
-  tag(c, x, y, s, col) {
+  tag(c, x, y, s, col, cut) {
     fillPath(c, col, () => {
       c.moveTo(x - 30 * s, y - 24 * s);
       c.lineTo(x + 12 * s, y - 24 * s);
@@ -430,7 +369,7 @@ const ICONS: Record<string, Icon> = {
       c.lineTo(x - 30 * s, y + 24 * s);
       c.closePath();
     });
-    c.fillStyle = '#fff';
+    c.fillStyle = cut;
     c.font = `800 ${30 * s}px ${FONT}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
@@ -448,7 +387,8 @@ const ICONS: Record<string, Icon> = {
       c.lineTo(x + 22 * s, y + 28 * s);
       c.closePath();
     });
-    c.fillStyle = 'rgba(90,100,110,0.55)';
+    c.fillStyle = col;
+    c.globalAlpha = 0.6;
     for (const [dx, dy, r] of [
       [16, -40, 9],
       [24, -52, 12],
@@ -458,6 +398,7 @@ const ICONS: Record<string, Icon> = {
       c.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2);
       c.fill();
     }
+    c.globalAlpha = 1;
   },
   bell(c, x, y, s, col) {
     fillPath(c, col, () => {
@@ -486,13 +427,14 @@ const ICONS: Record<string, Icon> = {
     }
   },
   tree(c, x, y, s, col) {
-    c.fillStyle = '#7a5532';
+    c.fillStyle = col;
     c.fillRect(x - 5 * s, y + 6 * s, 10 * s, 32 * s);
-    fillPath(c, col, () => {
-      c.arc(x, y - 18 * s, 24 * s, 0, Math.PI * 2);
-      c.arc(x - 20 * s, y, 18 * s, 0, Math.PI * 2);
-      c.arc(x + 20 * s, y, 18 * s, 0, Math.PI * 2);
-    });
+    for (const [dx, dy, r] of [
+      [0, -18, 24],
+      [-20, 0, 18],
+      [20, 0, 18],
+    ])
+      fillPath(c, col, () => c.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2));
   },
   siren(c, x, y, s, col) {
     fillPath(c, col, () => {
@@ -502,7 +444,7 @@ const ICONS: Record<string, Icon> = {
       c.lineTo(x + 26 * s, y + 20 * s);
       c.closePath();
     });
-    c.fillStyle = '#1d2a26';
+    c.fillStyle = col;
     c.fillRect(x - 34 * s, y + 20 * s, 68 * s, 12 * s);
     c.strokeStyle = col;
     c.lineWidth = 5 * s;
@@ -513,8 +455,387 @@ const ICONS: Record<string, Icon> = {
       c.stroke();
     }
   },
+  flame(c, x, y, s, col, cut) {
+    fillPath(c, col, () => {
+      c.moveTo(x + 2 * s, y - 42 * s);
+      c.bezierCurveTo(x + 10 * s, y - 22 * s, x + 32 * s, y - 10 * s, x + 28 * s, y + 14 * s);
+      c.bezierCurveTo(x + 26 * s, y + 32 * s, x + 12 * s, y + 38 * s, x, y + 38 * s);
+      c.bezierCurveTo(x - 14 * s, y + 38 * s, x - 28 * s, y + 30 * s, x - 28 * s, y + 10 * s);
+      c.bezierCurveTo(x - 28 * s, y - 4 * s, x - 18 * s, y - 10 * s, x - 14 * s, y - 20 * s);
+      c.bezierCurveTo(x - 8 * s, y - 14 * s, x - 6 * s, y - 10 * s, x - 6 * s, y - 6 * s);
+      c.bezierCurveTo(x + 2 * s, y - 16 * s, x + 4 * s, y - 28 * s, x + 2 * s, y - 42 * s);
+    });
+    fillPath(c, cut, () => {
+      c.moveTo(x + 2 * s, y - 2 * s);
+      c.bezierCurveTo(x + 16 * s, y + 10 * s, x + 14 * s, y + 30 * s, x, y + 30 * s);
+      c.bezierCurveTo(x - 14 * s, y + 30 * s, x - 14 * s, y + 12 * s, x + 2 * s, y - 2 * s);
+    });
+  },
+  snow(c, x, y, s, col) {
+    c.strokeStyle = col;
+    c.lineWidth = 7 * s;
+    c.lineCap = 'round';
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3 - Math.PI / 2;
+      const at = (r: number, t = 0): [number, number] => [x + Math.cos(a + t) * r * s, y + Math.sin(a + t) * r * s];
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(...at(36));
+      for (const t of [0.42, -0.42]) {
+        c.moveTo(...at(20));
+        c.lineTo(...at(32, t));
+      }
+      c.stroke();
+    }
+    c.lineCap = 'butt';
+  },
+  note(c, x, y, s, col, cut) {
+    for (const [dx, dy] of [
+      [5, -9],
+      [-5, 7],
+    ]) {
+      c.fillStyle = cut;
+      c.fillRect(x + (dx - 37) * s, y + (dy - 21) * s, 74 * s, 42 * s);
+      c.fillStyle = col;
+      c.fillRect(x + (dx - 34) * s, y + (dy - 18) * s, 68 * s, 36 * s);
+    }
+    fillPath(c, cut, () => c.arc(x - 5 * s, y + 7 * s, 12 * s, 0, Math.PI * 2));
+    c.fillStyle = col;
+    c.font = `800 ${20 * s}px ${FONT}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('$', x - 5 * s, y + 8 * s);
+  },
+  taco(c, x, y, s, col, cut) {
+    for (let k = 0; k < 6; k++) {
+      const a = Math.PI * (1.12 + k * 0.152);
+      fillPath(c, col, () => c.arc(x + Math.cos(a) * 34 * s, y + 20 * s + Math.sin(a) * 36 * s, 9.5 * s, 0, Math.PI * 2));
+    }
+    c.strokeStyle = cut;
+    c.lineWidth = 5 * s;
+    c.beginPath();
+    c.arc(x, y + 22 * s, 34 * s, Math.PI, 0);
+    c.stroke();
+    fillPath(c, col, () => {
+      c.arc(x, y + 22 * s, 33 * s, Math.PI, 0);
+      c.closePath();
+    });
+  },
+  noodles(c, x, y, s, col, cut) {
+    c.strokeStyle = col;
+    c.lineWidth = 5 * s;
+    c.lineCap = 'round';
+    for (const [x0, x1] of [
+      [2, 34],
+      [12, 42],
+    ]) {
+      c.beginPath();
+      c.moveTo(x + x0 * s, y - 2 * s);
+      c.lineTo(x + x1 * s, y - 38 * s);
+      c.stroke();
+    }
+    for (const dx of [-24, -12, 0]) {
+      c.beginPath();
+      c.moveTo(x + dx * s, y);
+      c.bezierCurveTo(x + (dx - 9) * s, y - 9 * s, x + (dx + 9) * s, y - 16 * s, x + dx * s, y - 25 * s);
+      c.stroke();
+    }
+    c.lineCap = 'butt';
+    fillPath(c, col, () => {
+      c.arc(x, y + 3 * s, 37 * s, 0, Math.PI);
+      c.closePath();
+    });
+    c.fillStyle = cut;
+    c.fillRect(x - 30 * s, y + 11 * s, 60 * s, 5 * s);
+    c.fillStyle = col;
+    c.fillRect(x - 15 * s, y + 36 * s, 30 * s, 6 * s);
+  },
+  bean(c, x, y, s, col, cut) {
+    fillPath(c, col, () => c.ellipse(x, y, 25 * s, 36 * s, 0.6, 0, Math.PI * 2));
+    c.strokeStyle = cut;
+    c.lineWidth = 7 * s;
+    c.beginPath();
+    c.moveTo(x + 20 * s, y - 30 * s);
+    c.bezierCurveTo(x - 10 * s, y - 14 * s, x + 14 * s, y + 10 * s, x - 20 * s, y + 30 * s);
+    c.stroke();
+  },
+  bread(c, x, y, s, col, cut) {
+    c.fillStyle = col;
+    c.beginPath();
+    c.roundRect(x - 40 * s, y - 16 * s, 80 * s, 40 * s, [22 * s, 22 * s, 10 * s, 10 * s]);
+    c.fill();
+    c.strokeStyle = cut;
+    c.lineWidth = 6 * s;
+    c.lineCap = 'round';
+    for (const dx of [-19, 0, 19]) {
+      c.beginPath();
+      c.moveTo(x + (dx - 5) * s, y + 4 * s);
+      c.lineTo(x + (dx + 5) * s, y - 9 * s);
+      c.stroke();
+    }
+    c.lineCap = 'butt';
+  },
+  basket(c, x, y, s, col, cut) {
+    c.strokeStyle = col;
+    c.lineWidth = 6 * s;
+    c.beginPath();
+    c.arc(x, y - 4 * s, 26 * s, Math.PI, 0);
+    c.stroke();
+    fillPath(c, col, () => {
+      c.moveTo(x - 38 * s, y - 6 * s);
+      c.lineTo(x + 38 * s, y - 6 * s);
+      c.lineTo(x + 28 * s, y + 30 * s);
+      c.lineTo(x - 28 * s, y + 30 * s);
+      c.closePath();
+    });
+    c.fillStyle = cut;
+    c.fillRect(x - 34 * s, y + 3 * s, 68 * s, 4 * s);
+    for (const dx of [-18, -6, 6, 18]) c.fillRect(x + (dx - 2) * s, y + 11 * s, 4 * s, 14 * s);
+  },
+  cart(c, x, y, s, col, cut) {
+    c.strokeStyle = col;
+    c.lineWidth = 6 * s;
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(x - 42 * s, y - 28 * s);
+    c.lineTo(x - 29 * s, y - 28 * s);
+    c.lineTo(x - 15 * s, y + 16 * s);
+    c.lineTo(x + 30 * s, y + 16 * s);
+    c.stroke();
+    fillPath(c, col, () => {
+      c.moveTo(x - 25 * s, y - 20 * s);
+      c.lineTo(x + 40 * s, y - 20 * s);
+      c.lineTo(x + 31 * s, y + 8 * s);
+      c.lineTo(x - 16 * s, y + 8 * s);
+      c.closePath();
+    });
+    c.fillStyle = cut;
+    for (const dx of [-6, 8, 22]) c.fillRect(x + dx * s, y - 14 * s, 4 * s, 16 * s);
+    for (const dx of [-9, 24]) fillPath(c, col, () => c.arc(x + dx * s, y + 29 * s, 7 * s, 0, Math.PI * 2));
+  },
+  pill(c, x, y, s, col, cut) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(-0.72);
+    c.fillStyle = col;
+    c.beginPath();
+    c.roundRect(-39 * s, -17 * s, 78 * s, 34 * s, 17 * s);
+    c.fill();
+    c.fillStyle = cut;
+    c.fillRect(-2.5 * s, -17 * s, 5 * s, 34 * s);
+    c.beginPath();
+    c.roundRect(9 * s, -10 * s, 20 * s, 6 * s, 3 * s);
+    c.fill();
+    c.restore();
+  },
+  flask(c, x, y, s, col, cut) {
+    fillPath(c, col, () => {
+      c.moveTo(x - 10 * s, y - 34 * s);
+      c.lineTo(x + 10 * s, y - 34 * s);
+      c.lineTo(x + 10 * s, y - 10 * s);
+      c.lineTo(x + 33 * s, y + 26 * s);
+      c.quadraticCurveTo(x + 34 * s, y + 36 * s, x + 24 * s, y + 36 * s);
+      c.lineTo(x - 24 * s, y + 36 * s);
+      c.quadraticCurveTo(x - 34 * s, y + 36 * s, x - 33 * s, y + 26 * s);
+      c.lineTo(x - 10 * s, y - 10 * s);
+      c.closePath();
+    });
+    c.fillRect(x - 16 * s, y - 39 * s, 32 * s, 8 * s);
+    fillPath(c, cut, () => {
+      c.moveTo(x - 14 * s, y + 8 * s);
+      c.lineTo(x + 14 * s, y + 8 * s);
+      c.lineTo(x + 24 * s, y + 27 * s);
+      c.lineTo(x - 24 * s, y + 27 * s);
+      c.closePath();
+    });
+    for (const [dx, dy, r] of [
+      [-6, 18, 5],
+      [8, 21, 3.4],
+    ])
+      fillPath(c, col, () => c.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2));
+  },
+  joystick(c, x, y, s, col, cut) {
+    fillPath(c, col, () => c.arc(x - 6 * s, y - 24 * s, 15 * s, 0, Math.PI * 2));
+    c.fillRect(x - 10 * s, y - 14 * s, 8 * s, 30 * s);
+    c.beginPath();
+    c.roundRect(x - 38 * s, y + 8 * s, 76 * s, 28 * s, 9 * s);
+    c.fill();
+    fillPath(c, cut, () => c.arc(x + 22 * s, y + 22 * s, 7 * s, 0, Math.PI * 2));
+    fillPath(c, cut, () => c.arc(x - 10 * s, y - 29 * s, 4 * s, 0, Math.PI * 2));
+  },
+  clapper(c, x, y, s, col, cut) {
+    c.fillStyle = col;
+    c.fillRect(x - 36 * s, y - 6 * s, 72 * s, 42 * s);
+    c.save();
+    c.translate(x - 36 * s, y - 9 * s);
+    c.rotate(-0.24);
+    c.fillStyle = col;
+    c.fillRect(0, -15 * s, 74 * s, 15 * s);
+    c.fillStyle = cut;
+    for (const at of [8, 28, 48]) {
+      c.beginPath();
+      c.moveTo(at * s, 0);
+      c.lineTo((at + 9) * s, -15 * s);
+      c.lineTo((at + 18) * s, -15 * s);
+      c.lineTo((at + 9) * s, 0);
+      c.fill();
+    }
+    c.restore();
+    fillPath(c, cut, () => {
+      c.moveTo(x - 8 * s, y + 3 * s);
+      c.lineTo(x + 14 * s, y + 15 * s);
+      c.lineTo(x - 8 * s, y + 27 * s);
+      c.closePath();
+    });
+  },
+  music(c, x, y, s, col) {
+    for (const [dx, dy] of [
+      [-20, 24],
+      [22, 16],
+    ])
+      fillPath(c, col, () => c.ellipse(x + dx * s, y + dy * s, 14 * s, 10.5 * s, -0.35, 0, Math.PI * 2));
+    c.fillRect(x - 13 * s, y - 28 * s, 6.5 * s, 52 * s);
+    c.fillRect(x + 29 * s, y - 36 * s, 6.5 * s, 52 * s);
+    fillPath(c, col, () => {
+      c.moveTo(x - 13 * s, y - 30 * s);
+      c.lineTo(x + 35.5 * s, y - 40 * s);
+      c.lineTo(x + 35.5 * s, y - 24 * s);
+      c.lineTo(x - 13 * s, y - 14 * s);
+      c.closePath();
+    });
+  },
+  code(c, x, y, s, col, cut) {
+    c.fillStyle = col;
+    c.beginPath();
+    c.roundRect(x - 38 * s, y - 32 * s, 76 * s, 64 * s, 9 * s);
+    c.fill();
+    c.fillStyle = cut;
+    c.fillRect(x - 38 * s, y - 18 * s, 76 * s, 4.5 * s);
+    for (const dx of [-29, -19, -9]) fillPath(c, cut, () => c.arc(x + dx * s, y - 25 * s, 3 * s, 0, Math.PI * 2));
+    c.strokeStyle = cut;
+    c.lineWidth = 6 * s;
+    c.lineJoin = 'round';
+    for (const d of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(x + d * 12 * s, y - 5 * s);
+      c.lineTo(x + d * 24 * s, y + 8 * s);
+      c.lineTo(x + d * 12 * s, y + 21 * s);
+      c.stroke();
+    }
+    c.beginPath();
+    c.moveTo(x + 5 * s, y - 7 * s);
+    c.lineTo(x - 5 * s, y + 23 * s);
+    c.stroke();
+  },
+  cloud(c, x, y, s, col, cut) {
+    for (const [dx, dy, r] of [
+      [-21, 8, 18],
+      [0, -8, 24],
+      [23, 7, 17],
+    ])
+      fillPath(c, col, () => c.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2));
+    c.fillRect(x - 22 * s, y + 6 * s, 46 * s, 19.5 * s);
+    fillPath(c, cut, () => {
+      c.moveTo(x, y - 14 * s);
+      c.lineTo(x + 14 * s, y + 2 * s);
+      c.lineTo(x + 5 * s, y + 2 * s);
+      c.lineTo(x + 5 * s, y + 17 * s);
+      c.lineTo(x - 5 * s, y + 17 * s);
+      c.lineTo(x - 5 * s, y + 2 * s);
+      c.lineTo(x - 14 * s, y + 2 * s);
+      c.closePath();
+    });
+  },
+  watch(c, x, y, s, col, cut) {
+    c.fillStyle = col;
+    c.beginPath();
+    c.roundRect(x - 13 * s, y - 42 * s, 26 * s, 84 * s, 6 * s);
+    c.fill();
+    fillPath(c, col, () => c.arc(x, y, 28 * s, 0, Math.PI * 2));
+    c.fillRect(x + 26 * s, y - 5 * s, 8 * s, 10 * s);
+    fillPath(c, cut, () => c.arc(x, y, 21 * s, 0, Math.PI * 2));
+    c.strokeStyle = col;
+    c.lineWidth = 5 * s;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(x, y - 13 * s);
+    c.lineTo(x, y);
+    c.lineTo(x + 9 * s, y + 6 * s);
+    c.stroke();
+    c.lineCap = 'butt';
+  },
+  yacht(c, x, y, s, col) {
+    fillPath(c, col, () => {
+      c.moveTo(x - 3 * s, y - 42 * s);
+      c.lineTo(x - 3 * s, y + 12 * s);
+      c.lineTo(x - 34 * s, y + 12 * s);
+      c.closePath();
+    });
+    fillPath(c, col, () => {
+      c.moveTo(x + 3 * s, y - 32 * s);
+      c.lineTo(x + 28 * s, y + 12 * s);
+      c.lineTo(x + 3 * s, y + 12 * s);
+      c.closePath();
+    });
+    fillPath(c, col, () => {
+      c.moveTo(x - 40 * s, y + 18 * s);
+      c.lineTo(x + 40 * s, y + 18 * s);
+      c.quadraticCurveTo(x + 32 * s, y + 38 * s, x + 18 * s, y + 38 * s);
+      c.lineTo(x - 22 * s, y + 38 * s);
+      c.closePath();
+    });
+  },
+  tower(c, x, y, s, col, cut) {
+    c.fillStyle = col;
+    c.fillRect(x - 2.5 * s, y - 46 * s, 5 * s, 14 * s);
+    c.fillRect(x - 10 * s, y - 34 * s, 20 * s, 20 * s);
+    c.fillRect(x - 18 * s, y - 18 * s, 36 * s, 24 * s);
+    c.fillRect(x - 28 * s, y + 4 * s, 56 * s, 34 * s);
+    c.fillStyle = cut;
+    for (const [dx, dy] of [
+      [-10, -10],
+      [4, -10],
+      [-20, 11],
+      [-3, 11],
+      [14, 11],
+      [-20, 24],
+      [14, 24],
+    ])
+      c.fillRect(x + dx * s, y + dy * s, 6 * s, 8 * s);
+    c.fillRect(x - 5 * s, y + 24 * s, 10 * s, 14 * s);
+  },
+  seven(c, x, y, s, col) {
+    c.fillStyle = col;
+    c.font = `800 ${88 * s}px ${DISPLAY}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('7', x, y + 5 * s);
+  },
 };
 
+/** The icon of each firm, and of its whole industry. */
+const FIRM_ICON: Record<string, string> = {
+  'Taco Truck': 'taco',
+  'Noodle Cart': 'noodles',
+  'Bean Bar': 'bean',
+  'Espresso Lab': 'cup',
+  'Bakery Loft': 'bread',
+  'Corner Grocer': 'basket',
+  'Farmers Market': 'apple',
+  MegaMart: 'cart',
+  'Walk-in Clinic': 'cross',
+  Pharmacy: 'pill',
+  BioLab: 'flask',
+  Arcade: 'joystick',
+  Cinema: 'clapper',
+  'Concert Arena': 'music',
+  'App Studio': 'code',
+  'Chip Fab': 'chip',
+  'Cloud Campus': 'cloud',
+  'Watch Atelier': 'watch',
+  'Yacht Club': 'yacht',
+  'Penthouse Tower': 'tower',
+};
 export const GROUP_ICON: Record<GroupId, string> = {
   street: 'truck',
   coffee: 'cup',
@@ -525,60 +846,101 @@ export const GROUP_ICON: Record<GroupId, string> = {
   luxury: 'gem',
 };
 
-export function drawIcon(c: Ctx, name: string, x: number, y: number, s: number, color: string) {
-  ICONS[name]?.(c, x, y, s, color);
+export function drawIcon(c: Ctx, name: string, x: number, y: number, s: number, color: string, cut = '#1d2a26') {
+  ICONS[name]?.(c, x, y, s, color, cut);
 }
 
-function drawTile(c: Ctx, i: number) {
+/** What stands printed on a space. */
+function faceOf(i: number): { paint: Enamel; icon: string; name: string; note: string; tint?: string } {
   const sp = SPACES[i];
+  const price = `$${sp.price}`;
+  switch (sp.kind) {
+    case 'property':
+      return { paint: GROUP_ENAMEL[sp.group!], icon: FIRM_ICON[sp.name] ?? GROUP_ICON[sp.group!], name: sp.name, note: price };
+    case 'network':
+      return { paint: STEEL, icon: { 'Freight Rail': 'train', 'Fiber Network': 'fiber', 'Cargo Port': 'ship', 'Air Hub': 'plane' }[sp.name] ?? 'train', name: sp.name, note: price };
+    case 'utility':
+      return sp.name === 'Power Grid' ? { paint: STEEL, icon: 'bolt', name: sp.name, note: price, tint: '#ffd23f' } : { paint: STEEL, icon: 'drop', name: sp.name, note: price, tint: '#63c5ff' };
+    case 'shock':
+      return { paint: RED, icon: 'chart', name: 'Market Shock', note: 'Draw a card' };
+    case 'policy':
+      return { paint: PAPER, icon: 'columns', name: 'Policy Desk', note: 'Draw a card' };
+    case 'salesTax':
+      return { paint: PAPER, icon: 'tag', name: 'Sales Tax', note: 'Pay $100', tint: '#b3162c' };
+    case 'carbonTax':
+      return { paint: PAPER, icon: 'factory', name: 'Carbon Tax', note: '$50 + $10 a plant', tint: '#b3162c' };
+    case 'start':
+      return { paint: enamel('#e8aa2a', '#8a5410', '#2a1408', '#2a1408', '#ffe7a8'), icon: 'bell', name: 'Opening Bell', note: 'Collect your $200 wage' };
+    case 'court':
+      return { paint: enamel('#4a2f8f', '#1d1140'), icon: 'scales', name: 'Antitrust Court', note: 'Just visiting' };
+    case 'park':
+      return { paint: enamel('#2f8a3a', '#0f3f1c'), icon: 'tree', name: 'Public Park', note: 'Collect the Public Fund' };
+    default:
+      return { paint: RED, icon: 'siren', name: 'Regulator Raid', note: 'Go to court' };
+  }
+}
+
+/**
+ * From the board centre outward: the shadowed plot where the building stands, the open middle where the
+ * tokens stop (with the icon), the name, and the price on its plate.
+ */
+function drawTile(c: Ctx, i: number) {
   const r = cellOf(i);
   const corner = i % 9 === 0;
-  // Corners have a deeper landmark plaza and a shorter walk; regular tiles follow LOT and WALK.
-  const lotH = corner ? 168 : LOT;
-  const walkH = corner ? 92 : WALK;
-  const lotCell: Cell = { x: r.x, y: r.y, w: r.w, h: lotH };
-  const walkCell: Cell = { x: r.x, y: r.y + lotH, w: r.w, h: walkH };
-  const signCell: Cell = { x: r.x, y: r.y + lotH + walkH, w: r.w, h: r.h - lotH - walkH };
-  c.fillStyle = PAPER_B;
+  const { paint, icon, name, note, tint } = faceOf(i);
+  const mid = r.x + r.w / 2;
+  const plotH = corner ? 158 : 118;
+  const plateH = corner ? 44 : 50;
+  const iconY = r.y + (corner ? 196 : 166);
+
+  const g = c.createLinearGradient(0, r.y, 0, r.y + r.h);
+  g.addColorStop(0, paint.deep);
+  g.addColorStop(plotH / r.h, paint.deep);
+  g.addColorStop(Math.min(1, plotH / r.h + 0.16), paint.base);
+  g.addColorStop(1, paint.base);
+  c.fillStyle = g;
   c.fillRect(r.x, r.y, r.w, r.h);
-  ormRect(ORM_MARBLE, r.x, r.y, r.w, r.h);
+  ormRect(ORM_ENAMEL, r.x, r.y, r.w, r.h);
+  // The engraving under the enamel, and a glow behind the icon.
+  rays(c, r, mid, iconY, corner ? 28 : 20, 'rgba(255,255,255,0.055)');
+  const halo = c.createRadialGradient(mid, iconY, 6, mid, iconY, corner ? 130 : 105);
+  halo.addColorStop(0, 'rgba(255,255,255,0.2)');
+  halo.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = halo;
+  c.fillRect(r.x, r.y, r.w, r.h);
 
-  if (sp.kind === 'property') {
-    lot(c, lotCell);
-    // The industry's colour as a lacquered band along the back of the lot, edged in gold.
-    c.fillStyle = GROUPS[sp.group!].color;
-    c.fillRect(r.x, r.y, r.w, 14);
-    c.fillStyle = GOLD;
-    c.fillRect(r.x, r.y + 14, r.w, 3);
-    ormRect(ORM_CARD, r.x, r.y, r.w, 14);
-    ormRect(ORM_GOLD, r.x, r.y + 14, r.w, 3);
-  } else if (sp.kind === 'park') {
-    lot(c, lotCell);
-  } else {
-    plaza(c, lotCell, sp.kind === 'shock' ? '#d9c9bf' : sp.kind === 'policy' ? '#c9d0dc' : '#d2cec6');
-  }
-  sidewalk(c, walkCell);
+  // Gold lines: a double frame, and the kerb of the plot.
+  line(c, r.x + 8, r.y + 8, r.w - 16, r.h - 16, 5);
+  line(c, r.x + 16, r.y + 16, r.w - 32, r.h - 32, 1.6);
+  bar(c, r.x + 16, r.y + plotH, r.w - 32, 3.5);
 
-  if (sp.kind === 'property') sign(c, signCell, sp.name, `$${sp.price}`, GROUPS[sp.group!].color);
-  else if (sp.kind === 'network') sign(c, signCell, sp.name, `$${sp.price}`, '#58636e');
-  else if (sp.kind === 'utility') sign(c, signCell, sp.name, `$${sp.price}`, sp.name === 'Power Grid' ? '#e9a91f' : '#2f8fe0');
-  else if (sp.kind === 'shock') sign(c, signCell, 'Market Shock', 'Draw a card', '#e2513a');
-  else if (sp.kind === 'policy') sign(c, signCell, 'Policy Desk', 'Draw a card', '#3157c9');
-  else if (sp.kind === 'salesTax') sign(c, signCell, 'Sales Tax', 'Pay $100');
-  else if (sp.kind === 'carbonTax') sign(c, signCell, 'Carbon Tax', '$50 + $10 per plant');
-  else if (sp.kind === 'start') sign(c, signCell, 'Opening Bell', 'Collect $200 wage', '#d29a14');
-  else if (sp.kind === 'court') sign(c, signCell, 'Antitrust Court', 'Just visiting', '#5a4a9a');
-  else if (sp.kind === 'park') sign(c, signCell, 'Public Park', 'Collect the Public Fund', '#3e9a3a');
-  else if (sp.kind === 'raid') sign(c, signCell, 'Regulator Raid', 'Go to court', '#d8432c');
-}
+  // The icon, with a drop shadow so it lifts off the enamel.
+  const s = corner ? 1.05 : 1.16;
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.45)';
+  c.shadowBlur = 8;
+  c.shadowOffsetY = 4;
+  drawIcon(c, icon, mid, iconY, s, tint ?? paint.ink, paint.base);
+  c.restore();
 
-export function shade(hex: string, amt: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (v: number) => Math.max(0, Math.min(255, Math.round(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt)));
-  const r = f(n >> 16);
-  const g = f((n >> 8) & 255);
-  const b = f(n & 255);
-  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+  // The name.
+  const top = iconY + (corner ? 46 : 47);
+  const plateY = r.y + r.h - 20 - plateH;
+  const dark = paint.ink !== IVORY && paint !== STEEL && paint !== GROUP_ENAMEL.luxury;
+  lettering(c, name, mid, (top + plateY) / 2 - 3, r.w - 38, plateY - top - 5, corner ? 48 : 47, paint.ink, dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.55)');
+
+  // The price plate.
+  c.fillStyle = paint.plate;
+  c.fillRect(r.x + 18, plateY, r.w - 36, plateH);
+  ormRect(ORM_PLATE, r.x + 18, plateY, r.w - 36, plateH);
+  bar(c, r.x + 18, plateY - 3, r.w - 36, 3);
+  c.fillStyle = paint.plateInk;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  let size = note.startsWith('$') && note.length < 6 ? 45 : 33;
+  c.font = `800 ${size}px ${FONT}`;
+  while (c.measureText(note).width > r.w - 52 && size > 14) c.font = `800 ${--size}px ${FONT}`;
+  c.fillText(note, mid, plateY + plateH / 2 + 2);
 }
 
 export function buildAtlas(scale = 1): CanvasTexture {
@@ -587,7 +949,7 @@ export function buildAtlas(scale = 1): CanvasTexture {
   canvas.height = ATLAS * scale;
   const c = canvas.getContext('2d')!;
   c.scale(scale, scale);
-  c.fillStyle = PAPER_B;
+  c.fillStyle = NIGHT;
   c.fillRect(0, 0, ATLAS, ATLAS);
   // The roughness and metalness canvas, at half the resolution (sheen does not need the fine print).
   const ormCanvas = document.createElement('canvas');
@@ -595,7 +957,7 @@ export function buildAtlas(scale = 1): CanvasTexture {
   ormCanvas.height = ATLAS * scale * 0.5;
   orm = ormCanvas.getContext('2d')!;
   orm.scale(scale * 0.5, scale * 0.5);
-  orm.fillStyle = ORM_MARBLE;
+  orm.fillStyle = ORM_ENAMEL;
   orm.fillRect(0, 0, ATLAS, ATLAS);
   for (let i = 0; i < 36; i++) drawTile(c, i);
   orm = null;

@@ -82,6 +82,8 @@ export interface Rig {
   pose: Pose;
   /** Moves the visible body to match the control bones and the pose (null until the model has loaded). */
   drive: (() => void) | null;
+  /** A last world transform for the visible body, on top of the pose (see lens.ts). */
+  lens?: Matrix4 | null;
   /** The sculpted body, once attached. */
   model?: { shared: Shared; groups: Record<'head' | 'body' | 'arm', Object3D[]>; body: Object3D; restyle: (look: Look) => void };
   /** Dithered fade, 0 to 1. */

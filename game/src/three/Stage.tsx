@@ -8,6 +8,7 @@ import { Board } from './Board';
 import { Buildings } from './Buildings';
 import { CameraRig } from './CameraRig';
 import { CenterProps } from './CenterProps';
+import { BOARD_LIFT, BOARD_SCALE } from './layout';
 import { Coins } from './Coins';
 import { Confetti } from './Confetti';
 import { Money } from './Money';
@@ -18,6 +19,7 @@ import { Characters } from './characters/Characters';
 import { Crowd } from './characters/Crowd';
 import { Pranks } from './Pranks';
 import { Street } from './Street';
+import { Wheel } from './Wheel';
 import { Life } from './Life';
 import { Effects } from './Effects';
 import { buildAtlas } from './tileAtlas';
@@ -74,21 +76,25 @@ export function Stage() {
       />
       <Suspense fallback={null}>
         <World />
-        {atlas ? <Board atlas={atlas} /> : null}
-        <CenterProps />
-        <Buildings />
-        <Street />
-        <Life />
-        <Tokens />
-        <Dice />
+        {/* The board and all that stands on it, in board units. */}
+        <group scale={BOARD_SCALE} position-y={BOARD_LIFT}>
+          {atlas ? <Board atlas={atlas} /> : null}
+          <Wheel />
+          <CenterProps />
+          <Buildings />
+          <Street />
+          <Life />
+          <Tokens />
+          <Dice />
+          <Coins />
+          <Confetti />
+        </group>
         <DiceHand />
-        <Coins />
         <Money />
         <Seats />
         <Characters />
         <Crowd />
         <Pranks />
-        <Confetti />
         <Effects />
       </Suspense>
       <CameraRig />

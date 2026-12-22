@@ -8,11 +8,11 @@ import { useGame } from '../store/gameStore';
 import { HALF, onTile, POSES, SURFACE_Y } from './layout';
 
 // What moves on the quiet board: a soft shimmer of light running along owned streets, and an engraved
-// brass plate on each side of the base.
+// name plate on each side of the base.
 
 /** How wide the ribbon of light is, and where it lies (toward the middle from the tile's centre). */
-const WIDTH = 0.16;
-const AT = -0.33;
+const WIDTH = 0.12;
+const AT = 0.595;
 
 /** One flat ribbon per ownable tile; its colour is rewritten when the tile changes hands. */
 function ribbons(): BufferGeometry {
@@ -115,7 +115,7 @@ function Shimmer() {
   return <mesh geometry={geo} material={mat} frustumCulled={false} renderOrder={1} />;
 }
 
-/** Engraved brass plates on the four sides of the base. */
+/** Name plates on the four sides of the base. */
 function Plates() {
   const mat = useMemo(() => {
     const c = document.createElement('canvas');
@@ -125,27 +125,21 @@ function Plates() {
     tex.colorSpace = SRGBColorSpace;
     const draw = () => {
       const g = c.getContext('2d')!;
-      const grad = g.createLinearGradient(0, 0, 0, 96);
-      grad.addColorStop(0, '#e6c578');
-      grad.addColorStop(0.5, '#c9a24f');
-      grad.addColorStop(1, '#a9853c');
-      g.fillStyle = grad;
+      g.fillStyle = '#150d12';
       g.fillRect(0, 0, 512, 96);
-      g.strokeStyle = 'rgba(70,50,20,0.6)';
-      g.lineWidth = 3;
-      g.strokeRect(8, 8, 496, 80);
-      g.fillStyle = 'rgba(60,42,16,0.85)';
+      g.strokeStyle = '#d9a94c';
+      g.lineWidth = 6;
+      g.strokeRect(5, 5, 502, 86);
+      g.fillStyle = '#ffd98a';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.font = '700 40px "Bricolage Grotesque", system-ui, sans-serif';
-      g.fillText('MARKET POWER', 256, 42);
-      g.font = '600 18px "Inter Variable", system-ui, sans-serif';
-      g.fillText('The high rollers’ edition', 256, 74);
+      g.font = '800 54px "Bricolage Grotesque", system-ui, sans-serif';
+      g.fillText('MARKET POWER', 256, 51);
       tex.needsUpdate = true;
     };
     draw();
     FONTS_READY.then(draw);
-    return new MeshStandardMaterial({ map: tex, metalness: 0.85, roughness: 0.3 });
+    return new MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.3, roughness: 0.45 });
   }, []);
   const geo = useMemo(() => {
     const d = HALF + 0.72;

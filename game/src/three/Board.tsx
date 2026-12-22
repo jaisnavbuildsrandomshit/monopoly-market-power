@@ -9,19 +9,26 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
+  ExtrudeGeometry,
+  Float32BufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshBasicMaterial,
   Object3D,
-  Quaternion,
+  Path,
+  Shape,
   Vector3,
   type Mesh,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { OWNABLE } from '../engine/board';
+import { GROUPS, OWNABLE, SPACES } from '../engine/board';
+import { priceOf } from '../engine/wheel';
+import { FONTS_READY } from '../fonts';
 import { useGame } from '../store/gameStore';
-import { BOARD, INNER, POSES, SURFACE_Y } from './layout';
+import { BOARD, INNER, onTile, POSES, SURFACE_Y, WHEEL_R } from './layout';
+import { Marquee } from './Marquee';
+import { wheelView } from './Wheel';
 import { surfaces } from './surfaces';
 import { Park } from './Park';
 import { ATLAS, buildAtlas, cellOf } from './tileAtlas';
@@ -79,8 +86,25 @@ function tileBodies(): BufferGeometry {
   return mergeGeometries(parts)!;
 }
 
+/** The base: a rounded block with a round opening for the wheel. */
+function slabGeometry(size: number, depth: number, bevel: number): ExtrudeGeometry {
+  const a = size / 2 - bevel;
+  const r = 0.3;
+  const s = new Shape();
+  s.moveTo(-a + r, -a).lineTo(a - r, -a);
+  s.quadraticCurveTo(a, -a, a, -a + r).lineTo(a, a - r);
+  s.quadraticCurveTo(a, a, a - r, a).lineTo(-a + r, a);
+  s.quadraticCurveTo(-a, a, -a, a - r).lineTo(-a, -a + r);
+  s.quadraticCurveTo(-a, -a, -a + r, -a);
+  s.holes.push(new Path().absarc(0, 0, WHEEL_R + bevel + 0.05, 0, Math.PI * 2, true));
+  const g = new ExtrudeGeometry(s, { depth: depth - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 48 });
+  g.translate(0, 0, -depth / 2 + bevel).rotateX(-Math.PI / 2);
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / size + 0.5, uv.getY(i) / size + 0.5);
+  return g;
+}
+
 const dummy = new Object3D();
-const q = new Quaternion();
 const UP = new Vector3(0, 1, 0);
 
 /** Oiled walnut for the base frame. */
@@ -118,7 +142,7 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
   const texture = useMemo(() => atlas ?? buildAtlas(), [atlas]);
   const faces = useMemo(tileFaces, []);
   const bodies = useMemo(tileBodies, []);
-  const slab = useMemo(() => new RoundedBoxGeometry(BOARD + 1.4, 1.1, BOARD + 1.4, 4, 0.35), []);
+  const slab = useMemo(() => slabGeometry(BOARD + 1.4, 1.1, 0.24), []);
   const rim = useMemo(() => new RoundedBoxGeometry(BOARD + 2.2, 0.5, BOARD + 2.2, 4, 0.22), []);
   const inlay = useMemo(() => {
     const t = 0.22;
@@ -132,28 +156,39 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
     return mergeGeometries(parts)!;
   }, []);
 
-  // A casino edition: a black lacquer frame on a brass plinth, dark marble between the plots, gold
-  // kerbs round the square.
+  // A casino edition: black on top, gold sides on a lacquer plinth, gold kerbs round the square.
   const maps = useMemo(() => ({ walnut: walnutTexture(), rough: surfaces.smudge(3), wear: surfaces.wear(2) }), []);
   const slabMats = useMemo(() => {
-    const lacquer = new MeshPhysicalMaterial({ color: '#120b0e', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08, roughnessMap: maps.wear });
+    const lacquer = new MeshPhysicalMaterial({ color: '#120b0e', roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.3 });
     const top = new MeshStandardMaterial({ color: '#1a1215', roughness: 0.5 });
-    // Box faces: +x, −x, +y (top), −y, +z, −z.
-    return [lacquer, lacquer, top, lacquer, lacquer, lacquer];
+    // An extruded shape: its flat faces, then its sides.
+    const gold = new MeshStandardMaterial({ color: '#80591f', metalness: 1, roughness: 0.55, envMapIntensity: 0.8 });
+    return { slab: [top, gold], plinth: lacquer };
   }, [maps]);
   const brass = useMemo(() => new MeshStandardMaterial({ color: '#c9a04e', metalness: 1, roughness: 0.26 }), []);
   const faceMat = useMemo(() => {
     const ormTex = texture.userData.orm as CanvasTexture | undefined;
-    return new MeshStandardMaterial({ map: texture, roughness: 1, metalness: ormTex ? 1 : 0, roughnessMap: ormTex ?? maps.rough, metalnessMap: ormTex ?? null, envMapIntensity: 1.3 });
+    // A little light of its own: enamel looks lit from within, and the names stay readable at the dim edges.
+    return new MeshStandardMaterial({
+      map: texture,
+      roughness: 1,
+      metalness: ormTex ? 1 : 0,
+      roughnessMap: ormTex ?? maps.rough,
+      metalnessMap: ormTex ?? null,
+      envMapIntensity: 1,
+      emissive: '#ffffff',
+      emissiveMap: texture,
+      emissiveIntensity: 0.34,
+    });
   }, [texture, maps]);
 
   useEffect(() => () => texture.dispose(), [texture]);
 
   return (
     <group>
-      <mesh geometry={slab} material={slabMats} position={[0, -0.55, 0]} receiveShadow castShadow />
-      {/* A brass plinth under the frame. */}
-      <mesh geometry={rim} position={[0, -1.05, 0]} material={brass} receiveShadow castShadow />
+      <mesh geometry={slab} material={slabMats.slab} position={[0, -0.55, 0]} receiveShadow castShadow />
+      {/* A lacquer plinth under the frame. */}
+      <mesh geometry={rim} position={[0, -1.05, 0]} material={slabMats.plinth} receiveShadow castShadow />
       {/* Gold kerb around the square. */}
       <mesh geometry={inlay} material={brass} receiveShadow castShadow />
       <mesh geometry={bodies} receiveShadow castShadow>
@@ -162,60 +197,179 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
       <mesh geometry={faces} material={faceMat} receiveShadow />
       <Park />
       <OwnerStrips />
+      <SaleSigns />
+      <Marquee />
       <MortgageVeils />
       <HoverTargets />
     </group>
   );
 }
 
-/** A glowing strip on the outer edge of every owned tile, in the owner's colour. */
+/** The industry of each ownable space, or null (networks and utilities). */
+const GROUP_OF = OWNABLE.map((i) => SPACES[i].group ?? null);
+/** Bar k of a tile's frame: the outer edge, the inner edge, and the two sides. */
+const BARS = 4;
+
+/**
+ * Neon in the owner's colour along the outer edge of every owned tile, where it can be seen from the
+ * chairs. When one player holds a whole industry the light runs right round each of its tiles.
+ */
 function OwnerStrips() {
   const ref = useRef<InstancedMesh>(null);
   const owner = useGame((s) => s.visual.owner);
   const players = useGame((s) => s.game?.players);
-  const scales = useRef<number[]>(OWNABLE.map(() => 0));
-  const geo = useMemo(() => new RoundedBoxGeometry(1, 0.06, 0.16, 1, 0.03), []);
-  const mat = useMemo(() => new MeshStandardMaterial({ roughness: 0.55 }), []);
-
-  useLayoutEffect(() => {
-    const m = ref.current;
-    if (!m) return;
+  const levels = useRef(new Float32Array(OWNABLE.length * BARS).fill(-1));
+  const geo = useMemo(() => new RoundedBoxGeometry(1, 0.07, 1, 2, 0.03), []);
+  const mat = useMemo(() => new MeshBasicMaterial({ toneMapped: false }), []);
+  useEffect(
+    () => () => {
+      geo.dispose();
+      mat.dispose();
+    },
+    [geo, mat],
+  );
+  const state = useMemo(() => {
     const c = new Color();
-    OWNABLE.forEach((i, k) => {
+    return OWNABLE.map((i, k) => {
       const o = owner[i];
-      const col = o !== null && o !== undefined && players ? players[o]?.color ?? '#ffffff' : '#ffffff';
-      c.set(col);
-      m.setColorAt(k, c);
+      const held = o !== null && o !== undefined;
+      const g = GROUP_OF[k];
+      const color = held ? c.set(players?.[o]?.color ?? '#ffffff').clone() : null;
+      return { color, all: held && g !== null && GROUPS[g].members.every((m) => owner[m] === o) };
     });
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }, [owner, players]);
+  const last = useRef(state.map((s) => s.color ?? new Color('#ffffff')));
 
-  const init = useRef(false);
-  useFrame((_, dt) => {
+  useFrame((three, dt) => {
     const m = ref.current;
     if (!m) return;
-    let dirty = false;
+    const lv = levels.current;
+    const calm = useGame.getState().settings.reduceMotion;
+    const t = three.clock.elapsedTime;
+    const step = 1 - Math.exp(-dt * 7);
+    let moved = false;
     OWNABLE.forEach((i, k) => {
-      const target = owner[i] !== null && owner[i] !== undefined ? 1 : 0;
-      const cur = scales.current[k];
-      let next = cur + (target - cur) * Math.min(1, dt * 6);
-      if (Math.abs(target - next) < 0.002) next = target;
-      if (next === cur && init.current) return;
-      scales.current[k] = next;
-      dirty = true;
+      const { color, all } = state[k];
+      if (color) last.current[k] = color;
       const p = POSES[i];
-      q.setFromAxisAngle(UP, p.rotY);
-      dummy.position.set(p.x + p.inward[0] * (p.d / 2 - 0.14), SURFACE_Y + 0.03, p.z + p.inward[1] * (p.d / 2 - 0.14));
-      dummy.quaternion.copy(q);
-      dummy.scale.set(Math.max(0.0001, (p.w - 0.4) * next), 1, 1);
-      dummy.updateMatrix();
-      m.setMatrixAt(k, dummy.matrix);
+      const pulse = all && !calm ? 1.75 + 0.45 * Math.sin(t * 2.4 - (p.x + p.z) * 0.35) : 1.6;
+      for (let b = 0; b < BARS; b++) {
+        const at = k * BARS + b;
+        const want = color && (b === 0 || all) ? 1 : 0;
+        const first = lv[at] < 0;
+        const now = first ? want : Math.abs(want - lv[at]) < 0.004 ? want : lv[at] + (want - lv[at]) * step;
+        if (now !== lv[at]) {
+          lv[at] = now;
+          moved = true;
+          const wide = p.w - GAP * 2;
+          const deep = p.d - GAP * 2;
+          const size = b === 0 ? 0.17 : 0.09;
+          const n = b === 0 ? -deep / 2 + size / 2 : b === 1 ? deep / 2 - size / 2 : 0;
+          const u = b < 2 ? 0 : (b === 2 ? -1 : 1) * (wide / 2 - size / 2);
+          dummy.position.copy(onTile(i, u, n, SURFACE_Y + 0.02));
+          dummy.quaternion.setFromAxisAngle(UP, p.rotY);
+          const len = Math.max(0.0001, now);
+          if (b < 2) dummy.scale.set(wide * len, 1, size);
+          else dummy.scale.set(size, 1, deep * len);
+          if (now === 0) dummy.scale.setScalar(0.0001);
+          dummy.updateMatrix();
+          m.setMatrixAt(at, dummy.matrix);
+        }
+        m.setColorAt(at, glowColor.copy(last.current[k]).multiplyScalar(pulse * (0.35 + 0.65 * Math.max(0, lv[at]))));
+      }
     });
-    init.current = true;
-    if (dirty) m.instanceMatrix.needsUpdate = true;
+    if (moved) m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
   });
 
-  return <instancedMesh ref={ref} args={[geo, mat, OWNABLE.length]} frustumCulled={false} />;
+  return <instancedMesh ref={ref} args={[geo, mat, OWNABLE.length * BARS]} frustumCulled={false} />;
+}
+const glowColor = new Color();
+
+/** A red price over the printed one on every firm that is for sale at a discount this round. */
+function SaleSigns() {
+  const ref = useRef<Mesh>(null);
+  const shown = useRef('');
+  const owner = useGame((s) => s.visual.owner);
+  const game = useGame((s) => s.game);
+  const { canvas, tex } = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 896;
+    const tex = new CanvasTexture(canvas);
+    tex.colorSpace = SRGBColorSpace;
+    tex.anisotropy = 8;
+    return { canvas, tex };
+  }, []);
+  // One sign per ownable space, lying on its price plate.
+  const geo = useMemo(() => {
+    const pos: number[] = [];
+    const uv: number[] = [];
+    OWNABLE.forEach((i, k) => {
+      const u0 = (k % 4) / 4;
+      const v0 = 1 - Math.floor(k / 4) / 7;
+      for (const [u, n, s, v] of [
+        [-1.05, -1.53, u0, v0 - 1 / 7],
+        [1.05, -1.53, u0 + 0.25, v0 - 1 / 7],
+        [1.05, -0.98, u0 + 0.25, v0],
+        [-1.05, -0.98, u0, v0],
+      ]) {
+        // Tile coordinates run with the direction of play; the lettering runs the other way.
+        const at = onTile(i, -u, n, SURFACE_Y + 0.008);
+        pos.push(at.x, at.y, at.z);
+        uv.push(s, v);
+      }
+    });
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+    g.setIndex([]);
+    return g;
+  }, []);
+  useEffect(
+    () => () => {
+      geo.dispose();
+      tex.dispose();
+    },
+    [geo, tex],
+  );
+  useFrame(() => {
+    const m = ref.current;
+    if (!m) return;
+    const on = !!game && wheelView.live?.event === 'sale';
+    const list = on ? OWNABLE.map((_, k) => k).filter((k) => owner[OWNABLE[k]] == null) : [];
+    const key = list.join();
+    if (key === shown.current) return;
+    shown.current = key;
+    m.visible = list.length > 0;
+    if (!list.length || !game) return;
+    geo.setIndex(list.flatMap((k) => [k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3]));
+    const draw = () => {
+      const c = canvas.getContext('2d')!;
+      for (const k of list) {
+        const x = (k % 4) * 256;
+        const y = Math.floor(k / 4) * 128;
+        c.fillStyle = '#d3122b';
+        c.fillRect(x, y, 256, 128);
+        c.strokeStyle = '#ffd98a';
+        c.lineWidth = 8;
+        c.strokeRect(x + 6, y + 6, 244, 116);
+        c.fillStyle = '#ffffff';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = '800 84px "Inter Variable", system-ui, sans-serif';
+        c.fillText(`$${priceOf(game, OWNABLE[k])}`, x + 128, y + 69);
+      }
+      tex.needsUpdate = true;
+    };
+    draw();
+    FONTS_READY.then(draw);
+  });
+  return (
+    <mesh ref={ref} geometry={geo} visible={false} frustumCulled={false} receiveShadow>
+      <meshStandardMaterial map={tex} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.35} roughness={0.5} side={DoubleSide} />
+    </mesh>
+  );
 }
 
 /** Mortgaged tiles sit under a dark veil. */

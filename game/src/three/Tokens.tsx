@@ -4,7 +4,7 @@ import { Color, type Group, type Mesh, type MeshBasicMaterial, type MeshStandard
 import type { TokenKind } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { tokenWorld } from './CameraRig';
-import { POSES, tokenSpot } from './layout';
+import { POSES, tokenSpot, toWorld } from './layout';
 import { DEFAULT_LOOK, type FinishId, type Look } from '../cosmetics/types';
 import { loadMini, miniReady } from './characters/mini';
 import { makePiece } from './tokenModels';
@@ -133,7 +133,7 @@ function Token({ id, kind, color, look }: { id: number; kind: TokenKind; color: 
     const k = scale.current * TOKEN_SCALE;
     root.scale.set(k / Math.sqrt(stretch), k * stretch, k / Math.sqrt(stretch));
     root.visible = scale.current > 0.02;
-    tokenWorld[id].copy(root.position);
+    toWorld(tokenWorld[id].copy(root.position));
 
     const ring = root.getObjectByName('ring') as Mesh | undefined;
     if (ring) {

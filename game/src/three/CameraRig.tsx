@@ -6,12 +6,12 @@ import type { GameEvent, GameState } from '../engine/types';
 import { useOnline } from '../net/online';
 import { isBusy, useGame } from '../store/gameStore';
 import { gazeChanged, toSeatGaze, type Gaze } from './characters/gaze';
-import { FUND_SPOT, HALF, POSES, SURFACE_Y } from './layout';
+import { BOARD_SCALE, FUND_SPOT, HALF, POSES, SURFACE_WORLD, SURFACE_Y, toWorld } from './layout';
 
 /** Live token positions, written by <Tokens/> every frame so the head can follow them. */
 export const tokenWorld: Vector3[] = [0, 1, 2, 3].map(() => new Vector3());
 /** Live midpoint of the two dice, written by <Dice/>. */
-export const diceWorld = new Vector3(0, SURFACE_Y, 0);
+export const diceWorld = new Vector3(0, SURFACE_WORLD, 0);
 /** The chair the camera sits in right now (−1 while orbiting on the title screen). Characters read it. */
 export const camSeat = { seat: -1 };
 /** Live head positions of the characters in each seat, written by <Characters/>. */
@@ -19,7 +19,7 @@ export const headWorld: Vector3[] = [0, 1, 2, 3].map(() => new Vector3(0, 22, 0)
 /** Camera shake (decays), kicked by table slams. */
 const shake = { amount: 0 };
 /** Where the eyes are focused: on the table under the gaze, or far off at the skyline. Depth of field reads it. */
-export const gazeWorld = new Vector3(0, SURFACE_Y, 0);
+export const gazeWorld = new Vector3(0, SURFACE_WORLD, 0);
 
 /**
  * Where each seat sits around the table, as a rotation about Y of the seat-0 pose.
@@ -27,20 +27,30 @@ export const gazeWorld = new Vector3(0, SURFACE_Y, 0);
  */
 export const SEAT_ANGLE = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
 
-const DECK_SPOT = { shock: new Vector3(-7.7, SURFACE_Y, -7.5), policy: new Vector3(7.7, SURFACE_Y, -7.5) };
-const tile = (i: number) => new Vector3(POSES[i].x, SURFACE_Y, POSES[i].z);
+const DECK_SPOT = { shock: toWorld(new Vector3(-7.7, SURFACE_Y, -7.5)), policy: toWorld(new Vector3(7.7, SURFACE_Y, -7.5)) };
+const FUND = toWorld(FUND_SPOT.clone());
+const WHEEL_SPOT = new Vector3(0, SURFACE_WORLD, 0);
+const tile = (i: number) => toWorld(new Vector3(POSES[i].x, SURFACE_Y, POSES[i].z));
 
 /** What the head turns toward: a point of interest, how hard to look and how fast. */
 interface Focus {
   p: Vector3;
   /** Seconds for the head to settle on it. */
   tau: number;
+  /** How far to lean in at least (0 is sitting back, 1 is nose on it). */
+  lean?: number;
 }
 
 function focusOfEvent(e: GameEvent): Focus | null {
   switch (e.t) {
     case 'dice':
       return { p: diceWorld, tau: 0.22 };
+    case 'duel':
+      return { p: diceWorld, tau: 0.22, lean: 0.34 };
+    case 'wheel':
+      return { p: WHEEL_SPOT, tau: 0.4, lean: 0.4 };
+    case 'bounty':
+      return e.player === camSeat.seat ? null : { p: headWorld[e.player % 4], tau: 0.3 };
     case 'move':
       return { p: tokenWorld[e.player], tau: 0.16 };
     case 'buy':
@@ -52,7 +62,7 @@ function focusOfEvent(e: GameEvent): Focus | null {
       return { p: tile(e.space), tau: 0.35 };
     case 'pay':
       if (e.space !== undefined) return { p: tile(e.space), tau: 0.35 };
-      if (e.to === 'fund') return { p: FUND_SPOT, tau: 0.4 };
+      if (e.to === 'fund') return { p: FUND, tau: 0.4 };
       return null;
     case 'card':
       return { p: DECK_SPOT[e.deck], tau: 0.35 };
@@ -90,41 +100,32 @@ function focusOf(g: GameState, event: GameEvent | undefined, busy: boolean): Foc
 
 /**
  * The seated pose for a screen shape, in the seat-0 frame: eye distance R from a look point t units
- * toward the player from the centre, pitched down by `pitch`. R is the closest distance at which the
- * near edge of the board still fits the width of the screen, so a phone sits back (standing over the
- * table) and a wide monitor sits close (leaning on it).
+ * toward the player from the centre, pitched down by `pitch`. A wide screen sits in the chair; a phone
+ * stands over the table, at the closest distance where the near edge of the board still fits its width.
  */
 function seatedPose(aspect: number, top: boolean) {
-  if (top) {
-    // Standing over the table: steep enough to read the whole board like a map.
-    const fov = aspect < 1 ? 46 : 38;
-    const pitch = 0.95;
-    const t = 3;
-    const tanH = Math.tan(MathUtils.degToRad(fov / 2)) * aspect * 0.97;
-    const R = Math.max(34, HALF / tanH + (HALF - t) * Math.cos(pitch));
-    return { fov, pitch, t, R, side: aspect > 1.3 ? -3 : 0 };
-  }
-  if (aspect >= 1.25) {
-    // Sitting back in the chair like a real player: the whole board in the lower part of the frame and
-    // the people across the table, face and shoulders, along the top.
-    const fov = 56;
-    const pitch = 0.36;
-    const eyeY = 28;
-    const eyeZ = 43;
+  const wide = aspect >= 1.25;
+  if (wide && !top) {
+    // Sitting in the chair like a real player: the whole board in the lower part of the frame and the
+    // people round the table, face and shoulders, along the top.
+    const { fov, pitch, eyeY, eyeZ } = SEATED;
     const R = eyeY / Math.sin(pitch);
     return { fov, pitch, t: eyeZ - R * Math.cos(pitch), R, side: 0 };
   }
+  // The rest is worked out in board units.
   const portrait = aspect < 0.85;
-  const fov = portrait ? 58 : aspect < 1.25 ? 50 : 44;
-  const pitch = portrait ? 0.84 : aspect < 1.25 ? 0.66 : 0.58;
-  const t = portrait ? 1 : 1.6;
+  // Standing over the table: steep enough to read the whole board like a map.
+  const fov = top ? (aspect < 1 ? 46 : 38) : portrait ? 58 : 50;
+  const pitch = top ? 0.95 : portrait ? 0.84 : 0.66;
+  const t = top ? 3 : portrait ? 1 : 1.6;
   // On a phone the corner squares may tuck just past the screen edge: the action is what matters.
-  const margin = portrait ? 1.12 : 0.97;
-  const tanH = Math.tan(MathUtils.degToRad(fov / 2)) * aspect * margin;
-  const R = Math.max(24, HALF / tanH + (HALF - t) * Math.cos(pitch));
-  // The player cards cover the left of wide screens: sit a little to the left to clear them.
-  return { fov, pitch, t, R, side: aspect > 1.3 ? -2.2 : 0 };
+  const tanH = Math.tan(MathUtils.degToRad(fov / 2)) * aspect * (portrait && !top ? 1.12 : 0.97);
+  const R = Math.max(top ? 34 : 24, HALF / tanH + (HALF - t) * Math.cos(pitch));
+  return { fov, pitch, t: t * BOARD_SCALE, R: R * BOARD_SCALE, side: top && aspect > 1.3 ? -3 * BOARD_SCALE : 0 };
 }
+/** The chair of a wide screen: eye height and distance from the table's middle, pitch and lens. */
+const SEATED = { fov: 58, pitch: 0.45, eyeY: 31, eyeZ: 47.5 };
+if (typeof window !== 'undefined') (window as unknown as { __mpSeated?: typeof SEATED }).__mpSeated = SEATED;
 
 const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -315,9 +316,9 @@ export function CameraRig() {
         tau = focus.tau;
         if (!top) {
           const far = eyeGoal.distanceTo(focus.p);
-          const lean = MathUtils.clamp((far - pose.R * 0.75) / pose.R, 0, 0.42) * (aspect < 0.85 ? 1 : 0.75);
+          const lean = Math.max(focus.lean ?? 0, MathUtils.clamp((far - pose.R * 0.75) / pose.R, 0, 0.42) * (aspect < 0.85 ? 1 : 0.75));
           eyeGoal.lerp(focus.p, lean);
-          eyeGoal.y = Math.max(eyeGoal.y, 7.5);
+          eyeGoal.y = Math.max(eyeGoal.y, 11);
         }
         // New action pulls your gaze back from wherever you were looking (unless the mouse is steering).
         if (!u.dragging && !st.settings.mouseLook) {
@@ -377,8 +378,8 @@ export function CameraRig() {
       // The eyes refocus where the gaze meets the table, or on the skyline when looking up.
       let want = 160;
       if (dir.y < -0.02) {
-        const hit = (SURFACE_Y - camera.position.y) / dir.y;
-        if (hit > 0 && hit < 80) want = hit;
+        const hit = (SURFACE_WORLD - camera.position.y) / dir.y;
+        if (hit > 0 && hit < 110) want = hit;
       }
       focusDist.current += (want - focusDist.current) * damp(reduce ? 20 : 4, dt);
       gazeWorld.copy(camera.position).addScaledVector(dir, focusDist.current);
