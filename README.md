@@ -2,7 +2,7 @@
 
 **Play it: https://jaisnavbuildsrandomshit.github.io/monopoly-market-power/play/**
 
-Newest version: https://jaisnavbuildsrandomshit.github.io/monopoly-market-power/casino/ (the earlier one stays at the /play/ page).
+Newest version: https://jaisnavbuildsrandomshit.github.io/monopoly-market-power/play/ (same game also at /casino/).
 
 **Download for Windows 11: https://github.com/jaisnavbuildsrandomshit/monopoly-market-power/releases/tag/desktop-latest** (installer or portable .exe; the desktop app runs the heaviest graphics settings by default). The app is not code-signed, so SmartScreen may ask you to choose "More info" and "Run anyway" the first time.
 
