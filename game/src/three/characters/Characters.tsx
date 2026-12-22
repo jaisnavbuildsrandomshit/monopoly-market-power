@@ -6,6 +6,8 @@ import { sfx } from '../../audio/sfx';
 import type { GameEvent, Player, TokenKind } from '../../engine/types';
 import { useOnline } from '../../net/online';
 import { useGame } from '../../store/gameStore';
+import { EMOTES } from '../../store/socialRules';
+import { clipQueue } from '../pranksShared';
 import { camSeat, diceWorld, headWorld, SEAT_ANGLE, tokenWorld } from '../CameraRig';
 import { FLOOR_Y, lightState, TABLE_TOP } from '../lighting';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
@@ -31,7 +33,7 @@ const WHITE = new Color('#ffffff');
 /** The sign on the wall behind each seat lends its colour (seats go round from +z, −x, −z, +x). */
 const RIM = ['#b06bff', '#ff3d9a', '#ffb347', '#3fe0ff'].map((c) => new Color(c));
 
-const REACTION_CLIP = ['clap', 'ouch', 'hurry', 'bow'];
+const REACTION_CLIP = EMOTES.map((e) => e.clip);
 
 interface SeatInfo {
   seat: number;
@@ -373,6 +375,15 @@ export function Characters() {
           a.react(clip);
         }
       }
+    }
+
+    // --- Clips asked for by the table pranks (a throw, a yelp), with a glance at whoever is involved.
+    while (clipQueue.length) {
+      const c = clipQueue.shift()!;
+      const a = actorOf(c.seat);
+      if (!a || a.gone) continue;
+      if (c.lookAt !== undefined) headOf(c.lookAt, a.actorLook);
+      a.react(c.clip);
     }
 
     // --- Who looks where at rest: the player whose turn it is, the dice, the viewer now and then.

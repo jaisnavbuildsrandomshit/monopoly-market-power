@@ -8,12 +8,13 @@ import { PERKS } from '../engine/perks';
 import type { GameState, Player } from '../engine/types';
 import { controlsSeat, useOnline } from '../net/online';
 import { REACTIONS } from '../net/protocol';
+import { SocialButton, SocialOverlay, SocialWheel } from './SocialWheel';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { moodOf } from '../three/World';
 import { SideBet } from './SideBet';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
-import { IconBook, IconChat, IconClose, IconDice, IconEye, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
+import { IconBook, IconClose, IconDice, IconEye, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
 
 export function useAnimatedNumber(value: number, ms = 600): number {
   const [shown, setShown] = useState(value);
@@ -47,6 +48,8 @@ export function Hud() {
       <Players game={game} />
       <ActionBar game={game} />
       <TilePanel game={game} />
+      <SocialWheel />
+      <SocialOverlay />
     </div>
   );
 }
@@ -79,6 +82,7 @@ function TopBar({ game }: { game: GameState }) {
       </div>
       <nav className="top-actions" aria-label="Game menu">
         <OnlineControls />
+        <SocialButton />
         <button
           className="icon-btn"
           onClick={() => updateSettings({ view: view === 'top' ? 'fpv' : 'top' })}
@@ -423,13 +427,11 @@ export function LogPanel() {
   );
 }
 
-/** Online games: the room code, and quick reactions to send across the table. */
+/** Online games: the room code. (Reactions and throws live on the social wheel, in every kind of game.) */
 function OnlineControls() {
   const role = useOnline((s) => s.role);
   const status = useOnline((s) => s.status);
   const code = useOnline((s) => s.code);
-  const react = useOnline((s) => s.react);
-  const [open, setOpen] = useState(false);
   // Reactions fade on their own; prune them so the cards clear.
   const count = useOnline((s) => s.reactions.length);
   useEffect(() => {
@@ -440,37 +442,11 @@ function OnlineControls() {
     }, 3600);
     return () => window.clearTimeout(t);
   }, [count]);
-  if (role === 'local' || status !== 'playing') return null;
+  if (role === 'local' || status !== 'playing' || !code) return null;
   return (
-    <>
-      {code ? (
-        <span className="room-chip" title="Friends join with this code from Play online">
-          <i className="live" aria-hidden="true" />
-          Room {code}
-        </span>
-      ) : null}
-      <span className="react-wrap">
-        <button className={`icon-btn ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} aria-label="Send a reaction" aria-expanded={open} title="Send a reaction">
-          <IconChat />
-        </button>
-        {open ? (
-          <span className="react-pop" role="menu">
-            {REACTIONS.map((r, k) => (
-              <button
-                key={r}
-                className="btn small"
-                role="menuitem"
-                onClick={() => {
-                  react(k);
-                  setOpen(false);
-                }}
-              >
-                {r}
-              </button>
-            ))}
-          </span>
-        ) : null}
-      </span>
-    </>
+    <span className="room-chip" title="Friends join with this code from Play online">
+      <i className="live" aria-hidden="true" />
+      Room {code}
+    </span>
   );
 }

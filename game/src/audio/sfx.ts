@@ -29,7 +29,12 @@ export type SfxName =
   | 'heartbeat'
   | 'boing'
   | 'slide'
-  | 'bonk';
+  | 'bonk'
+  | 'whoosh'
+  | 'splat'
+  | 'corkpop'
+  | 'chipsrattle'
+  | 'harp';
 
 export interface Volumes {
   master: number;
@@ -279,6 +284,29 @@ const VOICES: Record<SfxName, (t: number, s: number) => void> = {
     tone(520, t, 0.09, { gain: 0.12, type: 'square', to: 300 });
     tone(880, t, 0.05, { gain: 0.05, type: 'triangle' });
   },
+  // Table pranks: a thrown thing, a wet splat, a cork, a rattle of chips and a soft harp.
+  whoosh: (t) => hiss(t, 0.32, { freq: 700, sweepTo: 3200, q: 0.8, gain: 0.09, attack: 0.12 }),
+  splat: (t) => {
+    hiss(t, 0.16, { freq: 650, sweepTo: 220, q: 0.7, gain: 0.2, attack: 0.004 });
+    tone(150, t, 0.14, { gain: 0.16, to: 70 });
+    for (let k = 0; k < 4; k++) hiss(t + 0.06 + k * 0.04 + r(0, 0.03), 0.05, { freq: r(900, 1800), q: 3, gain: 0.05 });
+  },
+  corkpop: (t) => {
+    tone(r(300, 340), t, 0.11, { gain: 0.16, type: 'sine', to: 90 });
+    hiss(t, 0.07, { freq: 1500, q: 0.8, gain: 0.14, attack: 0.002 });
+    hiss(t + 0.09, 0.4, { freq: 4800, q: 0.6, gain: 0.03, type: 'highpass', attack: 0.05 });
+  },
+  chipsrattle: (t) => {
+    for (let k = 0; k < 9; k++) {
+      const at = t + k * 0.055 + r(0, 0.03);
+      tone(r(2300, 3100), at, 0.07, { gain: 0.05 * (1 - k / 14), type: 'triangle' });
+      hiss(at, 0.03, { freq: r(3000, 5000), q: 4, gain: 0.05 });
+    }
+  },
+  harp: (t) => [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => {
+    tone(f, t + k * 0.09, 1.3, { gain: 0.05, type: 'triangle', attack: 0.01 });
+    tone(f * 2, t + k * 0.09, 0.8, { gain: 0.012 });
+  }),
   heartbeat: (t) => {
     tone(62, t, 0.15, { gain: 0.25, to: 45 });
     tone(58, t + 0.22, 0.18, { gain: 0.18, to: 42 });

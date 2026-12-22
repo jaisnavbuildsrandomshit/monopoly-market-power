@@ -8,7 +8,9 @@ import type { Look } from '../cosmetics/types';
 import { TOKEN_KINDS } from '../three/tokenModels';
 import { GuestNet, HostNet } from './net';
 import { remoteGaze, type Gaze } from '../three/characters/gaze';
-import { REACTIONS, seatMayAct, type LobbySeat, type NetMsg } from './protocol';
+import { botsMayAnswerEmote, socialNet, useSocial } from '../store/social';
+import { COOLDOWN_SLACK_MS, cooldownReady, EMOTE_COOLDOWN_MS, isEmoteId } from '../store/socialRules';
+import { seatMayAct, type LobbySeat, type NetMsg, type PrankKind } from './protocol';
 
 export type Role = 'local' | 'host' | 'guest';
 export type Status = 'idle' | 'connecting' | 'lobby' | 'playing' | 'closed' | 'error';
@@ -23,8 +25,6 @@ interface OnlineStore {
   /** Reactions on screen right now, newest last. */
   reactions: { key: number; seat: number; id: number; at: number }[];
   host(name: string): Promise<void>;
-  /** Send a quick reaction to the table (online games only). */
-  react(id: number): void;
   /** Share where this player is looking (online games only; the caller throttles). */
   gaze(g: Gaze): void;
   join(code: string, name: string): Promise<void>;
@@ -48,8 +48,9 @@ function hostSeatTokens(): TokenKind[] {
   return [mine, ...TOKEN_ORDER.filter((t) => t !== mine)];
 }
 
-let lastSent = 0;
 let reactionKey = 0;
+/** Host: when each seat last sent a reaction, so a guest cannot flood the table. */
+const lastReactAt = new Map<number, number>();
 
 /** Put a reaction on this screen for a few seconds. */
 function showReaction(seat: number, id: number) {
@@ -70,6 +71,20 @@ function relayReaction(seat: number, id: number, from: string | null) {
   for (const peer of seatPeer.values()) if (peer !== from) hostNet?.send(peer, { t: 'react', seat, id });
 }
 
+/** Host: pass a prank on to every guest except the one who sent it. */
+function relayPrank(from: number, kind: PrankKind, to: number, except: string | null) {
+  for (const peer of seatPeer.values()) if (peer !== except) hostNet?.send(peer, { t: 'prank', kind, from, to });
+}
+
+/** Show a reaction on this screen and, in an online game, send it to the table (a bot's reaction comes from the host). */
+export function sendEmote(seat: number, id: number) {
+  showReaction(seat, id);
+  const { role, status } = useOnline.getState();
+  if (status !== 'playing') return;
+  if (role === 'guest') guestNet?.send({ t: 'react', seat, id });
+  else if (role === 'host') relayReaction(seat, id, null);
+}
+
 export const useOnline = create<OnlineStore>()((set, get) => ({
   role: 'local',
   status: 'idle',
@@ -78,17 +93,6 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
   mySeat: null,
   error: null,
   reactions: [],
-
-  react(id) {
-    const { role, mySeat, status } = get();
-    if (role === 'local' || status !== 'playing' || mySeat === null || !(id in REACTIONS)) return;
-    const now = performance.now();
-    if (now - lastSent < 1200) return;
-    lastSent = now;
-    showReaction(mySeat, id);
-    if (role === 'guest') guestNet?.send({ t: 'react', seat: mySeat, id });
-    else relayReaction(mySeat, id, null);
-  },
 
   gaze(g) {
     const { role, mySeat, status } = get();
@@ -187,6 +191,7 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
     hostNet = null;
     guestNet = null;
     seatPeer.clear();
+    lastReactAt.clear();
     set({ role: 'local', status: 'idle', code: null, seats: [], mySeat: null, error: null, reactions: [] });
   },
 }));
@@ -226,9 +231,20 @@ function onHostMessage(peer: string, msg: NetMsg) {
   if (msg.t === 'react') {
     // Trust the connection, not the message, for who is speaking.
     const seat = [...seatPeer.entries()].find(([, p]) => p === peer)?.[0];
-    if (seat === undefined || !(msg.id in REACTIONS)) return;
+    if (seat === undefined || !isEmoteId(msg.id)) return;
+    const now = performance.now();
+    if (!cooldownReady(lastReactAt.get(seat), now, EMOTE_COOLDOWN_MS - COOLDOWN_SLACK_MS)) return;
+    lastReactAt.set(seat, now);
     showReaction(seat, msg.id);
     relayReaction(seat, msg.id, peer);
+    botsMayAnswerEmote(seat, msg.id);
+    return;
+  }
+  if (msg.t === 'prank') {
+    // Trust the connection, not the message, for who is throwing; then check the rest and pass it on.
+    const seat = [...seatPeer.entries()].find(([, p]) => p === peer)?.[0];
+    if (seat === undefined || !useSocial.getState().receivePrank(seat, msg.kind, msg.to)) return;
+    relayPrank(seat, msg.kind, msg.to, peer);
     return;
   }
   if (msg.t === 'gaze') {
@@ -287,7 +303,11 @@ function onGuestMessage(msg: NetMsg) {
       if (useOnline.getState().status === 'connecting' || useOnline.getState().status === 'lobby') useOnline.setState({ error: msg.text });
       break;
     case 'react':
-      if (msg.seat !== useOnline.getState().mySeat && msg.id in REACTIONS) showReaction(msg.seat, msg.id);
+      if (msg.seat !== useOnline.getState().mySeat && isEmoteId(msg.id) && Number.isInteger(msg.seat) && msg.seat >= 0 && msg.seat < 4) showReaction(msg.seat, msg.id);
+      break;
+    case 'prank':
+      // The host has already put the real sender in `from`; check the rest the same way.
+      if (msg.from !== useOnline.getState().mySeat) useSocial.getState().receivePrank(msg.from, msg.kind, msg.to);
       break;
     case 'gaze':
       if (msg.seat !== useOnline.getState().mySeat && finite(msg.yaw) && finite(msg.pitch)) remoteGaze.set(msg.seat, { yaw: msg.yaw, pitch: msg.pitch });
@@ -323,3 +343,17 @@ netHooks.afterApply = (game, events) => {
 };
 netHooks.runsBots = () => useOnline.getState().role !== 'guest';
 netHooks.onQuit = () => useOnline.getState().leave();
+
+// Plug the social wheel into the network: emotes show locally and are sent when online; pranks are
+// sent to the table (the sender has already put them on their own screen).
+socialNet.emote = sendEmote;
+socialNet.onlineSeat = () => {
+  const { role, status, mySeat } = useOnline.getState();
+  return role !== 'local' && status === 'playing' ? mySeat : null;
+};
+socialNet.prank = (from, kind, to) => {
+  const { role, status } = useOnline.getState();
+  if (status !== 'playing') return;
+  if (role === 'guest') guestNet?.send({ t: 'prank', kind, from, to });
+  else if (role === 'host') relayPrank(from, kind, to, null);
+};
