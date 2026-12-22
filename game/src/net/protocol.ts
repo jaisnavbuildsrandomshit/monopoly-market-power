@@ -45,7 +45,7 @@ export type NetMsg =
   | { t: 'gaze'; seat: number; yaw: number; pitch: number };
 
 /** Quick reactions players can send across the table. Ids 0 to 3 are the original four: keep them first. */
-export const REACTIONS = ['Nice move', 'Ouch', 'Hurry up', 'Good game', 'Ha!', 'Slow clap', 'Unbelievable!', 'Wink', 'Wake me up'] as const;
+export const REACTIONS = ['Nice move', 'Ouch', 'Hurry up', 'Good game', 'Ha!', 'Slow clap', 'No way!', 'Wink', 'Wake me up'] as const;
 
 /** Things to throw across the table. */
 export const PRANK_KINDS = ['tomato', 'plane', 'cork', 'chips', 'rose'] as const;

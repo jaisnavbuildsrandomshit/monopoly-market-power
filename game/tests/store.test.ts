@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { DEFAULT_LOOK } from '../src/cosmetics/types';
 import { eventDuration, paceOf, RUSH } from '../src/store/director';
+import { faceoffOf } from '../src/store/faceoff';
 import { stageHooks, useGame } from '../src/store/gameStore';
 import { seat } from './helpers';
 
@@ -144,5 +146,36 @@ describe('hurrying the table along', () => {
     const buy = { t: 'buy', player: 0, space: 1, price: 60 } as const;
     expect(paceOf({ settings, rush: true }, buy)).toBe(RUSH);
     expect(eventDuration(over, paceOf({ settings, rush: true }, over))).toBeGreaterThan(3);
+  });
+
+  it('seats the same people again for a rematch, with new cards and dice', () => {
+    const st = () => useGame.getState();
+    st().newGame({ seats: [seat('You'), { ...seat('Ada'), bot: 'ada', token: 'diamond' }, { ...seat('Rex'), bot: 'rex', token: 'bars' }], seed: 5, maxRounds: 12, simple: true, perks: true, dynamic: true, deal: true });
+    const first = st().game!;
+    const look = { ...DEFAULT_LOOK, hat: 'fedora' as const };
+    useGame.setState({ game: { ...first, phase: 'gameOver', winner: 1, round: 12, players: first.players.map((p, i) => (i ? p : { ...p, look, cash: 9000 })) } });
+    st().rematch();
+    const again = st().game!;
+    expect(again.phase).toBe('preRoll');
+    expect(again.round).toBe(1);
+    expect(again.seed).not.toBe(first.seed);
+    expect(again.players.map((p) => [p.name, p.token, p.color, p.bot])).toEqual(first.players.map((p) => [p.name, p.token, p.color, p.bot]));
+    expect(again.players[0].look).toEqual(look);
+    expect([again.maxRounds, again.simple, again.perks, again.dynamic]).toEqual([12, true, true, true]);
+    // The deal comes round again: two firms each.
+    expect(again.players.map((p) => Object.values(again.props).filter((x) => x.owner === p.id).length)).toEqual([2, 2, 2]);
+    expect(st().queue.filter((e) => e.t === 'deal')).toHaveLength(6);
+  });
+
+  it('knows who is at the other end of a decision', () => {
+    useGame.getState().newGame(humans());
+    const g = useGame.getState().game!;
+    expect(faceoffOf(g)).toBe(null);
+    expect(faceoffOf({ ...g, pending: { kind: 'buy', space: 1 } })).toBe(null);
+    expect(faceoffOf({ ...g, pending: { kind: 'duel', space: 1, owner: 1, rent: 90 } })).toEqual({ who: 1, to: 0, about: 'dare' });
+    expect(faceoffOf({ ...g, pending: { kind: 'debt', amount: 90, to: 'bank', reason: '' } })).toBe(null);
+    expect(faceoffOf({ ...g, pending: { kind: 'debt', amount: 90, to: 1, reason: '' } })).toEqual({ who: 1, to: 0, about: 'owed' });
+    const side = { spaces: [], cash: 0, legal: 0 };
+    expect(faceoffOf({ ...g, pending: { kind: 'trade', back: 'preRoll', offer: { from: 1, to: 0, give: side, get: side } } })).toEqual({ who: 1, to: 0, about: 'offer' });
   });
 });

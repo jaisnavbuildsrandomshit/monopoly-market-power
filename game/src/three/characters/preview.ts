@@ -1,5 +1,6 @@
 // Development only: renders the characters with the game's own runtime, as a contact sheet.
 //   /people.html?who=vivienne,jet&clip=kiss@0.6,wink@0.5&yaw=0,40&w=360&h=400&zoom=1&look={"hair":3}
+//   aim=head centres the head (cy is then an offset from it), bg=none leaves the background clear: portraits for the interface
 import { ACESFilmicToneMapping, CylinderGeometry, Group, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, PointLight, RectAreaLight, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
@@ -33,7 +34,8 @@ for (const who of list('who', 'vivienne,jet,lou,ida,agatha,percival')) for (cons
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const n = cols || Math.min(jobs.length, Math.floor(1800 / W));
 const rows = Math.ceil(jobs.length / n);
-const gl = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+const clear = q.get('bg') === 'none' ? 0 : 1;
+const gl = new WebGLRenderer({ canvas, antialias: true, alpha: clear === 0, preserveDrawingBuffer: true });
 gl.setPixelRatio(1);
 gl.setSize(n * W, rows * H);
 gl.toneMapping = ACESFilmicToneMapping;
@@ -105,18 +107,6 @@ for (let i = 0; i < jobs.length; i++) {
     actor.lap = mode !== 'table';
     actor.standing = mode === 'stand' ? STANDING : 0;
     seat.position.y = actor.standing;
-    const m = Math.PI / 180;
-    const d = 150 / zoom;
-    const at = new Vector3(0, cy, -4);
-    camera.position.set(at.x + Math.sin(j.yaw * m) * Math.cos(pitch * m) * d, at.y + Math.sin(pitch * m) * d, at.z - Math.cos(j.yaw * m) * Math.cos(pitch * m) * d);
-    if (fp) {
-      // Through their own eyes, as the game's camera sits.
-      camera.position.set(-2.2, 66, -1);
-      camera.lookAt(0, 38, -40);
-      camera.fov = 48;
-      setFirstPerson(rig, true);
-    } else camera.lookAt(at);
-    camera.updateProjectionMatrix();
     actor.viewer.set(0, 60, -90);
     actor.actorLook.set(0, 58, -80);
     actor.idleLook = { kind: 'viewer', point: new Vector3(0, 60, -90) };
@@ -128,12 +118,29 @@ for (let i = 0; i < jobs.length; i++) {
       const steps = Math.max(1, Math.round(j.at / 0.03));
       for (let k = 0; k < steps; k++) actor.update(0.03, (t += 0.03), null);
     }
+    const m = Math.PI / 180;
+    const d = 150 / zoom;
+    const at = new Vector3(0, cy, -4);
+    if (q.get('aim') === 'head') {
+      rig.root.updateWorldMatrix(true, true);
+      rig.bones.head.getWorldPosition(at);
+      at.y += Number(q.get('cy') ?? 2);
+    }
+    camera.position.set(at.x + Math.sin(j.yaw * m) * Math.cos(pitch * m) * d, at.y + Math.sin(pitch * m) * d, at.z - Math.cos(j.yaw * m) * Math.cos(pitch * m) * d);
+    if (fp) {
+      // Through their own eyes, as the game's camera sits.
+      camera.position.set(-2.2, 66, -1);
+      camera.lookAt(0, 38, -40);
+      camera.fov = 48;
+      setFirstPerson(rig, true);
+    } else camera.lookAt(at);
+    camera.updateProjectionMatrix();
     (window as unknown as { __probe: unknown }).__probe = { eye: rig.bones.eyeL.rotation.toArray(), neck: rig.bones.neck.rotation.toArray(), head: rig.bones.head.rotation.toArray(), face: { ...rig.pose.face }, eyeAt: rig.bones.eyeL.getWorldPosition(new Vector3()).toArray(), headAt: rig.bones.head.getWorldPosition(new Vector3()).toArray() };
     const x = (i % n) * W;
     const y = Math.floor(i / n) * H;
     gl.setViewport(x, (rows - 1) * H - y, W, H);
     gl.setScissor(x, (rows - 1) * H - y, W, H);
-    gl.setClearColor('#241820');
+    gl.setClearColor('#241820', clear);
     gl.clear();
     gl.render(scene, camera);
     const l = document.createElement('span');

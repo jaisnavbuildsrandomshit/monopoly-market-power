@@ -5,6 +5,7 @@ import type { CardGraph } from '../../engine/cards';
 import type { ConceptGraph } from '../../engine/concepts';
 
 // Charts are SVG drawn at their real pixel width, so labels stay a readable size on phones.
+// Colours were chosen for the dark panels with a colour-vision check: words stay in ink, only marks carry colour.
 
 function useWidth<T extends HTMLElement>(fallback = 360): [React.RefObject<T | null>, number] {
   const ref = useRef<T>(null);
@@ -21,17 +22,21 @@ function useWidth<T extends HTMLElement>(fallback = 360): [React.RefObject<T | n
 }
 
 const C = {
-  demand: '#22282a',
-  mr: '#3d5fd6',
-  mc: '#1d8a57',
-  price: '#b9790c',
-  cs: 'rgba(47,111,214,0.2)',
-  ps: 'rgba(29,138,87,0.22)',
-  dwl: 'rgba(217,58,43,0.38)',
-  axis: 'rgba(34,40,42,0.45)',
-  text: '#3a4244',
-  supply: '#d9772b',
-  shifted: '#b9790c',
+  surface: '#170c11',
+  demand: '#f0e4cf',
+  mr: '#338ced',
+  mc: '#00a888',
+  price: '#d28e05',
+  supply: '#338ced',
+  shifted: '#d28e05',
+  limit: '#e0405e',
+  cs: 'rgba(51,140,237,0.26)',
+  ps: 'rgba(0,168,136,0.26)',
+  dwl: 'rgba(224,64,94,0.42)',
+  axis: 'rgba(240,228,207,0.42)',
+  grid: 'rgba(240,228,207,0.13)',
+  quiet: '#b9a590',
+  text: '#f0e4cf',
 };
 
 function Frame({ w, h, children, label }: { w: number; h: number; children: ReactNode; label: string }) {
@@ -72,10 +77,10 @@ export function MarketChart({ piMax, pi, piM, height = 260 }: { piMax: number; p
       <Frame w={w} h={h} label="Demand, marginal revenue and marginal cost with consumer surplus, producer surplus and deadweight loss">
         <line x1={pad.l} y1={Y(0)} x2={w - pad.r} y2={Y(0)} stroke={C.axis} />
         <line x1={pad.l} y1={Y(0)} x2={pad.l} y2={pad.t} stroke={C.axis} />
-        <Txt x={pad.l} y={h - 10} size={12} color={C.axis}>
+        <Txt x={pad.l} y={h - 10} size={12} color={C.quiet}>
           Quantity sold →
         </Txt>
-        <Txt x={12} y={pad.t + 10} size={12} color={C.axis}>
+        <Txt x={12} y={pad.t + 10} size={12} color={C.quiet}>
           P
         </Txt>
         <polygon points={cs} fill={C.cs} />
@@ -86,25 +91,25 @@ export function MarketChart({ piMax, pi, piM, height = 260 }: { piMax: number; p
         <line x1={pad.l} y1={Y(1)} x2={w - pad.r} y2={Y(1)} stroke={C.mc} strokeWidth={2} />
         <line x1={pad.l} y1={Y(pi)} x2={X(qPi)} y2={Y(pi)} stroke={C.price} strokeWidth={2} />
         <line x1={X(qPi)} y1={Y(pi)} x2={X(qPi)} y2={Y(0)} stroke={C.price} strokeWidth={1.2} strokeDasharray="3 4" />
-        <circle cx={X(qM)} cy={Y(piM)} r={4.5} fill="none" stroke={C.mr} strokeWidth={2} />
-        <circle cx={X(1)} cy={Y(1)} r={4} fill={C.mc} />
-        <circle cx={X(qPi)} cy={Y(pi)} r={5.5} fill={C.price} />
-        <Txt x={X(0.06)} y={Y(piMax) + 2} color={C.demand}>
+        <circle cx={X(qM)} cy={Y(piM)} r={4.5} fill={C.surface} stroke={C.mr} strokeWidth={2} />
+        <circle cx={X(1)} cy={Y(1)} r={5} fill={C.mc} stroke={C.surface} strokeWidth={2} />
+        <circle cx={X(qPi)} cy={Y(pi)} r={6.5} fill={C.price} stroke={C.surface} strokeWidth={2} />
+        <Txt x={X(0.06)} y={Y(piMax) + 2}>
           Demand
         </Txt>
-        <Txt x={X(Math.min(mrEnd, 0.62)) + 6} y={Y(Math.max(0.15, mrP(Math.min(mrEnd, 0.62)))) + 4} color={C.mr}>
+        <Txt x={X(Math.min(mrEnd, 0.62)) + 6} y={Y(Math.max(0.15, mrP(Math.min(mrEnd, 0.62)))) + 4}>
           MR
         </Txt>
-        <Txt x={w - pad.r - 4} y={Y(1) - 7} anchor="end" color={C.mc}>
+        <Txt x={w - pad.r - 4} y={Y(1) - 7} anchor="end">
           MC = competitive price
         </Txt>
-        <Txt x={X(qM) + 8} y={Y(piM) - 8} color={C.mr} size={12}>
+        <Txt x={X(qM) + 8} y={Y(piM) - 8} size={12}>
           MR = MC
         </Txt>
-        <Txt x={pad.l - 6} y={Y(pi) + 4} anchor="end" color={C.price} size={12}>
+        <Txt x={pad.l - 6} y={Y(pi) + 4} anchor="end" size={12}>
           {pi.toFixed(2)}
         </Txt>
-        <Txt x={pad.l - 6} y={Y(1) + 4} anchor="end" color={C.mc} size={12}>
+        <Txt x={pad.l - 6} y={Y(1) + 4} anchor="end" size={12}>
           1.00
         </Txt>
       </Frame>
@@ -124,7 +129,7 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
   );
   const D = line(0.05, 0.95, 0.95, 0.05, C.demand);
   const S = line(0.05, 0.05, 0.95, 0.95, C.supply);
-  const dot = (q: number, p: number, color = C.price) => <circle cx={X(q)} cy={Y(p)} r={4.5} fill={color} />;
+  const dot = (q: number, p: number, color = C.price) => <circle cx={X(q)} cy={Y(p)} r={5.5} fill={color} stroke={C.surface} strokeWidth={2} />;
   const lab = (q: number, p: number, t: string, color = C.text, anchor: 'start' | 'end' | 'middle' = 'start') => (
     <Txt x={X(q)} y={Y(p)} color={color} anchor={anchor} size={12}>
       {t}
@@ -145,9 +150,9 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {dot(0.5, 0.5)}
           {dot(0.6, 0.6)}
           {arrow(0.42, 0.72, 0.55, 0.72)}
-          {lab(0.06, 0.88, 'D', C.demand)}
-          {lab(0.95, 0.3, 'D′', C.shifted, 'end')}
-          {lab(0.92, 0.85, 'S', C.supply, 'end')}
+          {lab(0.06, 0.88, 'D')}
+          {lab(0.95, 0.3, 'D′', undefined, 'end')}
+          {lab(0.92, 0.85, 'S', undefined, 'end')}
           {lab(0.62, 0.52, 'Higher price, more sold')}
         </>
       );
@@ -161,9 +166,9 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {dot(0.5, 0.5)}
           {dot(0.4, 0.4)}
           {arrow(0.55, 0.32, 0.42, 0.32)}
-          {lab(0.06, 0.88, 'D', C.demand)}
-          {lab(0.06, 0.66, 'D′', C.shifted)}
-          {lab(0.92, 0.85, 'S', C.supply, 'end')}
+          {lab(0.06, 0.88, 'D')}
+          {lab(0.06, 0.66, 'D′')}
+          {lab(0.92, 0.85, 'S', undefined, 'end')}
           {lab(0.45, 0.3, 'Lower price, less sold')}
         </>
       );
@@ -177,10 +182,10 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {dot(0.5, 0.5)}
           {dot(0.4, 0.6)}
           {arrow(0.6, 0.6, 0.5, 0.7)}
-          {lab(0.92, 0.85, 'S', C.supply, 'end')}
-          {lab(0.72, 0.97, 'S′', C.shifted, 'end')}
-          {lab(0.06, 0.88, 'D', C.demand)}
-          {lab(0.42, 0.68, 'Price up, quantity down', C.text, 'end')}
+          {lab(0.92, 0.85, 'S', undefined, 'end')}
+          {lab(0.72, 0.97, 'S′', undefined, 'end')}
+          {lab(0.06, 0.88, 'D')}
+          {lab(0.42, 0.68, 'Price up, quantity down', undefined, 'end')}
         </>
       );
       break;
@@ -195,9 +200,9 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {dot(0.5, 0.5)}
           {dot(0.6, 0.4)}
           {arrow(0.5, 0.3, 0.62, 0.2)}
-          {lab(0.92, 0.85, 'S', C.supply, 'end')}
-          {lab(0.95, 0.66, 'S′', C.shifted, 'end')}
-          {lab(0.06, 0.88, 'D', C.demand)}
+          {lab(0.92, 0.85, 'S', undefined, 'end')}
+          {lab(0.95, 0.66, 'S′', undefined, 'end')}
+          {lab(0.06, 0.88, 'D')}
           {lab(0.64, 0.42, kind === 'subsidy' ? 'Subsidy: cheaper, more sold' : 'Price down, quantity up')}
         </>
       );
@@ -207,14 +212,14 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
         <>
           {S}
           {D}
-          {line(0, 0.32, 1, 0.32, '#c8402f', '7 5', 2)}
+          {line(0, 0.32, 1, 0.32, C.limit, '7 5', 2)}
           {dot(0.32, 0.32, C.supply)}
           {dot(0.68, 0.32, C.demand)}
-          <rect x={X(0.32)} y={Y(0.32) - 3} width={X(0.68) - X(0.32)} height={6} fill="rgba(217,58,43,0.45)" />
-          {lab(0.5, 0.26, 'Shortage', '#b8382b', 'middle')}
-          {lab(0.98, 0.36, 'Price ceiling', '#c8402f', 'end')}
-          {lab(0.92, 0.85, 'S', C.supply, 'end')}
-          {lab(0.06, 0.88, 'D', C.demand)}
+          <rect x={X(0.32)} y={Y(0.32) - 3} width={X(0.68) - X(0.32)} height={6} fill={C.dwl} />
+          {lab(0.5, 0.26, 'Shortage', undefined, 'middle')}
+          {lab(0.98, 0.36, 'Price ceiling', undefined, 'end')}
+          {lab(0.92, 0.85, 'S', undefined, 'end')}
+          {lab(0.06, 0.88, 'D')}
         </>
       );
       break;
@@ -223,14 +228,14 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
         <>
           {S}
           {D}
-          {line(0, 0.7, 1, 0.7, '#c8402f', '7 5', 2)}
+          {line(0, 0.7, 1, 0.7, C.limit, '7 5', 2)}
           {dot(0.3, 0.7, C.demand)}
           {dot(0.7, 0.7, C.supply)}
-          <rect x={X(0.3)} y={Y(0.7) - 3} width={X(0.7) - X(0.3)} height={6} fill="rgba(217,58,43,0.45)" />
-          {lab(0.5, 0.76, 'Surplus', '#b8382b', 'middle')}
-          {lab(0.98, 0.64, 'Price floor', '#c8402f', 'end')}
-          {lab(0.92, 0.85, 'S', C.supply, 'end')}
-          {lab(0.06, 0.88, 'D', C.demand)}
+          <rect x={X(0.3)} y={Y(0.7) - 3} width={X(0.7) - X(0.3)} height={6} fill={C.dwl} />
+          {lab(0.5, 0.76, 'Surplus', undefined, 'middle')}
+          {lab(0.98, 0.64, 'Price floor', undefined, 'end')}
+          {lab(0.92, 0.85, 'S', undefined, 'end')}
+          {lab(0.06, 0.88, 'D')}
         </>
       );
       break;
@@ -243,11 +248,11 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           <polygon points={`${X(0.375)},${Y(0.625)} ${X(0.375)},${Y(0.375)} ${X(0.5)},${Y(0.5)}`} fill={C.dwl} />
           {dot(0.375, 0.625)}
           {dot(0.375, 0.375, C.supply)}
-          {lab(0.36, 0.66, 'Buyers pay', C.text, 'end')}
-          {lab(0.36, 0.3, 'Sellers keep', C.text, 'end')}
-          {lab(0.53, 0.52, 'Deadweight loss', '#b8382b')}
-          {lab(0.72, 0.97, 'S + tax', C.shifted, 'end')}
-          {lab(0.92, 0.85, 'S', C.supply, 'end')}
+          {lab(0.36, 0.66, 'Buyers pay', undefined, 'end')}
+          {lab(0.36, 0.3, 'Sellers keep', undefined, 'end')}
+          {lab(0.53, 0.52, 'Deadweight loss')}
+          {lab(0.72, 0.97, 'S + tax', undefined, 'end')}
+          {lab(0.92, 0.85, 'S', undefined, 'end')}
         </>
       );
       break;
@@ -256,13 +261,13 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
         <>
           {S}
           {D}
-          {line(0.05, 0.35, 0.65, 0.95, '#c8402f', '6 5')}
+          {line(0.05, 0.35, 0.65, 0.95, C.limit, '6 5')}
           {dot(0.5, 0.5, C.supply)}
-          {dot(0.35, 0.65, '#c8402f')}
+          {dot(0.35, 0.65, C.limit)}
           {arrow(0.5, 0.5, 0.39, 0.61)}
-          {lab(0.92, 0.85, 'Private cost', C.supply, 'end')}
-          {lab(0.62, 0.97, 'Social cost', '#c8402f', 'end')}
-          {lab(0.06, 0.88, 'D', C.demand)}
+          {lab(0.92, 0.85, 'Private cost', undefined, 'end')}
+          {lab(0.62, 0.97, 'Social cost', undefined, 'end')}
+          {lab(0.06, 0.88, 'D')}
           {lab(0.53, 0.44, 'Market overproduces')}
         </>
       );
@@ -276,8 +281,8 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {dot(0.5, 0.5)}
           {line(0, 0.5, 0.5, 0.5, C.price, '3 4', 1.2)}
           {line(0.5, 0, 0.5, 0.5, C.price, '3 4', 1.2)}
-          {lab(0.06, 0.88, 'Demand', C.demand)}
-          {lab(0.92, 0.85, 'Supply', C.supply, 'end')}
+          {lab(0.06, 0.88, 'Demand')}
+          {lab(0.92, 0.85, 'Supply', undefined, 'end')}
           {lab(0.53, 0.55, 'Equilibrium')}
         </>
       );
@@ -289,8 +294,8 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {dot(0.42, 0.75)}
           {dot(0.7, 0.48)}
           {arrow(0.45, 0.72, 0.66, 0.52)}
-          {lab(0.05, 0.98, 'More firms', C.axis)}
-          {lab(0.95, 0.06, 'More plants', C.axis, 'end')}
+          {lab(0.05, 0.98, 'More firms', C.quiet)}
+          {lab(0.95, 0.06, 'More plants', C.quiet, 'end')}
           {lab(0.6, 0.66, 'Gain plants, give up firms')}
         </>
       );
@@ -312,10 +317,10 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
         </defs>
         <line x1={pad} y1={h - pad} x2={w - pad} y2={h - pad} stroke={C.axis} />
         <line x1={pad} y1={h - pad} x2={pad} y2={pad / 2} stroke={C.axis} />
-        <Txt x={w - pad} y={h - 8} anchor="end" size={12} color={C.axis}>
+        <Txt x={w - pad} y={h - 8} anchor="end" size={12} color={C.quiet}>
           Quantity
         </Txt>
-        <Txt x={6} y={pad / 2 + 10} size={12} color={C.axis}>
+        <Txt x={6} y={pad / 2 + 10} size={12} color={C.quiet}>
           P
         </Txt>
         {body}
@@ -369,33 +374,124 @@ export function PayoffMatrix({ mine, theirs, profit }: { mine?: 'collude' | 'com
   );
 }
 
-/** Net worth of each player after every round. */
-export function WorthChart({ series, height = 220 }: { series: { name: string; color: string; values: number[] }[]; height?: number }) {
+/** A round step for an axis: 1, 2, 2.5 or 5 times a power of ten. */
+function niceStep(rough: number): number {
+  const p = 10 ** Math.floor(Math.log10(rough));
+  return ([1, 2, 2.5, 5, 10].find((m) => m * p >= rough) ?? 10) * p;
+}
+
+const dollars = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
+
+/** Labels at the right edge, pushed apart just enough to read; a thin line leads back to each end. */
+function spread(ys: number[], gap: number, top: number, bottom: number): number[] {
+  const order = ys.map((y, k) => ({ y, k })).sort((a, b) => a.y - b.y);
+  for (let k = 0; k < order.length; k++) order[k].y = Math.max(order[k].y, k ? order[k - 1].y + gap : top);
+  for (let k = order.length - 1; k >= 0; k--) order[k].y = Math.min(order[k].y, k < order.length - 1 ? order[k + 1].y - gap : bottom);
+  const out: number[] = [];
+  for (const o of order) out[o.k] = o.y;
+  return out;
+}
+
+/** Net worth of each player after every round. Point at a round, or use the arrow keys, for its numbers. */
+export function WorthChart({ series, height = 230 }: { series: { name: string; color: string; values: number[] }[]; height?: number }) {
   const [ref, w] = useWidth<HTMLDivElement>();
+  const [at, setAt] = useState<number | null>(null);
   const h = height;
-  const pad = { l: 52, r: 12, t: 12, b: 28 };
+  const longest = Math.max(...series.map((s) => s.name.length));
+  const pad = { l: 58, r: Math.min(116, 30 + longest * 8), t: 14, b: 30 };
   const n = Math.max(2, ...series.map((s) => s.values.length));
-  const max = Math.max(100, ...series.flatMap((s) => s.values));
+  const most = Math.max(100, ...series.flatMap((s) => s.values));
+  const step = niceStep(most / 4);
+  const top = step * Math.ceil(most / step);
   const X = (k: number) => pad.l + (k / (n - 1)) * (w - pad.l - pad.r);
-  const Y = (v: number) => pad.t + (1 - v / max) * (h - pad.t - pad.b);
+  const Y = (v: number) => pad.t + (1 - Math.max(0, v) / top) * (h - pad.t - pad.b);
+  const ends = spread(series.map((s) => Y(s.values[s.values.length - 1])), 17, pad.t + 4, h - pad.b - 2);
+  const pick = (clientX: number, box: DOMRect) => setAt(Math.max(0, Math.min(n - 1, Math.round(((clientX - box.left - pad.l) / (w - pad.l - pad.r)) * (n - 1)))));
+  const rows = at === null ? [] : series.map((s) => ({ ...s, v: s.values[Math.min(at, s.values.length - 1)] })).sort((a, b) => b.v - a.v);
   return (
-    <div ref={ref} className="chart-wrap">
+    <div
+      ref={ref}
+      className="chart-wrap worth"
+      tabIndex={0}
+      role="group"
+      aria-label="Net worth by round. Use the left and right arrow keys to step through the rounds."
+      onPointerMove={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())}
+      onPointerDown={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())}
+      onPointerLeave={() => setAt(null)}
+      onBlur={() => setAt(null)}
+      onKeyDown={(e) => {
+        const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        setAt((k) => Math.max(0, Math.min(n - 1, k === null ? (d > 0 ? 0 : n - 1) : k + d)));
+      }}
+    >
       <Frame w={w} h={h} label="Net worth by round">
-        {[0, 0.5, 1].map((f) => (
-          <g key={f}>
-            <line x1={pad.l} x2={w - pad.r} y1={Y(max * f)} y2={Y(max * f)} stroke="rgba(34,40,42,0.1)" />
-            <Txt x={pad.l - 6} y={Y(max * f) + 4} anchor="end" size={12} color={C.axis}>
-              {`$${Math.round((max * f) / 100) / 10}k`}
+        {Array.from({ length: Math.round(top / step) + 1 }, (_, k) => k * step).map((v) => (
+          <g key={v}>
+            <line x1={pad.l} x2={w - pad.r} y1={Y(v)} y2={Y(v)} stroke={v ? C.grid : C.axis} />
+            <Txt x={pad.l - 8} y={Y(v) + 4} anchor="end" size={12} color={C.quiet} weight={500}>
+              {top >= 10000 ? `$${v / 1000}K` : dollars(v)}
             </Txt>
           </g>
         ))}
-        {series.map((s) => (
-          <polyline key={s.name} fill="none" stroke={s.color} strokeWidth={2.4} points={s.values.map((v, k) => `${X(k)},${Y(v)}`).join(' ')} />
-        ))}
-        <Txt x={w - pad.r} y={h - 8} anchor="end" size={12} color={C.axis}>
-          Round →
+        {at !== null ? <line x1={X(at)} x2={X(at)} y1={pad.t} y2={h - pad.b} stroke={C.axis} /> : null}
+        {series.map((s, k) => {
+          const last = s.values.length - 1;
+          return (
+            <g key={s.name}>
+              <polyline fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" points={s.values.map((v, r) => `${X(r)},${Y(v)}`).join(' ')} />
+              <path d={`M ${X(last) + 7} ${Y(s.values[last])} L ${w - pad.r + 14} ${ends[k]}`} stroke={C.axis} fill="none" />
+              <circle cx={X(last)} cy={Y(s.values[last])} r={5.5} fill={s.color} stroke={C.surface} strokeWidth={2} />
+              <Txt x={w - pad.r + 18} y={ends[k] + 4} size={12.5}>
+                {s.name}
+              </Txt>
+              {at !== null && at !== last ? <circle cx={X(at)} cy={Y(s.values[Math.min(at, last)])} r={5} fill={s.color} stroke={C.surface} strokeWidth={2} /> : null}
+            </g>
+          );
+        })}
+        <Txt x={pad.l} y={h - 9} size={12} color={C.quiet} weight={500}>
+          Round 1
+        </Txt>
+        <Txt x={w - pad.r} y={h - 9} anchor="end" size={12} color={C.quiet} weight={500}>
+          {`Round ${n}`}
         </Txt>
       </Frame>
+      {at !== null ? (
+        <div className="chart-tip" role="status" style={X(at) > w / 2 ? { right: w - X(at) + 12 } : { left: X(at) + 12 }}>
+          <span>Round {at + 1}</span>
+          {rows.map((r) => (
+            <div key={r.name}>
+              <i style={{ background: r.color }} />
+              <b>{dollars(r.v)}</b>
+              <span>{r.name}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <table className="sr-only">
+        <caption>Net worth after each round</caption>
+        <thead>
+          <tr>
+            <th scope="col">Round</th>
+            {series.map((s) => (
+              <th key={s.name} scope="col">
+                {s.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: n }, (_, k) => (
+            <tr key={k}>
+              <th scope="row">{k + 1}</th>
+              {series.map((s) => (
+                <td key={s.name}>{s.values[k] === undefined ? '' : dollars(s.values[k])}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

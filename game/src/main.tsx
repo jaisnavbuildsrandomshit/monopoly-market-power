@@ -4,6 +4,7 @@ import { isGameState } from './store/persist';
 import { useGame } from './store/gameStore';
 import { useOnline } from './net/online';
 import './styles/app.css';
+import './styles/portraits.css';
 
 declare global {
   interface Window {

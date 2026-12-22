@@ -16,7 +16,8 @@ import { SideBet } from './SideBet';
 import { BountyBadge, Changed, TableEventBanner, WheelChip } from './TableEvents';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
-import { IconBook, IconClose, IconDice, IconEye, IconFast, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault, TokenIcon } from './icons';
+import { IconBook, IconClose, IconDice, IconEye, IconFast, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault } from './icons';
+import { Portrait } from './Portrait';
 
 export function useAnimatedNumber(value: number, ms = 600): number {
   const [shown, setShown] = useState(value);
@@ -150,16 +151,13 @@ function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: numbe
       ) : null}
       <div className="player-top">
         <span className="player-token">
-          <TokenIcon kind={p.token} size={22} />
+          <Portrait kind={p.token} badge />
+          {game.bounty?.player === p.id ? <BountyBadge amount={game.bounty.amount} /> : null}
         </span>
         <div className="player-id">
-          <strong>
-            {p.name}
-            {game.bounty?.player === p.id ? <BountyBadge amount={game.bounty.amount} /> : null}
-          </strong>
+          <strong>{p.name}</strong>
           <span>
-            {p.bankrupt ? 'Bankrupt' : p.bot ? PERSONALITIES[p.bot].title : 'Person'}
-            {perk && !p.bankrupt ? <em className="perk-name"> · {perk.name}</em> : null}
+            {p.bankrupt ? 'Bankrupt' : p.bot ? PERSONALITIES[p.bot].title.replace(/^The /, '') : (perk?.name ?? 'Person')}
           </span>
         </div>
         <div className="player-cash">
@@ -264,7 +262,7 @@ function ActionBar({ game }: { game: GameState }) {
     return (
       <div className="actionbar status">
         <span className="thinking" style={{ ['--pc' as string]: who.color }}>
-          <TokenIcon kind={who.token} size={18} /> {who.bot ? `${who.name} is thinking` : `Waiting for ${who.name}`}
+          <Portrait kind={who.token} /> {who.bot ? `${who.name} is thinking` : `Waiting for ${who.name}`}
           <span className="dots" />
         </span>
         <SpeedUp />
@@ -300,7 +298,7 @@ function ActionBar({ game }: { game: GameState }) {
     return (
       <div className="actionbar">
         <div className="bar-note" style={{ ['--pc' as string]: me.color }}>
-          <TokenIcon kind={me.token} size={18} />
+          <Portrait kind={me.token} />
           <span>
             <strong>{me.name}</strong>, {roll ? (game.extraRoll ? 'doubles: roll again' : 'your turn') : 'manage your firms or end your turn'}
           </span>

@@ -5,15 +5,17 @@ import { CONCEPTS } from '../../engine/concepts';
 import { canMortgage, canSell, plantRefund, rentFor } from '../../engine/engine';
 import { priceOf } from '../../engine/wheel';
 import { Changed } from '../TableEvents';
-import type { GameState, TradeOffer } from '../../engine/types';
+import type { GameState, Player, TradeOffer } from '../../engine/types';
 import { tradeDelta, valueOf } from '../../engine/valuation';
 import { controlsSeat, useOnline } from '../../net/online';
 import { actorOf, isBusy, useGame } from '../../store/gameStore';
 import { ShiftChart } from '../charts/Charts';
+import { DeedCard } from '../DeedCard';
+import { Portrait } from '../Portrait';
 import { money, signed } from '../format';
 import { GameOver } from './Panels';
 
-export function Modal({ title, kicker, children, wide, onClose, tone, sheet }: { title: string; kicker?: string; children: ReactNode; wide?: boolean; onClose?: () => void; tone?: string; sheet?: boolean }) {
+export function Modal({ title, kicker, children, wide, onClose, tone, sheet, aside }: { title: string; kicker?: string; children: ReactNode; wide?: boolean; onClose?: () => void; tone?: string; sheet?: boolean; /** A picture beside the words. */ aside?: ReactNode }) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -28,12 +30,23 @@ export function Modal({ title, kicker, children, wide, onClose, tone, sheet }: {
   }, [onClose]);
   return (
     <div className={`modal-backdrop ${sheet ? 'sheet' : ''}`}>
-      <section ref={ref} className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={id} style={tone ? { ['--tone' as string]: tone } : undefined}>
+      <section ref={ref} className={`modal ${wide ? 'wide' : ''} ${aside ? 'pictured' : ''}`} role="dialog" aria-modal="true" aria-labelledby={id} style={tone ? { ['--tone' as string]: tone } : undefined}>
+        {aside ? <div className="modal-aside">{aside}</div> : null}
         {kicker ? <span className="kicker">{kicker}</span> : null}
         <h2 id={id}>{title}</h2>
         {children}
       </section>
     </div>
+  );
+}
+
+/** A player's face in their own colour, with their name under it. */
+function Face({ p, children }: { p: Player; children?: ReactNode }) {
+  return (
+    <span className="face" style={{ ['--pc' as string]: p.color }}>
+      <Portrait kind={p.token} badge />
+      <span className="face-name">{children ?? p.name}</span>
+    </span>
   );
 }
 
@@ -118,7 +131,7 @@ function BuyModal({ game, space }: { game: GameState; space: number }) {
   const g = sp.group ? GROUPS[sp.group] : null;
   const short = me.cash < price;
   return (
-    <Modal sheet wide title={`Buy ${sp.name} for ${money(price)}?`} kicker={`${g ? g.name : sp.kind === 'network' ? 'Network' : 'Utility'}${price < list ? ' · clearance sale' : ''}`} tone={g?.color ?? '#9aa4b5'}>
+    <Modal sheet wide title={`Buy ${sp.name} for ${money(price)}?`} kicker={`${g ? g.name : sp.kind === 'network' ? 'Network' : 'Utility'}${price < list ? ' · clearance sale' : ''}`} tone={g?.color ?? '#9aa4b5'} aside={<DeedCard space={space} />}>
       <div className="econ-grid">
         <div className="econ-cell">
           <span>Worth to you</span>
@@ -130,13 +143,13 @@ function BuyModal({ game, space }: { game: GameState; space: number }) {
           <strong>
             <Changed was={list} now={price} />
           </strong>
-          <p>Cash you can no longer spend on plants, repaying loans or covering rent. You would keep {money(me.cash - price)}.</p>
+          <p>Cash you can no longer spend on anything else. You would keep {money(Math.max(0, me.cash - price))}.</p>
         </div>
         <div className="econ-cell">
           <span>Payback</span>
           <strong>{visits ? `${visits} visits` : '—'}</strong>
           <p>
-            At <Changed was={rentFor({ ...after, wheel: null, dynamic: false }, space, 7)} now={rent} /> a visit today. Market power and plants shorten this a lot.
+            At <Changed was={rentFor({ ...after, wheel: null, dynamic: false }, space, 7)} now={rent} /> a visit today. Plants and a monopoly shorten this a lot.
           </p>
         </div>
       </div>
@@ -173,10 +186,18 @@ function AuctionModal({ game, space, bidder }: { game: GameState; space: number;
   const clamp = (v: number) => Math.max(0, Math.min(me.cash, Math.round(v)));
   const valid = bid === 0 || (bid >= MIN_BID && bid <= me.cash);
   return (
-    <Modal sheet wide title={`Sealed bid: ${sp.name}`} kicker={`${me.name} bids · ${done} of ${p?.bidders.length ?? 0} bids in`} tone={g?.color ?? me.color}>
+    <Modal sheet wide title={`Sealed bid: ${sp.name}`} kicker={`${me.name} bids · ${done} of ${p?.bidders.length ?? 0} bids in`} tone={g?.color ?? me.color} aside={<DeedCard space={space} />}>
       <p>
-        Every player bids once, in secret. The highest bid wins but pays only the <strong>second-highest bid</strong> (a Vickrey auction), so your best move is to bid exactly what it is worth to you.
+        One secret bid each. The highest wins but pays only the <strong>second-highest bid</strong>, so bid exactly what it is worth to you.
       </p>
+      <ul className="bidders" aria-label="Who has bid">
+        {p?.bidders.map((b) => (
+          <li key={b} className={p.bids[b] !== undefined ? 'in' : ''} style={{ ['--pc' as string]: game.players[b].color }}>
+            <Portrait kind={game.players[b].token} />
+            <span>{p.bids[b] !== undefined ? 'Bid sealed' : b === bidder ? 'Your bid' : 'Thinking'}</span>
+          </li>
+        ))}
+      </ul>
       <div className="econ-grid two">
         <div className="econ-cell">
           <span>Worth to you</span>
@@ -273,7 +294,7 @@ function DebtModal({ game }: { game: GameState }) {
   const borrowable = mine.filter((i) => !canMortgage(game, me.id, i));
   const short = Math.max(0, p.amount - me.cash);
   return (
-    <Modal sheet title={`You owe ${money(p.amount)} to ${to}`} kicker={p.reason} tone="#ff6b57" wide>
+    <Modal sheet title={`You owe ${money(p.amount)} to ${to}`} kicker={p.reason} tone="#ff6b57" wide aside={typeof p.to === 'number' ? <Face p={game.players[p.to]}>{game.players[p.to].name} is waiting</Face> : undefined}>
       <p>
         Cash {money(me.cash)}. {short ? `You are ${money(short)} short: sell plants or borrow against properties.` : 'You can pay now.'}
       </p>
@@ -343,12 +364,26 @@ function DuelModal({ game }: { game: GameState }) {
   const owner = game.players[p.owner];
   return (
     <Modal sheet title={`You owe ${owner.name} ${money(p.rent)}`} kicker={`${me.name} at ${SPACES[p.space].name}`} tone={owner.color}>
-      <p>
-        Pay the rent, or roll one die each against {owner.name}. On average you pay the same. Only the risk changes.
-      </p>
-      <p className="te-duel-odds">
-        Roll higher, pay nothing ({DUEL_ODDS.win}). Equal, pay {money(p.rent)} ({DUEL_ODDS.tie}). Lower, pay {money(p.rent * 2)} ({DUEL_ODDS.lose}).
-      </p>
+      <div className="versus" aria-hidden>
+        <Face p={me} />
+        <b>vs</b>
+        <Face p={owner} />
+      </div>
+      <p>Pay up, or roll one die each. On average you pay the same: only the risk changes.</p>
+      <ul className="odds" aria-label="If you roll">
+        <li className="win" style={{ flexGrow: 15 }}>
+          <b>{DUEL_ODDS.win}</b>
+          <span>Roll higher: pay nothing</span>
+        </li>
+        <li className="tie" style={{ flexGrow: 6 }}>
+          <b>{DUEL_ODDS.tie}</b>
+          <span>Equal: {money(p.rent)}</span>
+        </li>
+        <li className="lose" style={{ flexGrow: 15 }}>
+          <b>{DUEL_ODDS.lose}</b>
+          <span>Lower: pay {money(p.rent * 2)}</span>
+        </li>
+      </ul>
       {me.cash < p.rent * 2 ? <p className="note warn">You have {money(me.cash)} in cash{me.cash < p.rent ? ', less than the rent.' : ', less than double the rent.'}</p> : null}
       <div className="modal-actions te-duel-buttons">
         <button className="btn primary big" data-autofocus onClick={() => dispatch({ type: 'DUEL', accept: false })}>
@@ -376,18 +411,18 @@ function TradeResponse({ game, offer }: { game: GameState; offer: TradeOffer }) 
   const delta = tradeDelta(game, offer, me.id);
   return (
     <Modal sheet title={`${from.name} offers a trade`} kicker={`For ${me.name}`} tone={from.color}>
-      <div className="trade-summary">
+      <div className="trade-summary faced">
         <div>
-          <span>You get</span>
+          <Face p={from}>{from.name} gives</Face>
           <strong>{sideText(offer.give)}</strong>
         </div>
         <div>
-          <span>You give</span>
+          <Face p={me}>You give</Face>
           <strong>{sideText(offer.get)}</strong>
         </div>
       </div>
       <p className={`note ${delta >= 0 ? 'good' : 'warn'}`}>
-        By your own valuation this trade is worth {signed(delta)} to you. Trades happen when both sides gain; check what it does for {from.name} too.
+        By your own valuation this trade is worth {signed(delta)} to you. Check what it does for {from.name} too.
       </p>
       <div className="modal-actions">
         <button className="btn" onClick={() => dispatch({ type: 'RESPOND_TRADE', accept: false })}>

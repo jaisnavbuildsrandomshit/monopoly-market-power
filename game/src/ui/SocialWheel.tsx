@@ -5,7 +5,7 @@ import { EMOTES, isEmoteId, nearestToCentre, THROWS, flightSeconds, THROW_DELAY 
 import type { PrankKind } from '../net/protocol';
 import { camSeat, headWorld } from '../three/CameraRig';
 import { viewProbe } from '../three/pranksShared';
-import { TokenIcon } from './icons';
+import { Portrait } from './Portrait';
 import '../styles/social.css';
 
 // The social wheel: a ring of emotes and a ring of things to throw, then a choice of who gets it.
@@ -292,7 +292,7 @@ export function SocialWheel() {
                   onFocus={() => setPre(r.seat)}
                 >
                   <i className="pod-token">
-                    <TokenIcon kind={r.player.token} size={22} />
+                    <Portrait kind={r.player.token} />
                   </i>
                   <span>{r.player.name}</span>
                 </button>

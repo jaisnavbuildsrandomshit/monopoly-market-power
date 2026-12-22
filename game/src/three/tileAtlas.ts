@@ -943,8 +943,24 @@ function drawTile(c: Ctx, i: number) {
   c.fillText(note, mid, plateY + plateH / 2 + 2);
 }
 
+/** The printed board as a picture, for showing a title deed in the interface (see DeedCard). */
+let printed: HTMLCanvasElement | null = null;
+
+/** Copies one square's artwork into a canvas of the page. False while the board is not printed yet. */
+export function paintDeed(to: HTMLCanvasElement, space: number): boolean {
+  const c = to.getContext('2d');
+  if (!printed || !c) return false;
+  const k = printed.width / ATLAS;
+  const cell = cellOf(space);
+  to.width = Math.round(cell.w * k);
+  to.height = Math.round(cell.h * k);
+  c.drawImage(printed, cell.x * k, cell.y * k, cell.w * k, cell.h * k, 0, 0, to.width, to.height);
+  return true;
+}
+
 export function buildAtlas(scale = 1): CanvasTexture {
   const canvas = document.createElement('canvas');
+  printed = canvas;
   canvas.width = ATLAS * scale;
   canvas.height = ATLAS * scale;
   const c = canvas.getContext('2d')!;

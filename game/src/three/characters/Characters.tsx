@@ -7,7 +7,8 @@ import { GROUPS, SPACES } from '../../engine/board';
 import type { GameEvent, Player, TokenKind } from '../../engine/types';
 import { isFinale } from '../../engine/wheel';
 import { useOnline } from '../../net/online';
-import { stageHooks, useGame } from '../../store/gameStore';
+import { faceoffOf } from '../../store/faceoff';
+import { isBusy, stageHooks, useGame } from '../../store/gameStore';
 import { EMOTES } from '../../store/socialRules';
 import { clipQueue } from '../pranksShared';
 import { camSeat, diceWorld, headWorld, SEAT_ANGLE, tokenWorld } from '../CameraRig';
@@ -274,6 +275,7 @@ export function Characters() {
   };
 
   const lastEvent = useRef(-1);
+  const lastFaceoff = useRef('');
   const lastReaction = useRef(0);
   const clock = useRef(0);
   const rain = useRef({ until: 0, seat: -1 });
@@ -486,6 +488,19 @@ export function Characters() {
       }
     }
 
+    // --- A choice with somebody at the other end of it: they look you in the eye and say so.
+    const facing = g && inGame && !isBusy(st) ? faceoffOf(g) : null;
+    const faceKey = facing ? `${g!.turn}|${facing.who}|${facing.about}` : '';
+    if (faceKey !== lastFaceoff.current) {
+      lastFaceoff.current = faceKey;
+      if (facing) {
+        const a = actorOf(facing.who);
+        a?.feel(facing.about === 'offer' ? 'grin' : facing.about === 'dare' ? 'smug' : 'scheme', 14);
+        if (facing.about !== 'owed') a?.react('brow');
+        speak(facing.who, facing.about);
+      }
+    }
+
     // --- Online quick reactions play as gestures on the sender's character.
     const reactions = useOnline.getState().reactions;
     for (const r of reactions) {
@@ -533,6 +548,9 @@ export function Characters() {
         if (show.t === 'move') idle.point.copy(tokenWorld[show.player]);
         else if (show.t === 'wheel') idle.point.set(Math.sin(t * 5) * 4 * wheelView.spin, SURFACE_WORLD, Math.cos(t * 5) * 4 * wheelView.spin);
         else idle.point.copy(diceWorld);
+      } else if (facing && facing.who % 4 === seat) {
+        idle.kind = 'board';
+        headOf(facing.to, idle.point);
       } else if (current >= 0 && current !== seat && phase > -0.3) {
         idle.kind = 'board';
         headOf(current, idle.point);

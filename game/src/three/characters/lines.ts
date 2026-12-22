@@ -5,7 +5,9 @@ import type { CharId } from './cast';
 export type Moment =
   | 'buy' | 'pay' | 'collect' | 'card' | 'court' | 'monopoly' | 'payday' | 'bankrupt' | 'win' | 'dice' | 'jealous'
   /** The Market Wheel was kind to them or not; a double or nothing starts, is won or lost; a bounty on them; the last round. */
-  | 'lucky' | 'unlucky' | 'dared' | 'wonDuel' | 'lostDuel' | 'hunted' | 'finale';
+  | 'lucky' | 'unlucky' | 'dared' | 'wonDuel' | 'lostDuel' | 'hunted' | 'finale'
+  /** Said across the table while you decide: you owe them rent and could gamble, they offer a trade, you cannot pay. */
+  | 'dare' | 'offer' | 'owed';
 
 export const LINES: Record<CharId, Record<Moment, string[]>> = {
   jet: {
@@ -27,6 +29,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     lostDuel: ['Lag! That was lag!', 'Double?! Delete that.'],
     hunted: ['Haters gonna hate.', 'I’m trending!'],
     finale: ['Final candle! LFG!', 'It’s now or never!'],
+    dare: ['Double or nothing, bro?', 'Pay up… or roll up.'],
+    offer: ['Win-win, trust me.', 'Limited-time drop!'],
+    owed: ['Tick tock, bro.', 'I take crypto.'],
   },
   vivienne: {
     buy: ["Mine, darling.", "I'll take it… and you.", 'Wrap it in diamonds.'],
@@ -47,6 +52,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     lostDuel: ['Beginner’s luck.', 'I’ll remember that.'],
     hunted: ['Get in line, darlings.', 'A price on me? Only that much?'],
     finale: ['Now it gets interesting.', 'Last dance, darlings.'],
+    dare: ['Care to gamble, darling?', 'Pay me… or play me.'],
+    offer: ['A little deal, darling?', 'You know you want it.'],
+    owed: ['I do hate waiting.', 'Every last dollar, darling.'],
   },
   lou: {
     buy: ['Mine now, pal!', 'Wrap it up!', 'Put it on the pile!'],
@@ -67,6 +75,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     lostDuel: ['Ya kiddin’ me?!', 'Them dice are loaded!'],
     hunted: ['Come get some!', 'Try me, pal.'],
     finale: ['No more Mister Nice Guy!', 'All the marbles!'],
+    dare: ['Pay up, or roll for it!', 'Ya got the guts, pal?'],
+    offer: ['Got a deal for ya.', 'Shake on it, pal?'],
+    owed: ['Where’s my money, pal?', 'I ain’t a charity.'],
   },
   ida: {
     buy: ['Exactly as calculated!', 'A sound investment!', 'For science!'],
@@ -87,6 +98,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     lostDuel: ['Impossible! Recount!', 'Sample size of one!'],
     hunted: ['I am the control group!', 'Interesting incentive…'],
     finale: ['Terminal conditions reached!', 'The final experiment!'],
+    dare: ['Care to test your luck?', 'An experiment, perhaps?'],
+    offer: ['Mutual gains! I did the maths.', 'Both of us end up better off!'],
+    owed: ['Your balance is negative.', 'The sum is quite clear.'],
   },
   agatha: {
     buy: ['A bargain, dear!', 'Every penny counts!', 'Into the collection!'],
@@ -107,6 +121,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     lostDuel: ['Outrageous!', 'You’ll pay for that, dear.'],
     hunted: ['Do keep up, dears.', 'Flattering, really.'],
     finale: ['Gloves off, dears.', 'I’ve saved the best for last.'],
+    dare: ['Pay, or play, dear?', 'I’ll wager you won’t.'],
+    offer: ['A fair swap, dear.', 'I kept the receipt.'],
+    owed: ['I can wait. Briefly.', 'Turn out your pockets, dear.'],
   },
   percival: {
     buy: ['How delightfully cheap.', "I'll have that.", 'Add it to the estate.'],
@@ -127,6 +144,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     lostDuel: ['A technicality!', 'I was distracted by my reflection.'],
     hunted: ['Admirers, all of them.', 'A bounty? How flattering.'],
     finale: ['The grand finale, starring me.', 'Do try to lose gracefully.'],
+    dare: ['Pay. Or amuse me.', 'Do you dare?'],
+    offer: ['I am feeling generous.', 'A trifle for a trifle.'],
+    owed: ['One does not owe a Swank.', 'Sell something. Quickly.'],
   },
 };
 

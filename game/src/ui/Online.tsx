@@ -5,6 +5,7 @@ import { useOnline } from '../net/online';
 import { useGame } from '../store/gameStore';
 import { sfx } from '../audio/sfx';
 import { TokenIcon } from './icons';
+import { Portrait } from './Portrait';
 import { CAST } from '../three/characters/cast';
 import { openWardrobe } from '../cosmetics/nav';
 
@@ -136,7 +137,7 @@ export function OnlineLobby() {
             <li key={k} className="seat" style={{ ['--seat' as string]: s.color }}>
               <div className="seat-row">
                 <span className="seat-token" aria-hidden>
-                  <TokenIcon kind={s.token} size={28} />
+                  {s.kind === 'open' ? <TokenIcon kind={s.token} size={28} /> : <Portrait kind={s.token} badge />}
                 </span>
                 <div className="grow">
                   <strong>{s.kind === 'open' ? 'Open seat' : s.name}</strong>
@@ -145,11 +146,6 @@ export function OnlineLobby() {
                     {s.kind === 'host' ? 'Host' : s.kind === 'guest' ? (k === o.mySeat && !host ? 'You' : 'Online player') : s.kind === 'bot' ? PERSONALITIES[s.bot ?? 'ada'].title : 'Waiting for a friend'}
                   </p>
                 </div>
-                {k === o.mySeat ? (
-                  <button className="btn small" onClick={() => openWardrobe('online')}>
-                    Dress up
-                  </button>
-                ) : null}
                 {k === o.mySeat ? (
                   <button className="btn small" onClick={() => openWardrobe('online')}>
                     Dress up

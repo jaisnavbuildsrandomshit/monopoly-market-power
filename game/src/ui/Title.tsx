@@ -6,7 +6,8 @@ import { useGame } from '../store/gameStore';
 import { loadGame } from '../store/persist';
 import { TOKEN_KINDS, TOKEN_LABEL } from '../three/tokenModels';
 import { CAST } from '../three/characters/cast';
-import { IconBook, IconHelp, TokenIcon } from './icons';
+import { IconBook, IconHelp } from './icons';
+import { Portrait } from './Portrait';
 import { sfx } from '../audio/sfx';
 import { openWardrobe } from '../cosmetics/nav';
 import { useProfile } from '../cosmetics/profile';
@@ -188,7 +189,7 @@ export function Setup() {
     <main className="setup-screen">
       <section className="setup-card" aria-labelledby="setup-title">
         <header className="setup-head">
-          <h2 id="setup-title">New game</h2>
+          <h2 id="setup-title">Custom game</h2>
           <p>Two to four seats. Play rivals with different economic personalities, or pass the device between friends.</p>
         </header>
         <ol className="seats">
@@ -196,7 +197,7 @@ export function Setup() {
             <li key={seat.key} className="seat" style={{ ['--seat' as string]: seat.color }}>
               <div className="seat-row">
                 <span className="seat-token" aria-hidden>
-                  <TokenIcon kind={seat.token} size={30} />
+                  <Portrait kind={seat.token} badge />
                 </span>
                 <label className="field grow">
                   <span>Name</span>
@@ -238,7 +239,7 @@ export function Setup() {
                 </p>
               )}
               <div className="seat-row pickers">
-                <div className="picker" role="radiogroup" aria-label="Token">
+                <div className="picker faces" role="radiogroup" aria-label="Character">
                   {TOKEN_KINDS.map((t: TokenKind) => (
                     <button
                       key={t}
@@ -250,7 +251,7 @@ export function Setup() {
                       disabled={used('token', t, seat.key)}
                       onClick={() => update(seat.key, { token: t })}
                     >
-                      <TokenIcon kind={t} />
+                      <Portrait kind={t} />
                     </button>
                   ))}
                 </div>

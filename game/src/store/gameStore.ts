@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { botAction } from '../engine/ai';
 import { BOARD_SIZE, GROUPS, OWNABLE } from '../engine/board';
 import { CONCEPTS } from '../engine/concepts';
+import { rematchConfig } from '../engine/rematch';
 import { openingEvents } from '../engine/deal';
 import { applyAction, createGame } from '../engine/engine';
 import { insightFor } from '../engine/insights';
@@ -168,6 +169,8 @@ export interface GameStore {
   rush: boolean;
   setRush(on: boolean): void;
   newGame(cfg: GameConfig): void;
+  /** Another game with the same people and rules. */
+  rematch(): void;
   /** Sits down at a game that is just starting: shows the opening deal first. */
   open(game: GameState): void;
   restore(game: GameState): void;
@@ -222,6 +225,11 @@ export const useGame = create<GameStore>()((set, get) => ({
     const game = createGame({ ...cfg, tips: cfg.tips ?? get().settings.tips });
     get().open(game);
     saveGame(game);
+  },
+
+  rematch() {
+    const g = get().game;
+    if (g) get().newGame(rematchConfig(g));
   },
 
   open(game) {

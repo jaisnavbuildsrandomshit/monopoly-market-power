@@ -1,0 +1,621 @@
+/* Faces: the six high rollers next to their names, wherever a player is mentioned. */
+.portrait {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+  border-radius: inherit;
+  user-select: none;
+}
+.portrait-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  color: #ffffff;
+  background: color-mix(in srgb, var(--face, var(--pc, #8a6a34)) 72%, #1a0d10);
+  border: 1px solid color-mix(in srgb, var(--face, var(--pc, #8a6a34)) 60%, #ffffff);
+}
+.portrait-badge svg {
+  width: 13px;
+  height: 13px;
+  color: #ffffff;
+}
+
+/* Each frame is lit in the player's own colour. */
+.player-token,
+.seat-token,
+.standings .portrait,
+.gameover h2 .portrait,
+.pod.rival .pod-token {
+  background: radial-gradient(120% 90% at 50% 18%, color-mix(in srgb, var(--face, var(--pc)) 62%, #ffe6c2) 0%, color-mix(in srgb, var(--face, var(--pc)) 46%, #1c0f13) 58%, color-mix(in srgb, var(--face, var(--pc)) 22%, #12090c) 100%);
+}
+
+/* Player cards. */
+.player-token {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+}
+.player.out .player-token img {
+  filter: grayscale(1) brightness(0.7);
+}
+
+/* The bar at the bottom: a round face beside the words. */
+.bar-note > .portrait,
+.thinking > .portrait {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--pc) 60%, #ffe6c2), color-mix(in srgb, var(--pc) 34%, #1c0f13) 75%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pc) 75%, #ffffff);
+}
+
+/* New game and lobby. */
+.seat {
+  --face: var(--seat);
+}
+.seat-token {
+  width: 68px;
+  height: 68px;
+}
+.seat-token .portrait-badge {
+  width: 24px;
+  height: 24px;
+}
+.seat-token .portrait-badge svg {
+  width: 16px;
+  height: 16px;
+}
+.picker.faces .chip {
+  width: 50px;
+  height: 50px;
+  padding: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 20%, #6b4a35, #21131a 78%);
+}
+.picker.faces .chip.on {
+  background: radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--seat) 70%, #ffe6c2), color-mix(in srgb, var(--seat) 34%, #1c0f13) 80%);
+  border-color: var(--seat);
+  box-shadow: 0 0 0 2px var(--seat);
+}
+.picker.faces .chip:disabled .portrait {
+  filter: grayscale(1);
+}
+
+/* Results. */
+.gameover h2 {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.gameover h2 .portrait {
+  --face: var(--tone);
+  flex: none;
+  width: 84px;
+  height: 84px;
+  border-radius: 20px;
+  box-shadow: 0 0 0 2px var(--tone), 0 0 34px -6px var(--tone);
+}
+.gameover h2 .portrait-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+.gameover h2 .portrait-badge svg {
+  width: 19px;
+  height: 19px;
+  color: #ffffff;
+}
+.standings .portrait {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.standings li .portrait-badge svg {
+  color: #ffffff;
+}
+
+/* Who gets the tomato. */
+.pod.rival .pod-token {
+  width: 46px;
+  height: 46px;
+}
+
+/* Dressing room: the cast. */
+.wd-char {
+  grid-template-columns: 54px minmax(0, 1fr);
+  column-gap: 10px;
+}
+.wd-char .portrait {
+  grid-row: 1 / span 3;
+  width: 54px;
+  height: 54px;
+  border-radius: 9px;
+  background: radial-gradient(circle at 50% 20%, #7a5238, #25151b 80%);
+}
+.wd-char.on .portrait {
+  background: radial-gradient(circle at 50% 20%, #d9a955, #4a2a1d 82%);
+}
+.wd-char > span:not(.portrait) {
+  grid-column: 2;
+}
+
+@media (max-width: 760px) {
+  .seat-token {
+    width: 58px;
+    height: 58px;
+  }
+  .picker.faces .chip {
+    width: 46px;
+    height: 46px;
+  }
+  .gameover h2 .portrait {
+    width: 62px;
+    height: 62px;
+  }
+  .wd-char {
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: center;
+  }
+  .wd-char .portrait {
+    grid-row: 1;
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* Wide screens: the face fills the left side of the card from top to bottom. */
+@media (min-width: 1120px) and (min-aspect-ratio: 5/4) {
+  .players {
+    width: 254px;
+  }
+  .player {
+    min-height: 66px;
+    padding-left: 70px;
+    overflow: hidden;
+  }
+  .player-token {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 60px;
+    height: auto;
+    border-radius: 0;
+  }
+  .player-token .portrait-badge {
+    right: auto;
+    left: 3px;
+    bottom: 3px;
+  }
+  .player.active {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 30%, transparent), transparent 80%), var(--panel);
+  }
+  .player-id span,
+  .player-cash span {
+    font-size: 11.2px;
+  }
+  .actionbar {
+    width: min(740px, calc(100% - 556px));
+  }
+}
+
+/* A price on somebody's head: a ribbon across the portrait. */
+.player-token .te-bounty {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin: 0;
+  padding: 1px 0 2px;
+  border: 0;
+  border-radius: 9px 9px 0 0;
+  background: linear-gradient(180deg, #d4243c, #96122a);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  color: #fff6e2;
+  font: 800 11.5px/1.25 var(--ui);
+  letter-spacing: 0;
+}
+.player-token .te-bounty svg {
+  width: 11px;
+  height: 11px;
+  color: inherit;
+}
+.player-tags span {
+  background: rgba(255, 236, 208, 0.08);
+}
+
+/* Charts on the dark panels. */
+.chart {
+  background: #170c11;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px #3f2920;
+}
+.chart-wrap.worth {
+  position: relative;
+  border-radius: 10px;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.chart-wrap.worth:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 2px;
+}
+.chart-tip {
+  position: absolute;
+  top: 12px;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px 9px;
+  border-radius: 9px;
+  background: rgba(46, 27, 33, 0.97);
+  border: 1px solid #7d5b30;
+  box-shadow: 0 10px 24px -10px #000000;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-tip div {
+  display: grid;
+  grid-template-columns: 14px auto auto;
+  align-items: center;
+  gap: 7px;
+  justify-content: start;
+}
+.chart-tip i {
+  height: 3px;
+  border-radius: 2px;
+}
+.chart-tip b {
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.bar-track {
+  background: rgba(255, 236, 208, 0.1);
+}
+.bar-track i {
+  border-radius: 0 4px 4px 0;
+  background: #00a888;
+}
+.bar.diminishing .bar-track i {
+  background: #d28e05;
+}
+.payoff .cell {
+  background: rgba(255, 236, 208, 0.07);
+}
+.payoff .cell.now {
+  background: rgba(0, 168, 136, 0.24);
+}
+
+/* The new game and lobby screens: the room dims behind the card. */
+.setup-screen {
+  background: radial-gradient(90% 70% at 50% 0%, rgba(58, 22, 32, 0.72), rgba(12, 6, 9, 0.88) 78%);
+}
+
+/* The emote wheel, in house colours. */
+.social-backdrop {
+  background: rgba(10, 5, 7, 0.5);
+}
+.pod-glyph,
+.pod-token {
+  color: var(--brass-2);
+}
+.pod:hover,
+.pod:active {
+  background: linear-gradient(180deg, #452a2c, #2c181d);
+  border-color: var(--brass-2);
+}
+.pod.pre {
+  background: color-mix(in srgb, var(--pc) 34%, #1d1015);
+}
+.wheel-tabs button.on {
+  color: #2a1408;
+}
+
+@media (max-width: 760px) {
+  /* The name of the game steps aside for the round, the market and the fund. */
+  .topbar .brand-mark {
+    display: none;
+  }
+  /* Tips sit above both rows of buttons. */
+  .coach {
+    bottom: calc(136px + env(safe-area-inset-bottom));
+  }
+  .picker {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    width: 100%;
+    gap: 5px;
+  }
+  .picker .swatch,
+  .picker.faces .chip {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
+/* Results: the ranking and the story of the game side by side. */
+@media (min-width: 900px) {
+  .modal.wide.gameover {
+    width: min(980px, 100%);
+  }
+  .results-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: center;
+  }
+}
+.standings li {
+  background: rgba(255, 236, 208, 0.06);
+}
+.standings li:first-child {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 30%, transparent), rgba(255, 236, 208, 0.06) 75%);
+}
+.award {
+  background: rgba(255, 236, 208, 0.06);
+}
+.modal-actions .grow {
+  flex: 1 1 220px;
+  align-self: center;
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .coach {
+    bottom: calc(174px + env(safe-area-inset-bottom));
+  }
+  /* The ring round the card marks whose turn it is; a badge would cover the money. */
+  .player.active::after {
+    display: none;
+  }
+  .player.active {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 34%, transparent), transparent 85%), var(--panel);
+    border-color: #e2b95f;
+    border-left-color: var(--pc);
+  }
+}
+
+/* Decisions: the deed on the left, faces in their own colours, odds drawn to scale. */
+.modal.pictured {
+  position: relative;
+  padding-left: 186px;
+}
+.modal-aside {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: 144px;
+}
+.deed {
+  display: block;
+  width: 144px;
+  height: auto;
+  border-radius: 9px;
+  border: 3px solid #d9a94f;
+  box-shadow: 0 0 0 1px #5b3b16, 0 14px 28px -12px #000000, 0 0 26px -8px color-mix(in srgb, var(--tone) 80%, transparent);
+  transform: rotate(-1.6deg);
+}
+.face {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 650;
+}
+.face .portrait {
+  width: 76px;
+  height: 76px;
+  border-radius: 16px;
+  background: radial-gradient(120% 90% at 50% 18%, color-mix(in srgb, var(--pc) 62%, #ffe6c2) 0%, color-mix(in srgb, var(--pc) 46%, #1c0f13) 58%, color-mix(in srgb, var(--pc) 22%, #12090c) 100%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pc) 80%, #ffffff), 0 10px 22px -12px #000000;
+}
+.face .portrait-badge {
+  width: 24px;
+  height: 24px;
+}
+.face .portrait-badge svg {
+  width: 16px;
+  height: 16px;
+}
+.modal-aside .face {
+  width: 100%;
+  text-align: center;
+}
+.modal-aside .face .portrait {
+  width: 118px;
+  height: 118px;
+  border-radius: 20px;
+}
+.versus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  margin: 2px 0 6px;
+}
+.versus > b {
+  font: 800 26px/1 var(--display);
+  font-style: italic;
+  color: var(--brass-2);
+  text-shadow: 0 0 18px rgba(226, 185, 95, 0.55);
+}
+.odds {
+  display: flex;
+  gap: 2px;
+  margin: 10px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+.odds li {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.odds b {
+  display: block;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 4px;
+  font: 700 14px/28px var(--ui);
+}
+.odds span {
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.odds .win b {
+  background: #00a888;
+  color: #06120f;
+}
+.odds .tie b {
+  background: #6d5a50;
+  color: #ffffff;
+}
+.odds .lose b {
+  background: #e0405e;
+  color: #ffffff;
+}
+.bidders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bidders li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px 3px 4px;
+  border-radius: 999px;
+  background: rgba(255, 236, 208, 0.07);
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.bidders .portrait {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--pc) 60%, #ffe6c2), color-mix(in srgb, var(--pc) 34%, #1c0f13) 75%);
+}
+.bidders .in {
+  color: var(--mint);
+  background: rgba(0, 168, 136, 0.16);
+}
+.trade-summary.faced div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: rgba(255, 236, 208, 0.06);
+}
+.trade-summary.faced .face {
+  flex: none;
+  display: inline-flex;
+  width: 84px;
+  text-align: center;
+}
+.trade-summary.faced .face .portrait {
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
+}
+.trade-summary.faced .face > .face-name {
+  color: var(--ink-3);
+}
+.asset-list li {
+  background: rgba(255, 236, 208, 0.06);
+}
+.concept-chip {
+  color: var(--brass-2);
+}
+
+/* Results: the buttons stay in reach however small the window. */
+.gameover .modal-actions {
+  position: sticky;
+  bottom: -20px;
+  margin: 12px -22px -20px;
+  padding: 12px 22px 16px;
+  background: linear-gradient(180deg, transparent, #1d1015 26%);
+}
+
+@media (min-width: 1120px) and (min-aspect-ratio: 5/4) {
+  /* The sheet is centred in the room beside the player cards. */
+  .modal-backdrop.sheet {
+    padding-left: 282px;
+    padding-right: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .modal.pictured {
+    padding-left: 14px;
+  }
+  .modal-aside {
+    position: static;
+    float: right;
+    width: 78px;
+    margin: 0 0 6px 12px;
+  }
+  .deed {
+    width: 78px;
+    border-width: 2px;
+    border-radius: 6px;
+  }
+  .modal-aside .face .portrait,
+  .face .portrait {
+    width: 60px;
+    height: 60px;
+    border-radius: 14px;
+  }
+  .modal-aside .face-name {
+    display: none;
+  }
+  .versus {
+    gap: 18px;
+    margin: 0;
+  }
+  .gameover .modal-actions {
+    bottom: 0;
+    margin: 12px -14px 0;
+    padding: 12px 14px 14px;
+  }
+}

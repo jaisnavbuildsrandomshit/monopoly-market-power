@@ -3,8 +3,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { MathUtils, type PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { GROUPS } from '../engine/board';
 import type { GameEvent, GameState } from '../engine/types';
-import { useOnline } from '../net/online';
-import { isBusy, useGame } from '../store/gameStore';
+import { controlsSeat, useOnline } from '../net/online';
+import { faceoffOf, SHEET_PHASES } from '../store/faceoff';
+import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { gazeChanged, toSeatGaze, type Gaze } from './characters/gaze';
 import { BOARD_SCALE, FUND_SPOT, HALF, POSES, SURFACE_WORLD, SURFACE_Y, toWorld } from './layout';
 
@@ -34,6 +35,8 @@ const WHEEL_SPOT = new Vector3(0, SURFACE_WORLD, 0);
 const across = new Vector3();
 /** The face of whoever has just won. */
 const winner = new Vector3();
+/** The face of whoever you are dealing with. */
+const facing = new Vector3();
 const tile = (i: number) => toWorld(new Vector3(POSES[i].x, SURFACE_Y, POSES[i].z));
 
 /** What the head turns toward: a point of interest, how hard to look and how fast. */
@@ -109,6 +112,8 @@ function focusOf(g: GameState, event: GameEvent | undefined, busy: boolean): Foc
   const pend = g.pending;
   if (pend && (pend.kind === 'buy' || pend.kind === 'auction')) return { p: tile(pend.space), tau: 0.4 };
   if (pend?.kind === 'card') return { p: DECK_SPOT[pend.deck], tau: 0.4 };
+  const them = faceoffOf(g)?.who;
+  if (them !== undefined && them % 4 !== camSeat.seat) return { p: facing.copy(headWorld[them % 4]).setY(headWorld[them % 4].y - 6), tau: 0.45, lean: 0.16 };
   return null;
 }
 
@@ -163,6 +168,8 @@ export function CameraRig() {
   const orbit = useRef(0);
   const seat = useRef(-1);
   const focusDist = useRef(30);
+  /** Looking lower than the point of interest, so it stays above the sheet that asks about it (radians). */
+  const under = useRef(0);
   const gazeAt = useRef(0);
   const lastGaze = useRef<Gaze | null>(null);
   // The player's own head movement on top of the auto look: yaw and pitch (radians) and a lean (0 = seated).
@@ -374,8 +381,10 @@ export function CameraRig() {
       dir.subVectors(look.current, camera.position).normalize();
       sph.setFromVector3(dir);
       sph.theta += u.yaw + SEATED.yaw;
+      const sheet = !busy && !top && SHEET_PHASES.has(g.phase) && controlsSeat(g, actorOf(g));
+      under.current += ((sheet ? (aspect < 0.85 ? 0.24 : 0.19) : 0) - under.current) * damp(reduce ? 14 : 2.6, dt);
       // phi is measured from straight up: allow a glance a little above the horizon, down to the lap.
-      sph.phi = MathUtils.clamp(sph.phi - u.pitch, Math.PI / 2 - 0.25, Math.PI - 0.06);
+      sph.phi = MathUtils.clamp(sph.phi - u.pitch + under.current, Math.PI / 2 - 0.25, Math.PI - 0.06);
       dir.setFromSpherical(sph);
       camera.lookAt(camera.position.x + dir.x, camera.position.y + dir.y, camera.position.z + dir.z);
 

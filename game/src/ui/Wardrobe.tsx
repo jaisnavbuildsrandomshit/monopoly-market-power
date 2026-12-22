@@ -11,6 +11,7 @@ import { useOnline } from '../net/online';
 import { useGame } from '../store/gameStore';
 import { CAST } from '../three/characters/cast';
 import { WardrobeStage } from '../three/wardrobe/WardrobeStage';
+import { Portrait } from './Portrait';
 import { PLAYER_COLORS } from './Title';
 import '../styles/wardrobe.css';
 
@@ -243,6 +244,7 @@ export function Wardrobe() {
         <div className="wd-cast" role="radiogroup" aria-label="Character" onKeyDown={(e) => arrowNav(e, '[role=radio]')}>
           {TOKENS.map((t) => (
             <button key={t} role="radio" aria-checked={token === t} tabIndex={token === t ? 0 : -1} className={`wd-char ${token === t ? 'on' : ''}`} onClick={() => pickCharacter(t)}>
+              <Portrait kind={t} />
               <span className="wd-char-name">{CAST[t].name}</span>
               <span className="wd-char-title">{CAST[t].title}</span>
               <span className="wd-char-perk">{PERKS[t].name}: {PERKS[t].text}</span>

@@ -17,7 +17,7 @@ export const EMOTES: { id: number; label: string; clip: string }[] = [
   { id: 3, label: 'Good game', clip: 'bow' },
   { id: 4, label: 'Ha!', clip: 'laugh' },
   { id: 5, label: 'Slow clap', clip: 'slowclap' },
-  { id: 6, label: 'Unbelievable!', clip: 'slam' },
+  { id: 6, label: 'No way!', clip: 'slam' },
   { id: 7, label: 'Wink', clip: 'wink' },
   { id: 8, label: 'Wake me up', clip: 'doze' },
 ];

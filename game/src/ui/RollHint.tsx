@@ -45,6 +45,7 @@ export function createRollHint(parent: HTMLElement) {
   el.style.display = 'none';
   parent.appendChild(el);
   let wasActive = false;
+  let half = 0; // half its width, measured once: it never runs off the side of a phone
   let show = false;
   return {
     update(active: boolean, held: boolean, x: number | null, y: number | null) {
@@ -59,7 +60,8 @@ export function createRollHint(parent: HTMLElement) {
       const visible = show && active && !held && x !== null && y !== null;
       el.style.display = visible ? '' : 'none';
       if (visible) {
-        el.style.left = `${Math.round(x!)}px`;
+        half ||= el.offsetWidth / 2 + 8;
+        el.style.left = `${Math.round(Math.min(Math.max(x!, half), Math.max(half, parent.clientWidth - half)))}px`;
         el.style.top = `${Math.round(y! - 64)}px`;
       }
     },

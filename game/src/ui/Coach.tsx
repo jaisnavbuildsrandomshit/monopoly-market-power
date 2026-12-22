@@ -64,6 +64,8 @@ export function Coach() {
   const updateSettings = useGame((s) => s.updateSettings);
   const game = useGame((s) => s.game);
   const busy = useGame((s) => isBusy(s));
+  // An open panel has the floor; the tip waits until it is closed.
+  const reading = useGame((s) => s.panel !== null);
   const [seen, mark] = useSeen();
   const [eventTips, setEventTips] = useState<string[]>([]);
 
@@ -85,7 +87,7 @@ export function Coach() {
     [],
   );
 
-  if (!on || !game) return null;
+  if (!on || !game || reading) return null;
   // The duel tip belongs to the choice itself, so it goes before anything that is waiting.
   const now = tipForState(game, busy);
   const waiting = eventTips.find((id) => !seen.has(id));

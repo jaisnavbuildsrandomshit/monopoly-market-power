@@ -280,6 +280,8 @@ function onGuestLeft(peer: string) {
   const g = useGame.getState().game;
   if (seat === undefined || !g) return;
   seatPeer.delete(seat);
+  // A rematch keeps the bot in that seat.
+  useOnline.setState({ seats: st.seats.map((s) => (s.peer === peer ? { ...s, kind: 'bot' as const, bot: 'ada' as PersonalityId, peer: undefined } : s)) });
   const game: GameState = structuredClone(g);
   game.players[seat].bot = 'ada' as PersonalityId;
   useGame.setState({ game });

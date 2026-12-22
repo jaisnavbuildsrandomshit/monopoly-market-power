@@ -9,7 +9,8 @@ import type { GameState } from '../../engine/types';
 import { useGame, type Quality } from '../../store/gameStore';
 import { ShiftChart, WorthChart } from '../charts/Charts';
 import { money } from '../format';
-import { IconClose, TokenIcon } from '../icons';
+import { IconClose } from '../icons';
+import { Portrait } from '../Portrait';
 
 export function CodexPanel() {
   const game = useGame((s) => s.game);
@@ -242,6 +243,7 @@ function awards(game: GameState) {
 export function GameOver({ game }: { game: GameState }) {
   const quit = useGame((s) => s.quit);
   const goto = useGame((s) => s.goto);
+  const rematch = useGame((s) => s.rematch);
   const openPanel = useGame((s) => s.openPanel);
   const ranked = [...game.players].sort((a, b) => netWorth(game, b.id) - netWorth(game, a.id) || Number(a.bankrupt) - Number(b.bankrupt));
   const winner = game.winner !== null ? game.players[game.winner] : ranked[0];
@@ -265,21 +267,23 @@ export function GameOver({ game }: { game: GameState }) {
       <section className="modal wide gameover" role="dialog" aria-modal="true" aria-labelledby="go-title" style={{ ['--tone' as string]: winner.color }}>
         <span className="kicker">Game over · round {Math.min(game.round, game.maxRounds ?? game.round)}</span>
         <h2 id="go-title">
-          <TokenIcon kind={winner.token} size={30} /> {winner.name} wins
+          <Portrait kind={winner.token} badge /> {winner.name === 'You' ? 'You win!' : `${winner.name} wins`}
         </h2>
         <p>{reason}</p>
+        <div className="results-grid">
         <ol className="standings">
           {ranked.map((p, k) => (
             <li key={p.id} style={{ ['--pc' as string]: p.color }}>
               <span className="rank">{k + 1}</span>
-              <TokenIcon kind={p.token} size={20} />
+              <Portrait kind={p.token} badge />
               <strong>{p.name}</strong>
               <span className="who">{p.bot ? PERSONALITIES[p.bot].title : 'Person'}</span>
               <span className="worth">{p.bankrupt ? 'Bankrupt' : money(netWorth(game, p.id))}</span>
             </li>
           ))}
         </ol>
-        <WorthChart series={game.players.map((p) => ({ name: p.name, color: p.color, values: [p.history[0] ?? 1500, ...p.history] }))} />
+        <WorthChart series={game.players.map((p) => ({ name: p.name, color: p.color, values: p.history.length > 1 ? p.history : [p.history[0] ?? 1500, p.history[0] ?? 1500] }))} />
+        </div>
         <div className="awards">
           {awards(game).map((a) => (
             <div key={a.title} className="award" style={{ ['--pc' as string]: a.who!.color }}>
@@ -311,18 +315,26 @@ export function GameOver({ game }: { game: GameState }) {
           </button>
         </p>
         <div className="modal-actions">
+          {role === 'guest' ? <span className="note grow">The host can start a rematch: stay seated to play again.</span> : null}
           <button className="btn" onClick={quit}>
-            Title screen
+            {role === 'local' ? 'Title screen' : 'Leave the table'}
           </button>
-          <button
-            className="btn primary"
-            onClick={() => {
-              quit();
-              goto('setup');
-            }}
-          >
-            Play again
-          </button>
+          {role === 'local' ? (
+            <button
+              className="btn"
+              onClick={() => {
+                quit();
+                goto('setup');
+              }}
+            >
+              Change the table
+            </button>
+          ) : null}
+          {role === 'guest' ? null : (
+            <button className="btn primary" onClick={() => (role === 'host' ? useOnline.getState().start(game.maxRounds) : rematch())}>
+              Rematch
+            </button>
+          )}
         </div>
       </section>
     </div>
