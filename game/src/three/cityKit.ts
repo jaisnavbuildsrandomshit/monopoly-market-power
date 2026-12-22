@@ -1,567 +1,285 @@
-import { ConeGeometry, CylinderGeometry, Mesh, Object3D, SphereGeometry, TorusGeometry, type Material } from 'three';
-import { SPACES } from '../engine/board';
+import { CylinderGeometry, type Object3D } from 'three';
+import { GROUPS, SPACES } from '../engine/board';
 import type { GroupId } from '../engine/types';
-import { FLOOR, Kit, M, rng, signMesh } from './kit';
-import { column, flag, landmark, person } from './landmarks';
+import { emblem } from './emblems';
+import { C, Deco, jewel, lit, type Paint } from './kit';
+import { landmark } from './landmarks';
 
-// Firms of the model city, built storey by storey with real parts: framed windows with sills and
-// lintels, string courses, quoins, cornices with dentils, parapets, shopfronts with named fascias and
-// striped awnings, roofs crowded with plant, fire escapes and balconies, and each industry's own
-// street furniture. Local frame: origin at the middle of the lot, +z is the street side.
+// The firms of the board, made like collector's casino pieces: glossy enamel in the industry's colour,
+// brass and gold, black lacquer bases and warm windows. Local frame: origin at the middle of the lot,
+// +z toward the outer edge (the sidewalk and tokens), −z toward the middle of the board. Both faces
+// are dressed, since the players across the table see the backs.
 
-export interface Facade {
-  wall: Material;
-  trim: Material;
-  frame: Material;
-  glass: Material;
-  bay: number;
-  win: number;
-  tall: number;
-  sills?: boolean;
-  lintels?: boolean;
-  mullion?: boolean;
-  courses?: boolean;
-  quoins?: boolean;
-  planters?: number;
-  ac?: number;
+/** Which of its industry's sculptures a space gets. */
+const variantOf = (space: number, group: GroupId) => Math.max(0, GROUPS[group].members.indexOf(space));
+
+interface Style {
+  /** Corner cut of each storey: 0 is square, larger is rounder. */
+  cut: number;
+  /** Window slits across the front of the ground storey. */
+  bays: number;
+  glass: string;
 }
 
-interface Face {
-  len: number;
-  cx: number;
-  cz: number;
-  ry: number;
-}
-
-const FLOWERS = ['#e2554a', '#f2b632', '#f07fb0', '#ffffff', '#8a5cc7', '#ff8a3d'];
-
-export function faces(x: number, z: number, w: number, d: number): Face[] {
-  return [
-    { len: w, cx: x, cz: z + d / 2, ry: 0 },
-    { len: d, cx: x + w / 2, cz: z, ry: Math.PI / 2 },
-    { len: w, cx: x, cz: z - d / 2, ry: Math.PI },
-    { len: d, cx: x - w / 2, cz: z, ry: -Math.PI / 2 },
-  ];
-}
-
-/** A point on a face: u along it (left to right seen from outside), `out` in front of it. */
-export function at(f: Face, u: number, out: number): [number, number] {
-  const c = Math.cos(f.ry);
-  const s = Math.sin(f.ry);
-  return [f.cx + c * u + s * out, f.cz - s * u + c * out];
-}
-
-function windows(k: Kit, f: Face, fac: Facade, y0: number, floors: number, from: number, rnd: () => number) {
-  const bays = Math.max(1, Math.floor(f.len / fac.bay));
-  const bw = f.len / bays;
-  const ww = bw * fac.win;
-  const wh = FLOOR * fac.tall;
-  for (let fl = from; fl < floors; fl++) {
-    const yc = y0 + fl * FLOOR + FLOOR * 0.52;
-    for (let b = 0; b < bays; b++) {
-      const u = -f.len / 2 + bw * (b + 0.5);
-      let [x, z] = at(f, u, 0.006);
-      k.ib(fac.frame, ww + 0.026, wh + 0.026, 0.012, x, yc, z, f.ry);
-      [x, z] = at(f, u, 0.011);
-      k.ib(fac.glass, ww, wh, 0.01, x, yc, z, f.ry);
-      if (fac.mullion && ww > 0.08) {
-        [x, z] = at(f, u, 0.017);
-        k.ib(fac.frame, 0.008, wh, 0.008, x, yc, z, f.ry);
-        k.ib(fac.frame, ww, 0.008, 0.008, x, yc + wh * 0.2, z, f.ry);
-      }
-      if (fac.sills) {
-        [x, z] = at(f, u, 0.018);
-        k.ib(fac.trim, ww + 0.05, 0.013, 0.034, x, yc - wh / 2 - 0.01, z, f.ry);
-      }
-      if (fac.lintels) {
-        [x, z] = at(f, u, 0.012);
-        k.ib(fac.trim, ww + 0.04, 0.02, 0.022, x, yc + wh / 2 + 0.016, z, f.ry);
-      }
-      const r = rnd();
-      if (fac.planters && r < fac.planters) {
-        [x, z] = at(f, u, 0.04);
-        k.ib(M.wood(), ww + 0.02, 0.028, 0.034, x, yc - wh / 2 - 0.03, z, f.ry);
-        for (let i = 0; i < 4; i++) {
-          const [fx, fz] = at(f, u - ww / 2 + (i + 0.5) * (ww / 4), 0.044);
-          k.ball(M.paint(FLOWERS[(i + b + fl) % FLOWERS.length], 0.8), 0.016, fx, yc - wh / 2 - 0.008, fz);
-        }
-      } else if (fac.ac && r > 1 - fac.ac) {
-        [x, z] = at(f, u + ww * 0.12, 0.032);
-        k.ib(M.metal(), 0.07, 0.05, 0.045, x, yc - wh / 2 - 0.034, z, f.ry);
-        const [gx, gz] = at(f, u + ww * 0.12, 0.056);
-        k.ib(M.dark(), 0.05, 0.035, 0.002, gx, yc - wh / 2 - 0.034, gz, f.ry);
-      }
-    }
-  }
-}
-
-/** A block of storeys with windows on the chosen faces. Returns the height of its top. */
-export function block(k: Kit, x: number, z: number, w: number, d: number, y0: number, floors: number, fac: Facade, rnd: () => number, from = 0, faceSet = [0, 1, 2, 3]) {
-  const h = floors * FLOOR;
-  k.box(w, h, d, fac.wall, x, y0, z);
-  const fs = faces(x, z, w, d);
-  for (const i of faceSet) windows(k, fs[i], fac, y0, floors, from, rnd);
-  if (fac.courses) for (let fl = 1; fl < floors; fl++) k.box(w + 0.018, 0.014, d + 0.018, fac.trim, x, y0 + fl * FLOOR - 0.007, z);
-  if (fac.quoins)
-    for (const [sx, sz] of [
-      [-1, -1],
-      [1, -1],
-      [-1, 1],
-      [1, 1],
-    ])
-      for (let q = 0; q < floors * 3; q += 2) k.ib(fac.trim, 0.05, FLOOR / 3 - 0.006, 0.05, x + sx * (w / 2 - 0.016), y0 + (q + 0.5) * (FLOOR / 3), z + sz * (d / 2 - 0.016));
-  return y0 + h;
-}
-
-/** Cornice (with dentils), parapet and roof deck. Returns the deck height. */
-export function crown(k: Kit, x: number, z: number, w: number, d: number, y: number, trim: Material, dentils = true) {
-  k.box(w + 0.07, 0.035, d + 0.07, trim, x, y, z);
-  k.box(w + 0.045, 0.02, d + 0.045, trim, x, y + 0.035, z);
-  if (dentils) {
-    const span = w + 0.04;
-    const n = Math.floor(span / 0.045);
-    for (let i = 0; i < n; i++) k.ib(trim, 0.018, 0.02, 0.018, x - span / 2 + (i + 0.5) * (span / n), y - 0.011, z + d / 2 + 0.022);
-  }
-  const py = y + 0.055;
-  const t = 0.025;
-  k.box(w + 0.03, 0.06, t, trim, x, py, z + d / 2 + 0.003);
-  k.box(w + 0.03, 0.06, t, trim, x, py, z - d / 2 - 0.003);
-  k.box(t, 0.06, d, trim, x + w / 2 + 0.003, py, z);
-  k.box(t, 0.06, d, trim, x - w / 2 - 0.003, py, z);
-  k.box(w - 0.01, 0.012, d - 0.01, M.tar(), x, py, z);
-  return py + 0.012;
-}
-
-/** A rooftop water tank on braced legs, with hoops, a cone roof and a ladder. */
-export function waterTank(k: Kit, x: number, z: number, y: number, s = 1) {
-  const legH = 0.14 * s;
-  const r = 0.1 * s;
-  const h = 0.2 * s;
-  const L: [number, number][] = [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ];
-  for (const [sx, sz] of L) k.post(M.dark(), 0.007 * s, legH, x + sx * 0.07 * s, y, z + sz * 0.07 * s);
-  for (let i = 0; i < 4; i++) {
-    const [ax, az] = L[i];
-    const [bx, bz] = L[(i + 1) % 4];
-    k.rod(M.dark(), 0.003 * s, [x + ax * 0.07 * s, y, z + az * 0.07 * s], [x + bx * 0.07 * s, y + legH, z + bz * 0.07 * s]);
-  }
-  k.cyl(r, r, h, M.paint('#8b6b4a', 0.85), x, y + legH, z, 28);
-  for (const t of [0.035, 0.1, 0.165]) k.add(new TorusGeometry(r + 0.003, 0.005 * s, 6, 28), M.dark(), x, y + legH + t * s, z, 0, Math.PI / 2);
-  k.add(new ConeGeometry(r + 0.012, 0.08 * s, 28), M.paint('#5d4a3a', 0.8), x, y + legH + h + 0.04 * s, z);
-  for (const sx of [-0.022, 0.022]) k.rod(M.metal(), 0.003, [x + sx * s, y, z + r + 0.012], [x + sx * s, y + legH + h, z + r + 0.012]);
-  for (let i = 1; i < 9; i++) k.ib(M.metal(), 0.044 * s, 0.004, 0.004, x, y + ((legH + h) * i) / 9, z + r + 0.012);
-}
-
-/** Plant on a roof: units with fans and grilles, vents, a stair bulkhead, and optional tank, mast, solar, rail. */
-export function rooftop(k: Kit, x: number, z: number, w: number, d: number, y: number, rnd: () => number, o: { tank?: boolean; solar?: boolean; antenna?: boolean; rail?: boolean } = {}) {
-  const units = 1 + Math.floor(rnd() * 2.6);
-  for (let i = 0; i < units; i++) {
-    const hx = x + (rnd() - 0.5) * Math.max(0.05, w - 0.36);
-    const hz = z + (rnd() - 0.5) * Math.max(0.05, d - 0.34);
-    k.ib(M.metal(), 0.17, 0.09, 0.13, hx, y + 0.045, hz);
-    k.ib(M.dark(), 0.15, 0.004, 0.11, hx, y + 0.092, hz);
-    k.post(M.dark(), 0.042, 0.012, hx + 0.035, y + 0.094, hz, 24);
-    for (let s = 0; s < 5; s++) k.ib(M.dark(), 0.003, 0.06, 0.004, hx - 0.06 + s * 0.03, y + 0.045, hz + 0.066);
-  }
-  for (let i = 0; i < 3; i++) {
-    const vx = x + (rnd() - 0.5) * (w - 0.2);
-    const vz = z + (rnd() - 0.5) * (d - 0.2);
-    k.post(M.metal(), 0.011, 0.07, vx, y, vz);
-    k.post(M.metal(), 0.02, 0.012, vx, y + 0.07, vz, 12);
-  }
-  const bx = x - w / 2 + 0.16;
-  const bz = z - d / 2 + 0.14;
-  k.box(0.2, 0.17, 0.16, M.concrete(), bx, y, bz);
-  k.box(0.22, 0.015, 0.18, M.tar(), bx, y + 0.17, bz);
-  k.ib(M.door(), 0.07, 0.12, 0.006, bx, y + 0.06, bz + 0.083);
-  if (o.tank) waterTank(k, x + w / 4, z - d / 8, y);
-  if (o.antenna) {
-    const ax = x - w / 4;
-    const az = z + d / 6;
-    k.post(M.metal(), 0.007, 0.5, ax, y, az);
-    for (const t of [0.18, 0.3, 0.42]) k.rod(M.metal(), 0.003, [ax - 0.06, y + t, az], [ax + 0.06, y + t, az]);
-    k.add(new SphereGeometry(0.07, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), M.white(), ax + 0.12, y + 0.12, az, -1.1, 0, Math.PI / 2.4);
-    k.post(M.dark(), 0.01, 0.1, ax + 0.12, y, az);
-  }
-  if (o.solar) {
-    for (let r = 0; r < 2; r++)
-      for (let c = 0; c < 3; c++) {
-        const sx = x + (c - 1) * 0.22;
-        const sz = z + d / 4 - r * 0.16;
-        k.ib(M.paint('#1d2f4f', 0.25, 0.4), 0.19, 0.008, 0.12, sx, y + 0.05, sz, 0, -0.45);
-        k.ib(M.metal(), 0.19, 0.003, 0.003, sx, y + 0.05, sz + 0.0, 0, -0.45);
-        k.post(M.dark(), 0.005, 0.05, sx, y, sz - 0.04);
-      }
-  }
-  if (o.rail) {
-    const n = Math.floor(w / 0.06);
-    for (const zz of [z + d / 2 - 0.02, z - d / 2 + 0.02]) {
-      for (let i = 0; i <= n; i++) k.post(M.metal(), 0.003, 0.07, x - w / 2 + (i * w) / n, y, zz);
-      k.ib(M.metal(), w, 0.006, 0.006, x, y + 0.07, zz);
-    }
-  }
-}
-
-/** Striped canvas awning on arms, with a scalloped valance. */
-export function awning(k: Kit, x: number, zf: number, yh: number, w: number, color: string, stripes = true) {
-  const a = 0.42;
-  const depth = 0.17;
-  const n = stripes ? Math.max(4, Math.round(w / 0.045)) : 1;
-  const sw = w / n;
-  const cz = zf + (depth / 2) * Math.cos(a);
-  const cy = yh - (depth / 2) * Math.sin(a);
-  for (let i = 0; i < n; i++) k.ib(M.paint(stripes && i % 2 ? '#f6f3ea' : color, 0.85), sw + 0.001, 0.007, depth, x - w / 2 + sw * (i + 0.5), cy, cz, 0, a);
-  const vz = zf + depth * Math.cos(a);
-  const vy = yh - depth * Math.sin(a);
-  const sc = Math.max(4, Math.round(w / 0.04));
-  for (let i = 0; i < sc; i++) k.ball(M.paint(stripes && i % 2 ? '#f6f3ea' : color, 0.85), w / sc / 2, x - w / 2 + (w / sc) * (i + 0.5), vy - 0.012, vz + 0.003, 1.1, 0.22);
-  for (const sx of [-1, 1]) k.rod(M.dark(), 0.003, [x + (sx * w) / 2, yh, zf], [x + (sx * w) / 2, vy, vz]);
-}
-
-/** Ground-floor shop: stall riser, glazed bays with mullions, a door, a fascia with the name, lamps, awning. */
-function shopfront(k: Kit, x: number, zf: number, w: number, y0: number, o: { name: string; color: string; owner: string; frame: Material; stripes: boolean }) {
-  const gw = w * 0.86;
-  k.ib(M.concrete(), gw + 0.04, 0.028, 0.02, x, y0 + 0.014, zf + 0.01);
-  const n = Math.max(2, Math.round(gw / 0.24));
-  const pw = gw / n;
-  for (let i = 0; i < n; i++) {
-    const px = x - gw / 2 + pw * (i + 0.5);
-    if (i === n - 1) {
-      k.ib(M.door(), pw * 0.78, 0.17, 0.012, px, y0 + 0.113, zf + 0.008);
-      k.ib(M.shopGlass(), pw * 0.46, 0.09, 0.004, px, y0 + 0.14, zf + 0.016);
-      k.ball(M.gold(), 0.007, px + pw * 0.26, y0 + 0.11, zf + 0.02);
-    } else {
-      k.ib(M.shopGlass(), pw - 0.014, 0.17, 0.008, px, y0 + 0.113, zf + 0.006);
-      // Goods on display behind the glass.
-      for (let g = 0; g < 3; g++) k.ib(M.paint(FLOWERS[(i + g) % FLOWERS.length], 0.6), 0.03, 0.035 + g * 0.012, 0.02, px - 0.05 + g * 0.05, y0 + 0.05 + g * 0.006, zf - 0.02);
-    }
-    k.ib(o.frame, 0.012, 0.19, 0.014, x - gw / 2 + pw * i, y0 + 0.123, zf + 0.009);
-  }
-  k.ib(o.frame, 0.012, 0.19, 0.014, x + gw / 2, y0 + 0.123, zf + 0.009);
-  k.ib(o.frame, gw + 0.012, 0.014, 0.016, x, y0 + 0.208, zf + 0.009);
-  const sign = signMesh(o.name, o.color, '#ffffff', w * 0.8, 0.06);
-  sign.position.set(x, y0 + 0.252, zf + 0.008);
-  k.extras.push(sign);
-  awning(k, x, zf + 0.004, y0 + 0.226, gw + 0.04, o.owner, o.stripes);
-  for (const sx of [-1, 1]) {
-    k.ib(M.dark(), 0.012, 0.03, 0.014, x + sx * (gw / 2 + 0.032), y0 + 0.19, zf + 0.012);
-    k.ball(M.glow('#ffe2a8', 0.8), 0.011, x + sx * (gw / 2 + 0.032), y0 + 0.172, zf + 0.024);
-  }
-}
-
-function balconies(k: Kit, f: Face, y0: number, floors: number, bay: number) {
-  const bays = Math.max(1, Math.floor(f.len / bay));
-  const bw = f.len / bays;
-  for (let fl = 2; fl < floors; fl += 1)
-    for (let b = 0; b < bays; b += 2) {
-      const u = -f.len / 2 + bw * (b + 0.5);
-      const y = y0 + fl * FLOOR + 0.01;
-      const [x, z] = at(f, u, 0.04);
-      k.ib(M.concrete(), bw * 0.8, 0.012, 0.075, x, y, z, f.ry);
-      const [rx, rz] = at(f, u, 0.075);
-      k.ib(M.dark(), bw * 0.8, 0.005, 0.005, rx, y + 0.065, rz, f.ry);
-      for (let i = 0; i <= 6; i++) {
-        const [px, pz] = at(f, u - bw * 0.4 + (i * bw * 0.8) / 6, 0.075);
-        k.post(M.dark(), 0.0025, 0.065, px, y, pz);
-      }
-    }
-}
-
-function fireEscape(k: Kit, f: Face, y0: number, floors: number) {
-  const m = M.dark();
-  for (let fl = 1; fl < floors; fl++) {
-    const y = y0 + fl * FLOOR;
-    const [x, z] = at(f, 0, 0.055);
-    k.ib(m, 0.34, 0.008, 0.1, x, y, z, f.ry);
-    const [rx, rz] = at(f, 0, 0.104);
-    k.ib(m, 0.34, 0.005, 0.005, rx, y + 0.07, rz, f.ry);
-    for (let i = 0; i <= 8; i++) {
-      const [bx, bz] = at(f, -0.17 + i * 0.0425, 0.104);
-      k.post(m, 0.0025, 0.07, bx, y, bz);
-    }
-    if (fl < floors - 1) {
-      const dir = fl % 2 ? 1 : -1;
-      for (const off of [0.03, 0.08]) {
-        const [ax, az] = at(f, -0.13 * dir, off);
-        const [bx, bz] = at(f, 0.13 * dir, off);
-        k.rod(m, 0.004, [ax, y + 0.004, az], [bx, y + FLOOR, bz]);
-      }
-    }
-  }
-}
-
-function bistro(k: Kit, x: number, z: number, umbrella: string) {
-  k.post(M.dark(), 0.004, 0.07, x, 0, z);
-  k.post(M.white(), 0.032, 0.006, x, 0.07, z, 24);
-  for (const a of [0, Math.PI]) {
-    const cx = x + Math.cos(a) * 0.05;
-    const cz = z + Math.sin(a) * 0.05;
-    k.ib(M.dark(), 0.026, 0.004, 0.026, cx, 0.042, cz);
-    for (const [lx, lz] of [
-      [-1, -1],
-      [1, -1],
-      [-1, 1],
-      [1, 1],
-    ])
-      k.post(M.dark(), 0.002, 0.042, cx + lx * 0.011, 0, cz + lz * 0.011);
-    k.ib(M.dark(), 0.026, 0.03, 0.003, cx + Math.cos(a) * 0.012, 0.059, cz);
-  }
-  k.post(M.white(), 0.003, 0.16, x, 0.076, z);
-  k.add(new ConeGeometry(0.075, 0.035, 10), M.paint(umbrella, 0.85), x, 0.24, z);
-}
-
-function produceStand(k: Kit, x: number, z: number, canopy: string) {
-  k.ib(M.wood(), 0.34, 0.012, 0.12, x, 0.07, z);
-  for (const [lx, lz] of [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ])
-    k.post(M.wood(), 0.004, 0.07, x + lx * 0.16, 0, z + lz * 0.05);
-  const fruit = ['#e23d2e', '#f39a1e', '#f3d23a', '#7cc74a', '#6a2a6e', '#e23d2e'];
-  for (let c = 0; c < 3; c++) {
-    const cx = x - 0.11 + c * 0.11;
-    k.ib(M.paint('#b98a55', 0.85), 0.1, 0.025, 0.1, cx, 0.088, z);
-    for (let i = 0; i < 9; i++) k.ball(M.paint(fruit[(c * 2 + i) % fruit.length], 0.6), 0.013, cx - 0.03 + (i % 3) * 0.03, 0.106 + (i % 2) * 0.004, z - 0.03 + Math.floor(i / 3) * 0.03);
-  }
-  for (const lx of [-0.17, 0.17]) k.post(M.dark(), 0.003, 0.2, x + lx, 0, z - 0.06);
-  awning(k, x, z - 0.06, 0.2, 0.38, canopy, true);
-}
-
-/** A detailed little food truck, nose to +x. */
-function foodTruck(k: Kit, x: number, z: number, color: string) {
-  k.ib(M.paint('#f4f2ec', 0.4, 0.2), 0.36, 0.16, 0.17, x, 0.12, z);
-  k.ib(M.paint(color, 0.4, 0.2), 0.362, 0.04, 0.172, x, 0.08, z);
-  k.ib(M.paint('#f4f2ec', 0.4, 0.2), 0.11, 0.12, 0.16, x + 0.235, 0.1, z);
-  k.ib(M.glass(), 0.004, 0.06, 0.13, x + 0.292, 0.13, z);
-  for (const sz of [-1, 1]) k.ib(M.glass(), 0.07, 0.05, 0.004, x + 0.235, 0.13, z + sz * 0.081);
-  k.ib(M.glass(), 0.2, 0.07, 0.004, x - 0.02, 0.14, z + 0.087);
-  awning(k, x - 0.02, z + 0.087, 0.185, 0.22, color, true);
-  k.ib(M.paint('#1b1d20', 0.6), 0.08, 0.1, 0.006, x - 0.15, 0.25, z);
-  for (const [wx, wz] of [
-    [-0.11, 0.088],
-    [0.18, 0.088],
-    [-0.11, -0.088],
-    [0.18, -0.088],
-  ]) {
-    k.put(new CylinderGeometry(1, 1, 1, 16), M.rubber(), x + wx, 0.035, z + wz, 0.035, 0.022, 0.035, 0, Math.PI / 2);
-    k.put(new CylinderGeometry(1, 1, 1, 12), M.metal(), x + wx, 0.035, z + wz * 1.06, 0.018, 0.006, 0.018, 0, Math.PI / 2);
-  }
-  k.ball(M.glow('#fff3c4', 1.2), 0.012, x + 0.293, 0.075, z + 0.055);
-  k.ball(M.glow('#fff3c4', 1.2), 0.012, x + 0.293, 0.075, z - 0.055);
-}
-
-function marquee(k: Kit, x: number, zf: number, y: number, w: number, name: string, color: string) {
-  k.ib(M.paint('#262a33', 0.5), w, 0.1, 0.12, x, y, zf + 0.06);
-  const sign = signMesh(name.toUpperCase(), color, '#fff6da', w * 0.86, 0.07);
-  sign.position.set(x, y, zf + 0.121);
-  k.extras.push(sign);
-  const n = Math.round(w / 0.03);
-  for (let i = 0; i < n; i++) {
-    k.ball(M.glow('#ffe7a3', 2.2), 0.008, x - w / 2 + (i + 0.5) * (w / n), y + 0.054, zf + 0.122);
-    k.ball(M.glow('#ffe7a3', 2.2), 0.008, x - w / 2 + (i + 0.5) * (w / n), y - 0.054, zf + 0.122);
-  }
-  // A vertical blade sign.
-  const blade = signMesh(name.toUpperCase().slice(0, 6), '#f2d04c', '#262a33', 0.32, 0.07);
-  blade.rotation.set(0, Math.PI / 2, Math.PI / 2);
-  blade.position.set(x + w / 2 - 0.05, y + 0.28, zf + 0.05);
-  k.extras.push(blade);
-}
-
-// ---------------------------------------------------------------------------
-// Styles by industry.
-// ---------------------------------------------------------------------------
-
-type Kind = 'brick' | 'stucco' | 'white' | 'clinic' | 'dark' | 'glass' | 'stone';
-
-function facadeFor(kind: Kind): Facade {
-  switch (kind) {
-    case 'brick':
-      return { wall: M.paint('#a9533e', 0.85), trim: M.paint('#e9dcc5', 0.75), frame: M.paint('#2f4a3a', 0.5), glass: M.glass(), bay: 0.24, win: 0.5, tall: 0.58, sills: true, lintels: true, planters: 0.15, ac: 0.22 };
-    case 'stucco':
-      return { wall: M.paint('#e2d2b5', 0.85), trim: M.paint('#f4ecdc', 0.7), frame: M.paint('#5c3b2a', 0.5), glass: M.glass(), bay: 0.26, win: 0.46, tall: 0.6, sills: true, lintels: true, courses: true, planters: 0.35, mullion: true };
-    case 'white':
-      return { wall: M.paint('#ece6d6', 0.85), trim: M.paint('#4e7d3a', 0.6), frame: M.paint('#3c5f2e', 0.5), glass: M.glass(), bay: 0.24, win: 0.5, tall: 0.56, sills: true, planters: 0.2, ac: 0.12 };
-    case 'clinic':
-      return { wall: M.paint('#f2f4f3', 0.6), trim: M.paint('#2c9e98', 0.5), frame: M.paint('#d9dedd', 0.4), glass: M.glass(), bay: 0.22, win: 0.68, tall: 0.5, mullion: true, courses: true, ac: 0.1 };
-    case 'dark':
-      return { wall: M.paint('#454b59', 0.7), trim: M.paint('#2c303a', 0.6), frame: M.paint('#1f232a', 0.5), glass: M.glass(), bay: 0.3, win: 0.5, tall: 0.5, ac: 0.25 };
-    case 'glass':
-      return { wall: M.curtain(), trim: M.paint('#e8ecef', 0.4, 0.2), frame: M.paint('#e8ecef', 0.35, 0.3), glass: M.curtain(), bay: 0.15, win: 0.84, tall: 0.84, courses: true };
-    default:
-      return { wall: M.paint('#e8dfca', 0.8), trim: M.paint('#f4efe2', 0.7), frame: M.paint('#3a3a3a', 0.5), glass: M.glass(), bay: 0.28, win: 0.44, tall: 0.62, sills: true, lintels: true, courses: true, quoins: true, planters: 0.2 };
-  }
-}
-
-const STYLE: Record<GroupId, { kind: Kind; sign: string }> = {
-  street: { kind: 'brick', sign: '#e9893a' },
-  coffee: { kind: 'stucco', sign: '#6b4430' },
-  fresh: { kind: 'white', sign: '#4e8a3a' },
-  health: { kind: 'clinic', sign: '#2c9e98' },
-  fun: { kind: 'dark', sign: '#e24fa0' },
-  tech: { kind: 'glass', sign: '#4f7cff' },
-  luxury: { kind: 'stone', sign: '#b8913f' },
+const STYLE: Record<GroupId, Style> = {
+  street: { cut: 0.05, bays: 5, glass: C.amber },
+  coffee: { cut: 0.19, bays: 4, glass: '#ff7d12' },
+  fresh: { cut: 0.1, bays: 5, glass: C.amber },
+  health: { cut: 0.22, bays: 5, glass: '#19e6b0' },
+  fun: { cut: 0.15, bays: 4, glass: '#ff3fa4' },
+  tech: { cut: 0.03, bays: 7, glass: '#3c86ff' },
+  luxury: { cut: 0.2, bays: 4, glass: C.amber },
 };
 
-const FLOORS = [1, 2, 3, 4, 6];
+/** A storey: enamel block, brass fins rising past a brass cornice, and lit slits between them. */
+function storey(d: Deco, color: Paint, st: Style, w: number, depth: number, y0: number, h: number, z: number, bays: number, fins: boolean) {
+  const cut = Math.min(st.cut, depth * 0.34);
+  d.prism('enamel', color, w, depth, h, cut, 0, y0, z);
+  d.prism('metal', C.brass, w + 0.05, depth + 0.05, 0.032, cut, 0, y0 + h, z);
+  d.prism('enamel', color, w - 0.05, depth - 0.05, 0.012, cut, 0, y0 + h + 0.03, z);
+  d.prism('metal', C.gold, w - 0.15, depth - 0.15, 0.006, cut * 0.8, 0, y0 + h + 0.04, z);
+  d.prism('enamel', C.lacquer, w - 0.19, depth - 0.19, 0.008, cut * 0.8, 0, y0 + h + 0.042, z);
+  d.prism('enamel', C.lacquer, w + 0.012, depth + 0.012, 0.035, cut, 0, y0 + h - 0.035, z);
+  const flat = w - cut * 2;
+  const step = flat / bays;
+  const wh = h * 0.56;
+  for (const side of [1, -1]) {
+    const face = z + (side * depth) / 2;
+    for (let i = 0; i < bays; i++) {
+      const x = -flat / 2 + step * (i + 0.5);
+      d.box('glow', lit(st.glass, 0.8), step * 0.5, wh, 0.012, x, y0 + h * 0.16, face);
+      d.box('metal', C.brass, step * 0.56, 0.018, 0.022, x, y0 + h * 0.16 + wh, face);
+    }
+    if (fins) for (let i = 0; i <= bays; i++) d.box('metal', C.gold, 0.024, h + 0.075, 0.034, -flat / 2 + step * i, y0, face);
+  }
+  // Two slits on each flank.
+  for (const side of [1, -1]) for (const k of [-1, 1]) d.box('glow', lit(st.glass, 0.7), 0.012, wh, depth * 0.16, (side * w) / 2, y0 + h * 0.16, z + k * depth * 0.17);
+}
+
+/** An arched brass doorway, lit from inside. */
+function door(d: Deco, z: number, y0: number, side: number) {
+  const face = z + side * 0.012;
+  d.box('metal', C.gold, 0.25, 0.24, 0.02, 0, y0, face);
+  d.add('metal', C.gold, halfDisc(0.125, 0.02), 0, y0 + 0.24, face);
+  d.box('glow', lit('#ff8a1c', 0.9), 0.16, 0.22, 0.012, 0, y0 + 0.01, face + side * 0.012);
+  d.add('glow', lit('#ff8a1c', 0.9), halfDisc(0.08, 0.012), 0, y0 + 0.23, face + side * 0.012);
+}
+
+function halfDisc(r: number, depth: number) {
+  // The top half of a short cylinder lying on its side.
+  return cylinderHalf(r, depth).rotateX(Math.PI / 2);
+}
+
+function cylinderHalf(r: number, depth: number) {
+  return new CylinderGeometry(r, r, depth, 16, 1, false, Math.PI / 2, Math.PI);
+}
+
+/** A striped canopy over the door for the eating trades. */
+function canopy(d: Deco, z: number, y: number, side: number, stripe: string) {
+  for (let i = 0; i < 6; i++)
+    d.box('enamel', i % 2 ? C.cream : stripe, 0.1, 0.018, 0.13, -0.25 + i * 0.1, y, z + side * 0.055, { rx: side * 0.32 });
+}
+
+/** Width, depth and height of each storey; a level-n firm has the first n. */
+const TIERS: [number, number, number][] = [
+  [1.52, 0.8, 0.54],
+  [1.16, 0.66, 0.42],
+  [0.86, 0.54, 0.38],
+  [0.6, 0.42, 0.34],
+];
+const BASE = 0.1;
+const Z = -0.07;
+
+/** The owner's colour as light: deepened so it stays itself once it blooms. */
+export const ownerLight = (owner: string) => jewel(owner).multiplyScalar(1.15);
+
+/** Black lacquer plinth with the owner's colour as a lit band round it. */
+function plinth(d: Deco, w: number, depth: number, z: number, owner: string | null, cut = 0.08) {
+  d.prism('enamel', C.lacquer, w, depth, BASE, cut, 0, 0, z);
+  d.prism('metal', C.brass, w - 0.02, depth - 0.02, 0.016, cut, 0, BASE, z);
+  d.prism('enamel', C.lacquer, w - 0.09, depth - 0.09, 0.022, cut, 0, BASE, z);
+  if (owner) d.prism('glow', ownerLight(owner), w + 0.07, depth + 0.07, 0.058, cut + 0.02, 0, 0.024, z);
+}
+
+/** The owner's stack of casino chips in front of the building. */
+export function chips(d: Deco, ownerColour: string, count: number, x: number, z: number) {
+  const owner = jewel(ownerColour);
+  const r = 0.175;
+  const h = 0.068;
+  for (let i = 0; i < count; i++) {
+    const y = i * h;
+    const jx = Math.sin(i * 2.4) * 0.008;
+    d.cyl('enamel', owner, r, r, h * 0.82, x + jx, y, z, 20);
+    d.cyl('metal', C.gold, r * 0.93, r * 0.93, h * 0.18, x + jx, y + h * 0.82, z, 20);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + i * 0.5;
+      d.box('enamel', C.cream, 0.05, h * 0.84, 0.02, x + jx + Math.cos(a) * r, y, z + Math.sin(a) * r, { ry: -a + Math.PI / 2 });
+    }
+  }
+  // The face of the top chip.
+  const top = count * h;
+  d.cyl('enamel', owner, r * 0.68, r * 0.68, 0.012, x, top, z, 20);
+  d.ring('metal', C.gold, r * 0.45, 0.01, x, top + 0.013, z, { rx: Math.PI / 2 }, Math.PI * 2, 20);
+}
+
+/** Levels 1 to 4: a stepped art-deco house that gains a storey and some splendour each time. */
+function house(d: Deco, space: number, group: GroupId, level: number) {
+  const st = STYLE[group];
+  const color = jewel(GROUPS[group].color);
+  const v = variantOf(space, group);
+  let y = BASE + 0.018;
+  for (let t = 0; t < level; t++) {
+    const [w, depth, h] = TIERS[t];
+    const bays = t === 0 ? st.bays : Math.max(2, st.bays - t - (st.bays > 5 ? 1 : 0));
+    storey(d, color, st, w, depth, y, h, Z, t === 0 ? bays + (bays % 2 ? 0 : 1) : bays, level >= 2);
+    if (t === 0) {
+      for (const side of [1, -1]) {
+        const face = Z + (side * depth) / 2;
+        door(d, face + side * 0.022, y, side);
+        if (group === 'street' || group === 'coffee' || group === 'fresh') canopy(d, face + side * 0.03, y + h * 0.68, side, group === 'fresh' ? '#1f6b35' : C.red);
+        if (group === 'fun')
+          for (let i = 0; i < 9; i++) d.ball('glow', lit(i % 2 ? '#ff6ac0' : C.warm, 1.6), 0.022, -0.32 + i * 0.08, y + h * 0.82, face + side * 0.055, 1, 1, 1, 6);
+      }
+      // Corner pylons on the richer houses.
+      if (level >= 3)
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1]) {
+            const px = sx * (w / 2 + 0.005);
+            const pz = Z + sz * (depth / 2 - 0.06);
+            d.box('enamel', C.lacquer, 0.11, h + 0.1, 0.11, px, y, pz);
+            d.cyl('metal', C.gold, 0, 0.075, 0.12, px, y + h + 0.1, pz, 4);
+            d.ball('glow', lit(C.warm, 1.5), 0.028, px, y + h + 0.24, pz, 1, 1, 1, 8);
+          }
+    }
+    y += h + 0.04;
+  }
+  // The crown: stepped brass, and the trade's emblem on it.
+  const [tw, td] = TIERS[level - 1];
+  d.prism('enamel', color, tw * 0.62, td * 0.68, 0.075, st.cut * 0.6, 0, y, Z);
+  d.prism('metal', C.gold, tw * 0.4, td * 0.5, 0.055, st.cut * 0.4, 0, y + 0.075, Z);
+  y += 0.13;
+  if (level >= 4) {
+    // A sunburst behind the emblem and gold finials.
+    for (let i = -3; i <= 3; i++) {
+      const a = i * 0.36;
+      const len = 0.3 - Math.abs(i) * 0.022;
+      d.box('metal', C.gold, 0.036, len, 0.022, -Math.sin(a) * 0.04, y - 0.02, Z, { rz: a });
+    }
+    for (const sx of [-1, 1]) {
+      d.cyl('metal', C.gold, 0.008, 0.035, 0.22, sx * tw * 0.42, y - 0.12, Z, 8);
+      d.ball('glow', lit(C.warm, 1.8), 0.032, sx * tw * 0.42, y + 0.12, Z, 1, 1, 1, 8);
+    }
+    emblem(d, group, v, 0, y - 0.02, Z + 0.07, 0.42);
+  } else {
+    emblem(d, group, v, 0, y - 0.01, Z, 0.34 + level * 0.025);
+  }
+}
+
+/** Level 0: the trade's emblem as a sculpture on a black and brass base. */
+function sculpture(d: Deco, space: number, group: GroupId) {
+  plinth(d, 1.02, 0.68, Z, null, 0.16);
+  d.prism('enamel', C.lacquer, 0.8, 0.52, 0.12, 0.13, 0, BASE + 0.018, Z);
+  d.prism('metal', C.gold, 0.72, 0.46, 0.03, 0.11, 0, BASE + 0.138, Z);
+  emblem(d, group, variantOf(space, group), 0, BASE + 0.168, Z, 0.86);
+}
+
+/** Level 5, the flagship: podium, shaft, setback, a gold crown, a lit spire and the emblem on top. */
+function flagship(d: Deco, space: number, group: GroupId) {
+  const st = STYLE[group];
+  const color = jewel(GROUPS[group].color);
+  let y = BASE + 0.018;
+  storey(d, color, st, 1.58, 0.82, y, 0.42, Z, st.bays % 2 ? st.bays : st.bays + 1, true);
+  for (const side of [1, -1]) door(d, Z + side * 0.43, y, side);
+  for (const sx of [-1, 1]) {
+    d.cyl('metal', C.gold, 0.075, 0.09, 0.52, sx * 0.74, y, Z + 0.36, 8);
+    d.ball('glow', lit(C.warm, 1.8), 0.05, sx * 0.74, y + 0.57, Z + 0.36, 1, 1, 1, 8);
+  }
+  y += 0.452;
+  // The shaft, with tall bands of light running up it.
+  const w = 0.9;
+  const depth = 0.58;
+  const h = 1.34;
+  const cut = Math.min(st.cut, 0.18);
+  d.prism('enamel', color, w, depth, h, cut, 0, y, Z);
+  const flat = w - cut * 2;
+  const bays = Math.max(3, st.bays - 2);
+  for (const side of [1, -1]) {
+    const face = Z + (side * depth) / 2;
+    for (let i = 0; i < bays; i++) {
+      const x = -flat / 2 + (flat / bays) * (i + 0.5);
+      d.box('glow', lit(st.glass, 0.8), (flat / bays) * 0.42, h * 0.88, 0.014, x, y + 0.05, face);
+      for (let k = 1; k < 6; k++) d.box('enamel', C.lacquer, (flat / bays) * 0.46, 0.022, 0.022, x, y + (h * k) / 6, face);
+    }
+    for (let i = 0; i <= bays; i++) d.box('metal', C.gold, 0.028, h + (i === 0 || i === bays ? 0.06 : 0.12), 0.04, -flat / 2 + (flat / bays) * i, y, face);
+    d.box('glow', lit(st.glass, 0.7), 0.012, h * 0.86, depth * 0.2, (side * w) / 2, y + 0.06, Z);
+    for (const k of [-1, 1]) d.box('metal', C.gold, 0.03, h + 0.08, 0.035, (side * w) / 2, y, Z + k * depth * 0.14);
+  }
+  // Buttresses stepping up the flanks.
+  for (const side of [-1, 1]) {
+    d.box('enamel', color, 0.16, h * 0.56, 0.4, side * (w / 2 + 0.09), y, Z);
+    d.box('metal', C.gold, 0.19, 0.03, 0.43, side * (w / 2 + 0.09), y + h * 0.56, Z);
+    d.box('enamel', color, 0.09, h * 0.24, 0.3, side * (w / 2 + 0.055), y + h * 0.56, Z);
+    d.box('metal', C.gold, 0.11, 0.025, 0.32, side * (w / 2 + 0.055), y + h * 0.8, Z);
+  }
+  y += h;
+  d.prism('metal', C.gold, w + 0.07, depth + 0.07, 0.04, cut, 0, y, Z);
+  d.prism('enamel', C.lacquer, w - 0.02, depth - 0.02, 0.014, cut, 0, y + 0.036, Z);
+  y += 0.04;
+  storey(d, color, st, 0.66, 0.44, y, 0.36, Z, 3, true);
+  y += 0.392;
+  // The gold crown.
+  d.prism('metal', C.gold, 0.56, 0.4, 0.07, 0.12, 0, y, Z);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const x = Math.cos(a) * 0.245;
+    const z = Z + Math.sin(a) * 0.165;
+    d.cyl('metal', C.gold, 0, 0.045, i % 5 === 0 ? 0.25 : 0.18, x, y + 0.07, z, 5);
+    d.ball('glow', lit(C.warm, 2), 0.018, x, y + (i % 5 === 0 ? 0.33 : 0.26), z, 1, 1, 1, 6);
+  }
+  y += 0.07;
+  d.cyl('metal', C.gold, 0.1, 0.17, 0.09, 0, y, Z, 8);
+  d.cyl('glow', lit(C.warm, 1.7), 0.03, 0.055, 0.2, 0, y + 0.09, Z, 8);
+  y += 0.27;
+  d.cyl('metal', C.gold, 0.085, 0.05, 0.04, 0, y, Z, 12);
+  emblem(d, group, variantOf(space, group), 0, y + 0.04, Z, 0.46);
+}
 
 function firm(space: number, group: GroupId, level: number, owner: string): Object3D {
-  const k = new Kit();
-  const rnd = rng(space * 101 + level * 7 + 3);
-  if (level >= 5) return tower(k, space, group, owner, rnd);
-  const st = STYLE[group];
-  const fac = facadeFor(st.kind);
-  const name = SPACES[space].name;
-  const floors = FLOORS[level];
-  const truck = group === 'street' && level === 0;
-  const w = truck ? 0.95 : Math.min(1.85, 1.25 + level * 0.12);
-  const d = Math.min(0.92, 0.72 + level * 0.05);
-  const x0 = truck ? -0.42 : 0;
-  const z0 = 0.02;
-  k.box(w + 0.05, 0.03, d + 0.05, M.concrete(), x0, 0, z0);
-  const y1 = 0.03;
-  const top = block(k, x0, z0, w, d, y1, floors, fac, rnd, 1);
-  // Ground floor: shop on the street side, windows elsewhere.
-  const fs = faces(x0, z0, w, d);
-  shopfront(k, x0, z0 + d / 2, w, y1, { name, color: st.sign, owner, frame: fac.frame, stripes: st.kind !== 'glass' && st.kind !== 'clinic' });
-  for (const i of [1, 2, 3]) windows(k, fs[i], fac, y1, 1, 0, rnd);
-  const deck = crown(k, x0, z0, w, d, top, fac.trim, st.kind !== 'glass' && st.kind !== 'clinic');
-  rooftop(k, x0, z0, w, d, deck, rnd, {
-    tank: floors >= 3 && (st.kind === 'brick' || st.kind === 'stucco' || st.kind === 'white'),
-    solar: group === 'tech' || group === 'health',
-    antenna: floors >= 4,
-    rail: st.kind === 'glass' || st.kind === 'clinic',
-  });
-  if (st.kind === 'brick' && floors >= 3) fireEscape(k, fs[3], y1, floors);
-  if ((st.kind === 'stucco' || st.kind === 'stone') && floors >= 3) balconies(k, fs[0], y1, floors, fac.bay);
-  if (st.kind === 'glass') {
-    // Vertical fins up the curtain wall.
-    for (const f of fs) {
-      const n = Math.floor(f.len / 0.15);
-      for (let i = 0; i <= n; i++) {
-        const [fx, fz] = at(f, -f.len / 2 + (i * f.len) / n, 0.02);
-        k.ib(M.paint('#e8ecef', 0.35, 0.3), 0.012, floors * FLOOR, 0.03, fx, y1 + (floors * FLOOR) / 2, fz, f.ry);
-      }
-    }
-  }
-  // Industry touches on the strip in front of the shop.
-  const fz = z0 + d / 2 + 0.12;
-  if (truck) foodTruck(k, 0.42, 0.1, owner);
-  if (group === 'street' && !truck) for (const x of [-0.45, 0.45]) bistro(k, x0 + x, fz, '#d9452f');
-  if (group === 'coffee') for (const x of [-0.5, 0.48]) bistro(k, x0 + x, fz, owner);
-  if (group === 'fresh') produceStand(k, x0 - 0.35, fz, '#4e8a3a');
-  if (group === 'health') {
-    const cross = M.glow('#2fd18c', 1.4);
-    k.ib(cross, 0.16, 0.05, 0.02, x0 + w / 2 - 0.12, y1 + 0.42, z0 + d / 2 + 0.03);
-    k.ib(cross, 0.05, 0.16, 0.02, x0 + w / 2 - 0.12, y1 + 0.42, z0 + d / 2 + 0.03);
-    k.ib(M.shopGlass(), 0.4, 0.008, 0.16, x0 - 0.2, y1 + 0.22, z0 + d / 2 + 0.08);
-  }
-  if (group === 'fun') marquee(k, x0, z0 + d / 2, y1 + 0.3, w * 0.8, name, st.sign);
-  if (group === 'luxury') {
-    for (const x of [-0.18, 0.18]) column(k, M.paint('#f4efe2', 0.6), x0 + x, 0.03, z0 + d / 2 + 0.06, 0.022, 0.24);
-    k.ib(M.paint('#f4efe2', 0.6), 0.46, 0.03, 0.09, x0, 0.285, z0 + d / 2 + 0.05);
-    for (const x of [-0.42, 0.42]) {
-      k.post(M.paint('#c9c2b4', 0.8), 0.025, 0.05, x0 + x, 0, fz);
-      k.ball(M.paint('#3f7d35', 0.85), 0.04, x0 + x, 0.09, fz);
-    }
-  }
-  // People out front, and the owner's flag on the roof.
-  for (let i = 0; i < 2 + Math.floor(rnd() * 2); i++) person(k, x0 + (rnd() - 0.5) * w, fz + 0.04 + rnd() * 0.06, rnd() * 6.28, rnd);
-  if (level >= 1) flag(k, owner, x0 - w / 2 + 0.1, deck, z0 + d / 2 - 0.1);
-  return k.build();
-}
-
-/** The flagship tower: podium, shaft, setback, crown lights, spire and beacon (and a helipad on glass towers). */
-function tower(k: Kit, space: number, group: GroupId, owner: string, rnd: () => number): Object3D {
-  const st = STYLE[group];
-  const glassy = group === 'tech' || group === 'health' || group === 'fun';
-  const shaftFac = facadeFor(glassy ? 'glass' : st.kind);
-  const podFac = facadeFor(st.kind === 'glass' ? 'clinic' : st.kind);
-  k.box(1.75, 0.03, 1.02, M.concrete(), 0, 0, 0.02);
-  let y = block(k, 0, 0.02, 1.65, 0.96, 0.03, 2, podFac, rnd, 1);
-  shopfront(k, 0, 0.5, 1.65, 0.03, { name: SPACES[space].name, color: st.sign, owner, frame: podFac.frame, stripes: false });
-  for (const x of [-0.7, -0.35, 0.35, 0.7]) column(k, M.paint('#f2f0ea', 0.6), x, 0.03, 0.56, 0.02, 0.5);
-  y = crown(k, 0, 0.02, 1.65, 0.96, y, podFac.trim, !glassy);
-  const shaftTop = block(k, 0, 0, 1.05, 0.7, y, 9, shaftFac, rnd);
-  if (!glassy) {
-    // Art deco piers up each face.
-    for (const f of faces(0, 0, 1.05, 0.7)) {
-      const n = Math.max(2, Math.floor(f.len / shaftFac.bay));
-      for (let i = 0; i <= n; i++) {
-        const [px, pz] = at(f, -f.len / 2 + (i * f.len) / n, 0.014);
-        k.ib(shaftFac.trim, 0.022, 9 * FLOOR, 0.024, px, y + 4.5 * FLOOR, pz, f.ry);
-      }
-    }
+  const d = new Deco();
+  if (level <= 0) {
+    sculpture(d, space, group);
+    d.prism('glow', ownerLight(owner), 1.09, 0.75, 0.058, 0.18, 0, 0.024, Z);
   } else {
-    for (const f of faces(0, 0, 1.05, 0.7)) {
-      const n = Math.floor(f.len / 0.15);
-      for (let i = 0; i <= n; i++) {
-        const [px, pz] = at(f, -f.len / 2 + (i * f.len) / n, 0.02);
-        k.ib(M.paint('#e8ecef', 0.35, 0.3), 0.012, 9 * FLOOR, 0.03, px, y + 4.5 * FLOOR, pz, f.ry);
-      }
-    }
+    plinth(d, level >= 5 ? 1.7 : 1.66, level >= 5 ? 0.92 : 0.9, Z, owner);
+    if (level >= 5) flagship(d, space, group);
+    else house(d, space, group, level);
   }
-  k.box(1.11, 0.04, 0.76, M.paint(owner, 0.45), 0, shaftTop, 0);
-  const setTop = block(k, 0, 0, 0.82, 0.56, shaftTop + 0.04, 3, shaftFac, rnd);
-  k.box(0.88, 0.05, 0.62, M.paint(owner, 0.45), 0, setTop, 0);
-  // Crown lights.
-  for (const f of faces(0, 0, 0.88, 0.62)) {
-    const n = Math.floor(f.len / 0.05);
-    for (let i = 0; i < n; i++) {
-      const [lx, lz] = at(f, -f.len / 2 + (i + 0.5) * (f.len / n), 0.006);
-      k.ball(M.glow('#fff2cc', 1.6), 0.007, lx, setTop + 0.025, lz);
-    }
-  }
-  const deck = setTop + 0.05;
-  k.box(0.5, 0.18, 0.36, M.concrete(), 0, deck, 0);
-  if (glassy) {
-    k.post(M.paint('#5a6068', 0.6), 0.2, 0.02, 0.0, deck + 0.18, 0.0, 24);
-    k.ib(M.white(), 0.02, 0.003, 0.14, -0.04, deck + 0.202, 0);
-    k.ib(M.white(), 0.02, 0.003, 0.14, 0.04, deck + 0.202, 0);
-    k.ib(M.white(), 0.08, 0.003, 0.02, 0, deck + 0.202, 0);
-    for (let i = 0; i < 10; i++) k.ball(M.glow('#ffd36b', 1.4), 0.008, Math.cos((i / 10) * Math.PI * 2) * 0.19, deck + 0.205, Math.sin((i / 10) * Math.PI * 2) * 0.19);
-  } else waterTank(k, 0.12, 0.05, deck + 0.18, 0.9);
-  k.add(new ConeGeometry(0.05, 0.3, 12), M.metal(), -0.15, deck + 0.33, 0);
-  k.post(M.metal(), 0.006, 0.7, -0.15, deck + 0.4, 0);
-  const beacon = new Mesh(new SphereGeometry(0.03, 12, 8), M.glow('#ff4433', 3));
-  beacon.position.set(-0.15, deck + 1.13, 0);
-  beacon.name = 'beacon';
-  k.extras.push(beacon);
-  flag(k, owner, 0.2, deck + 0.18, -0.1);
-  for (let i = 0; i < 4; i++) person(k, (rnd() - 0.5) * 1.4, 0.64 + rnd() * 0.06, rnd() * 6.28, rnd);
-  return k.build();
+  chips(d, owner, Math.min(5, Math.max(0, level)) + 1, 0.93, 0.52);
+  return d.build();
 }
 
-/** An empty lot: a For Sale board on a post, a survey stake and some gravel. */
-function forSale(space: number, price: number): Object3D {
-  const k = new Kit();
-  const rnd = rng(space * 13 + 5);
-  k.post(M.white(), 0.012, 0.42, 0.45, 0, 0.25);
-  k.ib(M.paint('#f8f6f0', 0.6), 0.44, 0.26, 0.02, 0.45, 0.39, 0.25);
-  k.ib(M.paint(price >= 200 ? '#2f6fd6' : '#d9452f', 0.6), 0.44, 0.07, 0.022, 0.45, 0.48, 0.25);
-  const sign = signMesh('FOR SALE', '#f8f6f0', '#1f2326', 0.38, 0.1, 0.004);
-  sign.position.set(0.45, 0.37, 0.262);
-  k.extras.push(sign);
-  for (let i = 0; i < 14; i++) k.ib(M.paint(i % 2 ? '#9c8f78' : '#b5a88f', 0.95), 0.05 + rnd() * 0.06, 0.008, 0.04 + rnd() * 0.05, -0.6 + rnd() * 0.9, 0.004, -0.35 + rnd() * 0.5, rnd() * 3);
-  for (const [sx, sz] of [
-    [-0.75, -0.4],
-    [0.75, -0.4],
-  ]) {
-    k.post(M.wood(), 0.008, 0.12, sx, 0, sz);
-    k.ib(M.paint('#e2554a', 0.6), 0.02, 0.025, 0.004, sx, 0.11, sz + 0.009);
+/** Not yet bought: a slim brass stand with the trade's emblem as a little enamel medallion. */
+function forSale(space: number, group: GroupId): Object3D {
+  const d = new Deco();
+  const color = jewel(GROUPS[group].color);
+  d.cyl('enamel', C.lacquer, 0.2, 0.23, 0.06, 0, 0, 0, 20);
+  d.ring('metal', C.brass, 0.2, 0.012, 0, 0.062, 0, { rx: Math.PI / 2 });
+  d.cyl('metal', C.brass, 0.022, 0.04, 0.2, 0, 0.06, 0, 10);
+  const cy = 0.52;
+  const r = 0.29;
+  d.cyl('enamel', C.lacquer, r, r, 0.08, 0, cy - 0.04, 0, 28, { rx: Math.PI / 2 });
+  d.ring('metal', C.gold, r, 0.03, 0, cy, 0);
+  for (const side of [1, -1]) {
+    d.ring('enamel', color, r * 0.82, 0.018, 0, cy, side * 0.042);
+    // Turn the far face round so it reads the right way from across the table.
+    d.at(0, cy - 0.19, side * 0.062, 0.38, () => emblem(d, group, variantOf(space, group), 0, 0, 0, 1), { ry: side > 0 ? 0 : Math.PI }, 0.28);
   }
-  if (rnd() < 0.6) person(k, -0.2 + rnd() * 0.3, 0.3, rnd() * 6, rnd);
-  return k.build();
+  return d.build();
 }
 
 /** The model for a space in its current state. */
 export function makeSite(space: number, level: number, owner: string | null): Object3D {
   const sp = SPACES[space];
-  if (sp.kind === 'property') return owner ? firm(space, sp.group as GroupId, level, owner) : forSale(space, sp.price ?? 0);
+  if (sp.kind === 'property') return owner ? firm(space, sp.group as GroupId, level, owner) : forSale(space, sp.group as GroupId);
   return landmark(space, owner);
 }
