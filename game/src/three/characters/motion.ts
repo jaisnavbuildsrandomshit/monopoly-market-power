@@ -38,7 +38,10 @@ export type Expr =
   | 'talk'
   | 'poise'
   | 'sultry'
-  | 'pucker';
+  | 'pucker'
+  | 'dare'
+  | 'charm'
+  | 'stern';
 
 export type Cue =
   | { fx: FxKind; at: BoneName; count?: number; up?: number; spread?: number }
@@ -110,6 +113,10 @@ const EXPR: Record<Expr, Face> = {
   delight: { lid: 0.92, browY: 0.6, browTilt: -0.2, browAsym: 0, mouthOpen: 0.1, mouthW: 1.15, smile: 1, teeth: 0, pupil: 1 },
   worried: { lid: 0.05, browY: 0.55, browTilt: -0.8, browAsym: 0, mouthOpen: 0.08, mouthW: 0.8, smile: -0.5, teeth: 0, pupil: 0.85 },
   glare: { lid: 0.5, browY: -0.45, browTilt: 0.8, browAsym: 0.5, mouthOpen: 0, mouthW: 0.8, smile: -0.4, teeth: 0, pupil: 0.7 },
+  // Straight at you: a raised eyebrow and half a smile, a warm smile, or waiting for the money.
+  dare: { lid: 0.18, browY: 0.12, browTilt: 0.2, browAsym: 0.9, mouthOpen: 0, mouthW: 1.05, smile: 0.72, teeth: 0, pupil: 1 },
+  charm: { lid: 0.12, browY: 0.3, browTilt: -0.05, browAsym: 0.2, mouthOpen: 0.04, mouthW: 1.04, smile: 0.85, teeth: 0.75, pupil: 1.1 },
+  stern: { lid: 0.2, browY: -0.12, browTilt: 0.45, browAsym: 0.55, mouthOpen: 0, mouthW: 0.98, smile: 0.12, teeth: 0, pupil: 0.92 },
   disdain: { lid: 0.6, browY: 0.4, browTilt: -0.1, browAsym: 0.6, mouthOpen: 0, mouthW: 0.8, smile: -0.25, teeth: 0, pupil: 0.9 },
 };
 
@@ -382,6 +389,40 @@ export const CLIPS: Record<string, Clip> = {
     look: 'up',
   },
 
+  // Across the table from you. The dare: lean in and beckon, come on then.
+  dare: {
+    dur: 3,
+    handR: [[0, R], [0.4, [6.5, 49.5, -20.5], 'o'], [2.4, [6.5, 49.5, -20.5]], [3, R]],
+    wristR: [[0, PALM_DOWN], [0.4, turnR([-0.1, 0.62, -0.78], [-0.1, 0.78, 0.62])], [2.4, turnR([-0.1, 0.62, -0.78], [-0.1, 0.78, 0.62])], [3, PALM_DOWN]],
+    gripR: [[0, 0.35], [0.4, 0.15], [0.7, 1.25], [0.95, 0.15], [1.2, 1.25], [1.45, 0.15], [1.7, 1.25], [2.1, 0.2], [3, 0.35]],
+    chest: [[0, [0, 0, 0]], [0.45, [-0.17, 0.08, 0]], [2.4, [-0.17, 0.08, 0]], [3, [0, 0, 0]]],
+    head: [[0, [0, 0, 0]], [0.5, [0.06, 0, 0.09]], [2.4, [0.06, 0, 0.09]], [3, [0, 0, 0]]],
+    brow: [[0, 0], [0.6, 0], [0.8, 0.9, 'b'], [2.2, 0.9], [2.6, 0]],
+    face: [[0, 'dare']],
+    look: 'actor',
+  },
+  // The pitch: an open hand sweeps over the table, all yours.
+  offer: {
+    dur: 3,
+    handR: [[0, R], [0.35, [3, 47.5, -17], 'o'], [0.9, [9.5, 46, -23.5], 'o'], [2.3, [9.5, 46, -23.5]], [3, R]],
+    wristR: [[0, PALM_DOWN], [0.35, turnR([-0.5, 0.1, -0.86], [0, 1, 0.1])], [0.9, turnR([0.18, 0.05, -0.98], [-0.1, 0.99, 0.05])], [2.3, turnR([0.18, 0.05, -0.98], [-0.1, 0.99, 0.05])], [3, PALM_DOWN]],
+    gripR: [[0, 0.35], [0.35, 0.2], [2.3, 0.12], [3, 0.35]],
+    chest: [[0, [0, 0, 0]], [0.5, [-0.13, -0.08, 0]], [2.3, [-0.13, -0.08, 0]], [3, [0, 0, 0]]],
+    head: [[0, [0, 0, 0]], [0.6, [0.03, 0, -0.09]], [2.3, [0.03, 0, -0.09]], [3, [0, 0, 0]]],
+    face: [[0, 'charm']],
+    look: 'actor',
+  },
+  // Pay up: a hand held out, fingers curling, give it here.
+  owed: {
+    dur: 3,
+    handR: [[0, R], [0.4, [5, 46, -23.5], 'o'], [2.4, [5, 46, -23.5]], [3, R]],
+    wristR: [[0, PALM_DOWN], [0.4, turnR([-0.06, 0.12, -0.99], [0, 0.99, 0.12])], [2.4, turnR([-0.06, 0.12, -0.99], [0, 0.99, 0.12])], [3, PALM_DOWN]],
+    gripR: [[0, 0.35], [0.5, 0.1], [0.9, 0.1], [1.1, 1.1], [1.3, 0.1], [1.5, 1.1], [1.7, 0.1], [2.4, 0.1], [3, 0.35]],
+    chest: [[0, [0, 0, 0]], [0.45, [-0.14, 0.05, 0]], [2.4, [-0.14, 0.05, 0]], [3, [0, 0, 0]]],
+    face: [[0, 'stern']],
+    look: 'actor',
+  },
+
   // Vivienne's flirting.
   wink: {
     dur: 1.7,
@@ -578,6 +619,8 @@ export const CLIPS: Record<string, Clip> = {
 /** How some characters play a common reaction their own way. */
 const STYLE: Partial<Record<string, Record<string, string>>> = {
   vivienne: { collect: 'kiss', buy: 'wink', payday: 'shimmy', scheme: 'hairflip' },
+  lou: { owed: 'slam' },
+  agatha: { owed: 'lorgnette' },
 };
 
 // ---------------------------------------------------------------------------

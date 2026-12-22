@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { coverPlan } from '../src/engine/ai';
 import { applyAction } from '../src/engine/engine';
 import { act, edit, kinds, newGame, own } from './helpers';
 
@@ -255,6 +256,26 @@ describe('plants and loans', () => {
 });
 
 describe('debt and bankruptcy', () => {
+  it('plans how to raise the money, plants first, and gives up when it cannot', () => {
+    const owing = edit(own(newGame(), 0, 1, 3, 19), (s) => {
+      s.props[1].level = 1;
+      s.players[0].cash = 10;
+      s.phase = 'debt';
+      s.pending = { kind: 'debt', amount: 90, to: 1, reason: 'Rent' };
+    });
+    const plan = coverPlan(owing)!;
+    expect(plan[0]).toEqual({ type: 'SELL', space: 1 });
+    const after = plan.reduce((s, a) => {
+      const r = applyAction(s, a);
+      expect(r.error).toBeUndefined();
+      return r.state;
+    }, owing);
+    expect(after.players[0].cash).toBeGreaterThanOrEqual(90);
+    expect(applyAction(after, { type: 'PAY_DEBT' }).error).toBeUndefined();
+    expect(coverPlan(edit(owing, (s) => void (s.pending = { kind: 'debt', amount: 9000, to: 1, reason: 'Rent' })))).toBe(null);
+    expect(coverPlan(newGame())).toBe(null);
+  });
+
   it('debt during doubles returns to preRoll', () => {
     let s = own(own(newGame([[2, 2]]), 1, 5, 14), 0, 28);
     s = edit(s, (x) => {

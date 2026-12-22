@@ -495,8 +495,12 @@ export function Characters() {
       lastFaceoff.current = faceKey;
       if (facing) {
         const a = actorOf(facing.who);
-        a?.feel(facing.about === 'offer' ? 'grin' : facing.about === 'dare' ? 'smug' : 'scheme', 14);
-        if (facing.about !== 'owed') a?.react('brow');
+        if (a) {
+          if (facing.to === viewerSeat) a.actorLook.copy(camera.position);
+          else headOf(facing.to, a.actorLook);
+          a.feel(({ offer: 'charm', dare: 'dare', owed: 'stern' } as const)[facing.about], 20);
+          a.react(facing.about);
+        }
         speak(facing.who, facing.about);
       }
     }
@@ -549,7 +553,7 @@ export function Characters() {
         else if (show.t === 'wheel') idle.point.set(Math.sin(t * 5) * 4 * wheelView.spin, SURFACE_WORLD, Math.cos(t * 5) * 4 * wheelView.spin);
         else idle.point.copy(diceWorld);
       } else if (facing && facing.who % 4 === seat) {
-        idle.kind = 'board';
+        idle.kind = facing.to === viewerSeat ? 'viewer' : 'board';
         headOf(facing.to, idle.point);
       } else if (current >= 0 && current !== seat && phase > -0.3) {
         idle.kind = 'board';

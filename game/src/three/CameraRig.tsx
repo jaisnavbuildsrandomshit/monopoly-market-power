@@ -3,9 +3,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { MathUtils, type PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { GROUPS } from '../engine/board';
 import type { GameEvent, GameState } from '../engine/types';
-import { controlsSeat, useOnline } from '../net/online';
-import { faceoffOf, SHEET_PHASES } from '../store/faceoff';
-import { actorOf, isBusy, useGame } from '../store/gameStore';
+import { useOnline } from '../net/online';
+import { faceoffOf, sheetView } from '../store/faceoff';
+import { isBusy, useGame } from '../store/gameStore';
 import { gazeChanged, toSeatGaze, type Gaze } from './characters/gaze';
 import { BOARD_SCALE, FUND_SPOT, HALF, POSES, SURFACE_WORLD, SURFACE_Y, toWorld } from './layout';
 
@@ -46,6 +46,8 @@ interface Focus {
   tau: number;
   /** How far to lean in at least (0 is sitting back, 1 is nose on it). */
   lean?: number;
+  /** Sit this far from it instead: a portrait, head and shoulders. */
+  near?: number;
 }
 
 function focusOfEvent(e: GameEvent): Focus | null {
@@ -62,7 +64,7 @@ function focusOfEvent(e: GameEvent): Focus | null {
     }
     case 'gameOver': {
       // The winner takes the picture. When that is you, watch the others clap.
-      if (e.winner !== null && e.winner % 4 !== camSeat.seat) return { p: winner.copy(headWorld[e.winner % 4]).setY(headWorld[e.winner % 4].y - 5), tau: 0.45, lean: 0.34 };
+      if (e.winner !== null && e.winner % 4 !== camSeat.seat) return { p: winner.copy(headWorld[e.winner % 4]).setY(headWorld[e.winner % 4].y - 9), tau: 0.45, near: 74 };
       const a = SEAT_ANGLE[Math.max(0, camSeat.seat) % 4];
       return { p: across.set(-Math.sin(a) * 34, 13, -Math.cos(a) * 34), tau: 0.5 };
     }
@@ -113,7 +115,7 @@ function focusOf(g: GameState, event: GameEvent | undefined, busy: boolean): Foc
   if (pend && (pend.kind === 'buy' || pend.kind === 'auction')) return { p: tile(pend.space), tau: 0.4 };
   if (pend?.kind === 'card') return { p: DECK_SPOT[pend.deck], tau: 0.4 };
   const them = faceoffOf(g)?.who;
-  if (them !== undefined && them % 4 !== camSeat.seat) return { p: facing.copy(headWorld[them % 4]).setY(headWorld[them % 4].y - 6), tau: 0.45, lean: 0.16 };
+  if (them !== undefined && them % 4 !== camSeat.seat) return { p: facing.copy(headWorld[them % 4]).setY(headWorld[them % 4].y - 4.5), tau: 0.45, near: 55 };
   return null;
 }
 
@@ -338,7 +340,9 @@ export function CameraRig() {
         tau = focus.tau;
         if (!top) {
           const far = eyeGoal.distanceTo(focus.p);
-          const lean = Math.max(focus.lean ?? 0, MathUtils.clamp((far - pose.R * 0.75) / pose.R, 0, 0.42) * (aspect < 0.85 ? 1 : 0.75));
+          const lean = focus.near
+            ? MathUtils.clamp(1 - (focus.near * (aspect < 0.85 ? 1.2 : 1)) / far, 0, 0.62)
+            : Math.max(focus.lean ?? 0, MathUtils.clamp((far - pose.R * 0.75) / pose.R, 0, 0.42) * (aspect < 0.85 ? 1 : 0.75));
           eyeGoal.lerp(focus.p, lean);
           eyeGoal.y = Math.max(eyeGoal.y, 11);
         }
@@ -381,8 +385,13 @@ export function CameraRig() {
       dir.subVectors(look.current, camera.position).normalize();
       sph.setFromVector3(dir);
       sph.theta += u.yaw + SEATED.yaw;
-      const sheet = !busy && !top && SHEET_PHASES.has(g.phase) && controlsSeat(g, actorOf(g));
-      under.current += ((sheet ? (aspect < 0.85 ? 0.24 : 0.19) : 0) - under.current) * damp(reduce ? 14 : 2.6, dt);
+      // With a sheet open, what it is about sits in the middle of what stays free between the top bar and the sheet.
+      const free = (sheetView.top + (aspect < 0.85 ? 0.19 : 0.1)) / 2;
+      const lower = sheetView.top < 1 && !busy && !top ? Math.atan((1 - 2 * free) * Math.tan(MathUtils.degToRad(fov / 2))) : 0;
+      // A banner hangs over the top of the picture: the faces go below it.
+      const now = st.playing?.event.t;
+      const higher = !top && (now === 'gameOver' || now === 'finale') ? -0.09 : 0;
+      under.current += (MathUtils.clamp(lower, 0, 0.32) + higher - under.current) * damp(reduce ? 14 : 2.6, dt);
       // phi is measured from straight up: allow a glance a little above the horizon, down to the lap.
       sph.phi = MathUtils.clamp(sph.phi - u.pitch + under.current, Math.PI / 2 - 0.25, Math.PI - 0.06);
       dir.setFromSpherical(sph);

@@ -2,6 +2,8 @@
 
 **Play it: https://jaisnavbuildsrandomshit.github.io/monopoly-market-power/play/**
 
+Newest version: https://jaisnavbuildsrandomshit.github.io/monopoly-market-power/casino/ (the earlier one stays at the /play/ page).
+
 **Download for Windows 11: https://github.com/jaisnavbuildsrandomshit/monopoly-market-power/releases/tag/desktop-latest** (installer or portable .exe; the desktop app runs the heaviest graphics settings by default). The app is not code-signed, so SmartScreen may ask you to choose "More info" and "Run anyway" the first time.
 
 A 3D property-trading board game where every rule is a microeconomics lesson: buy firms, set monopoly prices on a live demand curve, form or break cartels, bid in sealed Vickrey auctions and stay ahead of the antitrust regulator. Play against one to three AI rivals (there are five economic personalities to choose from), pass one device between friends, or play online: host a room and friends join from their own phones or computers with a five-letter code (peer-to-peer through the free PeerJS matchmaking service).

@@ -27,6 +27,7 @@ import { priceOf } from '../engine/wheel';
 import { FONTS_READY } from '../fonts';
 import { useGame } from '../store/gameStore';
 import { BOARD, INNER, onTile, POSES, SURFACE_Y, WHEEL_R } from './layout';
+import { AskLight } from './AskLight';
 import { Marquee } from './Marquee';
 import { wheelView } from './Wheel';
 import { surfaces } from './surfaces';
@@ -201,6 +202,7 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
       <Marquee />
       <MortgageVeils />
       <HoverTargets />
+      <AskLight />
     </group>
   );
 }

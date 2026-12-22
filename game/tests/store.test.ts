@@ -3,6 +3,7 @@ import { DEFAULT_LOOK } from '../src/cosmetics/types';
 import { eventDuration, paceOf, RUSH } from '../src/store/director';
 import { faceoffOf } from '../src/store/faceoff';
 import { stageHooks, useGame } from '../src/store/gameStore';
+import { agree } from '../src/ui/grammar';
 import { seat } from './helpers';
 
 const humans = () => ({ seats: [seat('Ana'), seat('Ben')], seed: 5, maxRounds: 25, dice: [[3, 4]] as [number, number][] });
@@ -177,5 +178,15 @@ describe('hurrying the table along', () => {
     expect(faceoffOf({ ...g, pending: { kind: 'debt', amount: 90, to: 1, reason: '' } })).toEqual({ who: 1, to: 0, about: 'owed' });
     const side = { spaces: [], cash: 0, legal: 0 };
     expect(faceoffOf({ ...g, pending: { kind: 'trade', back: 'preRoll', offer: { from: 1, to: 0, give: side, get: side } } })).toEqual({ who: 1, to: 0, about: 'offer' });
+  });
+
+  it('speaks to "You" as you', () => {
+    expect(agree('You rolls against Rex: double or nothing')).toBe('You roll against Rex: double or nothing');
+    expect(agree('You is under antitrust review')).toBe('You are under antitrust review');
+    expect(agree('MegaMart is mortgaged, so You pays no rent.')).toBe('MegaMart is mortgaged, so you pay no rent.');
+    expect(agree('Rex turned down You’s offer.')).toBe('Rex turned down your offer.');
+    expect(agree('There is a $100 bounty on You: the first rival to collect rent from them wins it.')).toBe('There is a $100 bounty on you: the first rival to collect rent from you wins it.');
+    expect(agree('You bought Arcade for $100.')).toBe('You bought Arcade for $100.');
+    expect(agree('Youssef pays rent')).toBe('Youssef pays rent');
   });
 });

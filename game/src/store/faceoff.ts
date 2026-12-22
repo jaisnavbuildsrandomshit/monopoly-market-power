@@ -17,5 +17,5 @@ export function faceoffOf(g: GameState): Faceoff | null {
   return null;
 }
 
-/** Choices that open a sheet over the lower half of the screen. */
-export const SHEET_PHASES: ReadonlySet<GameState['phase']> = new Set(['buy', 'auction', 'debt', 'duel', 'trade']);
+/** Where the open sheet begins, as a share of the window's height from the top; 1 while there is none. The camera frames what the sheet is about above it. */
+export const sheetView = { top: 1 };

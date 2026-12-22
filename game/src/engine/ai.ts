@@ -1,6 +1,7 @@
 import { priceOf } from './wheel';
 import { BAIL, GROUPS, GROUP_IDS, MIN_BID, OWNABLE, SPACES } from './board';
 import {
+  applyAction,
   canBuild,
   canMortgage,
   canSell,
@@ -179,6 +180,26 @@ function raiseCash(s: GameState, me: Player): Action {
     return { type: 'MORTGAGE', space: mortgageable[0] };
   }
   return { type: 'BANKRUPT' };
+}
+
+/**
+ * What to sell and mortgage to cover the debt in hand, gentlest first (for the "Raise it for me" button):
+ * plants, then loans against the least valuable firms. Null when that is not enough.
+ */
+export function coverPlan(s: GameState): Action[] | null {
+  if (s.pending?.kind !== 'debt') return null;
+  const plan: Action[] = [];
+  let now = s;
+  for (let k = 0; k < 200; k++) {
+    const next = raiseCash(now, now.players[now.current]);
+    if (next.type === 'PAY_DEBT') return plan;
+    if (next.type === 'BANKRUPT') return null;
+    const r = applyAction(now, next);
+    if (r.error) return null;
+    plan.push(next);
+    now = r.state;
+  }
+  return null;
 }
 
 /** One management step per call; null when there is nothing left worth doing. */

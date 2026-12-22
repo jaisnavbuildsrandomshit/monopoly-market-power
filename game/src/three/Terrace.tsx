@@ -5,6 +5,7 @@ import {
   CanvasTexture,
   Color,
   DoubleSide,
+  type Group,
   LatheGeometry,
   Mesh,
   MeshBasicMaterial,
@@ -15,6 +16,8 @@ import {
 } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import tableUrl from '../assets/casino/table.glb?url';
+import { faceoffOf } from '../store/faceoff';
+import { useGame } from '../store/gameStore';
 import { useFontsReady } from './CenterProps';
 import { foliageMaterial, frondGeometry } from './foliage';
 import { Kit } from './kit';
@@ -153,12 +156,20 @@ function Pendants() {
     [],
   );
   const bulbs = useRef<Mesh[]>([]);
-  useFrame(() => {
+  const hung = useRef<Group>(null);
+  useFrame(({ size }, dt) => {
+    // They hang where they look best, and go up when they would hide a face or the board: a phone looks
+    // over them from far back, the map view from above.
+    const st = useGame.getState();
+    const show = st.playing?.event.t;
+    const face = show === 'gameOver' || show === 'finale' || st.game?.phase === 'gameOver' || (!show && !!st.game && !!faceoffOf(st.game));
+    const goal = st.screen !== 'game' ? 0 : st.settings.view === 'top' ? 90 : face || size.width < size.height * 1.25 ? 48 : 2.6;
+    if (hung.current) hung.current.position.y += (goal - hung.current.position.y) * (1 - Math.exp(-Math.min(0.05, dt) * (face ? 4 : 2.2)));
     const p = lightState.pendantPower;
     for (const b of bulbs.current) if (b) (b.material as MeshBasicMaterial).color.copy(lightState.pendantColor).multiplyScalar(2.6 * p);
   });
   return (
-    <group>
+    <group ref={hung}>
       {PENDANTS.map((p, i) => (
         <group key={i} position={[p.x, p.y, p.z]}>
           <mesh geometry={geo} material={mats.shade} castShadow={false} />

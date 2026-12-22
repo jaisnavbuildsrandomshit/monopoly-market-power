@@ -16,6 +16,7 @@ import { SideBet } from './SideBet';
 import { BountyBadge, Changed, TableEventBanner, WheelChip } from './TableEvents';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
+import { agree } from './grammar';
 import { IconBook, IconClose, IconDice, IconEye, IconFast, IconGear, IconLog, IconNext, IconOverhead, IconScales, IconTarget, IconTrade, IconTrendDown, IconTrendUp, IconBuild, IconVault } from './icons';
 import { Portrait } from './Portrait';
 
@@ -250,7 +251,9 @@ function ActionBar({ game }: { game: GameState }) {
   const me = game.players[game.current];
 
   if (busy) {
-    const text = seating ? 'Everybody is taking a seat…' : statusOf(game, playing);
+    // The winner's moment has the screen to itself.
+    if (playing?.event.t === 'gameOver') return null;
+    const text = seating ? 'Everybody is taking a seat…' : agree(statusOf(game, playing));
     return (
       <div className="actionbar status">
         {text ? <span>{text}</span> : <span className="dots" aria-label="Playing" />}
@@ -436,7 +439,7 @@ export function Toasts() {
         <div key={t.id} className={`toast ${t.kind}`} style={t.color ? { ['--tc' as string]: t.color } : undefined}>
           <div className="toast-body">
             <strong>{t.title}</strong>
-            <p>{t.text}</p>
+            <p>{agree(t.text)}</p>
             {t.concept && CONCEPTS[t.concept] ? (
               <button className="link" onClick={() => openPanel('codex', t.concept)}>
                 Open in the codex
@@ -468,7 +471,7 @@ export function LogPanel() {
       <ol className="log">
         {entries.map((l, k) => (
           <li key={k} style={{ ['--pc' as string]: l.player !== null ? game.players[l.player]?.color : undefined }}>
-            <span className="log-round">R{l.round}</span> {l.text}
+            <span className="log-round">R{l.round}</span> {agree(l.text)}
           </li>
         ))}
       </ol>

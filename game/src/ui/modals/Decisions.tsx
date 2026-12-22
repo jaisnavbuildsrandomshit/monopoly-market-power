@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { coverPlan } from '../../engine/ai';
 import { GROUPS, MIN_BID, NETWORKS, OWNABLE, SPACES } from '../../engine/board';
 import { cardById } from '../../engine/cards';
 import { CONCEPTS } from '../../engine/concepts';
@@ -8,6 +9,7 @@ import { Changed } from '../TableEvents';
 import type { GameState, Player, TradeOffer } from '../../engine/types';
 import { tradeDelta, valueOf } from '../../engine/valuation';
 import { controlsSeat, useOnline } from '../../net/online';
+import { sheetView } from '../../store/faceoff';
 import { actorOf, isBusy, useGame } from '../../store/gameStore';
 import { ShiftChart } from '../charts/Charts';
 import { DeedCard } from '../DeedCard';
@@ -19,9 +21,23 @@ export function Modal({ title, kicker, children, wide, onClose, tone, sheet, asi
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    const el = ref.current?.querySelector<HTMLElement>('[data-autofocus], button.primary, input, button');
-    el?.focus({ preventScroll: true });
+    const pick = (q: string) => ref.current?.querySelector<HTMLElement>(q);
+    (pick('[data-autofocus]') ?? pick('button.primary:not([disabled])') ?? pick('input, button:not([disabled])'))?.focus({ preventScroll: true });
   }, []);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!sheet || !el) return;
+    const measure = () => (sheetView.top = 1 - (el.offsetHeight + 14) / Math.max(1, window.innerHeight));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener('resize', measure);
+      sheetView.top = 1;
+    };
+  }, [sheet]);
   useEffect(() => {
     if (!onClose) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -155,10 +171,10 @@ function BuyModal({ game, space }: { game: GameState; space: number }) {
       </div>
       <div className="modal-actions">
         <button className="btn" data-hotkey="a" onClick={() => dispatch({ type: 'DECLINE' })}>
-          Auction it instead
+          Auction it instead <kbd>A</kbd>
         </button>
         <button className="btn primary" data-hotkey="b" disabled={short} onClick={() => dispatch({ type: 'BUY' })}>
-          Buy for {money(price)}
+          Buy for {money(price)} <kbd>B</kbd>
         </button>
       </div>
       {short ? (
@@ -186,7 +202,7 @@ function AuctionModal({ game, space, bidder }: { game: GameState; space: number;
   const clamp = (v: number) => Math.max(0, Math.min(me.cash, Math.round(v)));
   const valid = bid === 0 || (bid >= MIN_BID && bid <= me.cash);
   return (
-    <Modal sheet wide title={`Sealed bid: ${sp.name}`} kicker={`${me.name} bids · ${done} of ${p?.bidders.length ?? 0} bids in`} tone={g?.color ?? me.color} aside={<DeedCard space={space} />}>
+    <Modal sheet wide title={`Sealed bid: ${sp.name}`} kicker={`${me.name === 'You' ? 'Your bid' : `${me.name} bids`} · ${done} of ${p?.bidders.length ?? 0} in`} tone={g?.color ?? me.color} aside={<DeedCard space={space} />}>
       <p>
         One secret bid each. The highest wins but pays only the <strong>second-highest bid</strong>, so bid exactly what it is worth to you.
       </p>
@@ -198,24 +214,27 @@ function AuctionModal({ game, space, bidder }: { game: GameState; space: number;
           </li>
         ))}
       </ul>
-      <div className="econ-grid two">
-        <div className="econ-cell">
-          <span>Worth to you</span>
-          <strong>{money(value)}</strong>
-          <p>{valueReason(game, bidder, space)}</p>
+      <dl className="bid-facts">
+        <div>
+          <dt>Worth to you</dt>
+          <dd className="good">{money(value)}</dd>
         </div>
-        <div className="econ-cell">
-          <span>Your cash</span>
-          <strong>{money(me.cash)}</strong>
-          <p>List price {money(sp.price ?? 0)}. Minimum bid {money(MIN_BID)}.</p>
+        <div>
+          <dt>List price</dt>
+          <dd>{money(sp.price ?? 0)}</dd>
         </div>
-      </div>
+        <div>
+          <dt>Your cash</dt>
+          <dd>{money(me.cash)}</dd>
+        </div>
+        <p>{valueReason(game, bidder, space)}</p>
+      </dl>
       <div className="bid-row">
         <button className="btn small" onClick={() => setBid((b) => clamp(b - 10))} aria-label="Bid $10 less">
           −10
         </button>
         <label className="field money-field">
-          <span>Your bid</span>
+          <span>Your bid (from {money(MIN_BID)})</span>
           <input
             id="auction-bid"
             type="number"
@@ -285,6 +304,7 @@ function CardModal({ game, interactive }: { game: GameState; interactive: boolea
 function DebtModal({ game }: { game: GameState }) {
   const dispatch = useGame((s) => s.dispatch);
   const [confirm, setConfirm] = useState(false);
+  const plan = useMemo(() => coverPlan(game), [game]);
   const p = game.pending;
   if (p?.kind !== 'debt') return null;
   const me = game.players[game.current];
@@ -293,10 +313,11 @@ function DebtModal({ game }: { game: GameState }) {
   const sellable = mine.filter((i) => !canSell(game, me.id, i));
   const borrowable = mine.filter((i) => !canMortgage(game, me.id, i));
   const short = Math.max(0, p.amount - me.cash);
+  const raise = () => plan?.forEach((a) => dispatch(a));
   return (
     <Modal sheet title={`You owe ${money(p.amount)} to ${to}`} kicker={p.reason} tone="#ff6b57" wide aside={typeof p.to === 'number' ? <Face p={game.players[p.to]}>{game.players[p.to].name} is waiting</Face> : undefined}>
       <p>
-        Cash {money(me.cash)}. {short ? `You are ${money(short)} short: sell plants or borrow against properties.` : 'You can pay now.'}
+        Cash {money(me.cash)}. {short ? (plan ? `You are ${money(short)} short: sell plants or borrow against firms, or let us pick the least painful.` : `You are ${money(short)} short, and everything you own would not cover it.`) : 'You can pay now.'}
       </p>
       {sellable.length || borrowable.length ? (
         <ul className="asset-list">
@@ -332,7 +353,12 @@ function DebtModal({ game }: { game: GameState }) {
             Declare bankruptcy
           </button>
         )}
-        <button className="btn primary" disabled={!!short} onClick={() => dispatch({ type: 'PAY_DEBT' })}>
+        {short && plan ? (
+          <button className="btn primary" data-autofocus onClick={raise}>
+            Raise {money(short)} for me
+          </button>
+        ) : null}
+        <button className={`btn ${short ? '' : 'primary'}`} disabled={!!short} onClick={() => dispatch({ type: 'PAY_DEBT' })}>
           Pay {money(p.amount)}
         </button>
       </div>
@@ -425,7 +451,7 @@ function TradeResponse({ game, offer }: { game: GameState; offer: TradeOffer }) 
         By your own valuation this trade is worth {signed(delta)} to you. Check what it does for {from.name} too.
       </p>
       <div className="modal-actions">
-        <button className="btn" onClick={() => dispatch({ type: 'RESPOND_TRADE', accept: false })}>
+        <button className="btn" data-autofocus onClick={() => dispatch({ type: 'RESPOND_TRADE', accept: false })}>
           Decline
         </button>
         <button className="btn primary" onClick={() => dispatch({ type: 'RESPOND_TRADE', accept: true })}>

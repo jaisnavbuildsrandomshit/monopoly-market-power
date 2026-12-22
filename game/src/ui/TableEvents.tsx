@@ -136,11 +136,14 @@ function DealBanner() {
 function WinnerBanner({ game, e }: { game: GameState; e: Extract<Shown, { t: 'gameOver' }> }) {
   if (e.winner === null) return null;
   const who = nameFor(game, e.winner);
+  const rounds = Math.min(game.round, game.maxRounds ?? game.round);
   return (
     <div className="te-banner winner" style={{ ['--wc' as string]: game.players[e.winner].color }}>
       <span className="te-kicker">Game over</span>
       <strong>{who === 'You' ? 'You win the table!' : `${who} wins the table!`}</strong>
-      <p>Worth {money(netWorth(game, e.winner))} after {Math.min(game.round, game.maxRounds ?? game.round)} rounds.</p>
+      <p>
+        Worth {money(netWorth(game, e.winner))} after {rounds} {rounds === 1 ? 'round' : 'rounds'}.
+      </p>
     </div>
   );
 }
