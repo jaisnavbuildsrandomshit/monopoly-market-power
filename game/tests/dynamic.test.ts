@@ -3,7 +3,7 @@ import { botAction } from '../src/engine/ai';
 import { BOARD_SIZE, GROUPS, SPACES } from '../src/engine/board';
 import { applyAction, createGame, netWorth, paydayFor, plantCostFor, plantRefund, rentFor } from '../src/engine/engine';
 import type { GameEvent, GameState, PersonalityId, WheelId } from '../src/engine/types';
-import { FINALE_MULT, FREEZE_CAP, isFinale, priceOf, WHEEL_SLOTS, wheelNow } from '../src/engine/wheel';
+import { DUEL_MIN_RENT, FINALE_MULT, FREEZE_CAP, isFinale, priceOf, WHEEL_SLOTS, wheelNow } from '../src/engine/wheel';
 import { seatMayAct } from '../src/net/protocol';
 import { playBotGame } from './botgame';
 import { act, edit, kinds, newGame, own } from './helpers';
@@ -201,8 +201,10 @@ describe('double or nothing', () => {
     return act(s, { type: 'ROLL' });
   }
 
-  it('opens a duel from $40 of rent and charges smaller rents', () => {
+  it('opens a duel from $25 of rent and charges smaller rents', () => {
     const big = atRent([]);
+    expect(DUEL_MIN_RENT).toBe(25);
+    expect((big.state.pending as { rent: number }).rent).toBeGreaterThanOrEqual(DUEL_MIN_RENT);
     expect(big.state.phase).toBe('duel');
     expect(big.state.pending).toMatchObject({ kind: 'duel', owner: 1, space: LUXURY[0] });
     expect(seatMayAct(big.state, 0, { type: 'DUEL', accept: true })).toBe(true);
@@ -265,10 +267,19 @@ describe('double or nothing', () => {
       x.players[0].cash = cash;
     }), 0);
     for (const bot of ['ada', 'penny', 'rex', 'vera', 'otto'] as const) expect(answer(bot, 0)).toEqual({ type: 'DUEL', accept: true });
-    expect(answer('ada', 9000)).toEqual({ type: 'DUEL', accept: false });
+    expect(answer('ada', rentOf(at) * 10)).toEqual({ type: 'DUEL', accept: false });
     expect(answer('penny', 9000)).toEqual({ type: 'DUEL', accept: false });
     expect(answer('rex', 9000)).toEqual({ type: 'DUEL', accept: true });
     expect(answer('rex', rentOf(at) * 2)).toEqual({ type: 'DUEL', accept: false });
+    // Ada takes a fair bet about half the time, but only when losing it would hardly hurt.
+    const rich = Array.from({ length: 40 }, (_, turn) => botAction(edit(at, (x) => {
+      x.players[0].bot = 'ada';
+      x.players[0].cash = 9000;
+      x.turn = turn + 1;
+    }), 0) as { accept: boolean });
+    const yes = rich.filter((a) => a.accept).length;
+    expect(yes).toBeGreaterThan(8);
+    expect(yes).toBeLessThan(32);
   });
 });
 
