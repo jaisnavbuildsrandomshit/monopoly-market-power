@@ -1,6 +1,6 @@
 // Development only: renders the characters with the game's own runtime, as a contact sheet.
 //   /people.html?who=vivienne,jet&clip=kiss@0.6,wink@0.5&yaw=0,40&w=360&h=400&zoom=1&look={"hair":3}
-import { ACESFilmicToneMapping, CylinderGeometry, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, PointLight, RectAreaLight, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, CylinderGeometry, Group, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, PointLight, RectAreaLight, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
@@ -9,6 +9,8 @@ import { CAST } from './cast';
 import { addProps, buildChair } from './furniture';
 import { attachBody, buildControl, type Detail, loadModel } from './model';
 import { Actor, CLIPS, setFirstPerson } from './motion';
+import type { Rig } from './rig';
+import { STANDING } from './stances';
 
 const q = new URLSearchParams(location.search);
 const list = (k: string, d: string) => (q.get(k) ?? d).split(',');
@@ -24,8 +26,9 @@ const look: Look = { ...DEFAULT_LOOK, ...(q.get('look') ? JSON.parse(q.get('look
 const detail = (q.get('detail') ?? 'full') as Detail;
 
 const tokens = Object.fromEntries(Object.values(CAST).map((c) => [c.id, c.token])) as Record<string, TokenKind>;
-const jobs: { who: string; clip: string; at: number; yaw: number }[] = [];
-for (const who of list('who', 'vivienne,jet,lou,ida,agatha,percival')) for (const c of list('clip', 'none@0')) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0], at: Number(c.split('@')[1] ?? 0.5), yaw });
+const jobs: { who: string; clip: string; at: number; yaw: number; stance: number }[] = [];
+const mode = q.get('mode') ?? 'table';
+for (const who of list('who', 'vivienne,jet,lou,ida,agatha,percival')) for (const c of list('clip', 'none@0')) for (const stance of list('stance', '0').map(Number)) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0], at: Number(c.split('@')[1] ?? 0.5), yaw, stance });
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const n = cols || Math.min(jobs.length, Math.floor(1800 / W));
@@ -63,7 +66,7 @@ function stage() {
   felt.position.set(0, 39, -41);
   felt.rotation.x = Math.PI / 2;
   s.add(key, key.target, rim, rim2, felt);
-  if (q.get('table') !== '0') {
+  if (q.get('table') !== '0' && (q.get('mode') ?? 'table') === 'table') {
     const table = new Mesh(new CylinderGeometry(30, 30, 2, 48), new MeshStandardMaterial({ color: '#0f4a34', roughness: 0.95 }));
     table.position.set(0, 37.7, -41);
     table.receiveShadow = true;
@@ -75,18 +78,32 @@ function stage() {
 const labels = document.getElementById('labels')!;
 const camera = new PerspectiveCamera(24, W / H, 1, 900);
 let errors = 0;
+const figures = new Map<string, { scene: Scene; rig: Rig; seat: Group; home: { L: Vector3; R: Vector3 } }>();
 const t0 = performance.now();
 for (let i = 0; i < jobs.length; i++) {
   const j = jobs[i];
   try {
     const token = tokens[j.who];
-    const scene = stage();
-    const rig = buildControl(token);
-    addProps(rig, CAST[token].id);
-    if (q.get('chair') !== '0') scene.add(buildChair('#d4ab55'));
-    scene.add(rig.root);
-    attachBody(rig, await loadModel(token, detail), look);
+    const first = !figures.has(j.who);
+    if (first) {
+      const scene = stage();
+      const rig = buildControl(token);
+      addProps(rig, CAST[token].id);
+      const seat = new Group();
+      seat.add(rig.root);
+      scene.add(seat);
+      attachBody(rig, await loadModel(token, detail), look);
+      figures.set(j.who, { scene, rig, seat, home: { L: rig.bones.shoulderL.position.clone(), R: rig.bones.shoulderR.position.clone() } });
+    }
+    const { scene, rig, seat, home } = figures.get(j.who)!;
+    rig.bones.shoulderL.position.copy(home.L);
+    rig.bones.shoulderR.position.copy(home.R);
+    if (first && q.get('chair') !== '0' && mode !== 'stand') scene.add(buildChair('#d4ab55'));
     const actor = new Actor(rig, CAST[token], 0);
+    actor.holdStance = j.stance;
+    actor.lap = mode !== 'table';
+    actor.standing = mode === 'stand' ? STANDING : 0;
+    seat.position.y = actor.standing;
     const m = Math.PI / 180;
     const d = 150 / zoom;
     const at = new Vector3(0, cy, -4);
@@ -121,9 +138,8 @@ for (let i = 0; i < jobs.length; i++) {
     const l = document.createElement('span');
     l.style.left = `${x}px`;
     l.style.top = `${y}px`;
-    l.textContent = `${j.who} ${j.clip === 'none' ? '' : `${j.clip}@${j.at}`} ${j.yaw}°`;
+    l.textContent = `${j.who} ${j.stance} ${j.clip === 'none' ? '' : `${j.clip}@${j.at}`} ${j.yaw}°`;
     labels.append(l);
-    rig.dispose();
   } catch (e) {
     errors++;
     console.error(j.who, j.clip, e);

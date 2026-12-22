@@ -11,6 +11,7 @@ import { dress, type Dressed } from './dress';
 import { addProps } from './furniture';
 import { attachBody, buildControl, loadModel } from './model';
 import { Actor } from './motion';
+import { STANDING } from './stances';
 
 // The rest of the lounge. Whoever is not in this game keeps a stool warm at the bar and follows the
 // action; a few regulars mind their own business at the slots and in the booths, a barman polishes the
@@ -19,8 +20,6 @@ import { Actor } from './motion';
 
 /** Height of the armchair seat every figure is posed for; other seats lift or lower the whole figure. */
 const SEAT_TOP = 23;
-/** How far a standing figure is raised from the seated pose. */
-const STANDING = 20;
 
 interface Guest {
   token: TokenKind;

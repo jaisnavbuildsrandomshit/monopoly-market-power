@@ -1,11 +1,13 @@
-import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
+import { MathUtils, Quaternion, Vector3 } from 'three';
 import type { CastMember } from './cast';
 import { spawn, stars, type FxKind } from './fx';
 import { solveArm, stepJiggles, type BoneName, type Rig } from './rig';
+import { handTurn, PLAIN, STANCES, type Hand, type Stance } from './stances';
 import { say, type Line, type Syllable } from './voice';
 
 // How the characters move. Everything is procedural and layered every frame:
-//   1. a seated base pose with posture (each character's lean, plus how rich or broke they are);
+//   1. a signature stance (stances.ts), changed now and then, with posture (each character's lean, plus how
+//      rich or broke they are);
 //   2. life: breathing, weight shifts, micro head motion, blinks and eye darts;
 //   3. a look-at: eyes lead, the head and neck follow, within neck limits;
 //   4. at most one gesture clip at a time: keyframed hand targets (solved by IK), grips, body and head
@@ -52,8 +54,8 @@ export interface Clip {
   dur: number;
   handR?: Key<V3>[];
   handL?: Key<V3>[];
-  wristR?: Key<V3>[];
-  wristL?: Key<V3>[];
+  wristR?: Key<Quaternion>[];
+  wristL?: Key<Quaternion>[];
   gripR?: Key<number>[];
   gripL?: Key<number>[];
   thumbR?: Key<number>[];
@@ -120,15 +122,25 @@ const RISE = 11;
 
 const REST_R: V3 = [10.5, 40.2, -15];
 const REST_L: V3 = [-10.5, 40.2, -15];
-/** Hands on the thighs, for when there is no table in front (the dressing room). */
-const LAP_R: V3 = [5.4, 32.6, -12.5];
-const LAP_L: V3 = [-5.4, 32.6, -12.5];
 /** The mouth the gestures below were written for. */
 const FACE = new Vector3(0, 57, -8);
-const PALM_DOWN: V3 = [Math.PI / 2, Math.PI, 0];
-const PALM_IN_R: V3 = [Math.PI / 2, Math.PI / 2, 0];
-const PALM_IN_L: V3 = [Math.PI / 2, -Math.PI / 2, 0];
-const UP: V3 = [0, Math.PI, 0];
+const ZERO: V3 = [0, 0, 0];
+/** A turn of the right hand, from where its fingers point and its palm faces; and the same for the left. */
+const turnR = (f: V3, p: V3) => handTurn(f, p, new Quaternion());
+const turnL = (f: V3, p: V3) => turnR([-f[0], f[1], f[2]], [-p[0], p[1], p[2]]);
+const both = (f: V3, p: V3) => [turnR(f, p), turnL(f, p)] as const;
+const PALM_DOWN = turnR([0, 0, -1], [0, -1, 0]);
+const [PALM_IN_R] = both([0, 0, -1], [-1, 0, 0]);
+/** Palms together, fingers up and away. */
+const [PRAY_R, PRAY_L] = both([-0.08, 0.72, -0.68], [-1, 0, 0]);
+/** Hands thrown up, palms out. */
+const [UP_R, UP_L] = both([0.2, 0.97, -0.1], [0, 0.1, -1]);
+/** Fists in the air. */
+const [FIST_R, FIST_L] = both([-0.1, 1, 0], [0, 0, -1]);
+/** A palm on the cheek. */
+const [CHEEK_R, CHEEK_L] = both([-0.1, 0.98, 0.1], [-0.95, 0, 0.3]);
+/** Something held up to the face: fingers up and in, palm to the face. */
+const [HOLD_R, HOLD_L] = both([-0.55, 0.82, 0.05], [-0.4, -0.15, 0.9]);
 
 // ---------------------------------------------------------------------------
 // The clip library.
@@ -160,7 +172,7 @@ export const CLIPS: Record<string, Clip> = {
   },
   throw_jet: {
     dur: 1.6,
-    handR: [[0, R], [0.25, [2, 56, -11], 'o'], [0.75, [2, 56, -11]], [0.92, [5, 45, -27], 'o'], [1.2, [6, 42, -22]], [1.6, R]],
+    handR: [[0, R], [0.25, [3, 52.6, -12], 'o'], [0.75, [3, 52.6, -12]], [0.92, [5, 45, -27], 'o'], [1.2, [6, 42, -22]], [1.6, R]],
     gripR: [[0, 0.35], [0.2, 1.7], [0.88, 1.7], [0.94, 0.05], [1.6, 0.35]],
     face: [[0, 'focus'], [0.3, 'delight'], [0.9, 'grin']],
     cues: [[0.4, { fx: 'puff', at: 'mouth', count: 3, up: 2 }], [0.9, { say: 'cheer' }]],
@@ -190,8 +202,8 @@ export const CLIPS: Record<string, Clip> = {
     dur: 1.8,
     handR: [[0, R], [0.25, [2.2, 47, -13]], [0.95, [2.2, 47, -13]], [1.25, [6, 40.6, -25], 'o'], [1.8, R]],
     handL: [[0, L], [0.25, [-2.2, 47, -13]], [0.95, [-2.2, 47, -13]], [1.3, L]],
-    wristR: [[0, PALM_DOWN], [0.25, PALM_IN_R], [0.95, PALM_IN_R], [1.25, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.25, PALM_IN_L], [0.95, PALM_IN_L], [1.3, PALM_DOWN]],
+    wristR: [[0, PALM_DOWN], [0.25, PRAY_R], [0.95, PRAY_R], [1.25, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.25, PRAY_L], [0.95, PRAY_L], [1.3, PALM_DOWN]],
     rub: { amp: [[0.2, 0], [0.3, 1.6], [0.9, 1.6], [1.0, 0]], hz: 7, axis: 'y' },
     face: [[0, 'scheme'], [0.9, 'grin']],
     cues: [[0.3, { say: 'hmm' }], [1.25, { fx: 'chip', at: 'handR', count: 3, up: 1 }]],
@@ -208,7 +220,7 @@ export const CLIPS: Record<string, Clip> = {
   },
   collect: {
     dur: 1.9,
-    handR: [[0, R], [0.25, [3, 42, -27], 'o'], [0.45, [3, 42, -27]], [0.75, [1.5, 56, -10], 'o'], [1.4, [1.5, 56, -10]], [1.9, R]],
+    handR: [[0, R], [0.25, [3, 42, -27], 'o'], [0.45, [3, 42, -27]], [0.75, [2.9, 52.6, -11.6], 'o'], [1.4, [2.9, 52.6, -11.6]], [1.9, R]],
     gripR: [[0, 0.35], [0.42, 1.4], [1.4, 1.4], [1.6, 0.35]],
     head: [[0.7, [0, 0, 0]], [0.9, [0.25, 0, 0]], [1.4, [0.25, 0, 0]], [1.7, [0, 0, 0]]],
     face: [[0, 'scheme'], [0.8, 'delight'], [1.4, 'smug']],
@@ -219,8 +231,8 @@ export const CLIPS: Record<string, Clip> = {
     dur: 1.6,
     handR: [[0, R], [0.25, [2.2, 47, -13]], [1.1, [2.2, 47, -13]], [1.6, R]],
     handL: [[0, L], [0.25, [-2.2, 47, -13]], [1.1, [-2.2, 47, -13]], [1.6, L]],
-    wristR: [[0, PALM_DOWN], [0.25, PALM_IN_R], [1.1, PALM_IN_R], [1.6, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.25, PALM_IN_L], [1.1, PALM_IN_L], [1.6, PALM_DOWN]],
+    wristR: [[0, PALM_DOWN], [0.25, PRAY_R], [1.1, PRAY_R], [1.6, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.25, PRAY_L], [1.1, PRAY_L], [1.6, PALM_DOWN]],
     rub: { amp: [[0.2, 0], [0.3, 1.4], [1.0, 1.4], [1.1, 0]], hz: 8, axis: 'y' },
     chest: [[0, [0, 0, 0]], [0.3, [0, 0, 0.12]], [0.6, [0, 0, -0.12]], [0.9, [0, 0, 0.12]], [1.2, [0, 0, 0]]],
     face: [[0, 'joy']],
@@ -233,8 +245,8 @@ export const CLIPS: Record<string, Clip> = {
     dur: 1.5,
     handR: [[0, R], [0.2, [8, 55, -7], 'b'], [1.1, [8, 55, -7]], [1.5, R]],
     handL: [[0, L], [0.2, [-8, 55, -7], 'b'], [1.1, [-8, 55, -7]], [1.5, L]],
-    wristR: [[0, PALM_DOWN], [0.2, [0, 0, 0.3]], [1.1, [0, 0, 0.3]], [1.5, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.2, [0, 0, -0.3]], [1.1, [0, 0, -0.3]], [1.5, PALM_DOWN]],
+    wristR: [[0, PALM_DOWN], [0.2, UP_R], [1.1, UP_R], [1.5, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.2, UP_L], [1.1, UP_L], [1.5, PALM_DOWN]],
     gripR: [[0, 0.35], [0.2, 0.05], [1.1, 0.05], [1.5, 0.35]],
     gripL: [[0, 0.35], [0.2, 0.05], [1.1, 0.05], [1.5, 0.35]],
     chest: [[0, [0, 0, 0]], [0.15, [0.18, 0, 0], 'b'], [1.2, [0.18, 0, 0]], [1.5, [0, 0, 0]]],
@@ -244,10 +256,10 @@ export const CLIPS: Record<string, Clip> = {
   },
   jawdrop: {
     dur: 1.8,
-    handR: [[0, R], [0.25, [5.5, 56, -10]], [1.4, [5.5, 56, -10]], [1.8, R]],
-    handL: [[0, L], [0.25, [-5.5, 56, -10]], [1.4, [-5.5, 56, -10]], [1.8, L]],
-    wristR: [[0, PALM_DOWN], [0.25, [0.2, -Math.PI / 2, 0]], [1.4, [0.2, -Math.PI / 2, 0]], [1.8, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.25, [0.2, Math.PI / 2, 0]], [1.4, [0.2, Math.PI / 2, 0]], [1.8, PALM_DOWN]],
+    handR: [[0, R], [0.25, [6.2, 51.5, -7.5]], [1.4, [6.2, 51.5, -7.5]], [1.8, R]],
+    handL: [[0, L], [0.25, [-6.2, 51.5, -7.5]], [1.4, [-6.2, 51.5, -7.5]], [1.8, L]],
+    wristR: [[0, PALM_DOWN], [0.25, CHEEK_R], [1.4, CHEEK_R], [1.8, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.25, CHEEK_L], [1.4, CHEEK_L], [1.8, PALM_DOWN]],
     chest: [[0, [0, 0, 0]], [0.2, [-0.15, 0, 0]], [1.4, [-0.15, 0, 0]], [1.8, [0, 0, 0]]],
     face: [[0, 'shock']],
     cues: [[0.1, { say: 'ooh' }]],
@@ -258,8 +270,8 @@ export const CLIPS: Record<string, Clip> = {
     stand: [[0, 0], [0.45, 1, 'b'], [2.2, 1], [2.8, 0]],
     handR: [[0, R], [0.5, [15, 82, -8], 'o'], [0.85, [15, 75, -9]], [1.2, [15, 83, -8]], [1.6, [15, 75, -9]], [2.1, [15, 82, -8]], [2.8, R]],
     handL: [[0, L], [0.5, [-15, 80, -8], 'o'], [0.95, [-15, 83, -8]], [1.4, [-15, 75, -9]], [1.8, [-15, 83, -8]], [2.1, [-15, 80, -8]], [2.8, L]],
-    wristR: [[0, PALM_DOWN], [0.5, UP], [2.1, UP], [2.8, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.5, UP], [2.1, UP], [2.8, PALM_DOWN]],
+    wristR: [[0, PALM_DOWN], [0.5, FIST_R], [2.1, FIST_R], [2.8, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.5, FIST_L], [2.1, FIST_L], [2.8, PALM_DOWN]],
     gripR: [[0, 0.35], [0.4, 1.7], [2.2, 1.7], [2.8, 0.35]],
     gripL: [[0, 0.35], [0.4, 1.7], [2.2, 1.7], [2.8, 0.35]],
     head: [[0, [0, 0, 0]], [0.5, [0.3, 0, 0]], [2.2, [0.3, 0, 0]], [2.8, [0, 0, 0]]],
@@ -272,8 +284,8 @@ export const CLIPS: Record<string, Clip> = {
     stand: [[0, 0], [0.5, 1, 'b'], [4.4, 1], [5, 0]],
     handR: [[0, R], [0.6, [15, 83, -8], 'o'], [1.1, [15, 75, -9]], [1.6, [15, 83, -8]], [2.1, [15, 75, -9]], [2.6, [15, 83, -8]], [3.1, [15, 75, -9]], [3.6, [15, 83, -8]], [4.3, [15, 82, -8]], [5, R]],
     handL: [[0, L], [0.6, [-15, 75, -9], 'o'], [1.1, [-15, 83, -8]], [1.6, [-15, 75, -9]], [2.1, [-15, 83, -8]], [2.6, [-15, 75, -9]], [3.1, [-15, 83, -8]], [3.6, [-15, 75, -9]], [4.3, [-15, 82, -8]], [5, L]],
-    wristR: [[0, PALM_DOWN], [0.6, UP], [4.3, UP], [5, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.6, UP], [4.3, UP], [5, PALM_DOWN]],
+    wristR: [[0, PALM_DOWN], [0.6, FIST_R], [4.3, FIST_R], [5, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.6, FIST_L], [4.3, FIST_L], [5, PALM_DOWN]],
     gripR: [[0, 0.35], [0.4, 1.7], [4.4, 1.7], [5, 0.35]],
     gripL: [[0, 0.35], [0.4, 1.7], [4.4, 1.7], [5, 0.35]],
     chest: [[0.6, [0, 0, 0]], [1.0, [0, 0, 0.15]], [1.4, [0, 0, -0.15]], [1.8, [0, 0, 0.15]], [2.2, [0, 0, -0.15]], [2.6, [0, 0, 0]]],
@@ -285,8 +297,8 @@ export const CLIPS: Record<string, Clip> = {
     dur: 3.6,
     handR: [[0, R], [0.4, [1.8, 47, -12]], [3.2, [1.8, 47, -12]], [3.6, R]],
     handL: [[0, L], [0.4, [-1.8, 47, -12]], [3.2, [-1.8, 47, -12]], [3.6, L]],
-    wristR: [[0, PALM_DOWN], [0.4, PALM_IN_R], [3.2, PALM_IN_R], [3.6, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.4, PALM_IN_L], [3.2, PALM_IN_L], [3.6, PALM_DOWN]],
+    wristR: [[0, PALM_DOWN], [0.4, PRAY_R], [3.2, PRAY_R], [3.6, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.4, PRAY_L], [3.2, PRAY_L], [3.6, PALM_DOWN]],
     rub: { amp: [[0.4, 0], [0.5, 2.4], [3.1, 2.4], [3.2, 0]], hz: 0.9, axis: 'x' },
     gripR: [[0, 0.35], [0.4, 0.05]],
     gripL: [[0, 0.35], [0.4, 0.05]],
@@ -297,8 +309,8 @@ export const CLIPS: Record<string, Clip> = {
     dur: 2.2,
     handR: [[0, R], [0.3, [1.8, 49, -12]], [1.9, [1.8, 49, -12]], [2.2, R]],
     handL: [[0, L], [0.3, [-1.8, 49, -12]], [1.9, [-1.8, 49, -12]], [2.2, L]],
-    wristR: [[0, PALM_DOWN], [0.3, PALM_IN_R], [1.9, PALM_IN_R], [2.2, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.3, PALM_IN_L], [1.9, PALM_IN_L], [2.2, PALM_DOWN]],
+    wristR: [[0, PALM_DOWN], [0.3, PRAY_R], [1.9, PRAY_R], [2.2, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.3, PRAY_L], [1.9, PRAY_L], [2.2, PALM_DOWN]],
     rub: { amp: [[0.3, 0], [0.4, 2.4], [1.8, 2.4], [1.9, 0]], hz: 1.6, axis: 'x' },
     gripR: [[0, 0.35], [0.3, 0.05]],
     gripL: [[0, 0.35], [0.3, 0.05]],
@@ -308,8 +320,8 @@ export const CLIPS: Record<string, Clip> = {
   },
   ouch: {
     dur: 1.8,
-    handL: [[0, L], [0.3, [-3, 62, -6], 'o'], [1.4, [-3, 62, -6]], [1.8, L]],
-    wristL: [[0, PALM_DOWN], [0.3, [-0.4, 0, 0]], [1.4, [-0.4, 0, 0]], [1.8, PALM_DOWN]],
+    handL: [[0, L], [0.3, [-5.4, 61.5, -10], 'o'], [1.4, [-5.4, 61.5, -10]], [1.8, L]],
+    wristL: [[0, PALM_DOWN], [0.3, turnL([-0.72, 0.68, 0.05], [-0.15, -0.1, 0.97])], [1.4, turnL([-0.72, 0.68, 0.05], [-0.15, -0.1, 0.97])], [1.8, PALM_DOWN]],
     chest: [[0, [0, 0, 0]], [0.3, [0.15, 0, -0.1]], [1.4, [0.15, 0, -0.1]], [1.8, [0, 0, 0]]],
     head: [[0, [0, 0, 0]], [0.3, [0.25, 0, 0.1]], [1.4, [0.25, 0, 0.1]], [1.8, [0, 0, 0]]],
     face: [[0, 'shock'], [0.3, 'wince']],
@@ -318,8 +330,10 @@ export const CLIPS: Record<string, Clip> = {
   },
   hurry: {
     dur: 2.4,
-    handL: [[0, L], [0.3, [-6, 47, -16]], [1.8, [-6, 47, -16]], [2.2, L]],
-    handR: [[0, R], [0.35, [-3, 49, -16]], [0.5, [-4, 47.5, -16]], [0.65, [-3, 49, -16]], [0.8, [-4, 47.5, -16]], [0.95, [-3, 49, -16]], [1.1, [-4, 47.5, -16]], [1.8, [-3, 49, -16]], [2.2, R]],
+    handL: [[0, L], [0.3, [-4.4, 46.5, -15.5]], [1.8, [-4.4, 46.5, -15.5]], [2.2, L]],
+    wristL: [[0, PALM_DOWN], [0.3, turnL([-0.95, 0.05, -0.25], [0, -0.8, -0.5])], [1.8, turnL([-0.95, 0.05, -0.25], [0, -0.8, -0.5])], [2.2, PALM_DOWN]],
+    handR: [[0, R], [0.35, [1.6, 51.5, -16.5]], [0.5, [0.8, 50, -16.5]], [0.65, [1.6, 51.5, -16.5]], [0.8, [0.8, 50, -16.5]], [0.95, [1.6, 51.5, -16.5]], [1.1, [0.8, 50, -16.5]], [1.8, [1.6, 51.5, -16.5]], [2.2, R]],
+    wristR: [[0, PALM_DOWN], [0.35, turnR([-0.8, -0.6, 0], [0.6, -0.8, 0])], [1.8, turnR([-0.8, -0.6, 0], [0.6, -0.8, 0])], [2.2, PALM_DOWN]],
     gripR: [[0, 0.35], [0.3, 1.5]],
     face: [[0, 'glare'], [1.2, 'sleepy']],
     cues: [[0.3, { say: 'grumble' }], [1.3, { bubble: true }], [1.3, { say: 'snore' }]],
@@ -339,8 +353,8 @@ export const CLIPS: Record<string, Clip> = {
     dur: 2,
     handR: [[0, R], [0.35, [2, 47, -15]], [1.6, [2, 47, -15]], [2, R]],
     handL: [[0, L], [0.35, [-2, 47, -15]], [1.6, [-2, 47, -15]], [2, L]],
-    wristR: [[0, PALM_DOWN], [0.35, [0.2, Math.PI / 2, 0]], [1.6, [0.2, Math.PI / 2, 0]], [2, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.35, [0.2, -Math.PI / 2, 0]], [1.6, [0.2, -Math.PI / 2, 0]], [2, PALM_DOWN]],
+    wristR: [[0, PALM_DOWN], [0.35, PRAY_R], [1.6, PRAY_R], [2, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.35, PRAY_L], [1.6, PRAY_L], [2, PALM_DOWN]],
     gripR: [[0, 0.35], [0.35, 0.05]],
     gripL: [[0, 0.35], [0.35, 0.05]],
     chest: [[0, [0, 0, 0]], [0.4, [-0.2, 0, 0]], [1.6, [-0.2, 0, 0]], [2, [0, 0, 0]]],
@@ -361,8 +375,8 @@ export const CLIPS: Record<string, Clip> = {
     dur: 1.2,
     handR: [[0, R], [0.15, [12, 70, -2], 'o'], [1.2, [12, 70, -2]]],
     handL: [[0, L], [0.15, [-12, 70, -2], 'o'], [1.2, [-12, 70, -2]]],
-    wristR: [[0, PALM_DOWN], [0.15, UP]],
-    wristL: [[0, PALM_DOWN], [0.15, UP]],
+    wristR: [[0, PALM_DOWN], [0.15, UP_R]],
+    wristL: [[0, PALM_DOWN], [0.15, UP_L]],
     face: [[0, 'shock']],
     cues: [[0.05, { say: 'yelp' }]],
     look: 'up',
@@ -379,9 +393,9 @@ export const CLIPS: Record<string, Clip> = {
   },
   kiss: {
     dur: 2.4,
-    handR: [[0, R], [0.4, [1.4, 57.4, -10.6]], [0.9, [1.4, 57.4, -10.6]], [1.15, [6, 54, -26], 'o'], [1.7, [6, 52, -24]], [2.4, R]],
-    wristR: [[0, PALM_DOWN], [0.4, [0.2, Math.PI, 0]], [0.9, [0.2, Math.PI, 0]], [1.15, [-0.6, Math.PI, 0]], [1.8, [-0.6, Math.PI, 0]], [2.4, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.35, 0.7], [0.95, 0.7], [1.1, 0.05], [2.4, 0.35]],
+    handR: [[0, R], [0.4, [2.8, 50.4, -11.6]], [0.9, [2.8, 50.6, -11.4]], [1.2, [2, 51.5, -17.5], 'o'], [1.75, [2.4, 51, -18.5]], [2.4, R]],
+    wristR: [[0, PALM_DOWN], [0.4, turnR([-0.35, 0.92, 0.15], [-0.2, -0.1, 0.97])], [0.9, turnR([-0.35, 0.92, 0.15], [-0.2, -0.1, 0.97])], [1.2, turnR([-0.12, 0.3, -0.95], [0, 0.95, 0.3]), 'o'], [1.8, turnR([-0.12, 0.3, -0.95], [0, 0.95, 0.3])], [2.4, PALM_DOWN]],
+    gripR: [[0, 0.35], [0.35, 0.45], [0.95, 0.45], [1.15, 0.12], [2.4, 0.35]],
     head: [[0, [0, 0, 0]], [0.5, [-0.05, 0, 0.12]], [1.1, [0.08, 0, -0.06]], [2.4, [0, 0, 0]]],
     face: [[0, 'sultry'], [0.45, 'pucker'], [1.15, 'sultry']],
     cues: [[1.1, { hearts: true }], [1.1, { say: 'ooh' }]],
@@ -389,8 +403,8 @@ export const CLIPS: Record<string, Clip> = {
   },
   hairflip: {
     dur: 1.9,
-    handL: [[0, L], [0.4, [-7.4, 60, -3]], [0.65, [-9.5, 63, 2.5], 'o'], [1.1, [-9.5, 62, 2]], [1.9, L]],
-    wristL: [[0, PALM_DOWN], [0.4, [0, Math.PI / 2, 0]], [1.1, [0, Math.PI / 2, 0.5]], [1.9, PALM_DOWN]],
+    handL: [[0, L], [0.4, [-8, 55.5, -5]], [0.65, [-10.6, 59.5, 1], 'o'], [1.1, [-10.8, 58.5, 0.5]], [1.9, L]],
+    wristL: [[0, PALM_DOWN], [0.4, turnL([-0.1, 0.95, 0.3], [-0.95, -0.1, 0.1])], [0.65, turnL([0.35, 0.8, 0.5], [-0.9, 0.2, 0.2])], [1.1, turnL([0.4, 0.78, 0.5], [-0.9, 0.2, 0.2])], [1.9, PALM_DOWN]],
     gripL: [[0, 0.35], [0.35, 0.1], [1.1, 0.1], [1.9, 0.35]],
     head: [[0, [0, 0, 0]], [0.45, [0.05, 0.25, -0.15]], [0.7, [0.18, -0.3, 0.2], 'b'], [1.4, [0.1, -0.2, 0.1]], [1.9, [0, 0, 0]]],
     face: [[0, 'sultry'], [0.7, 'smug']],
@@ -400,8 +414,12 @@ export const CLIPS: Record<string, Clip> = {
   shimmy: {
     dur: 2.4,
     chest: [[0, [0, 0, 0]], [0.2, [0, 0.14, 0.1]], [0.4, [0, -0.14, -0.1]], [0.6, [0, 0.14, 0.1]], [0.8, [0, -0.14, -0.1]], [1.0, [0, 0.14, 0.1]], [1.2, [0, -0.14, -0.1]], [1.5, [0, 0, 0]]],
-    handR: [[0, R], [0.3, [8, 52, -10]], [1.6, [8, 52, -10]], [2.4, R]],
-    handL: [[0, L], [0.3, [-8, 52, -10]], [1.6, [-8, 52, -10]], [2.4, L]],
+    handR: [[0, R], [0.3, [9.5, 50, -10]], [1.6, [9.5, 50, -10]], [2.4, R]],
+    handL: [[0, L], [0.3, [-9.5, 50, -10]], [1.6, [-9.5, 50, -10]], [2.4, L]],
+    wristR: [[0, PALM_DOWN], [0.3, UP_R], [1.6, UP_R], [2.4, PALM_DOWN]],
+    wristL: [[0, PALM_DOWN], [0.3, UP_L], [1.6, UP_L], [2.4, PALM_DOWN]],
+    gripR: [[0, 0.35], [0.3, 0.12], [1.6, 0.12], [2.4, 0.35]],
+    gripL: [[0, 0.35], [0.3, 0.12], [1.6, 0.12], [2.4, 0.35]],
     face: [[0, 'joy'], [1.5, 'sultry']],
     cues: [[0.2, { say: 'laugh' }], [1.4, { hearts: true }]],
     look: 'viewer',
@@ -410,8 +428,8 @@ export const CLIPS: Record<string, Clip> = {
   // Idle gags.
   phone: {
     dur: 3.2,
-    handR: [[0, R], [0.45, [3, 54, -12]], [2.6, [3, 54, -12]], [3.2, R]],
-    wristR: [[0, PALM_DOWN], [0.45, [0.3, Math.PI, 0]], [2.6, [0.3, Math.PI, 0]], [3.2, PALM_DOWN]],
+    handR: [[0, R], [0.45, [3.4, 47.5, -17]], [2.6, [3.4, 47.5, -17]], [3.2, R]],
+    wristR: [[0, PALM_DOWN], [0.45, turnR([-0.18, 0.9, -0.3], [-0.12, 0.28, 0.95])], [2.6, turnR([-0.18, 0.9, -0.3], [-0.12, 0.28, 0.95])], [3.2, PALM_DOWN]],
     gripR: [[0, 0.35], [0.4, 1.1], [2.7, 1.1], [3.2, 0.35]],
     head: [[0, [0, 0, 0]], [0.5, [-0.3, 0, 0]], [1.8, [-0.3, 0, 0]], [1.9, [0.1, 0, 0]], [2.8, [0, 0, 0]]],
     face: [[0, 'focus'], [1.85, 'shock'], [2.6, 'worried']],
@@ -420,8 +438,8 @@ export const CLIPS: Record<string, Clip> = {
   },
   watch: {
     dur: 2.4,
-    handL: [[0, L], [0.4, [-3, 52, -13]], [1.8, [-3, 52, -13]], [2.4, L]],
-    wristL: [[0, PALM_DOWN], [0.4, [Math.PI / 2, Math.PI, 0.3]], [1.8, [Math.PI / 2, Math.PI, 0.3]], [2.4, PALM_DOWN]],
+    handL: [[0, L], [0.4, [-2.2, 48.5, -14.5]], [1.8, [-2.2, 48.5, -14.5]], [2.4, L]],
+    wristL: [[0, PALM_DOWN], [0.4, turnL([-0.95, 0.15, -0.15], [0, -0.55, -0.85])], [1.8, turnL([-0.95, 0.15, -0.15], [0, -0.55, -0.85])], [2.4, PALM_DOWN]],
     face: [[0, 'worried']],
     cues: [[0.5, { say: 'hmm' }]],
     look: 'hand',
@@ -435,7 +453,7 @@ export const CLIPS: Record<string, Clip> = {
   },
   olive: {
     dur: 3,
-    handR: [[0, R], [0.5, [7, 44, -22]], [0.8, [7, 44, -22]], [1.4, [1.5, 56, -10]], [2.3, [1.5, 56, -10]], [3, R]],
+    handR: [[0, R], [0.5, [7, 44, -22]], [0.8, [7, 44, -22]], [1.4, [2.9, 52.4, -11.4]], [2.3, [2.9, 52.4, -11.4]], [3, R]],
     gripR: [[0, 0.35], [0.7, 1.2], [2.3, 1.2], [2.6, 0.35]],
     head: [[1.3, [0, 0, 0]], [1.6, [0.2, 0, 0]], [2.3, [0.2, 0, 0]], [2.8, [0, 0, 0]]],
     face: [[0, 'smug'], [1.5, 'delight']],
@@ -451,8 +469,8 @@ export const CLIPS: Record<string, Clip> = {
   },
   fan: {
     dur: 2.6,
-    handR: [[0, R], [0.35, [6, 57, -9]], [2.1, [6, 57, -9]], [2.6, R]],
-    wristR: [[0, PALM_DOWN], [0.35, [0, -Math.PI / 2, 0]], [2.1, [0, -Math.PI / 2, 0]], [2.6, PALM_DOWN]],
+    handR: [[0, R], [0.35, [8.2, 52.5, -9.5]], [2.1, [8.2, 52.5, -9.5]], [2.6, R]],
+    wristR: [[0, PALM_DOWN], [0.35, turnR([-0.3, 0.95, 0], [-0.92, -0.1, 0.35])], [2.1, turnR([-0.3, 0.95, 0], [-0.92, -0.1, 0.35])], [2.6, PALM_DOWN]],
     rub: { amp: [[0.35, 0], [0.45, 1.6], [2.0, 1.6], [2.1, 0]], hz: 5, axis: 'x' },
     gripR: [[0, 0.35], [0.3, 0.05]],
     face: [[0, 'delight'], [1.3, 'smug']],
@@ -461,7 +479,7 @@ export const CLIPS: Record<string, Clip> = {
   },
   cigar: {
     dur: 2.4,
-    handR: [[0, R], [0.4, [3, 56, -12]], [1.8, [3, 56, -12]], [2.4, R]],
+    handR: [[0, R], [0.4, [4.4, 52.6, -12.8]], [1.8, [4.4, 52.6, -12.8]], [2.4, R]],
     gripR: [[0, 0.35], [0.35, 1.3], [1.8, 1.3], [2.4, 0.35]],
     face: [[0, 'smug'], [0.5, 'talk'], [1.6, 'grin']],
     cues: [[0.5, { say: 'grumble' }], [1.2, { fx: 'puff', at: 'mouth', count: 4, up: 3, spread: 0.5 }]],
@@ -516,7 +534,7 @@ export const CLIPS: Record<string, Clip> = {
   },
   bite: {
     dur: 2.6,
-    handR: [[0, R], [0.4, [2, 55, -10.5]], [2, [2, 55, -10.5]], [2.6, R]],
+    handR: [[0, R], [0.4, [4, 51.2, -12.2]], [2, [4, 51.2, -12.2]], [2.6, R]],
     gripR: [[0, 0.35], [0.3, 1.3], [2.1, 1.3], [2.6, 0.35]],
     face: [[0, 'glare'], [0.7, 'wince'], [1.0, 'glare'], [1.3, 'wince'], [1.7, 'smug']],
     cues: [[0.3, { prop: 'coin', show: true }], [0.75, { say: 'hmm' }], [2.3, { prop: 'coin', show: false }]],
@@ -524,8 +542,8 @@ export const CLIPS: Record<string, Clip> = {
   },
   lorgnette: {
     dur: 3,
-    handR: [[0, R], [0.5, [2, 60, -12.5]], [2.4, [2, 60, -12.5]], [3, R]],
-    wristR: [[0, PALM_DOWN], [0.5, [-0.2, Math.PI, 0]], [2.4, [-0.2, Math.PI, 0]], [3, PALM_DOWN]],
+    handR: [[0, R], [0.5, [3.8, 51.4, -14.8]], [2.4, [3.8, 51.4, -14.8]], [3, R]],
+    wristR: [[0, PALM_DOWN], [0.5, turnR([-0.35, 0.93, 0], [0, 0, 1])], [2.4, turnR([-0.35, 0.93, 0], [0, 0, 1])], [3, PALM_DOWN]],
     gripR: [[0, 0.35], [0.4, 1.4], [2.5, 1.4], [3, 0.35]],
     face: [[0, 'glare'], [1.5, 'disdain']],
     cues: [[0.4, { prop: 'lorgnette', show: true }], [1, { say: 'hmm' }], [2.7, { prop: 'lorgnette', show: false }]],
@@ -533,7 +551,7 @@ export const CLIPS: Record<string, Clip> = {
   },
   perfume: {
     dur: 2.6,
-    handR: [[0, R], [0.4, [5, 58, -12]], [2, [5, 58, -12]], [2.6, R]],
+    handR: [[0, R], [0.4, [7.4, 53, -11.5]], [2, [7.4, 53, -11.5]], [2.6, R]],
     gripR: [[0, 0.35], [0.35, 1.2], [0.8, 1.7], [0.9, 1.2], [1.2, 1.7], [1.3, 1.2], [2.1, 0.35]],
     head: [[0, [0, 0, 0]], [0.4, [0.3, 0.2, 0]], [2, [0.3, 0.2, 0]], [2.6, [0, 0, 0]]],
     face: [[0, 'disdain'], [1.4, 'delight']],
@@ -544,6 +562,7 @@ export const CLIPS: Record<string, Clip> = {
     dur: 2.2,
     handR: [[0, R], [0.4, [-2, 45, -12]], [1.6, [-2, 45, -12]], [2.2, R]],
     handL: [[0, L], [0.4, [-6, 44, -13]], [1.6, [-6, 44, -13]], [2.2, L]],
+    wristR: [[0, PALM_DOWN], [0.4, turnR([-0.92, -0.1, -0.35], [0.05, -0.9, 0.4])], [1.6, turnR([-0.92, -0.1, -0.35], [0.05, -0.9, 0.4])], [2.2, PALM_DOWN]],
     gripR: [[0, 0.35], [0.4, 1.1], [1.6, 1.1], [2.2, 0.35]],
     face: [[0, 'disdain']],
     look: 'hand',
@@ -608,6 +627,39 @@ function sampleV(keys: Key<V3>[], t: number, out: Vector3): Vector3 {
   return out.set(...keys[keys.length - 1][1]);
 }
 
+function sampleQ(keys: Key<Quaternion>[], t: number, out: Quaternion): Quaternion {
+  if (t <= keys[0][0]) return out.copy(keys[0][1]);
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, v1, e] = keys[i];
+    if (t <= t1) {
+      const [t0, v0] = keys[i - 1];
+      return out.slerpQuaternions(v0, v1, ease((t - t0) / Math.max(1e-4, t1 - t0), e));
+    }
+  }
+  return out.copy(keys[keys.length - 1][1]);
+}
+
+const resting = (v: V3) => v === REST_R || v === REST_L;
+
+/**
+ * Where a gesture wants a hand. Keys that say "rest" mean wherever the stance keeps that hand, so gestures
+ * start from and return to the character's own pose. Returns how far the hand has left its rest (0 to 1).
+ */
+function sampleHand(keys: Key<V3>[], t: number, rest: Vector3, out: Vector3): number {
+  let i = keys.findIndex(([at]) => t <= at);
+  if (i < 0) i = keys.length - 1;
+  const [t1, v1, e] = keys[i];
+  const [t0, v0] = keys[Math.max(0, i - 1)];
+  const f = t >= t1 || i === 0 ? 1 : ease((t - t0) / Math.max(1e-4, t1 - t0), e);
+  const a0 = resting(v0);
+  const a1 = resting(v1);
+  const x0 = a0 ? rest.x : v0[0];
+  const y0 = a0 ? rest.y : v0[1];
+  const z0 = a0 ? rest.z : v0[2];
+  out.set(x0 + ((a1 ? rest.x : v1[0]) - x0) * f, y0 + ((a1 ? rest.y : v1[1]) - y0) * f, z0 + ((a1 ? rest.z : v1[2]) - z0) * f);
+  return MathUtils.clamp((a0 ? 0 : 1) * (1 - f) + (a1 ? 0 : 1) * f, 0, 1);
+}
+
 // ---------------------------------------------------------------------------
 // The actor.
 // ---------------------------------------------------------------------------
@@ -642,6 +694,24 @@ export class Actor {
   standing = 0;
   /** Background company: gestures without voices, sparks or table slams. */
   mute = false;
+  /** It is this character's turn: the attentive stance. */
+  active = false;
+  /** Keep this stance (portraits); −1 lets the character change position now and then. */
+  holdStance = -1;
+  private stance: Stance | null = null;
+  private stanceNo = 0;
+  private stanceAt = 4 + Math.random() * 10;
+  private stanceAge = 10;
+  /** How far the body has left its stance for a gesture. */
+  private apart = 0;
+  /** The stance as it is right now, easing toward the chosen one. */
+  private sit = {
+    R: { at: new Vector3(...REST_R), q: handTurn([0, 0, -1], [0, -1, 0], new Quaternion()), elbow: new Vector3(22, 30, 6), grip: 0.35 },
+    L: { at: new Vector3(...REST_L), q: handTurn([0, 0, -1], [0, -1, 0], new Quaternion()), elbow: new Vector3(-22, 30, 6), grip: 0.35 },
+    chest: new Vector3(),
+    head: new Vector3(),
+    hips: new Vector3(),
+  };
   private handR = new Vector3(...REST_R);
   private handL = new Vector3(...REST_L);
   private gripR = 0.35;
@@ -776,6 +846,15 @@ export class Actor {
       }
     }
     const c = this.clip?.c;
+    this.pickStance(dt, t);
+    const sit = this.sit;
+    // How far the gesture takes each hand from its rest; the body leaves its stance as the hands do.
+    const goalR = this.v5;
+    const goalL = this.v6;
+    const awayR = (c?.handR ? sampleHand(c.handR, ct, sit.R.at, goalR) : c?.wristR ? 1 : 0) * w;
+    const awayL = (c?.handL ? sampleHand(c.handL, ct, sit.L.at, goalL) : c?.wristL ? 1 : 0) * w;
+    this.apart += (Math.max(awayR, awayL, c?.stand ? w : 0) - this.apart) * (1 - Math.exp(-dt * 9));
+    const still = 1 - this.apart;
 
     // --- Idle gags now and then.
     if (!this.clip && !this.caged && !this.gone && t > this.nextGag) {
@@ -792,7 +871,10 @@ export class Actor {
     b.spine.rotation.set(-lean * 0.4, sway, sway * 0.5);
     b.chest.rotation.set(-lean * 0.6 + breath * 0.025, sway * 0.6, 0);
     rig.pose.breath = breath;
-    b.hips.position.copy(rig.hips);
+    b.hips.position.copy(rig.hips).add(sit.hips);
+    b.chest.rotation.x += sit.chest.x * still;
+    b.chest.rotation.y += sit.chest.y * still;
+    b.chest.rotation.z += sit.chest.z * still;
     if (c) {
       const o = this.v1;
       if (c.chest) {
@@ -815,20 +897,23 @@ export class Actor {
     const fwd = stand * 3;
     b.hips.position.y += up;
     b.hips.position.z -= fwd;
+    const feet = this.standing ? this.stance?.feet : undefined;
     for (const s of ['L', 'R'] as const) {
       const thigh = b[`thigh${s}`];
       const shin = b[`shin${s}`];
       const l1 = -shin.position.y;
       const l2 = l1 * 0.97;
       // From the hip to the ankle, forward and down; then the two-bone triangle.
-      const x = this.standing ? 1 : l1 - fwd;
-      const y = l2 + up + this.standing;
+      const out = feet ? feet[s === 'R' ? 0 : 2] - sit.hips.x - thigh.position.x : 0;
+      const x = feet ? 0.4 - feet[s === 'R' ? 1 : 3] : this.standing ? 1 : l1 - fwd;
+      const y = Math.hypot(l2 + up + this.standing, out);
       const d = Math.min(l1 + l2 - 0.01, Math.hypot(x, y));
       const bend = Math.atan2(x, y) + Math.acos(MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
       thigh.rotation.x = bend;
+      thigh.rotation.z = Math.atan2(out, l2 + up + this.standing);
       shin.rotation.x = Math.atan2(x - l1 * Math.sin(bend), y - l1 * Math.cos(bend)) - bend;
     }
-    if (this.member.id === 'jet' && !stand) b.thighR.rotation.x += Math.sin(t * 22) * 0.04;
+    if (this.member.id === 'jet' && !stand && !this.standing) b.thighR.rotation.x += Math.sin(t * 22) * 0.04;
 
     // --- Look-at.
     const lookKind = c?.look ?? this.idleLook.kind;
@@ -894,6 +979,9 @@ export class Actor {
     this.eyePitch += (MathUtils.clamp(pitch - this.lookPitch, -0.3, 0.3) + this.sacc.y - this.eyePitch) * ke;
     b.neck.rotation.set(this.lookPitch * 0.35, this.lookYaw * 0.4, 0, 'YXZ');
     b.head.rotation.set(this.lookPitch * 0.65 + Math.sin(t * 0.9 + this.seat) * 0.02, this.lookYaw * 0.6, Math.sin(t * 0.5 + this.seat) * 0.03, 'YXZ');
+    b.head.rotation.x += sit.head.x * still;
+    b.head.rotation.y += sit.head.y * still;
+    b.head.rotation.z += sit.head.z * still;
     if (c?.head) {
       const o = sampleV(c.head, ct, this.v1);
       b.head.rotation.x += o.x * w;
@@ -904,18 +992,23 @@ export class Actor {
     b.eyeL.rotation.set(this.eyePitch, this.eyeYaw, 0, 'YXZ');
     b.eyeR.rotation.set(this.eyePitch, this.eyeYaw, 0, 'YXZ');
 
-    // --- Arms: hand targets from the clip (or rest, or the cage bars), solved by IK.
-    const restR = this.v3.set(...(this.lap ? LAP_R : REST_R));
-    const restL = this.v4.set(...(this.lap ? LAP_L : REST_L));
+    // --- Arms: hand targets from the clip (or the stance, or the cage bars), solved by IK.
+    this.easeStance(dt);
+    const restR = this.v3.copy(sit.R.at);
+    const restL = this.v4.copy(sit.L.at);
     // Drift a little at rest, as hands do.
-    restR.x += Math.sin(t * 0.7 + this.seat) * 0.4;
-    restL.x += Math.sin(t * 0.6 + this.seat * 3) * 0.4;
+    restR.x += Math.sin(t * 0.7 + this.seat) * 0.25;
+    restL.x += Math.sin(t * 0.6 + this.seat * 3) * 0.25;
     if (this.caged) {
       restR.set(10, 52, -12);
       restL.set(-10, 52, -12);
     }
-    const goalR = c?.handR ? sampleV(c.handR, ct, this.v5).lerp(restR, 1 - w) : restR;
-    const goalL = c?.handL ? sampleV(c.handL, ct, this.v6).lerp(restL, 1 - w) : restL;
+    const faceR = MathUtils.smoothstep(18 - goalR.distanceTo(FACE), 2, 10);
+    const faceL = MathUtils.smoothstep(18 - goalL.distanceTo(FACE), 2, 10);
+    if (c?.handR) this.reach(goalR, awayR).lerp(restR, 1 - w);
+    else goalR.copy(restR);
+    if (c?.handL) this.reach(goalL, awayL).lerp(restL, 1 - w);
+    else goalL.copy(restL);
     if (c?.trembleR) {
       const a = sampleN(c.trembleR, ct) * w;
       goalR.x += Math.sin(t * 61) * 0.35 * a;
@@ -936,12 +1029,14 @@ export class Actor {
     const kh = 1 - Math.exp(-dt * 18);
     this.handR.lerp(goalR, kh);
     this.handL.lerp(goalL, kh);
-    this.solve('R', this.handR, c?.wristR ? sampleV(c.wristR, ct, this.v7) : null, w);
-    this.solve('L', this.handL, c?.wristL ? sampleV(c.wristL, ct, this.v8) : null, w);
+    // Without a turn of its own, a raised hand holds things to the face and a low one lies flat.
+    const caged = this.caged;
+    this.solve('R', this.handR, c?.wristR ? sampleQ(c.wristR, ct, this.turn) : this.turn.slerpQuaternions(PALM_DOWN, HOLD_R, caged ? 0 : faceR), caged ? 1 : awayR);
+    this.solve('L', this.handL, c?.wristL ? sampleQ(c.wristL, ct, this.turn) : this.turn.slerpQuaternions(PALM_DOWN, HOLD_L, caged ? 0 : faceL), caged ? 1 : awayL);
 
     // --- Fingers.
-    const gR = this.caged ? 1.4 : c?.gripR ? MathUtils.lerp(0.35, sampleN(c.gripR, ct), w) : 0.35;
-    const gL = this.caged ? 1.4 : c?.gripL ? MathUtils.lerp(0.35, sampleN(c.gripL, ct), w) : 0.35;
+    const gR = this.caged ? 1.4 : c?.gripR ? MathUtils.lerp(sit.R.grip, sampleN(c.gripR, ct), c.handR ? awayR : w) : sit.R.grip;
+    const gL = this.caged ? 1.4 : c?.gripL ? MathUtils.lerp(sit.L.grip, sampleN(c.gripL, ct), c.handL ? awayL : w) : sit.L.grip;
     this.gripR += (gR - this.gripR) * (1 - Math.exp(-dt * 20));
     this.gripL += (gL - this.gripL) * (1 - Math.exp(-dt * 20));
     rig.pose.gripR = this.gripR;
@@ -952,7 +1047,7 @@ export class Actor {
     } else rig.pose.drum = null;
 
     // --- Face.
-    let target: Expr = this.caged ? 'sulk' : this.baseExpr;
+    let target: Expr = this.caged ? 'sulk' : (this.stance?.expr ?? this.baseExpr);
     if (c?.face) {
       for (const [at, e] of c.face) if (ct >= at) target = e;
     }
@@ -1013,8 +1108,8 @@ export class Actor {
   private v4 = new Vector3();
   private v5 = new Vector3();
   private v6 = new Vector3();
-  private v7 = new Vector3();
-  private v8 = new Vector3();
+  private v9 = new Vector3();
+  private v10 = new Vector3();
   private tw = new Vector3();
   private pole = new Vector3();
   private shoulderHome: { L?: Vector3; R?: Vector3 } = {};
@@ -1022,7 +1117,7 @@ export class Actor {
   private faceShift = new Vector3();
   private qa = new Quaternion();
   private qb = new Quaternion();
-  private eu = new Euler();
+  private turn = new Quaternion();
 
   /** A point `dist` ahead of the character (toward the table), in world space. */
   private towardFront(p: Vector3, dist: number) {
@@ -1030,19 +1125,79 @@ export class Actor {
     p.addScaledVector(fwd, dist);
   }
 
-  private solve(s: 'L' | 'R', local: Vector3, wrist: Vector3 | null, w: number) {
+  /** Gestures are written for a face whose mouth is at FACE; near the face they follow this character's own. */
+  private reach(p: Vector3, w: number) {
+    const near = MathUtils.smoothstep(18 - p.distanceTo(FACE), 0, 11) * w;
+    return p.addScaledVector(this.faceShift.subVectors(this.rig.mouthAt, FACE), near);
+  }
+
+  /** Chooses how to sit: attentive on their own turn, otherwise a change of position every so often. */
+  private pickStance(dt: number, t: number) {
+    const all = STANCES[this.member.id];
+    const set = this.standing ? all.stand : this.lap ? all.lounge : all.table;
+    let next: Stance;
+    if (this.rig.firstPerson) next = PLAIN;
+    else if (this.holdStance >= 0) next = set[this.holdStance % set.length];
+    else if (this.active && !this.lap) {
+      next = set[0];
+      this.stanceNo = 0;
+      this.stanceAt = Math.min(this.stanceAt, t + 6);
+    } else {
+      if (t > this.stanceAt && !this.clip) {
+        this.stanceNo = (this.stanceNo + 1 + Math.floor(Math.random() * (set.length - 1))) % set.length;
+        this.stanceAt = t + 11 + Math.random() * 14;
+      }
+      next = set[this.stanceNo % set.length];
+    }
+    if (next !== this.stance) {
+      // The first one is taken at once; later changes are made slowly.
+      this.stanceAge = this.stance ? 0 : 10;
+      this.stance = next;
+    }
+    this.stanceAge += dt;
+    const k = this.stanceAge > 9 ? 1 : 1 - Math.exp(-dt * 3);
+    const sit = this.sit;
+    sit.chest.lerp(this.v1.set(...(next.chest ?? ZERO)), k);
+    sit.head.lerp(this.v1.set(...(next.head ?? ZERO)), k);
+    sit.hips.lerp(this.v1.set(...(next.hips ?? ZERO)), k);
+  }
+
+  /** Moves the resting hands toward the stance; hands at the face follow the head closely once they are there. */
+  private easeStance(dt: number) {
+    const st = this.stance ?? PLAIN;
+    const settled = this.stanceAge > 9;
+    const k = settled ? 1 : 1 - Math.exp(-dt * MathUtils.lerp(3.4, 16, MathUtils.smoothstep(this.stanceAge, 0.9, 2.2)));
+    for (const s of ['R', 'L'] as const) {
+      const h: Hand = st[s];
+      const now = this.sit[s];
+      const p = this.v9.set(...h.at);
+      if (h.face) {
+        const frame = this.rig.root.parent ?? this.rig.root;
+        frame.updateWorldMatrix(true, false);
+        p.add(frame.worldToLocal(this.rig.bones.mouth.getWorldPosition(this.v10)));
+      } else p.y -= this.standing;
+      now.at.lerp(p, k);
+      now.q.slerp(handTurn(h.f, h.p, this.qa), k);
+      if (h.elbow) p.set(h.elbow[0], h.elbow[1] - this.standing, h.elbow[2]);
+      else p.set(s === 'R' ? 22 : -22, 30, 6);
+      now.elbow.lerp(p, k);
+      now.grip += ((h.grip ?? 0.35) - now.grip) * k;
+    }
+  }
+
+  /** Reaches the wrist to a point (seat frame). `w`: how much of a gesture's own turn of the hand applies. */
+  private solve(s: 'L' | 'R', local: Vector3, wrist: Quaternion, w: number) {
     const b = this.rig.bones;
     const root = this.rig.root;
     // Targets are authored in the seat's own (unscaled) units, so every character's hands land on the
     // same felt whatever their size.
     const frame = root.parent ?? root;
     frame.updateWorldMatrix(true, false);
-    // Gestures are written for a face whose mouth is at FACE; near the face they follow this character's own.
-    const near = MathUtils.smoothstep(18 - local.distanceTo(FACE), 0, 11);
-    const target = this.tw.copy(local).addScaledVector(this.faceShift.subVectors(this.rig.mouthAt, FACE), near).applyMatrix4(frame.matrixWorld);
-    // Elbows out and down.
+    const target = this.tw.copy(local).applyMatrix4(frame.matrixWorld);
+    // Elbows out and down, unless the stance rests them somewhere.
     const side = s === 'R' ? 1 : -1;
-    this.pole.set(side * 22, 30, 6).applyMatrix4(frame.matrixWorld);
+    const sit = this.sit[s];
+    this.pole.set(side * 22, 30, 6).lerp(sit.elbow, 1 - w).applyMatrix4(frame.matrixWorld);
     // Shoulders help: they rise for a high reach and roll forward for a long one.
     const sh = b[`shoulder${s}`];
     const home = (this.shoulderHome[s] ??= sh.position.clone());
@@ -1052,12 +1207,10 @@ export class Actor {
     const far = MathUtils.smoothstep(from.distanceTo(target) / (this.rig.l1[s] + this.rig.l2[s]), 0.84, 1.1);
     sh.position.set(home.x - side * high * 0.7, home.y + high * 2.1 + far * 0.3, home.z - far * 2 - high * 0.4);
     solveArm(b[`arm${s}`], b[`fore${s}`], this.rig.l1[s], this.rig.l2[s], target, this.pole);
-    // The hand's orientation, in character space.
-    const rest = PALM_DOWN;
-    const e = wrist ? wrist : this.v1.set(...rest);
-    if (wrist && w < 1) e.lerp(this.v2.set(...rest), 1 - w);
-    this.eu.set(e.x, e.y, e.z);
-    root.getWorldQuaternion(this.qa).multiply(this.qb.setFromEuler(this.eu));
+    // The hand's orientation, in character space: the stance's own, or the gesture's.
+    this.qb.copy(sit.q);
+    if (w > 0) this.qb.slerp(wrist, w);
+    root.getWorldQuaternion(this.qa).multiply(this.qb);
     const hand = b[`hand${s}`];
     hand.parent!.getWorldQuaternion(this.qb).invert();
     hand.quaternion.copy(this.qb.multiply(this.qa));

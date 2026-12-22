@@ -395,6 +395,7 @@ export function Characters() {
       const p = g?.players.find((pp) => pp.id % 4 === seat) ?? null;
       a.viewer.copy(camera.position);
       a.dice.copy(diceWorld);
+      a.active = current === seat;
       a.caged = !!p?.inCourt && r.drop.phase === 'none';
       if (p) a.fortune = ranks.length > 1 ? 1 - ranks.findIndex((x) => x.id === p.id) / (ranks.length - 1) : 0.5;
       const rel = ((seat - (viewerSeat < 0 ? 0 : viewerSeat)) % 4 + 4) % 4;
