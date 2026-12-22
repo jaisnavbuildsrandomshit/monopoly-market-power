@@ -242,7 +242,11 @@ def outward(p):
     return p
 
 
-def combed(p, t, head):
+# How far each head of hair is shaded as one smooth mass (curls and twists keep their own shape).
+COMB = dict(vivienne=0.84, agatha=0.80, ida=0.45, lou=0.58, percival=0.58, jet=0.35)
+
+
+def combed(p, t, head, much):
     """Hair normals: each lock's own roundness blended with the round shape of the whole head of hair, which
     is what makes many separate locks read as one soft mass."""
     _, inv = np.unique(np.round(p.v, 3), axis=0, return_inverse=True)
@@ -261,14 +265,14 @@ def combed(p, t, head):
     else:
         h = (p.v - c) / r
         out = np.stack([h[:, 0], np.clip(h[:, 1], 0, None), h[:, 2]], 1)
-        m = 0.62 - 0.27 * soft(-0.5, -1.6, h[:, 1])
+        m = much * (1 - 0.45 * soft(-0.5, -1.6, h[:, 1]))
     out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
     n = own * (1 - m)[:, None] if np.ndim(m) else own * (1 - m)
     n = n + out * (m[:, None] if np.ndim(m) else m)
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
 
-def flatten(parts, ao, joints, brow, skull):
+def flatten(parts, ao, joints, brow, skull, much):
     idx = {k: i for i, k in enumerate(joints)}
     prims = {}
     for p, sh in zip(parts, ao):
@@ -286,7 +290,7 @@ def flatten(parts, ao, joints, brow, skull):
         head = w[:, [i for k, i in idx.items() if k == 'head' or k.startswith(('eye_', 'hair', 'ear_'))]].sum(1)
         t, tu = GL.triangulate(p.f, p.v, p.fuv)
         hair = p.mat in ('hair', 'hair2')
-        nc = combed(p, t, skull)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
+        nc = combed(p, t, skull, much)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
         mat, col = MERGED.get(p.mat, (p.mat, None))
         if p.mat == 'brow':
             mat, col = 'fuzz', brow
@@ -295,6 +299,8 @@ def flatten(parts, ao, joints, brow, skull):
             sh = 0.40 + 0.60 * sh
         if p.mat == 'fur':
             sh = 0.45 + 0.55 * sh
+        if p.mat in ('brow', 'lash'):  # rooted in the skin, so baked shade means nothing here
+            sh = np.ones_like(sh)
         c = np.repeat(sh[:, None], 3, 1)
         if p.color is not None:
             q = np.asarray(p.color, float)
@@ -397,7 +403,7 @@ def export(name, T, repaint):
     for k, sp in body.springs.items():
         joints[k] = sp['points'][0]
     hd = HR.Head(body, np.random.default_rng(1))
-    prims = flatten(parts, ao, joints, spec['brow']['color'], (np.asarray(hd.c, float), float(hd.r)))
+    prims = flatten(parts, ao, joints, spec['brow']['color'], (np.asarray(hd.c, float), float(hd.r)), COMB[name])
     GL.write(base + '.glb', prims, joints)
     with open(base + '_rig.json', 'w') as f:
         json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], **rig_data(body, joints)), f)

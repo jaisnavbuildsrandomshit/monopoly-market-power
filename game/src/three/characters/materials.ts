@@ -30,9 +30,34 @@ export interface Shared {
   uCover: { value: Vector4 };
   /** Turns stored vertex positions back into bind-pose positions: xyz offset, w scale. */
   uUnpack: { value: Vector4 };
+  /** The portrait key: a soft light at a world position (xyz) with a strength (w), and its colour. */
+  uKeyAt: { value: Vector4 };
+  uKeyColor: { value: Color };
+  /** The edge light from behind the chair: colour (rgb) and strength (a). */
+  uRim: { value: Vector4 };
 }
 
-export const newShared = (): Shared => ({ uFade: { value: 1 }, uCover: { value: new Vector4(0, 0, 0, 0) }, uUnpack: { value: new Vector4(0, 0, 0, 1) } });
+export const newShared = (): Shared => ({ uFade: { value: 1 }, uCover: { value: new Vector4(0, 0, 0, 0) }, uUnpack: { value: new Vector4(0, 0, 0, 1) }, uKeyAt: { value: new Vector4(0, 14, 0, 0) }, uKeyColor: { value: new Color('#ffdcb4') }, uRim: { value: new Vector4(1, 1, 1, 0) } });
+
+/** Light the way a photographer would light a face at a card table, whatever the room is doing. */
+const PORTRAIT_PARS = /* glsl */ `
+uniform vec4 uKeyAt;
+uniform vec3 uKeyColor;
+uniform vec4 uRim;
+`;
+const PORTRAIT = /* glsl */ `if (uKeyAt.w + uRim.w > 0.0) {
+  vec3 kn = normalize(normal), kv = normalize(vViewPosition);
+  vec3 kl = (viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition;
+  vec3 kup = viewMatrix[1].xyz;
+  vec3 back = normalize(-kl - kup * dot(-kl, kup) + kup * 14.0);
+  kl = normalize(kl);
+  float soft = dot(kn, kl) * 0.5 + 0.5;
+  float shade = mix(0.35, 1.0, mpAO);
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * uKeyColor * (soft * soft * uKeyAt.w * shade);
+  float edge = pow(1.0 - clamp(dot(kn, kv), 0.0, 1.0), 2.6) * smoothstep(-0.05, 0.75, dot(kn, back));
+  totalEmissiveRadiance += uRim.rgb * (edge * uRim.w * shade) * (0.12 + diffuseColor.rgb);
+}
+`;
 
 const ANISO = 8;
 
@@ -164,7 +189,7 @@ function patch<M extends MeshStandardMaterial>(m: M, shared: Shared, p: Patch): 
     Object.assign(s.uniforms, shared, p.uniforms ?? {});
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uUnpack;\nvarying vec3 vBind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position * uUnpack.w + uUnpack.xyz;');
     if (p.uv) s.vertexShader = s.vertexShader.replace('varying vec3 vBind;', 'varying vec3 vBind;\nvarying vec2 vMpUv;').replace('vBind = position', 'vMpUv = uv;\nvBind = position');
-    let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}#include <common>\n${FADE_PARS}\n${p.uv ? 'varying vec2 vMpUv;\n' : ''}float mpAO = 1.0;\n${p.pars ?? ''}`);
+    let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}#include <common>\n${FADE_PARS}\n${PORTRAIT_PARS}\n${p.uv ? 'varying vec2 vMpUv;\n' : ''}float mpAO = 1.0;\n${p.pars ?? ''}`);
     f = f.replace('#include <alphahash_fragment>', FADE_MAIN);
     f = f.replace('#include <color_fragment>', `#ifdef USE_COLOR\nmpAO = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);\n#endif\n${p.color ?? '#include <color_fragment>\nmpAO = 1.0;'}`);
     if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
@@ -173,7 +198,7 @@ function patch<M extends MeshStandardMaterial>(m: M, shared: Shared, p: Patch): 
     if (p.specular) lit = swap(lit, SPECULAR_LINE, p.specular);
     if (p.diffuse || p.specular) f = f.replace('#include <lights_physical_pars_fragment>', lit);
     // Creases lose their reflections too.
-    f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mpAO;\nreflectedLight.directSpecular *= mix(0.35, 1.0, mpAO);\n${p.end ?? ''}`);
+    f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mpAO;\nreflectedLight.directSpecular *= mix(0.35, 1.0, mpAO);\n${PORTRAIT}${p.end ?? ''}`);
     s.fragmentShader = f;
   };
   m.customProgramCacheKey = () => `mp-${p.key}-${p.cover ? 1 : 0}`;
@@ -243,7 +268,7 @@ export function hairMaterial(maps: { color: Texture; normal: Texture }, color: C
   return patch(m, shared, {
     key: 'hair',
     cover: true,
-    uniforms: { uGloss: { value: 0.55 + 0.45 * Math.min(1, light * 2.5) } },
+    uniforms: { uGloss: { value: 0.85 + 0.15 * Math.min(1, light * 2.5) } },
     pars: 'uniform float uGloss;\nvec3 mpT;\nfloat mpStrand;',
     color: '#ifdef USE_COLOR\nfloat sh = max(vColor.r, 0.02);\ndiffuseColor.rgb *= pow(vec3(sh), vec3(0.9, 1.08, 1.18));\n#endif',
     // The strand direction is baked into the locks as their bitangent.
@@ -267,7 +292,7 @@ export function hairMaterial(maps: { color: Texture; normal: Texture }, color: C
       float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 110.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 28.0);
       float seen = smoothstep(-0.2, 0.55, dot(geometryNormal, directLight.direction));
       vec3 tinted = sqrt(max(material.diffuseColor, vec3(0.0)));
-      reflectedLight.directSpecular += directLight.color * seen * uGloss * (s1 * 0.075 * mix(vec3(1.0), tinted, 0.35) + s2 * 0.12 * tinted);
+      reflectedLight.directSpecular += directLight.color * seen * uGloss * (s1 * 0.13 * mix(vec3(1.0), tinted, 0.45) + s2 * 0.17 * tinted);
     }`,
   });
 }

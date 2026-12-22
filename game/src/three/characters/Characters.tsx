@@ -7,9 +7,9 @@ import type { GameEvent, Player, TokenKind } from '../../engine/types';
 import { useOnline } from '../../net/online';
 import { useGame } from '../../store/gameStore';
 import { camSeat, diceWorld, headWorld, SEAT_ANGLE, tokenWorld } from '../CameraRig';
-import { FLOOR_Y, TABLE_TOP } from '../lighting';
+import { FLOOR_Y, lightState, TABLE_TOP } from '../lighting';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
-import { CAST } from './cast';
+import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
 import { addProps, buildChair, buildPlaceProp } from './furniture';
 import { attachBody, buildControl, type Detail, loadModel } from './model';
@@ -24,13 +24,12 @@ import { lineFor, type Moment } from './lines';
 
 /** Distance of a character's chair from the table centre, in the seat frame (the table edge is at 29). */
 export const SEAT_Z = 41;
-
-const DEFAULT_CAST: { token: TokenKind; color: string }[] = [
-  { token: 'rocket', color: '#ff6b57' },
-  { token: 'diamond', color: '#4cc3ff' },
-  { token: 'bars', color: '#f5c542' },
-  { token: 'piggy', color: '#4be3a5' },
-];
+/** Strength of the portrait light on the cast, and of the neon edge behind each seat. */
+const KEY_LIGHT = 0.8;
+const RIM_LIGHT = 1.5;
+const WHITE = new Color('#ffffff');
+/** The sign on the wall behind each seat lends its colour (seats go round from +z, −x, −z, +x). */
+const RIM = ['#b06bff', '#ff3d9a', '#ffb347', '#3fe0ff'].map((c) => new Color(c));
 
 const REACTION_CLIP = ['clap', 'ouch', 'hurry', 'bow'];
 
@@ -455,6 +454,16 @@ export function Characters() {
       if (r.born >= 0) r.born += dt;
       const shown = r.fade * Math.min(1, Math.max(0, r.born) / 0.6);
       if (!a.gone) setFade(a.rig, shown);
+
+      // Portrait light: the pendants' warm glow on every face, and an edge in the colour of the neon behind.
+      const lit = a.rig.model?.shared;
+      if (lit) {
+        const spill = 0.35 + 0.65 * lightState.pendantPower;
+        lit.uKeyAt.value.set(0, 13, 0, KEY_LIGHT * spill);
+        lit.uKeyColor.value.copy(lightState.pendantColor).lerp(WHITE, 0.55);
+        const n = RIM[seat % 4];
+        lit.uRim.value.set(n.r, n.g, n.b, RIM_LIGHT * lightState.neonPower);
+      }
 
       a.update(dt, t, null);
       r.worn?.show(!mine && shown > 0.5);

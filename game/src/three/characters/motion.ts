@@ -112,6 +112,9 @@ const EXPR: Record<Expr, Face> = {
 };
 
 // ---------------------------------------------------------------------------
+/** How far the hips rise when someone leaps up from their chair: enough to stand, low enough to stay in view. */
+const RISE = 11;
+
 // Rest pose (character space: origin on the floor under the seat, facing −z; the felt is at y ≈ 38.7).
 // ---------------------------------------------------------------------------
 
@@ -253,8 +256,8 @@ export const CLIPS: Record<string, Clip> = {
   victory: {
     dur: 2.8,
     stand: [[0, 0], [0.45, 1, 'b'], [2.2, 1], [2.8, 0]],
-    handR: [[0, R], [0.5, [13, 92, -4], 'o'], [2.1, [13, 92, -4]], [2.8, R]],
-    handL: [[0, L], [0.5, [-13, 92, -4], 'o'], [2.1, [-13, 92, -4]], [2.8, L]],
+    handR: [[0, R], [0.5, [15, 82, -8], 'o'], [0.85, [15, 75, -9]], [1.2, [15, 83, -8]], [1.6, [15, 75, -9]], [2.1, [15, 82, -8]], [2.8, R]],
+    handL: [[0, L], [0.5, [-15, 80, -8], 'o'], [0.95, [-15, 83, -8]], [1.4, [-15, 75, -9]], [1.8, [-15, 83, -8]], [2.1, [-15, 80, -8]], [2.8, L]],
     wristR: [[0, PALM_DOWN], [0.5, UP], [2.1, UP], [2.8, PALM_DOWN]],
     wristL: [[0, PALM_DOWN], [0.5, UP], [2.1, UP], [2.8, PALM_DOWN]],
     gripR: [[0, 0.35], [0.4, 1.7], [2.2, 1.7], [2.8, 0.35]],
@@ -267,8 +270,8 @@ export const CLIPS: Record<string, Clip> = {
   win: {
     dur: 5,
     stand: [[0, 0], [0.5, 1, 'b'], [4.4, 1], [5, 0]],
-    handR: [[0, R], [0.6, [13, 92, -4], 'o'], [4.3, [13, 92, -4]], [5, R]],
-    handL: [[0, L], [0.6, [-13, 92, -4], 'o'], [4.3, [-13, 92, -4]], [5, L]],
+    handR: [[0, R], [0.6, [15, 83, -8], 'o'], [1.1, [15, 75, -9]], [1.6, [15, 83, -8]], [2.1, [15, 75, -9]], [2.6, [15, 83, -8]], [3.1, [15, 75, -9]], [3.6, [15, 83, -8]], [4.3, [15, 82, -8]], [5, R]],
+    handL: [[0, L], [0.6, [-15, 75, -9], 'o'], [1.1, [-15, 83, -8]], [1.6, [-15, 75, -9]], [2.1, [-15, 83, -8]], [2.6, [-15, 75, -9]], [3.1, [-15, 83, -8]], [3.6, [-15, 75, -9]], [4.3, [-15, 82, -8]], [5, L]],
     wristR: [[0, PALM_DOWN], [0.6, UP], [4.3, UP], [5, PALM_DOWN]],
     wristL: [[0, PALM_DOWN], [0.6, UP], [4.3, UP], [5, PALM_DOWN]],
     gripR: [[0, 0.35], [0.4, 1.7], [4.4, 1.7], [5, 0.35]],
@@ -537,14 +540,6 @@ export const CLIPS: Record<string, Clip> = {
     cues: [[0.3, { prop: 'atomiser', show: true }], [0.8, { fx: 'mist', at: 'handR', count: 5, up: 2, spread: 1 }], [1.2, { fx: 'mist', at: 'handR', count: 5, up: 2, spread: 1 }], [1.4, { say: 'sniff' }], [2.3, { prop: 'atomiser', show: false }]],
     look: 'free',
   },
-  moustache: {
-    dur: 2.4,
-    handR: [[0, R], [0.4, [2.5, 55.5, -12.5]], [0.6, [3.5, 56.5, -12.5]], [0.8, [2.5, 57, -12.5]], [1.0, [1.5, 56, -12.5]], [1.2, [2.5, 55.5, -12.5]], [1.4, [3.5, 56.5, -12.5]], [1.9, R]],
-    gripR: [[0, 0.35], [0.3, 1.0], [1.5, 1.0], [1.9, 0.35]],
-    face: [[0, 'smug']],
-    cues: [[0.4, { say: 'hmm' }]],
-    look: 'viewer',
-  },
   cuffs: {
     dur: 2.2,
     handR: [[0, R], [0.4, [-2, 45, -12]], [1.6, [-2, 45, -12]], [2.2, R]],
@@ -643,6 +638,10 @@ export class Actor {
   private eyePitch = 0;
   /** No table in front: rest the hands on the lap. */
   lap = false;
+  /** On their feet: the whole figure is raised by this much and the legs hang straight. 0 is seated. */
+  standing = 0;
+  /** Background company: gestures without voices, sparks or table slams. */
+  mute = false;
   private handR = new Vector3(...REST_R);
   private handL = new Vector3(...REST_L);
   private gripR = 0.35;
@@ -685,6 +684,7 @@ export class Actor {
 
   /** Says a line (voice and mouth). */
   say(line: Line) {
+    if (this.mute) return;
     const syl: Syllable[] = say(line, this.member.voice, this.pan);
     const now = this.now;
     this.talk = syl.map((s) => ({ a: now + s.a, b: now + s.b, v: s.v }));
@@ -695,6 +695,7 @@ export class Actor {
   }
 
   private cue(c: Cue) {
+    if (this.mute && !('prop' in c)) return;
     const b = this.rig.bones;
     const at = new Vector3();
     if ('say' in c) this.say(c.say);
@@ -808,12 +809,24 @@ export class Actor {
     if (this.caged) {
       b.chest.rotation.x += 0.12;
     }
-    // Standing on the chair: hips up, legs straight under.
+    // Rising from the seat: hips up and toward the table while the feet stay where they are.
     const stand = c?.stand ? sampleN(c.stand, ct) * w : 0;
-    b.hips.position.y += stand * 37;
+    const up = stand * RISE;
+    const fwd = stand * 3;
+    b.hips.position.y += up;
+    b.hips.position.z -= fwd;
     for (const s of ['L', 'R'] as const) {
-      b[`thigh${s}`].rotation.x = Math.PI / 2 - stand * (Math.PI / 2 - 0.05);
-      b[`shin${s}`].rotation.x = -Math.PI / 2 + stand * (Math.PI / 2 - 0.05);
+      const thigh = b[`thigh${s}`];
+      const shin = b[`shin${s}`];
+      const l1 = -shin.position.y;
+      const l2 = l1 * 0.97;
+      // From the hip to the ankle, forward and down; then the two-bone triangle.
+      const x = this.standing ? 1 : l1 - fwd;
+      const y = l2 + up + this.standing;
+      const d = Math.min(l1 + l2 - 0.01, Math.hypot(x, y));
+      const bend = Math.atan2(x, y) + Math.acos(MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
+      thigh.rotation.x = bend;
+      shin.rotation.x = Math.atan2(x - l1 * Math.sin(bend), y - l1 * Math.cos(bend)) - bend;
     }
     if (this.member.id === 'jet' && !stand) b.thighR.rotation.x += Math.sin(t * 22) * 0.04;
 
@@ -1004,6 +1017,8 @@ export class Actor {
   private v8 = new Vector3();
   private tw = new Vector3();
   private pole = new Vector3();
+  private shoulderHome: { L?: Vector3; R?: Vector3 } = {};
+  private shoulderNow = new Vector3();
   private faceShift = new Vector3();
   private qa = new Quaternion();
   private qb = new Quaternion();
@@ -1028,6 +1043,14 @@ export class Actor {
     // Elbows out and down.
     const side = s === 'R' ? 1 : -1;
     this.pole.set(side * 22, 30, 6).applyMatrix4(frame.matrixWorld);
+    // Shoulders help: they rise for a high reach and roll forward for a long one.
+    const sh = b[`shoulder${s}`];
+    const home = (this.shoulderHome[s] ??= sh.position.clone());
+    sh.parent!.updateWorldMatrix(true, false);
+    const from = this.shoulderNow.copy(home).applyMatrix4(sh.parent!.matrixWorld);
+    const high = MathUtils.smoothstep(target.y - from.y, 1, 20);
+    const far = MathUtils.smoothstep(from.distanceTo(target) / (this.rig.l1[s] + this.rig.l2[s]), 0.84, 1.1);
+    sh.position.set(home.x - side * high * 0.7, home.y + high * 2.1 + far * 0.3, home.z - far * 2 - high * 0.4);
     solveArm(b[`arm${s}`], b[`fore${s}`], this.rig.l1[s], this.rig.l2[s], target, this.pole);
     // The hand's orientation, in character space.
     const rest = PALM_DOWN;

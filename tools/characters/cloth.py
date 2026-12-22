@@ -231,14 +231,16 @@ class Cloth:
         t1, t2 = ((q - S0) @ a) / (a @ a), ((q - E0) @ b) / (b @ b)
         k = soft(-0.15, 0.15, (q - E0) @ (a / np.linalg.norm(a) + b / np.linalg.norm(b)))
         s = (1 - k) * t1 + k * (1 + t2)
-        ax = np.where(k[:, None] > 0.5, b / np.linalg.norm(b), a / np.linalg.norm(a))
-        c = np.where(k[:, None] > 0.5, E0 + b * np.clip(t2, 0, 1)[:, None], S0 + a * np.clip(t1, 0, 1)[:, None])
-        r = q - c
-        side = np.cross(ax, [0, 0, 1.0])
-        side /= np.linalg.norm(side, axis=1, keepdims=True)
-        up = np.cross(side, ax)
-        ang = np.arctan2(np.einsum('ij,ij->i', r, side), np.einsum('ij,ij->i', r, up))
-        return s, ang
+        # The angle round the upper arm eases into the angle round the forearm, so stripes bend at the elbow.
+        flat = 0
+        for start, axis, t, weight in ((S0, a, t1, 1 - k), (E0, b, t2, k)):
+            r = q - (start + axis * np.clip(t, 0, 1)[:, None])
+            side = np.cross(axis / np.linalg.norm(axis), [0, 0, 1.0])
+            side /= np.linalg.norm(side)
+            up = np.cross(side, axis / np.linalg.norm(axis))
+            d = np.stack([r @ side, r @ up], 1)
+            flat = flat + weight[:, None] * d / (np.linalg.norm(d, axis=1, keepdims=True) + 1e-9)
+        return s, np.arctan2(flat[:, 0], flat[:, 1])
 
     def armw(self):
         """How much each vertex belongs to an arm rather than the trunk."""
@@ -273,26 +275,25 @@ class Cloth:
     def uv(self, scale=0.2):
         """Cloth-space coordinates from the neutral mesh: round the body or limb, and down it (in units × scale)."""
         s, ang = self.arm()
-        arm = self.armw() > 0.5
         a = np.arctan2(self.n[:, 0], self.n[:, 2] - 0.4)
-        U = np.where(arm, ang * 0.62 * 5, a * 1.55 * 5) * scale
-        V = np.where(arm, s * 2.3 * 5, self.n[:, 1] * 5) * scale
-        return np.stack([U, V], 1)
+        return np.stack([a * 1.55 * 5, self.n[:, 1] * 5], 1) * scale, np.stack([ang * 0.62 * 5, s * 2.3 * 5], 1) * scale
 
     def part(self, name, mat, scale=0.2, **kw):
         """A Part with texture coordinates split where they wrap round."""
-        uv = self.uv(scale)
-        per = np.where(self.armw() > 0.5, 2 * np.pi * 0.62 * 5, 2 * np.pi * 1.55 * 5) * scale
+        sets, armw = self.uv(scale), self.armw()
         out, fuv, idx = [], [], 0
         lookup = {}
         for f in self.f:
+            # A face belongs to the sleeve or to the body, never to both: the change is a clean seam.
+            sleeve = int(armw[list(f)].mean() > 0.5)
+            uv = sets[sleeve]
             u = uv[list(f), 0]
-            p = per[f[0]]
+            p = 2 * np.pi * (0.62 if sleeve else 1.55) * 5 * scale
             ref = u[0]
             ids = []
             for i, x in zip(f, u):
                 k = int(np.round((ref - x) / p))
-                key = (i, k)
+                key = (i, k, sleeve)
                 if key not in lookup:
                     lookup[key] = len(out)
                     out.append((x + k * p, uv[i, 1]))

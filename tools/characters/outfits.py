@@ -533,7 +533,7 @@ def _finish(c, name, mat, rim=True, sub=1, depth=0.35, roll=0.13, **kw):
     return c.part(name, mat, **kw)
 
 
-def suit(body, bottom=3.05, gap=0.55, pads=0.55, cuff=1.90, kind='peak', wide=2.6, growth=0.055, shirt_mat='second', lapel_mat='lapel', shirt_v=None, open_neck=4.75, x_top=0.62, collar=None, relax=6, main='main', flare=(5.0, 5.3)):
+def suit(body, bottom=3.05, gap=0.55, pads=0.55, cuff=1.90, kind='peak', wide=2.6, growth=0.055, shirt_mat='second', lapel_mat='lapel', shirt_v=None, open_neck=4.75, x_top=0.62, collar=None, relax=6, main='main', flare=(5.0, 5.3), collar_lift=0.75):
     """A shirt with an open collar under a tailored jacket. Returns (parts, jacket, shirt)."""
     parts = []
     sh = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.62, 0.9, 0.45), vee(c, open_neck, 5.6, 0.36, 0.0, 0.8), hem(c, 1.2), sleeve(c, 0.9)]), 0.22, 3)
@@ -554,7 +554,7 @@ def suit(body, bottom=3.05, gap=0.55, pads=0.55, cuff=1.90, kind='peak', wide=2.
     lw, ls, lsw = lapels(kind, wide)
     parts.append(band(jf, line, lw, ls, sweep=lsw, mat=lapel_mat, lift=0.24))
     # The shirt collar sits over the lapels at the neck.
-    parts.append(band(sh_f, ln, w, st, sweep=sw, mat=shirt_mat, name='collar', lift=0.75, tree=jf.tree() if collar and len(collar) > 4 else None))
+    parts.append(band(sh_f, ln, w, st, sweep=sw, mat=shirt_mat, name='collar', lift=collar_lift, tree=jf.tree() if collar and len(collar) > 4 else None))
     for y in (bottom - 0.10, bottom - 0.75):
         parts.append(button(jf, -0.10, y, 0.46))
     return parts, jf, sh_f
@@ -572,7 +572,7 @@ def cuffs(body, end=2.04, mat='second', link='gold'):
 
 
 def lou(body, rng):
-    parts, j, sh = suit(body, bottom=3.0, gap=0.62, pads=1.25, kind='peak', wide=3.1, growth=0.06, open_neck=4.55, x_top=0.70, collar=(1.9, 2.2, 0.9), flare=(4.55, 4.95))
+    parts, j, sh = suit(body, bottom=3.0, gap=0.62, pads=1.25, kind='peak', wide=3.1, growth=0.06, open_neck=4.55, x_top=0.70, collar=(1.9, 2.2, 0.9), flare=(4.55, 4.95), collar_lift=1.25)
     parts += pocket_square(j, 1.05, 4.32, 'accent', 1.55) + cuffs(body) + trousers(body)
     P, w = neck_path(body, 1.05, gap=0.24, rx=0.74, surfaces=[body.surface, sh.tree()])
     parts.append(beads(P, w, 0.40, 'gold', 0.92, 'chain', 'link'))
@@ -608,11 +608,11 @@ def jet(body, rng):
     return parts, keep
 
 
-def cravat(sh, top=5.24, bottom=3.0, mat='accent'):
+def cravat(sh, top=5.42, bottom=3.0, mat='accent'):
     """A silk cravat: puffed at the throat, pleated, running down inside the lapels; pinned with a ruby."""
     T, A = np.linspace(0, 1, 30), np.linspace(-1, 1, 33)
-    half = np.interp(T, [0, 0.07, 0.17, 0.30, 0.55, 1], [0.17, 0.27, 0.36, 0.40, 0.46, 0.34])
-    puff = np.interp(T, [0, 0.05, 0.13, 0.24, 0.34, 0.6, 1], [0.35, 0.95, 1.40, 1.10, 0.75, 0.70, 0.30])
+    half = np.interp(T, [0, 0.08, 0.17, 0.27, 0.36, 0.6, 1], [0.34, 0.31, 0.29, 0.22, 0.27, 0.33, 0.24])
+    puff = np.interp(T, [0, 0.06, 0.16, 0.26, 0.33, 0.45, 1], [0.20, 0.80, 1.75, 1.30, 0.95, 1.05, 0.40])
     P, N, W = [], [], []
     for t, h in zip(T, half):
         row = [on(sh, a * h, top + (bottom - top) * t) for a in A]
@@ -624,14 +624,14 @@ def cravat(sh, top=5.24, bottom=3.0, mat='accent'):
             X[:] = 0.4 * X + 0.15 * (Q[2:, 1:-1] + Q[:-2, 1:-1] + Q[1:-1, 2:] + Q[1:-1, :-2])
     N /= np.linalg.norm(N, axis=-1, keepdims=True)
     dome = np.clip(1 - np.abs(A) ** 2.6, 0, 1) ** 0.7
-    pleat = 0.15 * np.cos(A[None] * 10.5 + 0.8 * np.sin(T * 4)[:, None]) * (0.35 + 0.65 * np.sin(np.pi * np.clip(T * 1.1, 0, 1)))[:, None]
+    pleat = 0.24 * np.cos(A[None] * 11.5 + 0.9 * np.sin(T * 4)[:, None]) * np.interp(T, [0, 0.10, 0.26, 1], [0.1, 0.45, 1.0, 0.9])[:, None]
     H = 0.12 + (puff[:, None] + pleat) * dome[None]
     v, f, uv = grid(P + N * H[..., None], uv_scale=(2, 3))
     q = v[np.array(f)]
     if np.einsum('ij,ij->i', np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), N.reshape(-1, 3)[np.array(f)[:, 0]]).sum() < 0:
         f = [x[::-1] for x in f]
     out = [Part('cravat', v, f, mat, uv, w=W.reshape(-1, W.shape[-1]))]
-    k, m = 5, 16
+    k, m = 8, 16  # at the pinch
     v, f, uv = ellipsoid((0, 0, 0), (0.44, 0.44, 0.30), 10, 6)
     out.append(Part('pin', place(v, P[k, m] + N[k, m] * (H[k, m] + 0.12), N[k, m]), f, 'ruby', uv, w=np.repeat(W[k, m][None], len(v), 0), smooth=False))
     v, f, uv = lathe([(0.001, 0.05), (0.62, 0.05), (0.66, 0.0), (0.62, -0.08), (0.001, -0.08)], 20)

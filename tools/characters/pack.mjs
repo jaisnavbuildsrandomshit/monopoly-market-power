@@ -38,7 +38,9 @@ for (const name of names) {
     doc.setLogger(new Logger(Logger.Verbosity.ERROR));
     for (const mesh of doc.getRoot().listMeshes()) {
       const n = mesh.getName();
-      const k = /^(skin|eye|teeth)@head/.test(n) ? 'face' : /^(skin|eye|teeth)@/.test(n) ? 'skin' : n.startsWith('fur@') ? 'fur' : 'rest';
+      const k = /^(skin|eye|teeth)@head/.test(n) ? 'face' : /^(skin|eye|teeth)@/.test(n) ? 'skin' : n.startsWith('fur@') ? 'fur' : n.startsWith('fuzz@') ? 'fuzz' : 'rest';
+      // Lashes and brows are tiny blades: thinned out they turn into stray dashes.
+      if (ratio[k] === 1) continue;
       for (const p of mesh.listPrimitives()) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: ratio[k], error: error * (k === 'rest' ? 6 : 1), lockBorder: kind === 'lite' });
     }
     await doc.transform(weld(), press());
@@ -46,8 +48,8 @@ for (const name of names) {
     return `${kind} ${triangles(doc)} triangles, ${kb(join(out, `${name}.${kind}.glb`))} KB`;
   };
   const made = [
-    await small('lite', { face: 0.5, skin: 0.5, fur: 0.5, rest: 0.28 }, 0.002), // phones and low settings
-    await small('mini', { face: 0.14, skin: 0.07, fur: 0.1, rest: 0.05 }, 0.02), // the figure on the board
+    await small('lite', { face: 0.5, skin: 0.5, fur: 0.5, fuzz: 1, rest: 0.28 }, 0.002), // phones and low settings
+    await small('mini', { face: 0.14, skin: 0.07, fur: 0.1, fuzz: 0.12, rest: 0.05 }, 0.02), // the figure on the board
   ];
 
   await Promise.all(

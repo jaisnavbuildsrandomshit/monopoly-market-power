@@ -144,7 +144,7 @@ def lock(path, width, thick=0.24, sides=4, taper=2.4, out=None, root=0.55, seg=N
     uv = np.stack([np.tile(np.linspace(0, 1, sides + 1) * min(1.0, width * 0.55) + uo, m), np.repeat(L * 0.05 + uo, sides + 1)], 1)
     col = np.repeat(shade[0] + (shade[1] - shade[0]) * np.clip(t * 2.2, 0, 1), sides + 1)
     if rng is not None:
-        col = col * rng.uniform(0.82, 1.0)
+        col = col * rng.uniform(0.94, 1.0)
     return pts, f, uv, col
 
 
@@ -182,6 +182,13 @@ def collect(name, locks, mat='hair', bone='head'):
     return Part(name, np.concatenate(v), f, mat, np.concatenate(uv), bone=bone, color=np.concatenate(col))
 
 
+def kinked(path, least=0.45):
+    """True when a lock doubles back on itself: it would stand up as a spike."""
+    d = np.diff(path, axis=0)
+    d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
+    return bool((np.sum(d[1:] * d[:-1], axis=1) < least).any())
+
+
 def unit(v):
     return np.asarray(v, float) / max(np.linalg.norm(v), 1e-9)
 
@@ -214,37 +221,53 @@ def vivienne(hd):
                 down = np.array([s * wave * 0.9 + pull + jit, -1.0, 0.30 * np.clip(-0.35 - x[2], 0, 1) - 0.30 * wave * (1 - back) - 0.20 * back * np.clip(-1.2 - y, 0, 1)])
                 return top * over + down * (1 - over)
 
-            path = hd.grow(p, unit(m * 0.9 + np.array([s * 0.8, 0.35, 0.15 + 0.5 * back])), field, L, 20, lift[0] * R, 0.35, lift[1] * R, hug=0.55, hug_to=0.55, within=1.10 + 0.34 * rng.random() + 0.10 * back)
-            if (hd.h(path)[:, 1] > 1.42).any():
+            path = hd.grow(p, unit(m * 0.9 + np.array([s * 0.8, 0.35, 0.15 + 0.5 * back])), field, L, 20, lift[0] * R, 0.35, lift[1] * R, hug=0.55, hug_to=0.55, within=1.22 + 0.36 * rng.random() + 0.10 * back)
+            if (hd.h(path)[:, 1] > 1.42).any() or kinked(path):
                 continue
             o = path - hd.c
             o[:, 1] *= 0.2
             base.append(lock(path, wid * R * rng.uniform(0.8, 1.25), 0.24, 4, 6.0, o, seg=26, rng=rng, shade=shade))
 
     behind = lambda p: p[:, 2] < 0.80
-    long(120, lambda p: (p[:, 1] > 6.5) & behind(p), 4.1, 4.7, 0.270, (0.09, 0.18), (0.45, 0.70))
-    long(210, lambda p: (p[:, 1] > 6.9) & behind(p), 4.0, 4.8, 0.200, (0.17, 0.32), (0.65, 1.0))
-    long(60, lambda p: (p[:, 1] > 7.4) & behind(p), 3.8, 4.6, 0.080, (0.23, 0.38), (0.7, 1.0))
-    # The part line, the lengths in front of the shoulders and the bangs are placed by hand.
+    long(120, lambda p: (p[:, 1] > 6.5) & behind(p), 4.1, 4.7, 0.270, (0.13, 0.26), (0.50, 0.75))
+    long(210, lambda p: (p[:, 1] > 6.9) & behind(p), 4.0, 4.8, 0.200, (0.25, 0.46), (0.70, 1.0))
+    long(60, lambda p: (p[:, 1] > 7.4) & behind(p), 3.8, 4.6, 0.080, (0.33, 0.54), (0.75, 1.0))
+    # A smooth layer over the front of the scalp, from the hairline back, under everything else.
+    p0, q, nn = hd.roots(330, lambda p: (p[:, 2] > 0.62) & (p[:, 1] > 7.45) & (K.hairline(p, hd.low) > 0.05))
+    for a, p, m in zip(p0, q, nn):
+        s = 1.0 if hd.h(p)[0] > part * 0.8 else -1.0
+        jit = rng.normal(0, 0.05)
+
+        def field(x, t):
+            over = np.clip(x[1] * 1.6 + 0.35, 0, 1)
+            return np.array([s * 1.1, 0.06, 0.62 + jit]) * over + np.array([s * 0.15, -1.0, 0.45]) * (1 - over)
+
+        path = hd.grow(p, unit(np.array([s, 0.25, 0.35])), field, R * rng.uniform(1.2, 1.9), 12, 0.050 * R, 0.3, 0.12 * R, hug=0.8)
+        base.append(lock(path, R * rng.uniform(0.055, 0.095), 0.26, 4, 4.0, path - hd.c, root=0.25, seg=13, rng=rng, shade=(0.72, 0.90)))
+    # The lengths in front of the shoulders and the bangs are laid by hand, in order, each lock lapping the
+    # next like a shingle: big clean shapes instead of a tangle.
     for s in (1, -1):
-        for k in range(46):
-            u = rng.random()
-            z0 = -0.80 + 0.95 * u
-            y0 = np.interp(z0, [-0.9, -0.6, 0.0, 0.3], [0.80, 0.95, 1.02, 1.0])
-            w = 0.96 + 0.10 * rng.random()
-            zf = -0.58 + 0.62 * u
-            pts = [(part, y0, z0), (part + s * 0.28, y0 + 0.17, z0 - 0.02), (s * 0.80 * w, 0.62, zf - 0.02), (s * 1.06 * w, -0.05, zf + 0.10), (s * 1.08 * w, -0.80, zf + 0.12), (s * 0.98 * w, -1.55, zf + 0.02), (s * (0.90 + 0.14 * rng.random()), -2.45, zf - 0.12), (s * (0.80 + 0.2 * rng.random()), -3.0 - 0.6 * rng.random(), zf - 0.18)]
-            P_ = guide(hd, pts, 0.05, 0.105, 2.6, 0.6 + 0.4 * s + 0.35 * rng.normal(), 0.36, 0.10, 32)
-            front.append(lock(P_, R * rng.uniform(0.13, 0.22), 0.24, 4, 6.0, (P_ - hd.c) * [1, 0.2, 1], seg=32, rng=rng, shade=(0.6, 1.0)))
-        for k in range(58):  # curtain bangs: off the part, across the forehead, out past the corner of the eye
-            u, d, e = rng.random(3)
-            z0 = -1.02 + 0.34 * u
-            y0 = np.interp(z0, [-1.05, -0.9, -0.6], [0.74, 0.86, 0.98])
-            o = 0.20 * d + 0.10 * u  # the fuller, longer ones lie outside
-            pts = [(part, y0 - 0.10, z0 + 0.06), (part + s * 0.06, y0 + 0.13, z0 - 0.10), (part * 0.6 + s * (0.34 + o * 0.6), 0.70 + o * 0.35, -1.44 + 0.22 * u), (s * (0.76 + o * 0.7), 0.24 + o * 0.5, -1.45 + 0.20 * o),
-                   (s * (1.09 + o * 0.45), -0.28 + o * 0.5, -1.20 + 0.25 * o), (s * (1.25 + o * 0.35), -0.86 + o * 0.4, -1.02 + 0.2 * o), (s * (1.38 + 0.12 * e), -1.36 - 0.30 * e, -0.84), (s * (1.30 + 0.14 * e), -1.80 - 0.55 * e, -0.80)]
-            P_ = guide(hd, pts, 0.03, 0.03, 1.2, 0.5, 0.5, 0.07, 28)
-            front.append(lock(P_, R * rng.uniform(0.055, 0.110), 0.26, 4, 3.2, P_ - hd.c, seg=28, rng=rng, shade=(0.75, 1.0)))
+        for layer, (n, wid, off) in enumerate(((15, 0.235, 0.0), (13, 0.165, 0.055))):
+            for i in range(n):
+                u = (i + 0.5) / n
+                z0 = -0.80 + 0.95 * u
+                y0 = np.interp(z0, [-0.9, -0.6, 0.0, 0.3], [0.80, 0.95, 1.02, 1.0])
+                w = 1.0 + off
+                zf = -0.58 + 0.62 * u
+                e = rng.random()
+                pts = [(part, y0 - 0.05, z0), (part + s * 0.26, y0 + 0.17 + off, z0 - 0.02), (s * 0.90 * w, 0.72 + off, zf - 0.02), (s * 1.26 * w, 0.02, zf + 0.10), (s * 1.36 * w, -0.80, zf + 0.12), (s * 1.20 * w, -1.55, zf + 0.02),
+                       (s * (0.94 + 0.10 * u) * w, -2.45, zf - 0.12), (s * (0.90 + 0.08 * u), -3.05 - 0.45 * e, zf - 0.18)]
+                P_ = guide(hd, pts, 0.02, 0.135, 2.3, 0.6 + 0.4 * s + 0.25 * u + 0.4 * layer, 0.36, 0.10 + off, 34)
+                front.append(lock(P_, R * wid * rng.uniform(0.92, 1.08), 0.30, 6, 5.0, (P_ - hd.c) * [1, 0.2, 1], seg=34, rng=rng, shade=(0.62 + 0.13 * layer, 0.90 + 0.10 * layer)))
+        for layer, (n, wid, off) in enumerate(((13, 0.150, 0.0), (11, 0.105, 0.045))):  # curtain bangs
+            for i in range(n):  # from the shortest, by the eye, to the longest, over the temple
+                d = (i + 0.5) / n
+                z0 = -1.03 + 0.40 * d
+                y0 = np.interp(z0, [-1.05, -0.9, -0.6], [0.74, 0.86, 0.98])
+                pts = [(part, y0 - 0.08, z0 + 0.03), (part + s * 0.07, y0 + 0.11 + off, z0 - 0.08), (part * 0.6 + s * (0.34 + 0.14 * d), 0.72 + 0.12 * d + off, -1.42 + 0.30 * d), (s * (0.76 + 0.17 * d), 0.24 + 0.20 * d, -1.44 + 0.26 * d - off),
+                       (s * (1.08 + 0.12 * d), -0.28 + 0.18 * d, -1.21 + 0.27 * d), (s * (1.25 + 0.10 * d), -0.86 + 0.06 * d, -1.02 + 0.24 * d), (s * (1.38 + 0.07 * d), -1.32 - 0.25 * d, -0.86 + 0.16 * d), (s * (1.29 + 0.07 * d), -1.72 - 0.75 * d, -0.82 + 0.14 * d)]
+                P_ = guide(hd, pts, 0.012, 0.035, 1.2, 0.5, 0.5, 0.06 + off, 30)
+                front.append(lock(P_, R * wid * rng.uniform(0.92, 1.08), 0.32, 6, 3.4, P_ - hd.c, root=0.45, seg=30, rng=rng, shade=(0.72 + 0.10 * layer, 0.92 + 0.08 * layer)))
     return [collect('hair', base), collect('hair_front', front, 'hair2')]
 
 
@@ -290,7 +313,8 @@ def _swept(hd, n, where, flow, lengths, wid, lift, segs=12, taper=2.6, shade=(0.
         k = 1 + front * np.clip(-h[2] * 1.1 + 0.1, 0, 1)
         jit = rng.normal(0, 0.06, 3)
         path = hd.grow(p, unit(m * start + np.asarray(flow(h, 0.0))), lambda x, t: np.asarray(flow(x, t)) + jit, L, segs, lift[0] * R * k, stiff, lift[1] * R, hug=hug)
-        out.append(lock(path, wid * R * rng.uniform(0.6, 1.3), thick, 4, taper, path - hd.c, seg=segs + 4, rng=rng, shade=shade))
+        path[0] = path[0] - m * 0.06 * R  # rooted under the skin
+        out.append(lock(path, wid * R * rng.uniform(0.6, 1.3), thick, 4, taper, path - hd.c, root=0.85, seg=segs + 4, rng=rng, shade=shade))
     return out
 
 
@@ -307,7 +331,7 @@ def lou(hd):
     a += _swept(hd, 240, lambda p: p[:, 1] > 7.80, flow, (1.7, 2.4), 0.085, (0.13, 0.08), 16, front=1.3)
     a += _swept(hd, 90, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.6), flow, (1.6, 2.2), 0.045, (0.17, 0.11), 16, front=1.2)
     a += _swept(hd, 230, lambda p: (p[:, 1] <= 7.86) & ~temple(p), side, (0.42, 0.62), 0.095, (0.04, 0.03), 8, taper=5.0)
-    c = _swept(hd, 190, temple, side, (0.60, 0.95), 0.055, (0.035, 0.04), 9, shade=(0.8, 1.0))
+    c = _swept(hd, 340, temple, side, (0.75, 1.10), 0.036, (0.030, 0.030), 11, taper=3.2, shade=(0.8, 1.0), hug=0.85)
     return [collect('hair', a), collect('hair_temples', c, 'hair2')]
 
 
@@ -319,12 +343,12 @@ def percival(hd):
         return np.array([0.60 * front * (1 - t) + 0.10 * x[0] + 0.10 * np.sin(5 * x[2]), 1.05 * front * (1 - 1.7 * t) - 0.9 * np.clip(x[2], 0, 1) - 0.2 * t, 0.95])
 
     def side(x, t):
-        return np.array([0.06 * np.sign(x[0]) * np.sin(7 * x[1]), -0.40 - 1.2 * np.clip(x[2] + 0.05, 0, 1), 1.0 - 0.9 * np.clip(x[2] - 0.35, 0, 1) + 0.3 * np.sin(6 * x[1])])
+        return np.array([0.02 * np.sign(x[0]) * np.sin(7 * x[1]), -0.34 - 1.2 * np.clip(x[2] + 0.05, 0, 1), 1.0 - 0.9 * np.clip(x[2] - 0.35, 0, 1) + 0.08 * np.sin(6 * x[1])])
 
     a = _swept(hd, 100, lambda p: p[:, 1] > 7.0, flow, (1.6, 2.2), 0.150, (0.07, 0.07), 14, shade=(0.45, 0.8))
     a += _swept(hd, 250, lambda p: p[:, 1] > 7.80, flow, (2.0, 2.8), 0.080, (0.14, 0.10), 18, front=1.7)
     a += _swept(hd, 110, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.55), flow, (1.9, 2.6), 0.042, (0.18, 0.14), 18, front=1.6)
-    a += _swept(hd, 260, lambda p: p[:, 1] <= 7.90, side, (0.72, 0.98), 0.120, (0.06, 0.08), 12, taper=5.0)
+    a += _swept(hd, 430, lambda p: p[:, 1] <= 7.90, side, (0.85, 1.25), 0.058, (0.045, 0.055), 13, taper=3.2, hug=0.8)
     return [collect('hair', a)]
 
 
@@ -424,7 +448,7 @@ def agatha(hd):
 
 
 STYLES = dict(vivienne=vivienne, jet=jet, lou=lou, percival=percival, ida=ida, agatha=agatha)
-COLORS = dict(vivienne=('#1c1214', '#3a2119'), jet=('#e8cf8a', '#2a1a12'), lou=('#2a1d17', '#a9a7a6'), percival=('#efe6d2', '#cfc6b4'), ida=('#b84a1a', '#8a3412'), agatha=('#b7a0e2', '#a48dd0'))
+COLORS = dict(vivienne=('#21150f', '#2c1a13'), jet=('#e8cf8a', '#2a1a12'), lou=('#2a1d17', '#a9a7a6'), percival=('#efe6d2', '#cfc6b4'), ida=('#b84a1a', '#8a3412'), agatha=('#b7a0e2', '#a48dd0'))
 
 
 def build(name, body, rng):

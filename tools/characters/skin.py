@@ -393,10 +393,10 @@ def paint(T, c):
         lipm = smoothstep(0.2, 0.6, T.mask('lips'))
         beard = np.clip(np.maximum(np.maximum(jaw, upper), side), 0, 1) * (1 - lipm) * (p[..., 1] > 5.7)
         mul(beard * 0.55 * c['stubble'], [0.62, 0.66, 0.74])
-        tint(beard, c.get('stubble_color', '#2a2320'), 0.26 * c['stubble'])
+        tint(beard, c.get('stubble_color', '#2a2320'), 0.44 * c['stubble'])
         d, r = cells(p, 120, 67)
         hairs = np.clip((0.40 - d) * 4, 0, 1) * (r > 0.2)
-        tint(hairs * beard, c.get('stubble_color', '#2a2320'), 0.34 * c['stubble'])
+        tint(hairs * beard, c.get('stubble_color', '#2a2320'), 0.20 * c['stubble'])
         height += hairs * beard * 0.0022
         rough += beard * 0.1
 
@@ -464,7 +464,7 @@ def paint(T, c):
             mul(stroke(p, [[s * 0.62, 6.72, 0.95], [s * 0.42, 6.52, 1.25], [s * 0.18, 6.42, 1.42]], 0.07) * 0.6 * c['contour'], [0.84, 0.70, 0.65])
         mul(both(p, [0.62, 7.75, 1.05], [0.25, 0.3, 0.4]) * 0.5 * c['contour'], [0.88, 0.76, 0.70])
     if c.get('rouge_soft'):  # a powdered flush that runs up the cheekbone
-        tint(both(p, [0.50, 7.02, 1.22], [0.34, 0.22, 0.45]) * (0.9 + 0.2 * n2), *c['rouge_soft'])
+        tint(both(p, [0.44, 7.00, 1.28], [0.36, 0.23, 0.5]) * (0.9 + 0.2 * n2), *c['rouge_soft'])
     if c.get('rouge'):
         tint(both(p, [0.45, 6.98, 1.28], [0.21, 0.19, 0.4], 0.7), c['rouge'][0], c['rouge'][1])
     if c.get('mole'):
@@ -480,7 +480,8 @@ def paint(T, c):
     rough = rough * (1 - inside) + 0.25 * inside
     # Scalp under the hair.
     if c.get('scalp'):
-        s = smoothstep(-0.05, 0.10, hairline(p, c.get('hair_low', 0)) + 0.03 * noise(p, 12, 83)) * head
+        lo, hi = c.get('scalp_edge', (-0.05, 0.10))
+        s = smoothstep(lo, hi, hairline(p, c.get('hair_low', 0)) + 0.03 * noise(p * np.array([1.6, 0.7, 1], np.float32), 14, 83)) * head
         if c.get('fade'):  # clippered sides: darkest at the top, gone by the ears
             d, r = cells(p, 60, 89)
             s = s * smoothstep(6.95, 7.65, p[..., 1]) * (0.55 + 0.45 * np.clip((0.55 - d) * 5, 0, 1))

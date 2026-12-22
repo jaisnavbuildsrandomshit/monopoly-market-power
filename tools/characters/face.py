@@ -338,7 +338,9 @@ def lashes(body, rng):
             root, _ = H.lid_line(s, upper)
             a = body.v[root]
             L0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))])
-            n = int((54 if upper else 15) * (0.45 + 0.55 * amt))
+            # Light lashes read as a soft line along the lid, so they are short and close together.
+            light = amt < 0.3
+            n = (90 if upper else 24) if light else int((54 if upper else 15) * (0.45 + 0.55 * amt))
             for i in range(n):
                 t = (i + 0.5 + rng.uniform(-0.2, 0.2)) / n
                 if not upper and t < 0.25:
@@ -352,7 +354,7 @@ def lashes(body, rng):
                 # Longest past the middle: the lifted, winged fan.
                 size = 0.36 + 0.74 * K.smoothstep(0.05, 0.86, t) if upper else 0.5 + 0.5 * t
                 size *= 1.0 if t < 0.94 else 0.85
-                L = r * (0.47 if upper else 0.15) * size * (0.8 + 0.2 * (i % 3 == 0)) * (0.45 + 0.75 * amt) * rng.uniform(0.9, 1.08)
+                L = r * (0.47 if upper else 0.15) * size * (0.8 + 0.2 * (i % 3 == 0)) * (0.45 + 0.75 * amt) * rng.uniform(0.9, 1.08) * (0.5 if light else 1)
                 fan = np.array([np.sign(c[0]) * (t - 0.22) * 1.7, 0, 0])
                 up = np.array([0, 1.0 if upper else -0.8, 0])
                 tipv = p0 + (out * 0.75 + fan * 0.6 + up * (0.50 if upper else 0.35)) * L

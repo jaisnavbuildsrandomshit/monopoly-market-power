@@ -158,7 +158,7 @@ function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: numbe
             <span className="heat-num">{heat}</span>
           </div>}
           <div className="player-tags">
-            <span>{firms} firms</span>
+            {firms ? <span>{firms} firm{firms > 1 ? 's' : ''}</span> : null}
             {monos ? <span className="tag-mono">{monos} monopol{monos > 1 ? 'ies' : 'y'}</span> : null}
             {p.inCourt ? <span className="tag-court">In court</span> : null}
             {p.decree ? <span className="tag-court">Consent decree {p.decree}</span> : null}

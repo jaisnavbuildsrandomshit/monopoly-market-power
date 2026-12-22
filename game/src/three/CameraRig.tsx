@@ -107,12 +107,12 @@ function seatedPose(aspect: number, top: boolean) {
   if (aspect >= 1.25) {
     // Sitting back in the chair like a real player: the whole board in the lower part of the frame and
     // the people across the table, face and shoulders, along the top.
-    const fov = 48;
-    const pitch = 0.42;
-    const eyeY = 26;
-    const eyeZ = 40;
+    const fov = 56;
+    const pitch = 0.36;
+    const eyeY = 28;
+    const eyeZ = 43;
     const R = eyeY / Math.sin(pitch);
-    return { fov, pitch, t: eyeZ - R * Math.cos(pitch), R, side: aspect > 1.3 ? -2.2 : 0 };
+    return { fov, pitch, t: eyeZ - R * Math.cos(pitch), R, side: 0 };
   }
   const portrait = aspect < 0.85;
   const fov = portrait ? 58 : aspect < 1.25 ? 50 : 44;

@@ -35,3 +35,11 @@ export const CAST: Record<TokenKind, CastMember> = {
   piggy: { id: 'agatha', token: 'piggy', name: 'Dame Agatha Pennywhistle', title: 'the thrifty heiress', voice: { f0: 345, wave: 'triangle', rate: 7, vibrato: 0.09, bright: 1.05 }, gags: ['lorgnette', 'bite', 'drum'], lean: 0.12 },
   crown: { id: 'percival', token: 'crown', name: 'Lord Percival Swank', title: 'the vain dandy', voice: { f0: 150, wave: 'sawtooth', rate: 5.5, vibrato: 0.04, bright: 1.35 }, gags: ['perfume', 'brow', 'cuffs'], lean: -0.02 },
 };
+
+/** Who sits at the table before a game starts. */
+export const DEFAULT_CAST: { token: TokenKind; color: string }[] = [
+  { token: 'rocket', color: '#ff6b57' },
+  { token: 'diamond', color: '#4cc3ff' },
+  { token: 'bars', color: '#f5c542' },
+  { token: 'piggy', color: '#4be3a5' },
+];
