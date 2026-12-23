@@ -201,6 +201,7 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
       <SaleSigns />
       <Marquee />
       <MortgageVeils />
+      <PowerCuts />
       <HoverTargets />
       <AskLight />
     </group>
@@ -398,6 +399,55 @@ function MortgageVeils() {
     <instancedMesh ref={ref} args={[undefined, undefined, OWNABLE.length]} frustumCulled={false}>
       <planeGeometry args={[2.2, 3.2]} />
       <meshBasicMaterial color="#120d14" transparent opacity={0.58} depthWrite={false} side={DoubleSide} />
+    </instancedMesh>
+  );
+}
+
+/** A firm without power: a warning stamped across its square until the lights come back. */
+function PowerCuts() {
+  const ref = useRef<InstancedMesh>(null);
+  const shut = useGame((s) => (s.game?.effects ?? []).map((e) => (e.kind === 'closed' ? e.space : -1)).filter((i) => i >= 0).join());
+  const map = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 320;
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'rgba(12, 8, 18, 0.72)';
+    g.fillRect(0, 0, 256, 320);
+    g.translate(128, 160);
+    g.rotate(-0.2);
+    g.fillStyle = '#ffc531';
+    g.fillRect(-150, -44, 300, 88);
+    g.fillStyle = '#17131c';
+    for (let x = -170; x < 170; x += 36) for (const y of [-44, 32]) g.fill(new Path2D(`M${x} ${y + 12}l12 -12h16l-12 12z`));
+    g.font = '800 40px "Bricolage Grotesque", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('NO POWER', 0, 2);
+    const t = new CanvasTexture(c);
+    t.colorSpace = SRGBColorSpace;
+    return t;
+  }, []);
+  useEffect(() => () => map.dispose(), [map]);
+  const list = shut ? shut.split(',').map(Number).slice(0, 8) : [];
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    list.forEach((i, k) => {
+      const p = POSES[i];
+      dummy.position.set(p.x, SURFACE_Y + 0.02, p.z);
+      dummy.rotation.set(-Math.PI / 2, p.rotY, 0, 'YXZ');
+      dummy.scale.set(p.w * 0.94, p.d * 0.94, 1);
+      dummy.updateMatrix();
+      m.setMatrixAt(k, dummy.matrix);
+    });
+    m.count = list.length;
+    m.instanceMatrix.needsUpdate = true;
+  }, [shut]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, 8]} count={0} visible={list.length > 0} frustumCulled={false} renderOrder={2}>
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial map={map} transparent depthWrite={false} />
     </instancedMesh>
   );
 }

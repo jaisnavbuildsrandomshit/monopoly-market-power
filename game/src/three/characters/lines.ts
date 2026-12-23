@@ -5,7 +5,8 @@ import type { CharId } from './cast';
 export type Moment =
   | 'buy' | 'pay' | 'collect' | 'card' | 'court' | 'monopoly' | 'payday' | 'bankrupt' | 'win' | 'dice' | 'jealous'
   | 'lucky' | 'unlucky' | 'hunted' | 'finale'
-  | 'offer' | 'owed' | 'snub';
+  | 'offer' | 'owed' | 'snub'
+  | 'trick' | 'tricked' | 'blocked';
 
 export const LINES: Record<CharId, Record<Moment, string[]>> = {
   jet: {
@@ -27,6 +28,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     snub: ['Second pitch. No free samples.'],
     offer: ['Win-win, trust me.', 'Limited-time drop!'],
     owed: ['Tick tock, bro.', 'I take crypto.'],
+    trick: ['Surprise update!', 'You just got patched.'],
+    tricked: ['Bro! Not cool.', 'Reported.'],
+    blocked: ['My lawyer codes too.', 'Firewall, baby!'],
   },
   vivienne: {
     buy: ["Mine, darling.", "I'll take it… and you.", 'Wrap it in diamonds.'],
@@ -47,6 +51,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     snub: ['I remember your last answer.'],
     offer: ['A little deal, darling?', 'You know you want it.'],
     owed: ['I do hate waiting.', 'Every last dollar, darling.'],
+    trick: ['Nothing personal, darling.', 'Oops.'],
+    tricked: ['You will regret that.', 'I never forget, darling.'],
+    blocked: ['Did you really think so?', 'Too slow, sweetie.'],
   },
   lou: {
     buy: ['Mine now, pal!', 'Wrap it up!', 'Put it on the pile!'],
@@ -67,6 +74,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     snub: ['You passed. Price went up.'],
     offer: ['Got a deal for ya.', 'Shake on it, pal?'],
     owed: ['Where’s my money, pal?', 'I ain’t a charity.'],
+    trick: ['Surprise, pal!', 'It’s just business.'],
+    tricked: ['Why, you little…!', 'I’ll remember that, pal!'],
+    blocked: ['Nice try, pal!', 'My guy’s better than your guy.'],
   },
   ida: {
     buy: ['Exactly as calculated!', 'A sound investment!', 'For science!'],
@@ -87,6 +97,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     snub: ['I revised the rejection fee.'],
     offer: ['Mutual gains! I did the maths.', 'Both of us end up better off!'],
     owed: ['Your balance is negative.', 'The sum is quite clear.'],
+    trick: ['Behold, a variable!', 'Chaos theory!'],
+    tricked: ['That was not peer reviewed!', 'Noted. Underlined twice.'],
+    blocked: ['Predicted. Countered.', 'Error on your side.'],
   },
   agatha: {
     buy: ['A bargain, dear!', 'Every penny counts!', 'Into the collection!'],
@@ -107,6 +120,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     snub: ['I kept your last refusal, dear.'],
     offer: ['A fair swap, dear.', 'I kept the receipt.'],
     owed: ['I can wait. Briefly.', 'Turn out your pockets, dear.'],
+    trick: ['Oh dear, was that yours?', 'A little lesson, dear.'],
+    tricked: ['How perfectly wicked!', 'That goes in my book, dear.'],
+    blocked: ['My nephew does law, dear.', 'Read the small print.'],
   },
   percival: {
     buy: ['How delightfully cheap.', "I'll have that.", 'Add it to the estate.'],
@@ -127,6 +143,9 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     snub: ['I rarely ask twice.'],
     offer: ['I am feeling generous.', 'A trifle for a trifle.'],
     owed: ['One does not owe a Swank.', 'Sell something. Quickly.'],
+    trick: ['How deliciously rude of me.', 'Do excuse me.'],
+    tricked: ['The impertinence!', 'One simply does not!'],
+    blocked: ['The family solicitor. Charming man.', 'Denied.'],
   },
 };
 

@@ -66,6 +66,11 @@ function focusOfEvent(e: GameEvent): Focus | null {
       const a = SEAT_ANGLE[Math.max(0, camSeat.seat) % 4];
       return { p: across.set(-Math.sin(a) * 34, 13, -Math.cos(a) * 34), tau: 0.5 };
     }
+    case 'trick':
+      // Who did it, unless a firm on the board is the story or it was you.
+      if (e.space !== undefined && !e.blocked) return { p: tile(e.space), tau: 0.3 };
+      if (e.player !== camSeat.seat) return { p: headWorld[e.player % 4], tau: 0.25 };
+      return e.target !== undefined ? { p: headWorld[e.target % 4], tau: 0.25 } : null;
     case 'bounty':
       return e.player === camSeat.seat ? null : { p: headWorld[e.player % 4], tau: 0.3 };
     case 'move':

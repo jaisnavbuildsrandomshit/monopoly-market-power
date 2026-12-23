@@ -1,6 +1,6 @@
 import type { SeatConfig, TokenKind } from '../engine/types';
 import { BIOS } from './bios';
-import { nearestFreeToken } from './lobby';
+import { nearestFreeToken, TOKEN_ORDER } from './lobby';
 import { botLook } from './profile';
 import type { Look } from './types';
 
@@ -15,8 +15,26 @@ export function suggestedRivals(me: TokenKind): TokenKind[] {
   return taken.slice(1);
 }
 
-/** What a rival wears in a game with this seed. */
-export const rivalLook = (token: TokenKind, seed: number) => botLook(token, seed);
+/**
+ * What a rival wears in a game with this seed: their own face and hair, so you know them at a glance, in one
+ * of their outfits, with a hat, glasses or something round the neck now and then.
+ */
+export function rivalLook(token: TokenKind, seed: number): Look {
+  const wild = botLook(token, seed);
+  const own = (seed >>> 3) + TOKEN_ORDER.indexOf(token) * 3;
+  const roll = own % 5;
+  return {
+    ...wild,
+    outfit: own % 2 ? wild.outfit : 0,
+    hair: -1,
+    skin: -1,
+    head: null,
+    aura: null,
+    hat: roll === 0 ? wild.hat : null,
+    eyewear: roll === 1 ? wild.eyewear : 'own',
+    neck: roll === 2 ? wild.neck : null,
+  };
+}
 
 /** The human's seat and one for each rival, who play under their own names and in their own style. */
 export function tableFor(me: { name: string; token: TokenKind; look: Look }, rivals: TokenKind[], seed: number): DressedSeat[] {

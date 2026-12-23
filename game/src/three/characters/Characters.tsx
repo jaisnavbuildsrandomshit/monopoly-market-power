@@ -426,6 +426,30 @@ export function Characters() {
           });
           break;
         }
+        case 'trick': {
+          // The one with the card enjoys it; whoever it was meant for does not, unless their lawyer was in.
+          const a = actorOf(e.player);
+          const b = e.target !== undefined ? actorOf(e.target) : null;
+          if (a && e.target !== undefined) headOf(e.target, a.actorLook);
+          a?.react('scheme');
+          a?.feel('smug', 4);
+          speak(e.player, 'trick', 0.8);
+          if (b) {
+            headOf(e.player, b.actorLook);
+            after(0.5, () => {
+              b.react(e.blocked ? 'laugh' : 'ouch');
+              b.feel(e.blocked ? 'smug' : 'glare', 6);
+              if (e.blocked) a?.feel('sulk', 5);
+              speak(e.target!, e.blocked ? 'blocked' : 'tricked');
+            });
+          }
+          break;
+        }
+        case 'lunch':
+          actorOf(e.player)?.react('clap');
+          actorOf(e.player)?.feel('delight', 3);
+          actorOf(g?.props[e.space]?.owner)?.react('ouch');
+          break;
         case 'bounty':
           if (e.claimedBy === null) {
             // A price on someone's head: they shrug it off while the others start plotting.

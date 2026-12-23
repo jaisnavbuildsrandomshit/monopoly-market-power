@@ -13,6 +13,8 @@ import { SocialButton, SocialOverlay, SocialWheel } from './SocialWheel';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { moodOf } from '../engine/mood';
 import { BountyBadge, Changed, TableEventBanner, WheelChip } from './TableEvents';
+import { handOf } from '../engine/tricks';
+import { TrickHand, trickLine } from './Tricks';
 import { MarketChart } from './charts/Charts';
 import { hhiLabel, money, STRUCTURE_LABEL, times } from './format';
 import { agree } from './grammar';
@@ -179,6 +181,8 @@ function PlayerCard({ game, p, cash }: { game: GameState; p: Player; cash: numbe
             {monos ? <span className="tag-mono">{monos} monopol{monos > 1 ? 'ies' : 'y'}</span> : null}
             {p.inCourt ? <span className="tag-court">In court</span> : null}
             {p.decree ? <span className="tag-court">Consent decree {p.decree}</span> : null}
+            {handOf(game, p.id).length ? <span title="Tricks up their sleeve">{handOf(game, p.id).length} trick{handOf(game, p.id).length > 1 ? 's' : ''}</span> : null}
+            {game.tricks?.covered[p.id] ? <span className="tag-mono">Free lunch</span> : null}
             {p.legal ? <span>Legal team ×{p.legal}</span> : null}
           </div>
         </>
@@ -210,6 +214,10 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
       return `${name(e.player)} is under antitrust review`;
     case 'wheel':
       return 'The Market Wheel';
+    case 'trick':
+      return trickLine(e, name);
+    case 'lunch':
+      return `Free lunch: ${name(e.player)} saves ${money(e.saved)}`;
     case 'finale':
       return 'The last round: rents are doubled';
     case 'bounty':
@@ -251,6 +259,7 @@ function ActionBar({ game }: { game: GameState }) {
     const text = seating ? 'Everybody is taking a seat…' : agree(statusOf(game, playing));
     return (
       <div className="actionbar status">
+        <TrickHand game={game} />
         {text ? <span>{text}</span> : <span className="dots" aria-label="Playing" />}
         {seating ? null : <SpeedUp />}
       </div>
@@ -259,6 +268,7 @@ function ActionBar({ game }: { game: GameState }) {
   if (!controlsSeat(game, actor)) {
     return (
       <div className="actionbar status">
+        <TrickHand game={game} />
         <span className="thinking" style={{ ['--pc' as string]: who.color }}>
           <Portrait kind={who.token} /> {who.bot ? `${who.name} is thinking` : `Waiting for ${who.name}`}
           <span className="dots" />
@@ -272,6 +282,7 @@ function ActionBar({ game }: { game: GameState }) {
   if (game.phase === 'preRoll' && me.inCourt) {
     return (
       <div className="actionbar">
+        <TrickHand game={game} />
         <div className="bar-note">
           <IconScales size={18} /> Under antitrust review: roll doubles to leave, or settle. Try {me.courtTries + 1} of 3.
         </div>
@@ -297,6 +308,7 @@ function ActionBar({ game }: { game: GameState }) {
     const industries = contractProgress(game, me.id);
     return (
       <div className="actionbar">
+        <TrickHand game={game} />
         <div className="bar-note" style={{ ['--pc' as string]: me.color }}>
           <Portrait kind={me.token} />
           <span>

@@ -286,7 +286,7 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
       if (isFront) p.actor.rig.bones.head.getWorldPosition(p.head);
     });
     const sway = reduce ? 0 : Math.sin(t * 0.3) * 2.2;
-    cam.position.set(sway, 62, compact ? 340 : 248);
+    cam.position.set(sway, 62, compact ? 310 : 248);
     cam.lookAt(0, compact ? 58 : 44, RING);
   });
 

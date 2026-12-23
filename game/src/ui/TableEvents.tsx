@@ -9,6 +9,7 @@ import { eventDuration, paceOf } from '../store/director';
 import { actorOf, isBusy, onGameEvent, useGame, type GameStore } from '../store/gameStore';
 import { money } from './format';
 import { IconTarget } from './icons';
+import { TrickBanner } from './Tricks';
 import '../styles/tableevents.css';
 
 // What the interface shows for the table events: the wheel's banner and chip, the result of a
@@ -16,7 +17,7 @@ import '../styles/tableevents.css';
 /** Share of the event spent spinning or rolling before the result shows. */
 const REVEAL = 0.55;
 /** How long a result stays after its event, in milliseconds. */
-const HOLD = { wheel: 3500, finale: 2500, gameOver: 0, deal: 0 };
+const HOLD = { wheel: 3500, trick: 1500, finale: 2500, gameOver: 0, deal: 0 };
 /** The opening deal is announced over its first cards; then the view of everybody's faces is clear. */
 const DEAL_TITLE = 3;
 
@@ -60,7 +61,7 @@ export function TableEventBanner() {
         if (e.t === 'wheel') {
           setHeld(null);
           sfx.play('wheelwin', eventDuration(e, speed) * REVEAL);
-        } else if (e.t === 'deal') setHeld(null);
+        } else if (e.t === 'deal' || e.t === 'trick') setHeld(null);
         else if (e.t === 'finale') {
           setHeld(null);
           sfx.play('finale');
@@ -82,7 +83,7 @@ export function TableEventBanner() {
   const result = !live || done;
   return (
     <div className="te-banner-slot" role="status">
-      {!game || !e ? null : e.t === 'wheel' ? <WheelBanner e={e} result={result} /> : e.t === 'finale' ? <FinaleBanner /> : e.t === 'deal' ? dealt > DEAL_TITLE ? null : <DealBanner /> : <WinnerBanner game={game} e={e} />}
+      {!game || !e ? null : e.t === 'wheel' ? <WheelBanner e={e} result={result} /> : e.t === 'trick' ? <TrickBanner game={game} e={e} name={(id) => nameFor(game, id)} /> : e.t === 'finale' ? <FinaleBanner /> : e.t === 'deal' ? dealt > DEAL_TITLE ? null : <DealBanner /> : <WinnerBanner game={game} e={e} />}
     </div>
   );
 }

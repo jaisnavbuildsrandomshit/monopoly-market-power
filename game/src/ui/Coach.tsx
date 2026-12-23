@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { handOf } from '../engine/tricks';
 import type { GameEvent, GameState } from '../engine/types';
 import { controlsSeat } from '../net/online';
 import { actorOf, isBusy, onGameEvent, useGame } from '../store/gameStore';
@@ -17,6 +18,7 @@ interface Tip {
 
 const TIPS: Record<string, Tip> = {
   roll: { id: 'roll', title: 'Your turn', text: 'Roll to move. Buy firms to collect rent. Highest net worth wins.' },
+  trick: { id: 'trick', title: 'Tricks up your sleeve', text: 'The cards above the buttons are yours to play, one a turn. Every payday brings another. A rival with a good lawyer can stop you.' },
   buy: { id: 'buy', title: 'Buy it?', text: 'Own this firm and everyone who lands here pays you rent. Cheap firms pay for themselves fastest. Pass, and it goes to auction.' },
   auction: { id: 'auction', title: 'Sealed-bid auction', text: 'Everyone bids in secret. The highest bid wins, but only pays the second-highest bid, so bid what it is really worth to you.' },
   card: { id: 'card', title: 'A card!', text: 'Market shocks and policy cards shake up the economy. Some help you, some hurt everyone.' },
@@ -86,7 +88,8 @@ export function Coach() {
   );
 
   if (!on || !game || reading) return null;
-  const now = tipForState(game, busy);
+  const state = tipForState(game, busy);
+  const now = state === 'roll' && seen.has('roll') && handOf(game, game.current).length ? 'trick' : state;
   const waiting = eventTips.find((id) => !seen.has(id));
   const pick = waiting ?? now;
   const tip = pick && !seen.has(pick) ? TIPS[pick] : null;

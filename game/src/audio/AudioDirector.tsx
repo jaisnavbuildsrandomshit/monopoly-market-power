@@ -115,6 +115,17 @@ export function AudioDirector() {
           case 'payday':
             sfx.play('chaching');
             break;
+          case 'trick':
+            sfx.play('card');
+            if (e.blocked) sfx.play('gavel', 0.6);
+            else sfx.play(e.target === undefined ? 'stingGood' : 'stingBad', 0.25);
+            break;
+          case 'draw':
+            if (st.game && !st.game.players[e.player]?.bot) sfx.play('card', 0.2);
+            break;
+          case 'lunch':
+            sfx.play('harp');
+            break;
           case 'bankrupt':
             sfx.play('trombone');
             break;

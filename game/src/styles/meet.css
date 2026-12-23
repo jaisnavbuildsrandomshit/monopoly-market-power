@@ -303,7 +303,10 @@
   .meet-strip .portrait { width: 42px; height: 42px; }
 }
 @media (max-height: 520px) {
-  .meet-about { display: none; }
+  .meet-about, .step-1 .meet-who dl > div:first-child { display: none; }
+  .meet-card { width: min(330px, 44vw); }
+  .meet-lengths button { padding: 4px; }
+  .meet-card > .primary, .meet-buttons { position: sticky; bottom: -12px; }
   .meet-strip button span:last-of-type { display: none; }
   .meet-strip button { width: 50px; }
 }

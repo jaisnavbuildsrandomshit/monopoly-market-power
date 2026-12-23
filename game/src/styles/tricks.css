@@ -1,0 +1,289 @@
+/* Tricks: the cards up your sleeve. */
+.trick {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  justify-items: center;
+  gap: 8px;
+  width: 150px;
+  min-height: 206px;
+  padding: 16px 12px 12px;
+  border-radius: 12px;
+  text-align: center;
+  color: #2a1218;
+  background: linear-gradient(180deg, #fffaf0, #f3e2c2);
+  border: 2px solid #d9b45c;
+  box-shadow: inset 0 0 0 4px #fffaf0, inset 0 0 0 5.5px color-mix(in srgb, var(--tc) 70%, #fff), 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+.trick svg {
+  width: 74px;
+  height: 74px;
+  padding: 13px;
+  border-radius: 50%;
+  background: var(--tc);
+  fill: none;
+  stroke: #fffaf0;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trick strong {
+  font: 800 18px/1.1 var(--display);
+}
+.trick > span {
+  font: 550 13.5px/1.35 var(--ui);
+}
+.trick.small {
+  width: 84px;
+  min-height: 112px;
+  padding: 11px 6px 8px;
+  gap: 6px;
+  border-radius: 9px;
+  border-width: 1.5px;
+  align-content: start;
+}
+.trick.small svg {
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+}
+.trick.small strong {
+  font-size: 13px;
+}
+
+/* The hand: tucked behind the action bar, up when it is your turn. The sleeve cuts it off at the bar's edge. */
+.trick-sleeve {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 0;
+  clip-path: inset(-260px -40px 0 -40px);
+  pointer-events: none;
+}
+.trick-hand {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  display: flex;
+  transform: translateX(-50%);
+}
+.trick-hand button {
+  margin: 0 -9px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateY(calc(78% + var(--k) * var(--k) * 5px)) rotate(calc(var(--k) * 7deg));
+  transform-origin: 50% 130%;
+  transition: transform 0.22s cubic-bezier(0.2, 1.3, 0.5, 1), filter 0.2s;
+  filter: brightness(0.55);
+  animation: trick-in 0.5s cubic-bezier(0.2, 1.3, 0.5, 1) backwards;
+}
+.trick-hand.live button {
+  transform: translateY(calc(40% + var(--k) * var(--k) * 5px)) rotate(calc(var(--k) * 7deg));
+  filter: none;
+}
+.trick-hand.live button:hover,
+.trick-hand.live button:focus-visible,
+.trick-hand.live button[aria-expanded='true'] {
+  z-index: 1;
+  transform: translateY(-4px) rotate(calc(var(--k) * 3deg)) scale(1.1);
+}
+.trick-hand button:disabled {
+  cursor: default;
+}
+@keyframes trick-in {
+  from { transform: translateY(-160px) rotate(24deg) scale(1.2); opacity: 0; }
+}
+
+.trick-sheet {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  width: min(620px, calc(100% - 20px));
+  max-height: min(440px, calc(100% - 90px));
+  padding: 18px;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  border: 1px solid #8a6634;
+  background: linear-gradient(180deg, rgba(38, 15, 22, 0.98), rgba(20, 8, 12, 0.98));
+  color: var(--ink);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+  animation: te-in 0.2s ease-out;
+}
+.trick-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  max-height: 100%;
+}
+.trick-side h3,
+.trick-no {
+  margin: 0;
+  font: 800 20px/1.2 var(--display);
+  color: #fff3dc;
+}
+.trick-no {
+  font-size: 17px;
+}
+.trick-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  gap: 6px;
+  overflow: auto;
+  min-height: 0;
+}
+.trick-choices button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid #5c4024;
+  border-left: 6px solid var(--gc);
+  background: rgba(255, 214, 150, 0.06);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.trick-choices button:hover {
+  background: rgba(214, 171, 85, 0.22);
+}
+.trick-choices .portrait {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #4a2a2c;
+}
+.trick-choices .portrait img {
+  width: 100%;
+  height: 100%;
+}
+.trick-choices i {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px dashed #8a6634;
+}
+.trick-choices span {
+  display: grid;
+  min-width: 0;
+}
+.trick-choices strong {
+  font-size: 14px;
+  line-height: 1.2;
+}
+.trick-choices small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.trick-idea {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.trick-foot {
+  display: flex;
+  gap: 8px;
+}
+
+/* Everybody sees it played. */
+.te-trick {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.te-trick .trick {
+  animation: trick-flip 0.5s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.te-trick p {
+  margin: 0;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(20, 8, 12, 0.94);
+  border: 1px solid var(--tc);
+  font: 700 16px/1.3 var(--display);
+  text-align: center;
+}
+.te-trick-who {
+  position: absolute;
+  top: 40px;
+  left: calc(50% + 62px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.te-trick-who .portrait {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #4a1424;
+  border: 2px solid #d9b45c;
+}
+.te-trick-who .portrait img {
+  width: 100%;
+  height: 100%;
+}
+.te-trick-who i {
+  font: 800 20px/1 var(--ui);
+  color: #ffe2a8;
+}
+.te-trick .stamp {
+  position: absolute;
+  top: 82px;
+  padding: 5px 16px;
+  border: 4px solid #c8202e;
+  border-radius: 8px;
+  background: rgba(255, 250, 240, 0.92);
+  color: #c8202e;
+  font: 900 26px/1 var(--display);
+  transform: rotate(-14deg);
+  animation: trick-stamp 0.35s 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+}
+@keyframes trick-flip {
+  from { transform: perspective(600px) rotateY(180deg) scale(0.5); opacity: 0; }
+}
+@keyframes trick-stamp {
+  from { transform: rotate(-14deg) scale(3); opacity: 0; }
+}
+
+@media (max-width: 859px) {
+  .trick-hand .trick.small { width: 66px; min-height: 88px; padding: 8px 4px; }
+  .trick-hand .trick.small svg { width: 34px; height: 34px; padding: 6px; }
+  .trick-hand .trick.small strong { font-size: 11.5px; }
+  .trick-sheet { grid-template-columns: 1fr; padding: 14px; gap: 12px; bottom: 10px; max-height: 64%; }
+  .trick-sheet > .trick { display: none; }
+  .te-trick .trick { width: 128px; min-height: 168px; }
+  .te-trick .trick svg { width: 58px; height: 58px; }
+}
+@media (max-height: 520px) {
+  .trick-hand .trick.small { width: 62px; min-height: 80px; padding: 6px 4px; }
+  .trick-hand .trick.small svg { width: 32px; height: 32px; padding: 6px; }
+  .trick-hand .trick.small strong { font-size: 11px; }
+  .trick-sheet { bottom: 8px; max-height: calc(100% - 16px); }
+  .te-trick .trick { min-height: 0; width: 220px; padding: 8px 10px; gap: 4px; }
+  .te-trick .trick svg { width: 40px; height: 40px; padding: 7px; }
+  .te-trick-who { left: calc(50% + 116px); top: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trick-hand button, .te-trick .trick, .te-trick .stamp, .trick-sheet { animation: none; }
+}
