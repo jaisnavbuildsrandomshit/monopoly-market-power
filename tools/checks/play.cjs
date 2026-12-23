@@ -37,7 +37,7 @@ const { chromium } = require('playwright');
       d({ preRoll: { type: 'ROLL' }, postRoll: { type: 'END_TURN' }, buy: q?.kind === 'buy' ? { type: me.cash > 450 ? 'BUY' : 'DECLINE' } : null, card: { type: 'ACK_CARD' }, debt: { type: me.cash >= (q?.amount ?? 0) ? 'PAY_DEBT' : 'BANKRUPT' } }[g.phase]);
     }, 60);
   });
-  await p.waitForFunction(() => window.marketPower.store.getState().game.phase === 'gameOver' || window.marketPower.store.getState().game.players[0].bankrupt, null, { timeout: 170000 });
+  await p.waitForFunction(() => window.marketPower.store.getState().game.phase === 'gameOver' || window.marketPower.store.getState().game.players[0].bankrupt, null, { timeout: +(process.env.LIMIT ?? 170000) }).catch(async () => { throw new Error('not finished: ' + (await p.evaluate(() => { const s = window.marketPower.store.getState(), g = s.game; return JSON.stringify({ round: g.round, turn: g.turn, current: g.current, phase: g.phase, pending: g.pending, playing: s.playing?.event, queue: s.queue.length, error: s.lastError, panel: s.panel }); }))); });
   say('over:', await p.evaluate(() => { const g = window.marketPower.store.getState().game; return `round ${g.round}, winner ${g.players[g.winner]?.name}, events ${Object.keys(window.__seen).join(' ')}`; }));
   if (await p.evaluate(() => window.marketPower.store.getState().game.phase === 'gameOver')) {
     const again = p.getByRole('button', { name: /rematch/i }).first();

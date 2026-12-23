@@ -272,7 +272,7 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
     const cam = state.camera;
     cast.forEach((p, k) => {
       const isFront = k === index;
-      if (p.born >= 0) p.born += dt;
+      if (p.born >= 0) p.born += Math.min(delta, 0.3); // real time: a slow machine must not fade slowly too
       // Those in the shade move at a third of the rate, and never on the same frame.
       const every = isFront ? 1 : 3;
       if (p.born >= 0 && (frame.current + k) % every === 0) {

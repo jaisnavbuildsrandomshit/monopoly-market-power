@@ -39,3 +39,5 @@ Added 30 checks including 24 opening layouts, tied grants checked separately, se
 Measured with `tools/checks` in software rendering: 186 draw calls and 396,000 triangles on Low, 257 and 560,000 on Medium. Quick games take 3.6 minutes of animation, 0.5 of it tricks. A full Quick game with a rematch (`play.cjs`) and an online game with a rematch (`online.cjs`) both pass. No real graphics card or phone has been measured.
 
 `/casino/` now forwards to `/play/`, so a release no longer stores the same build twice.
+
+**Tailoring.** The jackets of Jet, Lou and Percival were rebuilt from the Blender scripts (`outfits.py`, `pressed`). Sleeves keep the clean cut and only a trace of the simulated drape, so the lumps, the tears at the elbow and the round shoulders are gone, and the run-time shoulder taper in `detail.mjs` is no longer needed. Cuffs clear the hands. Ida keeps more triangles in her hair (113,000 in all at full detail, 32,000 lite) because fewer turned her curls into shards. All six portraits are new pictures of these models. Known and left: small creases on the chest of Jet's jacket.

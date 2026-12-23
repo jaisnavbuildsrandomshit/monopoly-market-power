@@ -14,24 +14,6 @@ await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
   'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder,
 });
-const smooth = x => (x = Math.min(1, Math.max(0, x)), x*x*(3-2*x));
-
-// Taper the shoulder cap continuously through the sleeve and lapel, leaving hands and neck alone.
-function tailor(p, rig, origin, scale) {
-  if (!['percival','jet','lou'].includes(rig.id)) return;
-  const [sx, sy, sz] = rig.joints.upperarm_l;
-  const pos = p.getAttribute('POSITION');
-  const v = [];
-  for (let i = 0; i < pos.getCount(); ++i) {
-    pos.getElement(i,v);
-    const x = v[0]*scale+origin[0], y = v[1]*scale+origin[1], z = v[2]*scale+origin[2];
-    const weight = smooth((Math.abs(x)+sx+6)/7) * smooth((y-sy+10)/11) * smooth((13-Math.abs(z-sz))/6);
-    if (!weight) continue;
-    v[0] -= Math.sign(x)*weight*0.88/scale;
-    v[1] -= weight*(0.52 + 0.26*Math.max(0,y-sy-2))/scale;
-    pos.setElement(i,v);
-  }
-}
 
 // Preserve fine lid, lip and knuckle contours. Normal error matters on curls and polished accessories.
 function reduce(p, budget, mini) {
@@ -56,19 +38,24 @@ function reduce(p, budget, mini) {
 for (const rig of rigs) {
   const id = rig.id;
   if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue;
-  for (const [suffix, budget, face, eyes, brows, hands] of [
+  // A cloud of curls is all silhouette: too few triangles turn it into shards.
+  const curls = id === 'ida' ? 1 : 0;
+  for (const [suffix, base, face, eyes, brows, hands] of [
     ['', 83800, 20600, 2300, 5200, 11700],
     ['.lite', 24200, 5900, 800, 1450, 3250],
     ['.mini', 2760, 450, 96, 92, 260],
   ]) {
+    const extra = curls * (suffix ? suffix === '.lite' ? 9000 : 500 : 30000);
+    const budget = base + extra;
     const doc = await io.read(join(source,id+'.glb'));
     doc.setLogger(new Logger(Logger.Verbosity.ERROR));
     const root = doc.getRoot(), sk = root.listSkins()[0];
-    const inv = sk.getInverseBindMatrices().getElement(0,[]);
-    const origin = rig.joints[sk.listJoints()[0].getName()].map((v,i)=>v+inv[12+i]);
     const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':brows,'teeth@head':Math.round(eyes*0.6)};
     fixed[id === 'vivienne' ? 'glove@arm':'skin@arm'] = hands;
     if (suffix !== '.mini') fixed['lapel@body'] = suffix ? 680 : 1920;
+    // Cuffs are small and close to the hands: thinned out, their hems fray.
+    if (suffix !== '.mini') fixed['second@arm'] = suffix ? 1300 : id === 'ida' ? 4400 : 2600;
+    if (curls) fixed['hair@head'] = extra + (suffix ? suffix === '.lite' ? 5400 : 660 : 18000);
     const parts = root.listMeshes().map(mesh => {
       const name = mesh.getName(), p = mesh.listPrimitives()[0];
       const n = p.getIndices().getCount()/3;
@@ -78,7 +65,6 @@ for (const rig of rigs) {
     const pool = budget - parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
     const sum = parts.reduce((a,m)=>a+m.weight,0);
     for (const {name,p,weight} of parts) {
-      if (!name.endsWith('@head')) tailor(p,rig,origin,inv[0]);
       reduce(p, fixed[name] ?? Math.max(8,Math.round(weight*pool/sum)), suffix === '.mini');
     }
     await doc.transform(prune({keepAttributes:true}));

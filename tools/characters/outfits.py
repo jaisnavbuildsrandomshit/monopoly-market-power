@@ -74,6 +74,30 @@ def settle(c, body, growth=0.05, cuff=None, obstacles=(), frames_=22, hold=(4.7,
     return K.drape(c, body, frames=frames_, growth=growth, pin=pin, obstacles=obstacles, bend=bend)
 
 
+def pressed(c, body, clean, keep=0.22, slim=0.5, gap=0.34):
+    """Tailored sleeves: a simulated sleeve bunches and folds into itself, so arms and shoulder caps go back
+    to the clean cut and keep only a trace of the drape as creases. Above the elbow the skin underneath is
+    left out, so the sleeve may be slimmer than the arm; from the elbow down it stays outside."""
+    a = c.armw()
+    s, _ = c.arm()
+    m = soft(0.06, 0.45, a)
+    upper = soft(0.92, 0.55, s)
+    c.v += (clean - c.v) * (m * (1 - keep))[:, None]
+    c.push(-slim * m * upper * soft(-0.35, 0.35, s) - 0.1 * m * (1 - upper))
+    c.relax(10, 0.5, m)
+    c.outside(body.surface, gap - (gap + slim * 0.8) * upper, a > 0.06)
+    c.relax(3, 0.5, m)
+    c.outside(body.surface, gap - (gap + slim) * upper, (a > 0.06) & (s > 0.6))
+    # Below the button the front lies flat too.
+    front = soft(2.75, 2.2, c.n[:, 1]) * (1 - a) * (c.n[:, 2] > -0.2)
+    c.v += (clean - c.v) * (front * 0.8)[:, None]
+    c.relax(14, 0.5, front)
+    c.outside(body.surface, 0.42, front > 0.3)
+    fold = np.exp(-((s - 1.0) / 0.16) ** 2) * np.cos((s - 1.0) * 34)  # cloth gathers at the elbow
+    c.push(0.06 * np.maximum(fold, 0) * m)
+    return c
+
+
 def tuck(c, field, depth=0.15, over=0.30):
     """Eases an edge that another garment covers back toward the body, so it never shows through."""
     c.push(-depth * soft(over, 0.0, np.asarray(field(c), float)))
@@ -545,8 +569,9 @@ def suit(body, bottom=3.05, gap=0.55, pads=0.55, cuff=1.90, kind='peak', wide=2.
     parts.append(sh_f.part('shirt', shirt_mat))
     w, st, sw = shirt_collar(*(collar or (1.5, 1.9, 0.9)))
     j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.60, 0.85, 0.50), vee(c, bottom, 5.55, x_top, 0.02, 0.85), hem(c, 0.2), sleeve(c, cuff)]), gap, relax, pads=pads)
-    j = settle(j, body, growth, cuff)
-    j.outside(body.surface, 0.52, (j.armw() > 0.5) & (j.arm()[0] > 1.55))  # room for the shirt cuff
+    clean = j.v.copy()
+    j = pressed(settle(j, body, growth, cuff), body, clean)
+    j.outside(body.surface, 0.44, (j.armw() > 0.5) & (j.arm()[0] > 1.55))  # room for the shirt cuff
     j.outside(sh_f.tree(), 0.22, panel(j))
     jf = j.subdivide(1)
     parts.append(jf.rim(0.4, 0.14).part('jacket', main))
@@ -564,15 +589,15 @@ def cuffs(body, end=2.04, mat='second', link='gold'):
     out = []
     c = K.Cloth.of(body, lambda n: np.abs(n[:, 0]) > 3.0).clip(lambda c: np.minimum(c.arm()[0] - 1.80, end - c.arm()[0]))
     c = c.subdivide(1)
-    c.push(0.32).relax(4, 0.5)
-    c.outside(body.surface, 0.3)
-    tuck(c, lambda c: c.arm()[0] - 1.80, 0.14, 0.06)
+    c.push(0.46).relax(8, 0.5)
+    c.outside(body.surface, 0.42)
+    tuck(c, lambda c: c.arm()[0] - 1.80, 0.26, 0.06)
     out.append(c.rim(0.2, 0.09).part('cuffs', mat))
     return out
 
 
 def lou(body, rng):
-    parts, j, sh = suit(body, bottom=3.0, gap=0.62, pads=1.25, kind='peak', wide=3.1, growth=0.06, open_neck=4.55, x_top=0.70, collar=(1.9, 2.2, 0.9), flare=(4.55, 4.95), collar_lift=1.25)
+    parts, j, sh = suit(body, bottom=3.0, gap=0.55, pads=0.62, kind='peak', wide=3.1, growth=0.06, open_neck=4.55, x_top=0.70, collar=(1.9, 2.2, 0.9), flare=(4.55, 4.95), collar_lift=1.25)
     parts += pocket_square(j, 1.05, 4.32, 'accent', 1.55) + cuffs(body) + trousers(body)
     P, w = neck_path(body, 1.05, gap=0.24, rx=0.74, surfaces=[body.surface, sh.tree()])
     parts.append(beads(P, w, 0.40, 'gold', 0.92, 'chain', 'link'))
@@ -586,12 +611,13 @@ def jet(body, rng):
     tee = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.42, 0.9, 0.55, 0.15), hem(c, 1.0), sleeve(c, 0.55)]), 0.22, 3)
     whole = tee.subdivide(1)
     ln = opening(whole, 4.6)
-    show = seen(1.04, 2.10)
+    show = seen(1.04, 2.34)
     tf = tuck(whole.clip(show), show)
     parts.append(tf.part('tee', 'second'))
     parts.append(hoop(ln[0] + ln[1] * 0.10, ln[3], 0.24, 'second', 'neckrib'))
-    j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.58, 0.85, 0.52), vee(c, 2.25, 5.5, 0.80, 0.12, 0.8), hem(c, 0.2), sleeve(c, 1.50)]), 0.55, 6, pads=0.5)
-    j = settle(j, body, 0.075, 1.50)
+    j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.58, 0.85, 0.52), vee(c, 2.25, 5.5, 0.80, 0.12, 0.8), hem(c, 0.2), sleeve(c, 1.50)]), 0.5, 6, pads=0.25)
+    clean = j.v.copy()
+    j = pressed(settle(j, body, 0.075, 1.50), body, clean, 0.3, 0.42)
     j.outside(tf.tree(), 0.25, panel(j))
     jf = j.subdivide(1)
     parts.append(jf.rim(0.4, 0.14).part('jacket', 'main'))
@@ -604,7 +630,7 @@ def jet(body, rng):
     v, f, uv = lathe([(0.001, 1.5), (0.35, 1.05), (0.55, 0.3), (0.55, -0.7), (0.38, -1.0), (0.001, -1.0)], 14)
     parts.append(Part('rocket', v * 0.9 + P[k] + [0, -1.35, -0.35], [q[::-1] for q in f], 'gold', uv, w=np.repeat(w[k][None], len(v), 0)))
     parts += rings_on(body, [('r', 'index', None), ('l', 'middle', 'gem')]) + watch(body, 'l')
-    keep = lambda n, q: (n[1] > 5.0 and abs(n[0]) < 1.1) or abs(n[0]) > 3.15
+    keep = lambda n, q: (n[1] > 5.0 and abs(n[0]) < 1.1) or abs(n[0]) > 3.45
     return parts, keep
 
 
@@ -640,7 +666,7 @@ def cravat(sh, top=5.42, bottom=3.0, mat='accent'):
 
 
 def percival(body, rng):
-    parts, j, sh = suit(body, bottom=2.95, gap=0.55, pads=1.05, kind='shawl', wide=2.7, growth=0.05, open_neck=4.95, x_top=0.66, collar=(1.2, 1.8, 1.0))
+    parts, j, sh = suit(body, bottom=2.95, gap=0.5, pads=0.5, kind='shawl', wide=2.7, growth=0.05, open_neck=4.95, x_top=0.66, collar=(1.2, 1.8, 1.0))
     parts += pocket_square(j, 1.02, 4.34, 'accent', 1.4) + cuffs(body) + trousers(body, 'trousers')
     parts += cravat(sh)
     parts += rings_on(body, [('r', 'ring', 'ruby'), ('l', 'pinky', None)])

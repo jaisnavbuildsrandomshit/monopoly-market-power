@@ -416,7 +416,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, lite: 
       float u = vNormalMapUv.x / ${(c.repeat ?? 3).toFixed(1)};
       float d = abs(fract(u / uStripe.x + 0.5) - 0.5) * uStripe.x, aa = fwidth(u);
       float line = 1.0 - smoothstep(uStripe.y * 0.5 - aa * 0.5, uStripe.y * 0.5 + aa, d);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.80, 0.86) * mpAO, line * uStripe.z * smoothstep(27.0, 30.0, vBind.y));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.80, 0.86) * mpAO, line * uStripe.z * max(smoothstep(34.0, 36.0, vBind.y), smoothstep(-9.0, -7.0, vBind.z) * smoothstep(24.0, 27.0, vBind.y)));
     }`
         : ''
     }`,
