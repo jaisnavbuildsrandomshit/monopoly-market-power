@@ -100,9 +100,32 @@ const isSmallDevice = () => {
   }
 };
 
+/** A first guess from the graphics card's name; the picture then adjusts itself while you play (Stage.tsx). */
+export function qualityFor(card: string, small: boolean, cores: number): Quality {
+  const weak = /swiftshader|llvmpipe|software|basic render|videocore|mali-(4|t|g[35])|adreno \(tm\) [1-5]|powervr|hd graphics|gma/i.test(card);
+  if (weak || (small && !/apple|adreno \(tm\) [78]|xclipse|immortalis/i.test(card))) return 'low';
+  const strong = /rtx|gtx 1[06]|radeon (rx|pro)|apple m\d|\barc\b/i.test(card);
+  return strong ? 'high' : small || cores < 6 || /intel|vega|radeon\(tm\) graphics|iris|adreno|apple/i.test(card) ? 'medium' : 'high';
+}
+
+function startQuality(): Quality {
+  if (typeof document === 'undefined') return 'high';
+  if ('marketPowerDesktop' in window) return 'insane';
+  let card = '';
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: false });
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    card = String((gl && (info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))) ?? '');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    /* no graphics here: the flat board does not care */
+  }
+  return qualityFor(card, isSmallDevice(), navigator.hardwareConcurrency || 4);
+}
+
 const DEFAULT_SETTINGS: Settings = {
   speed: 1,
-  quality: typeof window !== 'undefined' && 'marketPowerDesktop' in window ? 'insane' : isSmallDevice() ? 'low' : typeof navigator !== 'undefined' && navigator.hardwareConcurrency < 6 ? 'medium' : 'high',
+  quality: startQuality(),
   autoQuality: true,
   flatBoard: false,
   sound: true,

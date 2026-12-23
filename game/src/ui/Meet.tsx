@@ -61,9 +61,20 @@ export function Meet({ webgl }: { webgl: boolean }) {
       void import('../three/Stage');
       void import('./Hud');
       void import('./modals/Decisions');
+      if (useGame.getState().settings.quality !== 'low') void import('../three/lounge/Hall').then((m) => m.preloadHall());
     }, 1500);
     return () => window.clearTimeout(t);
   }, []);
+  // So do the people you are about to face.
+  useEffect(() => {
+    if (step === 0 || !webgl) return;
+    const { quality } = useGame.getState().settings;
+    const detail = quality === 'low' || quality === 'medium' ? 'lite' : 'full';
+    const t = window.setTimeout(() => {
+      void import('../three/characters/model').then((m) => [me, ...rivals].forEach((r) => m.loadModel(r, detail).catch(() => null)));
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [step, webgl, me, rivals]);
 
   const looks = useMemo(() => {
     const out = {} as Record<TokenKind, Look>;

@@ -1,3 +1,4 @@
+import { qualityFor } from '../src/store/gameStore';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DEFAULT_LOOK } from '../src/cosmetics/types';
 import { eventDuration, paceOf, RUSH } from '../src/store/director';
@@ -186,5 +187,19 @@ describe('hurrying the table along', () => {
     expect(agree('There is a $100 bounty on You: the first rival to collect rent from them wins it.')).toBe('There is a $100 bounty on you: the first rival to collect rent from you wins it.');
     expect(agree('You bought Arcade for $100.')).toBe('You bought Arcade for $100.');
     expect(agree('Youssef pays rent')).toBe('Youssef pays rent');
+  });
+});
+
+describe('first quality guess', () => {
+  it('is careful with weak cards and phones, generous with strong ones', () => {
+    expect(qualityFor('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060)', false, 12)).toBe('high');
+    expect(qualityFor('ANGLE (Apple, ANGLE Metal Renderer: Apple M2)', false, 8)).toBe('high');
+    expect(qualityFor('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics)', false, 8)).toBe('medium');
+    expect(qualityFor('ANGLE (Intel, Intel(R) HD Graphics 520)', false, 4)).toBe('low');
+    expect(qualityFor('Google SwiftShader', false, 16)).toBe('low');
+    expect(qualityFor('Mali-G52', true, 8)).toBe('low');
+    expect(qualityFor('Apple GPU', true, 6)).toBe('medium');
+    expect(qualityFor('', true, 8)).toBe('low');
+    expect(qualityFor('', false, 8)).toBe('high');
   });
 });

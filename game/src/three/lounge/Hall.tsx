@@ -272,3 +272,6 @@ function applyLight(warm: number, neon: number) {
   const n = neon * (info.B?.scale ?? 1) * Math.PI * GAIN;
   lmUniforms.uLmNeon.value.setRGB(n, n, n);
 }
+
+/** Fetches the hall ahead of time. */
+export const preloadHall = () => useGLTF.preload(hallUrl, false, false, (loader) => loader.setMeshoptDecoder(MeshoptDecoder));

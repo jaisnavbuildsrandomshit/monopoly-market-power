@@ -27,3 +27,15 @@ The pilot was Jet. The shoulder taper now applies across sleeves and jackets on 
 In dealt games with table events, a one-use expansion from rounds 2–4 favours completing a set. Rivals can buy that firm first. Developed rents increase by 15% before the ceiling. Two distinct customers in a round earn one $35 volume bonus. Every third round a public contract pays $60 for supplying three active industries. Rivals remember a refusal through the next two rounds, raising their trade threshold by $25. The highlight reel records actual peak rent and auction savings, with pause, next and reduced motion controls. The random seed fallback moved to the store.
 
 Added 30 checks including 24 opening layouts, tied grants checked separately, seat validation, rejected purchases, customer counts, trade memory, the ceiling and final contract settlement. Quick now measures 3.1 minutes of animation with the extra activity, Standard 5.5. This is a four-bot timing model.
+
+## Meet the players, tricks and a second speed pass
+
+**Character select.** Play now opens a turning 3D stage with all six people. Step one is who you are, step two is one to three rivals and the length; both start with sensible choices, so two presses begin a game. Computer rivals now go by their character's own name and play in that character's style. The stage uses the small models and swaps in the detailed one for whoever is in the light. The hall, the interface and the chosen people load while you look round.
+
+**Tricks.** Seven one-use cards (`engine/tricks.ts`): free lunch, private jet, power cut, hostile takeover, ad campaign, tax audit, good lawyer. Two to start, one each payday, two for whoever is last, three at most, one a turn. The lawyer cancels any attack. A victim asks more in trades for two rounds and aims back. They have their own random stream, so dice and decks are unchanged for a given seed. Twelve new tests. Rooms use a new prefix again because the state changed.
+
+**Speed.** The picture first gets softer in small steps when frames are late, and only then drops a quality level; it stops sharpening again after three swings. The first quality guess reads the graphics card's name.
+
+Measured with `tools/checks` in software rendering: 186 draw calls and 396,000 triangles on Low, 257 and 560,000 on Medium. Quick games take 3.6 minutes of animation, 0.5 of it tricks. A full Quick game with a rematch (`play.cjs`) and an online game with a rematch (`online.cjs`) both pass. No real graphics card or phone has been measured.
+
+`/casino/` now forwards to `/play/`, so a release no longer stores the same build twice.

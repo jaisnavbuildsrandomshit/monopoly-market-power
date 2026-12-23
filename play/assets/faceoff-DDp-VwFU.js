@@ -1,0 +1,1 @@
+function e(e){let t=e.pending;return t?.kind===`trade`?{who:t.offer.from,to:t.offer.to,about:`offer`}:t?.kind===`debt`&&typeof t.to==`number`?{who:t.to,to:e.current,about:`owed`}:null}var t={top:1};export{t as n,e as t};

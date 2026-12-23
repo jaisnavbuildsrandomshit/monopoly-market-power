@@ -12,10 +12,11 @@ You play first person from your own chair at a felt card table in a high-roller 
 
 - **The board** is lacquer and gold enamel under a ring of marquee bulbs. Firms you own light up in your colour and grow into buildings, and a real roulette-style **Market Wheel** is let into the middle.
 - **The opening deal**: everybody starts with two firms on the house. The cards fly across the table and dive onto the board, so there is rent to pay from the very first roll.
-- **Every round the wheel spins** and changes the rules for everybody: double rents in one industry, a sale, a price freeze, cash for all, half-price building, a jackpot, a windfall tax on the richest or double wages.
-- **Big rents can be fought over**: roll against the owner, double or nothing. Run away with the lead and the table puts a **bounty** on you.
+- **Every round the wheel spins** and changes the rules for everybody: double rents in one industry, a sale, a price freeze, cash for all, half-price building, a grant for whoever is last, a windfall tax on the richest or double wages.
+- **Meet the players first**: pick who you are and who you face from all six on a turning 3D stage.
+- **Everybody has tricks up their sleeve**: a power cut for a rival's firm, a hostile takeover, a tax audit, a private jet that picks your roll, a free lunch, an ad campaign, and a good lawyer who stops the next trick aimed at you. Rivals remember who did it. Run away with the lead and the table puts a **bounty** on you.
 - **The last round is a finale**: every rent is doubled, the lamps burn red, the band speeds up, and one landing can still turn the game.
-- **Throw the dice yourself** (hold to shake, flick to throw), place a side bet on somebody else's roll, use your character's perk, and send emotes and pranks: roses, tomatoes, paper planes, champagne corks.
+- **Throw the dice yourself** (hold to shake, flick to throw), use your character's perk, and send emotes and pranks: roses, tomatoes, paper planes, champagne corks.
 - **The dressing room**: outfits, hair and skin colours, hats, eyewear, neckwear, animal heads, auras, skins for your piece on the board and for your dice. Everything is earned by playing; nothing is for sale.
 - **They are alive**: each character has a signature pose, looks around, babbles in gibberish and reacts to everything. They throw the dice in their own style, sweat when they pay rent, stand on their chairs for a monopoly, get caged for court and drop through a trapdoor when they go bankrupt. Online, a character's head follows where that player is really looking.
 

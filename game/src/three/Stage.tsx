@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
 import { AgXToneMapping, type CanvasTexture } from 'three';
 import { FONTS_READY } from '../fonts';
@@ -35,6 +35,47 @@ function Director() {
 
 const STEP_DOWN: Record<Quality, Quality> = { insane: 'ultra', ultra: 'high', high: 'medium', medium: 'low', low: 'low' };
 
+/**
+ * Keeps play smooth. When frames come late the picture gets a little softer first, in small steps; only when
+ * that is not enough does the quality level drop. With time to spare it sharpens again, but it stops trying
+ * after a few swings, so it never flickers between the two.
+ */
+function Pace() {
+  const quality = useGame((s) => s.settings.quality);
+  const auto = useGame((s) => s.settings.autoQuality);
+  const setDpr = useThree((s) => s.setDpr);
+  const sharp = useRef(1);
+  const swings = useRef(0);
+  const apply = useCallback(
+    (to: number) => {
+      sharp.current = to;
+      const [lo, hi] = QUALITY[quality].dpr;
+      setDpr(Math.max(0.55, Math.min(hi, Math.max(lo, window.devicePixelRatio || 1)) * to));
+    },
+    [quality, setDpr],
+  );
+  useEffect(() => {
+    swings.current = 0;
+    apply(1);
+  }, [apply, auto]);
+  if (!auto) return null;
+  return (
+    <PerformanceMonitor
+      ms={400}
+      iterations={5}
+      threshold={0.7}
+      bounds={(rate) => (rate > 100 ? [52, 88] : [43, 57])}
+      onDecline={() => {
+        if (sharp.current > 0.72) return apply(sharp.current - 0.14);
+        if (STEP_DOWN[quality] !== quality) useGame.getState().updateSettings({ quality: STEP_DOWN[quality] });
+      }}
+      onIncline={() => {
+        if (sharp.current < 0.99 && swings.current++ < 3) apply(Math.min(1, sharp.current + 0.14));
+      }}
+    />
+  );
+}
+
 export function Stage() {
   const quality = useGame((s) => s.settings.quality);
   const small = quality === 'low';
@@ -66,18 +107,7 @@ export function Stage() {
       }}
     >
       <Director />
-      <PerformanceMonitor
-        ms={500}
-        iterations={4}
-        threshold={0.75}
-        bounds={() => [26, 52]}
-        onDecline={() => {
-          const st = useGame.getState();
-          if (st.screen === 'game' && st.settings.autoQuality && STEP_DOWN[st.settings.quality] !== st.settings.quality) {
-            st.updateSettings({ quality: STEP_DOWN[st.settings.quality] });
-          }
-        }}
-      />
+      <Pace />
       <Suspense fallback={null}>
         <World />
         {/* The board and all that stands on it, in board units. */}

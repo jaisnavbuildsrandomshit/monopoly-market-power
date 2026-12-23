@@ -202,6 +202,9 @@ export function HelpPanel() {
           <strong>Buy firms or auction them.</strong> Decline a purchase and everyone submits one sealed bid. The winner pays the second-highest bid.
         </li>
         <li>
+          <strong>Play your tricks.</strong> The cards above the buttons are yours, one a turn: cut a rival’s power, take over a firm, pick your next roll. Payday brings another, or two if you are last. A good lawyer stops the next trick aimed at whoever holds one, and nobody forgets who played what.
+        </li>
+        <li>
           <strong>Market structure sets prices.</strong> While any firm in an industry is unowned, rent stays at the competitive price. Split an industry with rivals and you are an oligopoly: collude or compete. Own all of it and you are a monopoly.
         </li>
         <li>
