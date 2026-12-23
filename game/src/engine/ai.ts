@@ -8,12 +8,15 @@ import {
   canSell,
   ownersOf,
   ownsGroup,
+  netWorth,
+  rentFor,
   plantCostFor,
   repayCost,
   structureOf,
   strategyOf,
 } from './engine';
 import type { Action, GameState, GroupId, PersonalityId, Player, Strategy, TradeOffer } from './types';
+import { auditTargets, blackoutTargets, handOf, hasTricks, hypeTargets, takeoverPrice, takeoverTargets, trickBlock } from './tricks';
 import { tradeDelta, valueOf } from './valuation';
 
 export type CartelPlay = 'tit-for-tat' | 'always-defect' | 'always-collude' | 'grim-trigger' | 'coin-flip';
@@ -105,12 +108,56 @@ export function botAction(s: GameState, player: number): Action | null {
       }
       const expansion = expansionFor(s);
       if (expansion && me.cash - expansion.price >= personalityOf(me).reserve) return { type: 'EXPAND' };
-      return manage(s, me, false) ?? { type: 'ROLL' };
+      return trickFor(s, me) ?? manage(s, me, false) ?? { type: 'ROLL' };
     case 'postRoll':
       return manage(s, me, true) ?? { type: 'END_TURN' };
     default:
       return null;
   }
+}
+
+/** Does this rival have a reason to aim at that one? Somebody who played a trick on them, or whoever is winning. */
+function scoreToSettle(s: GameState, me: Player, them: number): number {
+  const grudge = Number(me.memory[`snub:${them}`]) >= s.round ? 1.6 : 1;
+  const others = s.players.filter((p) => !p.bankrupt && p.id !== me.id);
+  const lead = others.every((p) => netWorth(s, p.id) <= netWorth(s, them)) ? 1.3 : 1;
+  return grudge * lead;
+}
+
+/** A rival's trick for this turn, if one is worth playing. They hold back now and then, so it keeps you guessing. */
+function trickFor(s: GameState, me: Player): Action | null {
+  if (!hasTricks(s) || s.tricks!.playedTurn === s.turn || me.inCourt || s.extraRoll) return null;
+  const hand = handOf(s, me.id);
+  if (!hand.length || coin(s.seed, s.turn, me.id, 41) > (hand.length > 2 ? 0.75 : 0.45)) return null;
+  const reserve = personalityOf(me).reserve;
+  const plays: { a: Action; v: number }[] = [];
+  const may = (t: Parameters<typeof trickBlock>[2]) => trickBlock(s, me.id, t) === null;
+  const landing = (d: number) => (me.pos + d) % SPACES.length;
+  const rentAt = (i: number) => (SPACES[i].price && s.props[i].owner !== null && s.props[i].owner !== me.id && !s.props[i].mortgaged ? rentFor(s, i, 7, me.id) : 0);
+  if (may('takeover')) {
+    for (const space of takeoverTargets(s, me.id)) {
+      const price = takeoverPrice(space);
+      if (me.cash - price < reserve) continue;
+      plays.push({ a: { type: 'TRICK', trick: 'takeover', space }, v: (valueOf(s, me.id, space) - price) * scoreToSettle(s, me, s.props[space].owner!) });
+    }
+  }
+  if (may('blackout')) for (const space of blackoutTargets(s, me.id)) plays.push({ a: { type: 'TRICK', trick: 'blackout', space }, v: (rentFor(s, space, 7, me.id) - 25) * scoreToSettle(s, me, s.props[space].owner!) });
+  if (may('audit')) for (const player of auditTargets(s, me.id)) plays.push({ a: { type: 'TRICK', trick: 'audit', player }, v: (Math.min(100, s.players[player].cash) - 40) * scoreToSettle(s, me, player) });
+  if (may('hype')) for (const group of hypeTargets(s, me.id)) plays.push({ a: { type: 'TRICK', trick: 'hype', group }, v: GROUPS[group].members.reduce((t, i) => t + (s.props[i].owner === me.id && !s.props[i].mortgaged ? rentFor(s, i, 7, null) : 0), 0) * 0.7 - 10 });
+  if (may('lunch')) {
+    let risk = 0;
+    for (let d = 2; d <= 12; d++) risk += rentAt(landing(d)) * (6 - Math.abs(7 - d));
+    plays.push({ a: { type: 'TRICK', trick: 'lunch' }, v: (risk / 36) * 1.6 - 14 });
+  }
+  if (may('jet')) {
+    for (let total = 2; total <= 12; total++) {
+      const i = landing(total);
+      const free = SPACES[i].price && s.props[i].owner === null && me.cash - priceOf(s, i) >= reserve;
+      plays.push({ a: { type: 'TRICK', trick: 'jet', total }, v: free ? valueOf(s, me.id, i) - priceOf(s, i) - 20 : -rentAt(i) });
+    }
+  }
+  const best = plays.reduce<(typeof plays)[number] | null>((b, p) => (!b || p.v > b.v ? p : b), null);
+  return best && best.v > 0 ? best.a : null;
 }
 
 function wantsToBuy(s: GameState, me: Player, i: number): boolean {

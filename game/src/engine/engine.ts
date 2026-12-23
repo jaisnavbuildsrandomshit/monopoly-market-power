@@ -49,8 +49,10 @@ import {
   wheelWageMult,
 } from './wheel';
 import { dealFirms } from './deal';
+import { ATTACKS, AUDIT_TAKE, auditTargets, blackoutTargets, diceFor, drawTrick, HAND_MAX, handOf, hasTricks, HYPE_MULT, hypeTargets, isClosed, OPENING_HAND, takeoverPrice, takeoverTargets, trickBlock, TRICKS } from './tricks';
 import { nextInt, nextRandom, shuffled } from './rng';
 import type {
+  TrickId,
   Action,
   ActionResult,
   Deck,
@@ -157,6 +159,13 @@ export function createGame(cfg: GameConfig): GameState {
   if (cfg.deal) {
     dealFirms(s);
     s.concepts.push('endowment');
+    if (s.dynamic) {
+      s.tricks = { rng: (seed ^ 0x5bd1e995) >>> 0, hands: players.map(() => []), covered: players.map(() => false), playedTurn: 0 };
+      for (const p of players) while (s.tricks.hands[p.id].length < OPENING_HAND) {
+        const t = drawTrick(s);
+        if (!s.tricks.hands[p.id].includes(t)) s.tricks.hands[p.id].push(t);
+      }
+    }
   }
   return s;
 }
@@ -185,6 +194,8 @@ function handle(ctx: Ctx, a: Action): string | void {
       log(s, me.id, `${me.name} expanded into ${SPACES[offer.space].name} for $${offer.price}.`);
       return;
     }
+    case 'TRICK':
+      return playTrick(ctx, me, a);
     case 'ROLL':
       if (s.phase !== 'preRoll' || s.pending) return 'You cannot roll right now.';
       return me.inCourt ? rollInCourt(ctx) : rollAndMove(ctx);
@@ -375,7 +386,17 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
     return;
   }
   const dice = s.lastRoll ? s.lastRoll[0] + s.lastRoll[1] : 7;
+  if (isClosed(s, i)) {
+    log(s, me.id, `${SPACES[i].name} has no power, so ${me.name} pays no rent.`);
+    return;
+  }
   const rent = rentFor(s, i, dice, me.id);
+  if (rent > 0 && s.tricks?.covered[me.id]) {
+    s.tricks.covered[me.id] = false;
+    ctx.ev.push({ t: 'lunch', player: me.id, space: i, saved: rent });
+    log(s, me.id, `Free lunch: ${me.name} pays nothing at ${SPACES[i].name} and saves $${rent}.`);
+    return;
+  }
   const perkTags = s.perks ? rentPerk(s, pr.owner, me.id).tags : [];
   const kind = SPACES[i].kind;
   if (kind === 'network') learn(ctx, 'network-effects');
@@ -394,7 +415,7 @@ const rentReason = (space: number, tags: string[]) => `Rent at ${SPACES[space].n
  */
 export function rentFor(s: GameState, i: number, diceTotal: number, payer: number | null = s.current): number {
   const pr = s.props[i];
-  if (pr.owner === null) return 0;
+  if (pr.owner === null || isClosed(s, i)) return 0;
   const perk = s.perks ? rentPerk(s, pr.owner, payer).mult : 1;
   // A price freeze caps the final rent, perks included.
   return Math.min(wheelRentCap(s), roundMoney(baseRent(s, i, diceTotal) * perk) * (isFinale(s) ? FINALE_MULT : 1));
@@ -589,6 +610,7 @@ function payday(ctx: Ctx, me: Player) {
     b.net = income - b.costs;
   }
   ctx.ev.push({ t: 'payday', player: me.id, ...b });
+  drawTricks(ctx, me);
   me.cash += b.net;
   me.stats.dividends += b.items.reduce((t, x) => (x.label === 'Compound interest' ? t : t + x.amount), 0);
   if (b.items.some((x) => x.amount > 0 && x.label !== 'Compound interest')) learn(ctx, 'economic-profit');
@@ -866,6 +888,99 @@ export function log(s: GameState, player: number | null, text: string) {
 }
 
 export const groupOf = (space: number): GroupId | undefined => SPACES[space]?.group;
+
+// ---------------------------------------------------------------------------
+// Tricks
+// ---------------------------------------------------------------------------
+
+/** Payday brings a new trick; whoever is last gets two. */
+function drawTricks(ctx: Ctx, me: Player) {
+  const { s } = ctx;
+  if (!hasTricks(s)) return;
+  const worth = (p: Player) => netWorth(s, p.id);
+  const last = activePlayers(s).every((p) => p.id === me.id || worth(p) > worth(me));
+  const hand = s.tricks!.hands[me.id];
+  const drawn: TrickId[] = [];
+  for (let k = 0; k < (last ? 2 : 1) && hand.length < HAND_MAX; k++) {
+    const t = drawTrick(s);
+    hand.push(t);
+    drawn.push(t);
+  }
+  if (drawn.length) ctx.ev.push({ t: 'draw', player: me.id, tricks: drawn });
+}
+
+function playTrick(ctx: Ctx, me: Player, a: Extract<Action, { type: 'TRICK' }>): string | void {
+  const { s } = ctx;
+  const no = trickBlock(s, me.id, a.trick);
+  if (no) return no;
+  // Check the aim before anything changes hands.
+  let target: number | undefined;
+  if (a.trick === 'blackout' || a.trick === 'takeover') {
+    const list = a.trick === 'blackout' ? blackoutTargets(s, me.id) : takeoverTargets(s, me.id);
+    if (a.space === undefined || !list.includes(a.space)) return 'Pick one of the firms on offer.';
+    target = s.props[a.space].owner!;
+  } else if (a.trick === 'audit') {
+    if (a.player === undefined || !auditTargets(s, me.id).includes(a.player)) return 'Pick a rival with cash.';
+    target = a.player;
+  } else if (a.trick === 'hype') {
+    if (!a.group || !hypeTargets(s, me.id).includes(a.group)) return 'Pick one of your industries.';
+  } else if (a.trick === 'jet') {
+    if (!Number.isInteger(a.total) || a.total! < 2 || a.total! > 12) return 'Pick a roll from 2 to 12.';
+  }
+  const t = s.tricks!;
+  const hand = t.hands[me.id];
+  hand.splice(hand.indexOf(a.trick), 1);
+  t.playedTurn = s.turn;
+  const name = TRICKS[a.trick].name;
+  const at = { ...(target !== undefined ? { target } : {}), ...(a.space !== undefined && target !== undefined ? { space: a.space } : {}), ...(a.trick === 'hype' ? { group: a.group } : {}) };
+
+  if (target !== undefined && ATTACKS.has(a.trick)) {
+    // Nobody forgets a trick: rivals ask more of you in trades for a while, and aim back.
+    s.players[target].memory[`snub:${me.id}`] = String(s.round + 2);
+    const theirs = handOf(s, target);
+    if (theirs.includes('lawyer')) {
+      theirs.splice(theirs.indexOf('lawyer'), 1);
+      ctx.ev.push({ t: 'trick', player: me.id, trick: a.trick, ...at, blocked: true });
+      log(s, target, `${s.players[target].name}’s lawyer stopped ${me.name}’s ${name.toLowerCase()}.`);
+      return;
+    }
+  }
+  ctx.ev.push({ t: 'trick', player: me.id, trick: a.trick, ...at });
+  switch (a.trick) {
+    case 'lunch':
+      t.covered[me.id] = true;
+      log(s, me.id, `${me.name} plays ${name}: the next rent is on the house.`);
+      return;
+    case 'jet':
+      s.forcedDice.unshift(diceFor(a.total!));
+      log(s, me.id, `${me.name} takes the private jet.`);
+      return;
+    case 'hype':
+      s.effects.push({ id: s.nextEffectId++, card: 'trick-hype', kind: 'mult', target: a.group!, rentMult: HYPE_MULT, divMult: 1, rounds: 2 });
+      learn(ctx, 'demand-shift');
+      log(s, me.id, `${me.name} advertises ${GROUPS[a.group!].name}: rents there are ${HYPE_MULT}× until the end of next round.`);
+      return;
+    case 'blackout':
+      s.effects.push({ id: s.nextEffectId++, card: 'trick-blackout', kind: 'closed', space: a.space!, player: me.id, rounds: 2 });
+      log(s, me.id, `${me.name} cuts the power at ${SPACES[a.space!].name}.`);
+      return;
+    case 'audit': {
+      const them = s.players[target!];
+      const take = Math.min(AUDIT_TAKE, them.cash);
+      transfer(ctx, them.id, me.id, take, name);
+      log(s, me.id, `${me.name} has ${them.name} audited and takes $${take}.`);
+      return;
+    }
+    case 'takeover': {
+      const price = takeoverPrice(a.space!);
+      transfer(ctx, me.id, target!, price, `${name}: ${SPACES[a.space!].name}`, a.space);
+      takeOwnership(ctx, me.id, a.space!);
+      ctx.ev.push({ t: 'buy', player: me.id, space: a.space!, price });
+      log(s, me.id, `${me.name} takes over ${SPACES[a.space!].name} from ${s.players[target!].name} for $${price}.`);
+      return;
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Buying and the Vickrey auction

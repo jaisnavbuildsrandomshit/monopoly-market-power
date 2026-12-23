@@ -110,7 +110,21 @@ export type Effect =
   | { id: number; card: string; kind: 'ceiling'; target: GroupId; rounds: number }
   | { id: number; card: string; kind: 'gouge'; rounds: number }
   | { id: number; card: string; kind: 'patent'; space: number; player: number; rounds: number }
-  | { id: number; card: string; kind: 'priceWar'; rounds: number };
+  | { id: number; card: string; kind: 'priceWar'; rounds: number }
+  /** A power cut: the firm earns nothing. `player` cut the power. */
+  | { id: number; card: string; kind: 'closed'; space: number; player: number; rounds: number };
+
+/** One-use cards (tricks.ts). */
+export type TrickId = 'lunch' | 'jet' | 'blackout' | 'takeover' | 'hype' | 'audit' | 'lawyer';
+
+export interface TrickState {
+  rng: number;
+  hands: TrickId[][];
+  /** The next rent of these players is on the house. */
+  covered: boolean[];
+  /** The turn a trick was last played (one a turn). */
+  playedTurn: number;
+}
 
 export interface TradeSide {
   spaces: number[];
@@ -196,6 +210,8 @@ export interface GameState {
   /** The last spin of the Market Wheel (null before the first). */
   wheel?: WheelState | null;
   bounty?: BountyState | null;
+  /** Tricks up everybody's sleeve (only at tables that play with them). */
+  tricks?: TrickState;
   /** Test hook: forced dice, consumed in order. */
   forcedDice: [number, number][];
 }
@@ -241,6 +257,8 @@ export type Action =
   | { type: 'PAY_DEBT' }
   | { type: 'BANKRUPT' }
   | { type: 'EXPAND' }
+  /** Play a trick. What it is aimed at depends on the card: a space, a player, an industry or a dice total. */
+  | { type: 'TRICK'; trick: TrickId; space?: number; player?: number; group?: GroupId; total?: number }
   | { type: 'END_TURN' };
 
 export type Party = number | 'bank' | 'fund';
@@ -282,6 +300,11 @@ export type GameEvent =
   | { t: 'concept'; id: string }
   | { t: 'insight'; text: string; concept?: string }
   | { t: 'effect'; text: string }
+  /** Somebody plays a trick. `blocked`: the target's lawyer stopped it. */
+  | { t: 'trick'; player: number; trick: TrickId; target?: number; space?: number; group?: GroupId; blocked?: boolean }
+  /** Cards drawn, or a free lunch used up. */
+  | { t: 'draw'; player: number; tricks: TrickId[] }
+  | { t: 'lunch'; player: number; space: number; saved: number }
   /** The Market Wheel spins at the start of a round and the ball stops in `slot`. */
   | { t: 'wheel'; slot: number; event: WheelId; group: GroupId | null; round: number }
   /** A bounty on the leader is set or grows (claimedBy null), or is claimed. */

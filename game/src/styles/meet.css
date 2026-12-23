@@ -1,0 +1,312 @@
+/* Meet the players: a turning stage, one card, one strip of faces. */
+.meet {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 62% 38%, #4a1424 0%, #1d0810 55%, #0a0406 100%);
+}
+.meet-canvas {
+  position: absolute !important;
+  inset: 0;
+  touch-action: pan-y;
+}
+.meet-flat {
+  position: absolute;
+  inset: 12% 8% 24% 40%;
+  display: grid;
+  place-items: center;
+}
+.meet-flat .portrait,
+.meet-flat img {
+  width: min(48vh, 420px);
+  height: auto;
+}
+.meet-head {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 24px;
+  pointer-events: none;
+}
+.meet-head > * {
+  pointer-events: auto;
+}
+.meet-head h2 {
+  margin: 0;
+  font: 800 clamp(24px, 3.2vw, 40px) / 1.05 var(--display);
+  color: #fff3dc;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+}
+.meet-steps {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+.meet-steps i {
+  width: 30px;
+  height: 5px;
+  border-radius: 3px;
+  background: #5c4024;
+}
+.meet-steps i.on {
+  background: var(--brass-2);
+}
+.meet-card {
+  position: absolute;
+  left: 24px;
+  top: 50%;
+  transform: translateY(calc(-50% - 34px));
+  width: min(372px, 34vw);
+  display: grid;
+  gap: 14px;
+  padding: 22px 22px 20px;
+  border-radius: 14px;
+  border: 1px solid #6d4c28;
+  border-left: 5px solid var(--pc);
+  background: linear-gradient(180deg, rgba(38, 15, 22, 0.95), rgba(20, 8, 12, 0.96));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+.meet-who {
+  animation: meet-in 0.28s ease-out;
+}
+.meet-who h3 {
+  margin: 0;
+  font: 800 30px/1.05 var(--display);
+  color: #fff3dc;
+}
+.meet-title {
+  margin: 4px 0 0;
+  color: var(--brass-2);
+  font-weight: 600;
+}
+.meet-about {
+  margin: 12px 0 0;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+.meet-who dl {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+}
+.meet-who dl > div {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(255, 214, 150, 0.07);
+}
+.meet-who dt {
+  font-weight: 750;
+  color: #ffe2a8;
+}
+.meet-who dd {
+  margin: 2px 0 0;
+  line-height: 1.4;
+}
+.meet-buttons {
+  display: flex;
+  gap: 10px;
+}
+.meet-buttons .primary,
+.meet-card > .primary {
+  flex: 1;
+}
+.meet-lengths {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.meet-lengths button {
+  display: grid;
+  gap: 1px;
+  padding: 8px 6px;
+  border: 1px solid #5c4024;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.meet-lengths button.on {
+  border-color: var(--brass-2);
+  background: rgba(214, 171, 85, 0.18);
+  color: #fff3dc;
+}
+.meet-lengths strong {
+  font-size: 14px;
+}
+.meet-say {
+  position: absolute;
+  left: calc(50% + min(230px, 17vw));
+  top: 13%;
+  z-index: 2;
+  max-width: min(320px, 42vw);
+  margin: 0;
+  transform: translateX(-50%);
+  padding: 10px 18px 11px;
+  border-radius: 16px;
+  background: #fff6e4;
+  color: #2a0f18;
+  font: 700 18px/1.25 var(--display);
+  text-align: center;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+  animation: meet-pop 0.26s cubic-bezier(0.2, 1.5, 0.5, 1);
+}
+.meet-say::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  border: 10px solid transparent;
+  border-top-color: #fff6e4;
+  border-bottom: 0;
+  transform: translateX(-50%);
+}
+.meet-arrow {
+  position: absolute;
+  top: 46%;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1px solid #8a6634;
+  background: rgba(20, 8, 12, 0.72);
+  color: #ffe2a8;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+.meet-arrow svg {
+  width: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.meet-arrow:hover {
+  background: #4a1424;
+}
+.meet-arrow.prev {
+  left: calc(50% + min(230px, 17vw) - min(330px, 29vw));
+}
+.meet-arrow.next {
+  left: calc(50% + min(230px, 17vw) + min(330px, 29vw) - 52px);
+}
+.meet-strip {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  display: flex;
+  gap: 10px;
+  transform: translateX(-50%);
+}
+.meet-strip button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 92px;
+  padding: 6px 4px 7px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: rgba(20, 8, 12, 0.78);
+  color: var(--ink-2);
+  font: 650 13px/1.2 var(--ui);
+  cursor: pointer;
+}
+.meet-strip .portrait {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--pc) 55%, #1d0810);
+}
+.meet-strip img {
+  width: 100%;
+  height: 100%;
+}
+.meet-strip button.front {
+  border-color: var(--brass-2);
+  color: #fff3dc;
+  background: rgba(74, 20, 36, 0.92);
+}
+.meet-strip button.you {
+  cursor: default;
+  opacity: 0.85;
+}
+.meet-strip em {
+  position: absolute;
+  top: -8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--pc);
+  color: #1a0a0e;
+  font: 750 11px/1.3 var(--ui);
+}
+.step-1 .meet-strip button:not(.seated):not(.you):not(.front) .portrait {
+  filter: grayscale(0.7) brightness(0.65);
+}
+@keyframes meet-in {
+  from { opacity: 0; transform: translateX(-12px); }
+}
+@keyframes meet-pop {
+  from { opacity: 0; transform: translateX(-50%) scale(0.7); }
+}
+
+/* Portrait phones and narrow windows: the stage on top, the card below. */
+@media (max-width: 859px) and (min-height: 521px) {
+  .meet-head { padding: 10px 12px; gap: 12px; }
+  .meet-head h2 { font-size: 20px; }
+  .meet-steps i { width: 18px; }
+  .meet-card {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 100px;
+    width: auto;
+    transform: none;
+    padding: 14px;
+    gap: 10px;
+    border-left-width: 1px;
+    border-top: 4px solid var(--pc);
+  }
+  .meet-who h3 { font-size: 23px; }
+  .meet-title { margin-top: 1px; font-size: 14px; }
+  .meet-about { margin-top: 6px; font-size: 14px; line-height: 1.35; }
+  .meet-who dl { gap: 6px; margin-top: 8px; }
+  .meet-who dl > div { padding: 7px 10px; font-size: 14px; }
+  .step-1 .meet-about { display: none; }
+  .meet-say { left: 50%; top: 62px; font-size: 16px; max-width: 80vw; }
+  .meet-arrow { top: 25%; width: 46px; height: 46px; }
+  .meet-arrow.prev { left: 8px; }
+  .meet-arrow.next { left: auto; right: 8px; }
+  .meet-strip { left: 8px; right: 8px; bottom: 10px; transform: none; gap: 5px; }
+  .meet-strip button { flex: 1; width: auto; min-width: 0; padding: 5px 2px; font-size: 11.5px; }
+  .meet-strip .portrait { width: 46px; height: 46px; }
+}
+/* Short, wide screens: phones on their side and small laptops. */
+@media (max-height: 700px) and (min-width: 860px), (max-height: 520px) {
+  .meet-head { padding: 8px 14px; }
+  .meet-head h2 { font-size: 22px; }
+  .meet-card { left: 12px; top: 50px; transform: none; padding: 12px 14px; gap: 8px; width: min(340px, 40vw); max-height: calc(100% - 58px); overflow: auto; }
+  .meet-who h3 { font-size: 22px; }
+  .meet-about { margin-top: 5px; font-size: 14px; }
+  .meet-who dl { margin-top: 7px; gap: 6px; }
+  .meet-who dl > div { padding: 6px 10px; font-size: 14px; }
+  .meet-strip { left: auto; right: 14px; bottom: 8px; transform: none; gap: 6px; }
+  .meet-strip button { width: 66px; padding: 4px 2px; font-size: 12px; }
+  .meet-strip .portrait { width: 42px; height: 42px; }
+}
+@media (max-height: 520px) {
+  .meet-about { display: none; }
+  .meet-strip button span:last-of-type { display: none; }
+  .meet-strip button { width: 50px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meet-who, .meet-say { animation: none; }
+}

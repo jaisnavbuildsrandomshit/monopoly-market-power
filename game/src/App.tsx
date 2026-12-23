@@ -20,6 +20,7 @@ const TradePanel = lazy(() => import('./ui/modals/Manage').then(m => ({default: 
 const CodexPanel = lazy(() => import('./ui/modals/Panels').then(m => ({default: m.CodexPanel})));
 const HelpPanel = lazy(() => import('./ui/modals/Panels').then(m => ({default: m.HelpPanel})));
 const SettingsPanel = lazy(() => import('./ui/modals/Panels').then(m => ({default: m.SettingsPanel})));
+const Meet = lazy(() => import('./ui/Meet').then(m => ({default: m.Meet})));
 const Wardrobe = lazy(() => import('./ui/Wardrobe').then(m => ({default: m.Wardrobe})));
 
 function hasWebGL2(): boolean {
@@ -113,6 +114,7 @@ export function App() {
       {screen === 'title' ? <Title /> : null}
       {screen === 'setup' ? <Setup /> : null}
       <Suspense fallback={<div className="preparing" role="status">Loading…</div>}>
+      {screen === 'meet' ? <Meet webgl={webgl && !lost} /> : null}
       {screen === 'online' ? <OnlineLobby /> : null}
       {screen === 'wardrobe' && (webgl && !lost ? <Wardrobe /> :
         <div className="gl-notice" role="alert">The wardrobe needs 3D graphics.

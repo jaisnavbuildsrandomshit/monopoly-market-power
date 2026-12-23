@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { allKeys, freeKeys, HAIR_NAMES, ITEM_TABLES, OUTFIT_WAYS, priceOf, SKIN_NAMES } from '../src/cosmetics/catalog';
 import { awardBreakdown, awardIn, awardInputFor, botLook, buyIn, cleanProfile, freshProfile, fullRounds, loadProfile, localSeatOf, PROFILE_KEY, randomLookFrom, saveProfile, TOKENS, wearIn } from '../src/cosmetics/profile';
-import { quickGameSeats } from '../src/cosmetics/seats';
+import { suggestedRivals, tableFor } from '../src/cosmetics/seats';
 import { AURAS, cleanLook, DEFAULT_LOOK, DICE, EYEWEAR, FINISHES, HAIR_COLORS, HATS, HEADS, NECKWEAR, OUTFITS, PIECES, SKIN_TONES } from '../src/cosmetics/types';
 import { createGame } from '../src/engine/engine';
 import { seat } from './helpers';
@@ -168,14 +168,22 @@ describe('bots and quick game', () => {
     const looks = new Set(Array.from({ length: 30 }, (_, s) => JSON.stringify(botLook('rocket', s))));
     expect(looks.size).toBeGreaterThan(20);
   });
-  it('moves a clashing bot to a free token', () => {
-    const colors = ['#1', '#2', '#3', '#4'];
-    const clash = quickGameSeats({ name: 'Me', token: 'diamond', look: DEFAULT_LOOK }, colors, 9);
-    expect(clash[0]).toMatchObject({ token: 'diamond', bot: null, name: 'Me' });
-    expect(new Set(clash.map((s) => s.token)).size).toBe(4);
-    expect(clash.slice(1).every((s) => s.bot && s.look)).toBe(true);
-    const plain = quickGameSeats({ name: '', token: 'rocket', look: DEFAULT_LOOK }, colors, 9);
-    expect(plain.map((s) => s.token)).toEqual(['rocket', 'diamond', 'bars', 'piggy']);
-    expect(plain[0].name).toBe('You');
+  it('suggests three different rivals, never the character you play', () => {
+    for (const t of TOKENS) {
+      const rivals = suggestedRivals(t);
+      expect(rivals.length).toBe(3);
+      expect(new Set([t, ...rivals]).size, t).toBe(4);
+    }
+    expect(suggestedRivals('rocket')).toEqual(['diamond', 'bars', 'piggy']);
+  });
+  it('seats you first and the rivals you chose under their own names', () => {
+    const table = tableFor({ name: 'Me', token: 'diamond', look: DEFAULT_LOOK }, ['gear', 'crown'], 9);
+    expect(table.map((s) => s.token)).toEqual(['diamond', 'gear', 'crown']);
+    expect(table.map((s) => s.name)).toEqual(['Me', 'Ida', 'Percival']);
+    expect(table[0].bot).toBe(null);
+    expect(table.slice(1).every((s) => s.bot && s.look)).toBe(true);
+    expect(new Set(table.map((s) => s.color)).size).toBe(3);
+    expect(tableFor({ name: '', token: 'rocket', look: DEFAULT_LOOK }, ['piggy'], 9)[0].name).toBe('You');
+    expect(() => createGame({ seats: table, seed: 9 })).not.toThrow();
   });
 });

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import type { GameState, PersonalityId, SeatConfig, TokenKind } from '../engine/types';
 import { netHooks, useGame } from '../store/gameStore';
-import { PLAYER_COLORS } from '../ui/Title';
+import { BIOS } from '../cosmetics/bios';
+import { PLAYER_COLORS } from '../cosmetics/seats';
 import { claimToken, dressSeat, TOKEN_ORDER } from '../cosmetics/lobby';
 import { botLook, useProfile } from '../cosmetics/profile';
 import type { Look } from '../cosmetics/types';
@@ -115,7 +116,7 @@ export const useOnline = create<OnlineStore>()((set, get) => ({
       { kind: 'host', name: name || 'Host', ...seatDefaults(0), token: tokens[0], look: mine.looks[tokens[0]] },
       { kind: 'open', name: 'Open seat', ...seatDefaults(1), token: tokens[1] },
       { kind: 'open', name: 'Open seat', ...seatDefaults(2), token: tokens[2] },
-      { kind: 'bot', name: 'Ada', bot: 'ada', ...seatDefaults(3), token: tokens[3] },
+      { kind: 'bot', name: BIOS[tokens[3]].short, bot: BIOS[tokens[3]].bot, ...seatDefaults(3), token: tokens[3] },
     ];
     set({ role: 'host', status: 'lobby', code: hostNet.code, seats, mySeat: 0 });
     hostNet.onMessage = onHostMessage;

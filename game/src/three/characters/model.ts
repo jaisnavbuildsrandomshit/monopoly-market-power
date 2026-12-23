@@ -167,7 +167,7 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
   },
   lou: {
     main: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.82, sheen: 0.4, sheenRoughness: 0.5, stripes: { gap: 0.2, width: 0.009, strength: 0.28 } },
-    trousers: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.85, stripes: { gap: 0.2, width: 0.009, strength: 0.25 } },
+    trousers: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.85 },
     lapel: { weave: 'twill', repeat: 3, depth: 0.3, roughness: 0.75, sheen: 0.4 },
   },
   ida: {

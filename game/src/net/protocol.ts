@@ -5,7 +5,7 @@ import type { Action, GameEvent, GameState, PersonalityId, TokenKind } from '../
 // every new state to the guests; guests only send the actions they want to take.
 
 export const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const PEER_PREFIX = 'market-power-econ2-';
+export const PEER_PREFIX = 'market-power-econ3-';
 
 export function makeRoomCode(): string {
   let s = '';

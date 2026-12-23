@@ -12,7 +12,7 @@ import { useGame } from '../store/gameStore';
 import { CAST } from '../three/characters/cast';
 import { WardrobeStage } from '../three/wardrobe/WardrobeStage';
 import { Portrait } from './Portrait';
-import { PLAYER_COLORS } from './Title';
+import { PLAYER_COLORS } from '../cosmetics/seats';
 import '../styles/wardrobe.css';
 
 // The dressing room. Click anything to try it on at once; things you do not own can be unlocked with chips.

@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
     }, q);
     await p.goto(process.env.URL ?? 'http://localhost:4173/');
     await p.waitForFunction(() => (window.marketPower?.store.getState().now ?? 0) > 0, null, { timeout: 60000 });
-    await p.getByRole('button', { name: 'Quick game' }).evaluate((e) => e.click());
+    for (const name of ['Play', /^Play as/, 'Take your seat']) await p.getByRole('button', { name, exact: true }).evaluate((e) => e.click());
     await p.waitForTimeout(16000);
     const r = await p.evaluate(async () => { const s = { ...window.__c }; const t0 = performance.now(); while (window.__c.frames < s.frames + 4 && performance.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 50)); const n = window.__c.frames - s.frames; return { frames: n, calls: Math.round((window.__c.calls - s.calls) / n), tris: Math.round((window.__c.tris - s.tris) / n) }; });
     const net = await p.evaluate(() => performance.getEntriesByType('resource').reduce((n, e) => n + (e.encodedBodySize || 0), 0));

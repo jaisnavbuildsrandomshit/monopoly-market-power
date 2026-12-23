@@ -13,18 +13,15 @@ import { openWardrobe } from '../cosmetics/nav';
 import { useProfile } from '../cosmetics/profile';
 import { nearestFreeToken } from '../cosmetics/lobby';
 import { botLook } from '../cosmetics/profile';
-import { quickGameSeats, type DressedSeat } from '../cosmetics/seats';
+import { BIOS } from '../cosmetics/bios';
+import { PLAYER_COLORS, type DressedSeat } from '../cosmetics/seats';
 
-export const PLAYER_COLORS = ['#ff6b57', '#4cc3ff', '#f5c542', '#4be3a5', '#b18cff', '#ff7ab6'];
 const BOT_IDS = Object.keys(PERSONALITIES) as PersonalityId[];
 
 export function Title() {
   const goto = useGame((s) => s.goto);
-  const newGame = useGame((s) => s.newGame);
-  const settings = useGame((s) => s.settings);
   const continueSaved = useGame((s) => s.continueSaved);
   const openPanel = useGame((s) => s.openPanel);
-  const favourite = useProfile((s) => s.favourite);
   const saved = useMemo(() => loadGame(), []);
   const canContinue = !!saved && saved.phase !== 'gameOver';
   return (
@@ -41,24 +38,14 @@ export function Title() {
         <div className="title-actions">
           <button
             className="btn primary big"
+            onPointerEnter={() => void import('./Meet')}
             onClick={() => {
               sfx.unlock();
-              sfx.play('fanfare');
-              const me = useProfile.getState();
-              const seed = Math.floor(Math.random() * 2 ** 31);
-              newGame({
-                seats: quickGameSeats({ name: me.name, token: me.favourite, look: me.looks[me.favourite] }, PLAYER_COLORS, seed),
-                seed,
-                maxRounds: 12,
-                tips: settings.tips,
-                simple: true,
-                perks: true,
-                dynamic: true,
-                deal: true,
-              });
+              sfx.play('stingGood');
+              goto('meet');
             }}
           >
-            Quick game
+            Play
           </button>
           <button
             className="btn big"
@@ -107,8 +94,7 @@ export function Title() {
             <IconBook /> Econ codex
           </button>
         </div>
-        <p className="quick-note">Play as {CAST[favourite].name} against three rivals.<br />12 rounds · est. 6–8 minutes</p>
-
+        <p className="quick-note">Pick your character and your rivals, then play. A quick game takes about 6 to 8 minutes.</p>
       </div>
     </main>
   );
@@ -120,9 +106,9 @@ interface Seat extends SeatConfig {
 
 const DEFAULT_SEATS: Seat[] = [
   { key: 1, name: 'You', color: PLAYER_COLORS[0], token: 'rocket', bot: null },
-  { key: 2, name: 'Ada', color: PLAYER_COLORS[1], token: 'diamond', bot: 'ada' },
-  { key: 3, name: 'Rex', color: PLAYER_COLORS[2], token: 'bars', bot: 'rex' },
-  { key: 4, name: 'Penny', color: PLAYER_COLORS[3], token: 'piggy', bot: 'penny' },
+  { key: 2, name: BIOS.diamond.short, color: PLAYER_COLORS[1], token: 'diamond', bot: BIOS.diamond.bot },
+  { key: 3, name: BIOS.bars.short, color: PLAYER_COLORS[2], token: 'bars', bot: BIOS.bars.bot },
+  { key: 4, name: BIOS.piggy.short, color: PLAYER_COLORS[3], token: 'piggy', bot: BIOS.piggy.bot },
 ];
 
 /** The setup form survives a trip to the dressing room. */
@@ -136,7 +122,7 @@ function startingSeats(): Seat[] {
     if (k === 0) return { ...s, name: me.name, token: me.favourite };
     const token = nearestFreeToken(s.token, taken);
     taken.push(token);
-    return { ...s, token };
+    return { ...s, token, name: BIOS[token].short, bot: BIOS[token].bot };
   });
 }
 
@@ -169,8 +155,7 @@ export function Setup() {
   const addSeat = () => {
     const color = PLAYER_COLORS.find((c) => !seats.some((s) => s.color === c))!;
     const token = TOKEN_KINDS.find((t) => !seats.some((s) => s.token === t))!;
-    const bot = BOT_IDS.find((b) => !seats.some((s) => s.bot === b)) ?? 'otto';
-    setSeats((all) => [...all, { key: nextKey.n++, name: PERSONALITIES[bot].name, color, token, bot }]);
+    setSeats((all) => [...all, { key: nextKey.n++, name: BIOS[token].short, color, token, bot: BIOS[token].bot }]);
   };
 
   const start = () => {
@@ -217,13 +202,13 @@ export function Setup() {
                     onChange={(e) => {
                       const v = e.target.value;
                       const bot = v === 'human' ? null : (v as PersonalityId);
-                      update(seat.key, { bot, name: bot ? PERSONALITIES[bot].name : k === 0 ? 'You' : `Player ${k + 1}` });
+                      update(seat.key, { bot, name: bot ? BIOS[seat.token].short : k === 0 ? 'You' : `Player ${k + 1}` });
                     }}
                   >
                     <option value="human">A person</option>
                     {BOT_IDS.map((b) => (
                       <option key={b} value={b}>
-                        {PERSONALITIES[b].name}, {PERSONALITIES[b].title.toLowerCase()}
+                        Computer: {PERSONALITIES[b].title.toLowerCase()}
                       </option>
                     ))}
                   </select>
@@ -255,7 +240,7 @@ export function Setup() {
                       title={`${TOKEN_LABEL[t]} · ${CAST[t].name}`}
                       className={`chip ${seat.token === t ? 'on' : ''}`}
                       disabled={used('token', t, seat.key)}
-                      onClick={() => update(seat.key, { token: t })}
+                      onClick={() => update(seat.key, seat.bot && seat.name === BIOS[seat.token].short ? { token: t, name: BIOS[t].short, bot: BIOS[t].bot } : { token: t })}
                     >
                       <Portrait kind={t} />
                     </button>
