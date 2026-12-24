@@ -60,7 +60,7 @@ Everything you see is new: drawing style, people, room, board and interface. The
 
 **Out early.** When every person at the table is bankrupt, *See who wins* plays the computers' last turns in one go and shows the result.
 
-**Cost.** With the table quiet: about 160 draws and 312,000 triangles on Low (was 191 and 405,000), 188 plus 79 for shadows and 333,000 on Medium (was 257 and 560,000). The modelled hall and its baked light are gone from the download. Measured in software rendering; no real graphics card or phone has been measured.
+**Cost.** With the table quiet: 170 draws and 314,000 triangles on Low (was 191 and 405,000), 229 and 350,000 on Medium with shadows (was 257 and 560,000). The modelled hall and its baked light are gone from the download. Measured in software rendering; no real graphics card or phone has been measured.
 
 **Checks.** 500 tests, a full Quick game with a rematch (`play.cjs`), an online game with a rematch (`online.cjs`).
 

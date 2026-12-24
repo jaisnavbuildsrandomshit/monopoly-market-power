@@ -1068,3 +1068,25 @@
 :root .wheel-note {
   color: #ffffff;
 }
+/* On a phone a notice is one line and its link: the faces and the board stay in view. */
+@media (max-width: 760px) {
+  :root .toast.concept {
+    padding: 8px 12px;
+  }
+  :root .toast.concept .toast-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+  }
+  :root .toast.concept .toast-body > :is(p, span) {
+    display: none;
+  }
+}
+/* …and it sits between the face across the table and the board. */
+@media (max-width: 760px) and (orientation: portrait) {
+  :root .toasts {
+    top: 33.5%;
+  }
+}
