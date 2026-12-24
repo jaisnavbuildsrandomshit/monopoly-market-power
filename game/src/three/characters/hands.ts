@@ -42,15 +42,6 @@ export type ShapeName = keyof typeof SHAPES;
 
 export const shapeOf = (s: ShapeName | Shape | undefined): Shape => (s === undefined ? SHAPES.rest : typeof s === 'string' ? SHAPES[s] : s);
 
-/** A shape from the older one-number grip: 0 flat … 1.7 a fist. */
-export function gripShape(g: number, out: Shape): Shape {
-  out[0] = g * 0.8;
-  for (let i = 0; i < 4; i++) out[i + 1] = g * (0.9 + i * 0.07);
-  out[5] = 0.02;
-  out[6] = Math.min(0.8, Math.max(0, g - 0.35) * 0.7);
-  return out;
-}
-
 export function mixShape(a: Shape, b: Shape, t: number, out: Shape): Shape {
   for (let i = 0; i < 7; i++) out[i] = a[i] + (b[i] - a[i]) * t;
   return out;

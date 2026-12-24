@@ -8,6 +8,7 @@ import { CAST } from '../characters/cast';
 import { dress, type Dressed } from '../characters/dress';
 import { buildChair } from '../bar/chair';
 import { addProps } from '../characters/furniture';
+import { addThings } from '../characters/things';
 import { attachBody, buildControl, type Detail, loadModel } from '../characters/model';
 import { Actor, setFade } from '../characters/motion';
 import { lightPerson, SOFT_EDGES } from '../characters/materials';
@@ -27,7 +28,8 @@ export interface WardrobeStageProps {
   focus: 'body' | 'face' | 'piece' | 'dice';
 }
 
-const POSES = ['bow', 'wink', 'shimmy', 'hairflip', 'shades'];
+/** What they think of the change (everybody's own version). */
+const POSES = ['wink', 'bow', 'brow', 'scheme', 'laugh'];
 
 /** A pair of dice, enlarged, resting on two different faces. */
 function dicePair(skin: DiceId) {
@@ -58,6 +60,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
   const seat = useMemo(() => {
     const rig = buildControl(token);
     addProps(rig, CAST[token].id);
+    addThings(rig, CAST[token].id);
     const actor = new Actor(rig, CAST[token], 0);
     actor.lap = true;
     actor.idleLook = { kind: 'viewer', point: new Vector3() }; // no board here: they look at you

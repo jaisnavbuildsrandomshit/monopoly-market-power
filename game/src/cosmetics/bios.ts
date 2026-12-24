@@ -69,7 +69,7 @@ export const BIOS: Record<TokenKind, Bio> = {
     edge: 'Earns 5% interest on cash every payday.',
     bot: 'penny',
     style: 'Sits on a pile of cash and waits for you to slip.',
-    clips: ['gloves', 'victory_odile', 'dare_odile'],
+    clips: ['pat', 'victory_odile', 'dare_odile'],
   },
   crown: {
     short: 'Lucien',

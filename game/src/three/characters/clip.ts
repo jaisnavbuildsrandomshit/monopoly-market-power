@@ -49,8 +49,6 @@ export interface Clip {
   handL?: Key<V3>[];
   wristR?: Key<Quaternion>[];
   wristL?: Key<Quaternion>[];
-  gripR?: Key<number>[];
-  gripL?: Key<number>[];
   /** What the fingers do; null is whatever the stance has them do. */
   shapeR?: Key<Shape | null>[];
   shapeL?: Key<Shape | null>[];
@@ -81,7 +79,7 @@ export const FACE = new Vector3(0, 57, -8);
 /** Where a hand is at a moment: a place and turn of its own, or null for wherever the pose keeps it. */
 export type Move = [number, Hand | null, Ease?];
 
-interface Act extends Omit<Clip, 'handR' | 'handL' | 'wristR' | 'wristL' | 'gripR' | 'gripL' | 'shapeR' | 'shapeL'> {
+interface Act extends Omit<Clip, 'handR' | 'handL' | 'wristR' | 'wristL' | 'shapeR' | 'shapeL'> {
   R?: Move[];
   L?: Move[];
 }

@@ -154,7 +154,7 @@ export const STANCES: Record<CharId, StanceSet> = {
       // Going through his beard for an answer.
       { R: { at: [3.6, -8.6, -2.6], face: true, f: [-0.66, 0.68, 0.3], p: [-0.3, 0, 0.95], shape: 'cup', elbow: [15, 43, -13] }, L: rail(-1, 13.6, -0.05, 'loose'), chest: [-0.05, -0.06, -0.02], head: [0.03, 0, -0.05], habit: 'beard' },
       // Arms folded.
-      { R: { at: [-6.6, 48.6, -11.6], f: [-0.86, 0.2, 0.46], p: [0.3, 0, 0.95], shape: 'cup', elbow: [18, 43, -11] }, L: { at: [6.6, 45.6, -12.8], f: [0.9, -0.05, 0.42], p: [-0.2, -0.1, 0.97], shape: 'fist', elbow: [-18, 42, -11] }, chest: [0.1, 0, 0], head: [-0.03, 0, 0], both: true },
+      { R: { at: [-6.2, 48.4, -14.4], f: [-0.86, 0.2, 0.46], p: [0.3, 0, 0.95], shape: 'cup', elbow: [18, 43, -11] }, L: { at: [6.4, 45.4, -14.6], f: [0.9, -0.05, 0.42], p: [-0.2, -0.1, 0.97], shape: 'fist', elbow: [-18, 42, -11] }, chest: [0.1, 0, 0], head: [-0.03, 0, 0], both: true },
       // Tossing a gold coin. It always comes down.
       { R: { at: [10.4, 46, -17], f: [-0.4, 0.05, -0.91], p: [-0.9, 0.05, 0.4], shape: [0.35, 1.2, 1.6, 1.7, 1.7, 0, 0.1], hold: 'toy', elbow: [19, 42, -7] }, L: rail(-1, 14.2, 0, 'loose'), chest: [0.02, -0.08, -0.03], head: [0, 0, -0.04], habit: 'coin' },
       // A tumbler that looks small in there.

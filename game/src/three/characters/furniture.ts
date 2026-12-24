@@ -46,7 +46,7 @@ export function addProps(rig: Rig, id: CharId) {
   switch (id) {
     case 'zara': {
       // A pocket compass that has been through things: brass, a green dial, a cracked lid.
-      const p = held('phone', -5.0, -1.8);
+      const p = held('compass', -5.0, -1.8);
       b.add(p, cyl(2.7, 2.7, 0.7, 28), metal, { r: [Math.PI / 2, 0, 0], c: '#a5803f' });
       b.add(p, cyl(2.25, 2.25, 0.1, 28), new MeshBasicMaterial({ color: new Color('#8effa8').multiplyScalar(1.1) }), { r: [Math.PI / 2, 0, 0], p: [0, 0, -0.38] });
       b.add(p, rbox(0.34, 3.4, 0.1, 0.05), gloss, { r: [0, 0, 0.6], p: [0, 0, -0.5], c: '#8e131c' });
@@ -73,7 +73,7 @@ export function addProps(rig: Rig, id: CharId) {
     }
     case 'lucien': {
       // A hand mirror. All that was saved from the palace.
-      const p = held('phone', -6.4, -1.7);
+      const p = held('mirror', -6.4, -1.7);
       b.add(p, cyl(2.5, 2.5, 0.5, 30), metal, { r: [Math.PI / 2, 0, 0], s: [1, 1, 1.18], c: '#d0a050' });
       b.add(p, cyl(2.05, 2.05, 0.1, 30), new MeshBasicMaterial({ color: '#cfe2ff' }), { r: [Math.PI / 2, 0, 0], p: [0, 0, -0.27], s: [1, 1, 1.18] });
       b.add(p, rbox(0.7, 4.6, 0.5, 0.25), metal, { p: [0, 4.9, 0], c: '#a87c34' });
@@ -102,11 +102,27 @@ export function buildPlaceProp(token: TokenKind): Object3D {
   const turned = (pts: [number, number][], seg = 40) => new LatheGeometry(pts.map(([r, y]) => new Vector2(r, y)), seg);
   switch (CAST[token].id) {
     case 'ruby': {
-      // A martini with a ruby in it where the olive should be.
-      b.add(root, turned([[0, 0.06], [1.45, 0.02], [1.5, 0.06], [1.1, 0.14], [0.2, 0.28], [0.09, 0.6], [0.08, 3.6], [0.12, 3.8], [2.35, 6.3], [2.32, 6.32], [0.1, 3.95]]), glass);
-      b.add(root, turned([[0, 3.95], [1.72, 5.72], [0, 5.72]]), new MeshPhysicalMaterial({ color: '#efe2c4', transparent: true, opacity: 0.35, roughness: 0.02, clearcoat: 1, depthWrite: false }));
-      b.add(root, cyl(0.035, 0.035, 5.2, 6), metal, { r: [0, 0, 0.82], p: [0.55, 5.6, 0], c: '#c9994c' });
-      b.add(root, new OctahedronGeometry(0.42, 0), new MeshPhysicalMaterial({ color: '#9a0818', roughness: 0.04, clearcoat: 1, envMapIntensity: 2.5, flatShading: true }), { r: [0.3, 0.4, 0.8], p: [-0.7, 4.75, 0] });
+      // A velvet tray, a loupe, and what a retired jewel thief considers small change.
+      b.add(root, rbox(6.2, 0.5, 4.2, 0.16), gloss, { p: [0, 0.25, 0], c: '#1a0c0a' });
+      b.add(root, rbox(5.6, 0.3, 3.6, 0.12), cloth, { p: [0, 0.5, 0], c: '#2a0a2c' });
+      for (const [w, d, x, z] of [[6.2, 0.22, 0, 2.05], [6.2, 0.22, 0, -2.05], [0.22, 4.2, 3.05, 0], [0.22, 4.2, -3.05, 0]]) b.add(root, rbox(w, 0.42, d, 0.08), metal, { p: [x, 0.62, z], c: '#c9994c' });
+      const cut = (color: string, glow: string) => new MeshPhysicalMaterial({ color, roughness: 0.05, clearcoat: 1, envMapIntensity: 2.2, flatShading: true, emissive: new Color(glow), emissiveIntensity: 0.5 });
+      const reds = cut('#9a0818', '#3a0006');
+      const greens = cut('#0a6a3c', '#00260f');
+      const blues = cut('#1a3aa8', '#040a38');
+      const clear = cut('#dfe8f2', '#1a1f26');
+      const stone = (m: MeshPhysicalMaterial, x: number, z: number, s: number, turn: number) => {
+        b.add(root, new CylinderGeometry(0.42 * s, 0.78 * s, 0.34 * s, 8), m, { p: [x, 0.65 + 0.6 * s, z], r: [0.12, turn, 0.1] });
+        b.add(root, new CylinderGeometry(0.78 * s, 0.03, 0.6 * s, 8), m, { p: [x, 0.65 + 0.13 * s, z], r: [0.12, turn, 0.1] });
+      };
+      stone(reds, -1.9, -0.8, 0.95, 0.3);
+      stone(greens, -0.4, -1.0, 0.72, 0.9);
+      stone(blues, 0.9, -0.7, 0.8, 0.1);
+      stone(clear, -1.3, 0.8, 0.62, 0.5);
+      stone(reds, 0.1, 0.5, 0.5, 1.2);
+      stone(clear, 2.1, -1.1, 0.5, 0.2);
+      b.add(root, turned([[0.62, 0], [0.78, 0.05], [0.72, 0.9], [0.95, 1.25], [0.9, 1.34], [0.55, 1.3], [0.5, 0.1], [0.62, 0]], 28), gloss, { p: [1.75, 0.66, 0.85], c: '#0e0b0a' });
+      b.add(root, torus(0.93, 0.05, Math.PI * 2, 28), metal, { r: [Math.PI / 2, 0, 0], p: [1.75, 1.96, 0.85], c: '#c9994c' });
       break;
     }
     case 'brick': {

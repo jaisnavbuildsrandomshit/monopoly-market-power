@@ -16,7 +16,8 @@ import { lightPerson, SOFT_EDGES } from './materials';
 import { SHAPES } from './hands';
 import { attachBody, buildControl, type Detail, loadModel } from './model';
 import { dress } from './dress';
-import { Actor, CLIPS, setFirstPerson } from './motion';
+import { ACTS } from './acts';
+import { Actor, setFirstPerson } from './motion';
 import type { Rig } from './rig';
 import { STANCES, STANDING } from './stances';
 
@@ -130,7 +131,7 @@ for (let i = 0; i < jobs.length; i++) {
     Math.random = () => 0.5;
     let t = 0;
     for (let k = 0; k < 20; k++) actor.update(0.03, (t += 0.03), null);
-    if (CLIPS[j.clip]) {
+    if (ACTS[j.clip]) {
       actor.play(j.clip, true);
       const steps = Math.max(1, Math.round(j.at / 0.03));
       for (let k = 0; k < steps; k++) actor.update(0.03, (t += 0.03), null);

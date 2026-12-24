@@ -9,6 +9,7 @@ import { CAST } from '../characters/cast';
 import { dress, type Dressed } from '../characters/dress';
 import { buildChair } from '../bar/chair';
 import { addProps } from '../characters/furniture';
+import { addThings } from '../characters/things';
 import { lightPerson, SOFT_EDGES } from '../characters/materials';
 import { attachBody, buildControl, type Detail, loadModel, type Model, outside } from '../characters/model';
 import { Actor, setFade } from '../characters/motion';
@@ -109,6 +110,7 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
       TOKEN_KINDS.map((token, k) => {
         const rig = buildControl(token);
         addProps(rig, CAST[token].id);
+        addThings(rig, CAST[token].id);
         const actor = new Actor(rig, CAST[token], 0);
         actor.lap = true;
         actor.idleLook = { kind: 'viewer', point: new Vector3() };

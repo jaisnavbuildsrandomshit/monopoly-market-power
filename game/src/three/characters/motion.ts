@@ -3,7 +3,7 @@ import type { CastMember } from './cast';
 import { ACTS } from './acts';
 import { type Clip, type Cue, type Ease, type Expr, FACE, type Key, type LookKind, REST_L, REST_R, type V3 } from './clip';
 import { spawn } from './fx';
-import { gripShape, mixShape, type Shape, shapeOf, SHAPES } from './hands';
+import { mixShape, type Shape, shapeOf, SHAPES } from './hands';
 import { elbowOf, solveArm, stepJiggles, type Rig } from './rig';
 import { HABITS, type Stage } from './habits';
 import { ASIDE, handTurn, STANCES, type Hand, type Stance } from './stances';
@@ -15,8 +15,8 @@ import { say, type Line, type Syllable } from './voice';
 //      rich or broke they are);
 //   2. life: breathing, weight shifts, micro head motion, blinks and eye darts;
 //   3. a look-at: eyes lead, the head and neck follow, within neck limits;
-//   4. at most one gesture clip at a time: keyframed hand targets (solved by IK), grips, body and head
-//      offsets, facial expressions, effect and voice cues, eased in and out so nothing pops;
+//   4. at most one gesture clip at a time: keyframed hands (place, turn and fingers), body and head
+//      offsets, facial expressions, effect and voice cues, eased in and out so nothing pops. Everybody has their own (acts.ts);
 //   5. springs on loose parts, which wobble after every move.
 
 interface Face {
@@ -76,482 +76,8 @@ const GRAB: Hand = { at: [0, 0, 0], f: [-0.3, 0, -0.95], p: [-0.95, 0, 0.3], sha
 const POCKET: Hand = { at: [9.5, 34, -5], f: [-0.3, -0.7, -0.6], p: [-0.8, 0, 0.4], shape: 'cup', elbow: [20, 42, 6] };
 
 const ZERO: V3 = [0, 0, 0];
-/** A turn of the right hand, from where its fingers point and its palm faces; and the same for the left. */
-const turnR = (f: V3, p: V3) => handTurn(f, p, new Quaternion());
-const turnL = (f: V3, p: V3) => turnR([-f[0], f[1], f[2]], [-p[0], p[1], p[2]]);
-const both = (f: V3, p: V3) => [turnR(f, p), turnL(f, p)] as const;
-const PALM_DOWN = turnR([0, 0, -1], [0, -1, 0]);
-const [PALM_IN_R] = both([0, 0, -1], [-1, 0, 0]);
-/** Palms together, fingers up and away. */
-const [PRAY_R, PRAY_L] = both([-0.08, 0.72, -0.68], [-1, 0, 0]);
-/** Hands thrown up, palms out. */
-const [UP_R, UP_L] = both([0.2, 0.97, -0.1], [0, 0.1, -1]);
-/** Fists in the air. */
-const [FIST_R, FIST_L] = both([-0.1, 1, 0], [0, 0, -1]);
-/** A palm on the cheek. */
-const [CHEEK_R, CHEEK_L] = both([-0.1, 0.98, 0.1], [-0.95, 0, 0.3]);
-/** Something held up to the face: fingers up and in, palm to the face. */
-const [HOLD_R, HOLD_L] = both([-0.55, 0.82, 0.05], [-0.4, -0.15, 0.9]);
-
-// ---------------------------------------------------------------------------
-// The clip library.
-// ---------------------------------------------------------------------------
-
-const R = REST_R;
-const L = REST_L;
-
-export const CLIPS: Record<string, Clip> = {
-  ...ACTS,
-  // Dice throws, one style each.
-  throw: {
-    dur: 1.15,
-    handR: [[0, R], [0.18, [8, 50, -7], 'o'], [0.36, [9, 53, -2]], [0.5, [5, 45, -27], 'o'], [0.78, [6, 42, -22]], [1.15, R]],
-    gripR: [[0, 0.35], [0.14, 1.7], [0.46, 1.7], [0.52, 0.05], [1.15, 0.35]],
-    trembleR: [[0.15, 0], [0.2, 1], [0.38, 1], [0.42, 0]],
-    chest: [[0, [0, 0, 0]], [0.36, [0.08, 0.2, 0]], [0.52, [-0.15, -0.18, 0]], [1.15, [0, 0, 0]]],
-    face: [[0, 'focus'], [0.5, 'grin']],
-    cues: [[0.5, { say: 'cheer' }]],
-    look: 'dice',
-  },
-  throw_brick: {
-    dur: 1.3,
-    handR: [[0, R], [0.3, [7, 66, -6], 'o'], [0.52, [5, 41, -24], 'i'], [0.62, [5, 40.5, -24]], [1.3, R]],
-    gripR: [[0, 0.35], [0.2, 1.7], [0.5, 1.7], [0.54, 0.1], [1.3, 0.35]],
-    chest: [[0, [0, 0, 0]], [0.3, [0.25, 0.1, 0]], [0.54, [-0.28, -0.1, 0]], [1.3, [0, 0, 0]]],
-    face: [[0, 'scheme'], [0.5, 'joy']],
-    cues: [[0.53, { slam: true }], [0.55, { say: 'laugh' }]],
-    look: 'dice',
-  },
-  throw_zara: {
-    dur: 1.6,
-    handR: [[0, R], [0.25, [3, 52.6, -12], 'o'], [0.75, [3, 52.6, -12]], [0.92, [5, 45, -27], 'o'], [1.2, [6, 42, -22]], [1.6, R]],
-    gripR: [[0, 0.35], [0.2, 1.7], [0.88, 1.7], [0.94, 0.05], [1.6, 0.35]],
-    face: [[0, 'focus'], [0.3, 'delight'], [0.9, 'grin']],
-    cues: [[0.9, { say: 'cheer' }]],
-    look: 'hand',
-  },
-  throw_odile: {
-    dur: 1.6,
-    handR: [[0, R], [0.4, [4, 50, -22], 'o'], [0.9, [4, 50, -22]], [1.0, [4, 49, -22]], [1.6, R]],
-    gripR: [[0, 0.35], [0.3, 1.5], [0.9, 1.5], [0.95, 0.1], [1.6, 0.35]],
-    trembleR: [[0.3, 0], [0.4, 1.6], [0.95, 1.6], [1.0, 0]],
-    face: [[0, 'glare'], [0.95, 'shock'], [1.25, 'smug']],
-    cues: [[0.95, { say: 'ooh' }]],
-    look: 'hand',
-  },
-  throw_lucien: {
-    dur: 1.2,
-    handR: [[0, R], [0.3, [5, 44, -20], 'o'], [0.5, [6, 45, -24], 'o'], [1.2, R]],
-    gripR: [[0, 0.35], [0.25, 1.4], [0.48, 1.4], [0.52, 0.1], [1.2, 0.35]],
-    head: [[0, [0, 0, 0]], [0.4, [0.3, 0, 0.1]], [1.0, [0.3, 0, 0.1]], [1.2, [0, 0, 0]]],
-    face: [[0, 'disdain']],
-    cues: [[0.5, { say: 'hmm' }]],
-    look: 'free',
-  },
-
-  // Money.
-  buy: {
-    dur: 1.8,
-    handR: [[0, R], [0.25, [2.2, 47, -13]], [0.95, [2.2, 47, -13]], [1.25, [6, 40.6, -25], 'o'], [1.8, R]],
-    handL: [[0, L], [0.25, [-2.2, 47, -13]], [0.95, [-2.2, 47, -13]], [1.3, L]],
-    wristR: [[0, PALM_DOWN], [0.25, PRAY_R], [0.95, PRAY_R], [1.25, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.25, PRAY_L], [0.95, PRAY_L], [1.3, PALM_DOWN]],
-    rub: { amp: [[0.2, 0], [0.3, 1.6], [0.9, 1.6], [1.0, 0]], hz: 7, axis: 'y' },
-    face: [[0, 'scheme'], [0.9, 'grin']],
-    cues: [[0.3, { say: 'hmm' }], [1.25, { fx: 'chip', at: 'handR', count: 3, up: 1 }]],
-    look: 'board',
-  },
-  pay: {
-    dur: 1.9,
-    handR: [[0, R], [0.4, [4, 44, -22]], [1.4, [4, 44, -22]], [1.9, R]],
-    gripR: [[0, 0.35], [0.3, 1.0], [1.35, 1.0], [1.45, 0.2]],
-    trembleR: [[0.3, 0], [0.45, 1.2], [1.35, 1.2], [1.4, 0]],
-    face: [[0, 'worried'], [0.5, 'wince']],
-    cues: [[0.55, { say: 'grumble' }]],
-    look: 'board',
-  },
-  collect: {
-    dur: 1.9,
-    handR: [[0, R], [0.25, [3, 42, -27], 'o'], [0.45, [3, 42, -27]], [0.75, [2.9, 52.6, -11.6], 'o'], [1.4, [2.9, 52.6, -11.6]], [1.9, R]],
-    gripR: [[0, 0.35], [0.42, 1.4], [1.4, 1.4], [1.6, 0.35]],
-    head: [[0.7, [0, 0, 0]], [0.9, [0.25, 0, 0]], [1.4, [0.25, 0, 0]], [1.7, [0, 0, 0]]],
-    face: [[0, 'scheme'], [0.8, 'delight'], [1.4, 'smug']],
-    cues: [[0.85, { say: 'sniff' }]],
-    look: 'board',
-  },
-  payday: {
-    dur: 1.6,
-    handR: [[0, R], [0.25, [2.2, 47, -13]], [1.1, [2.2, 47, -13]], [1.6, R]],
-    handL: [[0, L], [0.25, [-2.2, 47, -13]], [1.1, [-2.2, 47, -13]], [1.6, L]],
-    wristR: [[0, PALM_DOWN], [0.25, PRAY_R], [1.1, PRAY_R], [1.6, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.25, PRAY_L], [1.1, PRAY_L], [1.6, PALM_DOWN]],
-    rub: { amp: [[0.2, 0], [0.3, 1.4], [1.0, 1.4], [1.1, 0]], hz: 8, axis: 'y' },
-    chest: [[0, [0, 0, 0]], [0.3, [0, 0, 0.12]], [0.6, [0, 0, -0.12]], [0.9, [0, 0, 0.12]], [1.2, [0, 0, 0]]],
-    face: [[0, 'joy']],
-    cues: [[0.2, { say: 'cackle' }]],
-    look: 'viewer',
-  },
-
-  // Reactions.
-  take: {
-    dur: 1.5,
-    handR: [[0, R], [0.2, [8, 55, -7], 'b'], [1.1, [8, 55, -7]], [1.5, R]],
-    handL: [[0, L], [0.2, [-8, 55, -7], 'b'], [1.1, [-8, 55, -7]], [1.5, L]],
-    wristR: [[0, PALM_DOWN], [0.2, UP_R], [1.1, UP_R], [1.5, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.2, UP_L], [1.1, UP_L], [1.5, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.2, 0.05], [1.1, 0.05], [1.5, 0.35]],
-    gripL: [[0, 0.35], [0.2, 0.05], [1.1, 0.05], [1.5, 0.35]],
-    chest: [[0, [0, 0, 0]], [0.15, [0.18, 0, 0], 'b'], [1.2, [0.18, 0, 0]], [1.5, [0, 0, 0]]],
-    face: [[0, 'shock']],
-    cues: [[0.05, { say: 'gasp' }]],
-    look: 'board',
-  },
-  jawdrop: {
-    dur: 1.8,
-    handR: [[0, R], [0.25, [6.2, 51.5, -7.5]], [1.4, [6.2, 51.5, -7.5]], [1.8, R]],
-    handL: [[0, L], [0.25, [-6.2, 51.5, -7.5]], [1.4, [-6.2, 51.5, -7.5]], [1.8, L]],
-    wristR: [[0, PALM_DOWN], [0.25, CHEEK_R], [1.4, CHEEK_R], [1.8, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.25, CHEEK_L], [1.4, CHEEK_L], [1.8, PALM_DOWN]],
-    chest: [[0, [0, 0, 0]], [0.2, [-0.15, 0, 0]], [1.4, [-0.15, 0, 0]], [1.8, [0, 0, 0]]],
-    face: [[0, 'shock']],
-    cues: [[0.1, { say: 'ooh' }]],
-    look: 'actor',
-  },
-  victory: {
-    dur: 2.8,
-    stand: [[0, 0], [0.45, 1, 'b'], [2.2, 1], [2.8, 0]],
-    handR: [[0, R], [0.5, [15, 82, -8], 'o'], [0.85, [15, 75, -9]], [1.2, [15, 83, -8]], [1.6, [15, 75, -9]], [2.1, [15, 82, -8]], [2.8, R]],
-    handL: [[0, L], [0.5, [-15, 80, -8], 'o'], [0.95, [-15, 83, -8]], [1.4, [-15, 75, -9]], [1.8, [-15, 83, -8]], [2.1, [-15, 80, -8]], [2.8, L]],
-    wristR: [[0, PALM_DOWN], [0.5, FIST_R], [2.1, FIST_R], [2.8, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.5, FIST_L], [2.1, FIST_L], [2.8, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.4, 1.7], [2.2, 1.7], [2.8, 0.35]],
-    gripL: [[0, 0.35], [0.4, 1.7], [2.2, 1.7], [2.8, 0.35]],
-    head: [[0, [0, 0, 0]], [0.5, [0.3, 0, 0]], [2.2, [0.3, 0, 0]], [2.8, [0, 0, 0]]],
-    face: [[0, 'joy']],
-    cues: [[0.4, { say: 'cheer' }], [1.2, { say: 'laugh' }]],
-    look: 'up',
-  },
-  win: {
-    dur: 5,
-    stand: [[0, 0], [0.5, 1, 'b'], [4.4, 1], [5, 0]],
-    handR: [[0, R], [0.6, [15, 83, -8], 'o'], [1.1, [15, 75, -9]], [1.6, [15, 83, -8]], [2.1, [15, 75, -9]], [2.6, [15, 83, -8]], [3.1, [15, 75, -9]], [3.6, [15, 83, -8]], [4.3, [15, 82, -8]], [5, R]],
-    handL: [[0, L], [0.6, [-15, 75, -9], 'o'], [1.1, [-15, 83, -8]], [1.6, [-15, 75, -9]], [2.1, [-15, 83, -8]], [2.6, [-15, 75, -9]], [3.1, [-15, 83, -8]], [3.6, [-15, 75, -9]], [4.3, [-15, 82, -8]], [5, L]],
-    wristR: [[0, PALM_DOWN], [0.6, FIST_R], [4.3, FIST_R], [5, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.6, FIST_L], [4.3, FIST_L], [5, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.4, 1.7], [4.4, 1.7], [5, 0.35]],
-    gripL: [[0, 0.35], [0.4, 1.7], [4.4, 1.7], [5, 0.35]],
-    chest: [[0.6, [0, 0, 0]], [1.0, [0, 0, 0.15]], [1.4, [0, 0, -0.15]], [1.8, [0, 0, 0.15]], [2.2, [0, 0, -0.15]], [2.6, [0, 0, 0]]],
-    face: [[0, 'joy']],
-    cues: [[0.4, { say: 'cheer' }], [1.6, { say: 'laugh' }], [3, { say: 'cheer' }]],
-    look: 'up',
-  },
-  slowclap: {
-    dur: 3.6,
-    handR: [[0, R], [0.4, [1.8, 47, -12]], [3.2, [1.8, 47, -12]], [3.6, R]],
-    handL: [[0, L], [0.4, [-1.8, 47, -12]], [3.2, [-1.8, 47, -12]], [3.6, L]],
-    wristR: [[0, PALM_DOWN], [0.4, PRAY_R], [3.2, PRAY_R], [3.6, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.4, PRAY_L], [3.2, PRAY_L], [3.6, PALM_DOWN]],
-    rub: { amp: [[0.4, 0], [0.5, 2.4], [3.1, 2.4], [3.2, 0]], hz: 0.9, axis: 'x' },
-    gripR: [[0, 0.35], [0.4, 0.05]],
-    gripL: [[0, 0.35], [0.4, 0.05]],
-    face: [[0, 'flat']],
-    look: 'actor',
-  },
-  clap: {
-    dur: 2.2,
-    handR: [[0, R], [0.3, [1.8, 49, -12]], [1.9, [1.8, 49, -12]], [2.2, R]],
-    handL: [[0, L], [0.3, [-1.8, 49, -12]], [1.9, [-1.8, 49, -12]], [2.2, L]],
-    wristR: [[0, PALM_DOWN], [0.3, PRAY_R], [1.9, PRAY_R], [2.2, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.3, PRAY_L], [1.9, PRAY_L], [2.2, PALM_DOWN]],
-    rub: { amp: [[0.3, 0], [0.4, 2.4], [1.8, 2.4], [1.9, 0]], hz: 1.6, axis: 'x' },
-    gripR: [[0, 0.35], [0.3, 0.05]],
-    gripL: [[0, 0.35], [0.3, 0.05]],
-    face: [[0, 'smug'], [0.8, 'grin']],
-    cues: [[0.3, { say: 'hmm' }]],
-    look: 'actor',
-  },
-  ouch: {
-    dur: 1.8,
-    handL: [[0, L], [0.3, [-5.4, 61.5, -10], 'o'], [1.4, [-5.4, 61.5, -10]], [1.8, L]],
-    wristL: [[0, PALM_DOWN], [0.3, turnL([-0.72, 0.68, 0.05], [-0.15, -0.1, 0.97])], [1.4, turnL([-0.72, 0.68, 0.05], [-0.15, -0.1, 0.97])], [1.8, PALM_DOWN]],
-    chest: [[0, [0, 0, 0]], [0.3, [0.15, 0, -0.1]], [1.4, [0.15, 0, -0.1]], [1.8, [0, 0, 0]]],
-    head: [[0, [0, 0, 0]], [0.3, [0.25, 0, 0.1]], [1.4, [0.25, 0, 0.1]], [1.8, [0, 0, 0]]],
-    face: [[0, 'shock'], [0.3, 'wince']],
-    cues: [[0.3, { say: 'yelp' }]],
-    look: 'up',
-  },
-  hurry: {
-    dur: 2.4,
-    handL: [[0, L], [0.3, [-4.4, 46.5, -15.5]], [1.8, [-4.4, 46.5, -15.5]], [2.2, L]],
-    wristL: [[0, PALM_DOWN], [0.3, turnL([-0.95, 0.05, -0.25], [0, -0.8, -0.5])], [1.8, turnL([-0.95, 0.05, -0.25], [0, -0.8, -0.5])], [2.2, PALM_DOWN]],
-    handR: [[0, R], [0.35, [1.6, 51.5, -16.5]], [0.5, [0.8, 50, -16.5]], [0.65, [1.6, 51.5, -16.5]], [0.8, [0.8, 50, -16.5]], [0.95, [1.6, 51.5, -16.5]], [1.1, [0.8, 50, -16.5]], [1.8, [1.6, 51.5, -16.5]], [2.2, R]],
-    wristR: [[0, PALM_DOWN], [0.35, turnR([-0.8, -0.6, 0], [0.6, -0.8, 0])], [1.8, turnR([-0.8, -0.6, 0], [0.6, -0.8, 0])], [2.2, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.3, 1.5]],
-    face: [[0, 'glare'], [1.2, 'sleepy']],
-    cues: [[0.3, { say: 'grumble' }], [1.3, { say: 'snore' }]],
-    look: 'actor',
-  },
-  bow: {
-    dur: 2.4,
-    chest: [[0, [0, 0, 0]], [0.5, [-0.9, 0, 0], 'i'], [1.6, [-0.9, 0, 0]], [2.4, [0, 0, 0]]],
-    head: [[0, [0, 0, 0]], [0.5, [-0.4, 0, 0], 'i'], [1.6, [-0.4, 0, 0]], [2.4, [0, 0, 0]]],
-    handR: [[0, R], [0.5, [6, 41, -8]], [1.6, [6, 41, -8]], [2.4, R]],
-    handL: [[0, L], [0.5, [-6, 41, -8]], [1.6, [-6, 41, -8]], [2.4, L]],
-    face: [[0, 'joy'], [0.5, 'wince'], [1.4, 'sleepy'], [2.0, 'grin']],
-    cues: [[0.5, { slam: true }], [0.5, { say: 'yelp' }]],
-    look: 'down',
-  },
-  scheme: {
-    dur: 2,
-    handR: [[0, R], [0.35, [2, 47, -15]], [1.6, [2, 47, -15]], [2, R]],
-    handL: [[0, L], [0.35, [-2, 47, -15]], [1.6, [-2, 47, -15]], [2, L]],
-    wristR: [[0, PALM_DOWN], [0.35, PRAY_R], [1.6, PRAY_R], [2, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.35, PRAY_L], [1.6, PRAY_L], [2, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.35, 0.05]],
-    gripL: [[0, 0.35], [0.35, 0.05]],
-    chest: [[0, [0, 0, 0]], [0.4, [-0.2, 0, 0]], [1.6, [-0.2, 0, 0]], [2, [0, 0, 0]]],
-    face: [[0, 'scheme']],
-    cues: [[0.4, { say: 'hmm' }]],
-    look: 'board',
-  },
-  handshake: {
-    dur: 2,
-    handR: [[0, R], [0.4, [4, 44, -30], 'o'], [1.5, [4, 44, -30]], [2, R]],
-    wristR: [[0, PALM_DOWN], [0.4, PALM_IN_R], [1.5, PALM_IN_R], [2, PALM_DOWN]],
-    rub: { amp: [[0.4, 0], [0.5, 1.2], [1.4, 1.2], [1.5, 0]], hz: 4, axis: 'y' },
-    face: [[0, 'grin']],
-    cues: [[0.4, { say: 'talk' }]],
-    look: 'actor',
-  },
-  yelp: {
-    dur: 1.2,
-    handR: [[0, R], [0.15, [12, 70, -2], 'o'], [1.2, [12, 70, -2]]],
-    handL: [[0, L], [0.15, [-12, 70, -2], 'o'], [1.2, [-12, 70, -2]]],
-    wristR: [[0, PALM_DOWN], [0.15, UP_R]],
-    wristL: [[0, PALM_DOWN], [0.15, UP_L]],
-    face: [[0, 'shock']],
-    cues: [[0.05, { say: 'yelp' }]],
-    look: 'up',
-  },
-
-  // Across the table from you. The dare: lean in and beckon, come on then.
-  dare: {
-    dur: 3,
-    handR: [[0, R], [0.4, [6.5, 49.5, -20.5], 'o'], [2.4, [6.5, 49.5, -20.5]], [3, R]],
-    wristR: [[0, PALM_DOWN], [0.4, turnR([-0.1, 0.62, -0.78], [-0.1, 0.78, 0.62])], [2.4, turnR([-0.1, 0.62, -0.78], [-0.1, 0.78, 0.62])], [3, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.4, 0.15], [0.7, 1.25], [0.95, 0.15], [1.2, 1.25], [1.45, 0.15], [1.7, 1.25], [2.1, 0.2], [3, 0.35]],
-    chest: [[0, [0, 0, 0]], [0.45, [-0.17, 0.08, 0]], [2.4, [-0.17, 0.08, 0]], [3, [0, 0, 0]]],
-    head: [[0, [0, 0, 0]], [0.5, [0.06, 0, 0.09]], [2.4, [0.06, 0, 0.09]], [3, [0, 0, 0]]],
-    brow: [[0, 0], [0.6, 0], [0.8, 0.9, 'b'], [2.2, 0.9], [2.6, 0]],
-    face: [[0, 'dare']],
-    look: 'actor',
-  },
-  // The pitch: an open hand sweeps over the table, all yours.
-  offer: {
-    dur: 3,
-    handR: [[0, R], [0.35, [3, 47.5, -17], 'o'], [0.9, [9.5, 46, -23.5], 'o'], [2.3, [9.5, 46, -23.5]], [3, R]],
-    wristR: [[0, PALM_DOWN], [0.35, turnR([-0.5, 0.1, -0.86], [0, 1, 0.1])], [0.9, turnR([0.18, 0.05, -0.98], [-0.1, 0.99, 0.05])], [2.3, turnR([0.18, 0.05, -0.98], [-0.1, 0.99, 0.05])], [3, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.35, 0.2], [2.3, 0.12], [3, 0.35]],
-    chest: [[0, [0, 0, 0]], [0.5, [-0.13, -0.08, 0]], [2.3, [-0.13, -0.08, 0]], [3, [0, 0, 0]]],
-    head: [[0, [0, 0, 0]], [0.6, [0.03, 0, -0.09]], [2.3, [0.03, 0, -0.09]], [3, [0, 0, 0]]],
-    face: [[0, 'charm']],
-    look: 'actor',
-  },
-  // Pay up: a hand held out, fingers curling, give it here.
-  owed: {
-    dur: 3,
-    handR: [[0, R], [0.4, [5, 46, -23.5], 'o'], [2.4, [5, 46, -23.5]], [3, R]],
-    wristR: [[0, PALM_DOWN], [0.4, turnR([-0.06, 0.12, -0.99], [0, 0.99, 0.12])], [2.4, turnR([-0.06, 0.12, -0.99], [0, 0.99, 0.12])], [3, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.5, 0.1], [0.9, 0.1], [1.1, 1.1], [1.3, 0.1], [1.5, 1.1], [1.7, 0.1], [2.4, 0.1], [3, 0.35]],
-    chest: [[0, [0, 0, 0]], [0.45, [-0.14, 0.05, 0]], [2.4, [-0.14, 0.05, 0]], [3, [0, 0, 0]]],
-    face: [[0, 'stern']],
-    look: 'actor',
-  },
-
-  // Charm.
-  wink: {
-    dur: 1.7,
-    wink: [[0, 0], [0.25, 1, 'o'], [0.75, 1], [1.0, 0]],
-    head: [[0, [0, 0, 0]], [0.25, [0.06, 0.12, 0.2]], [1.2, [0.06, 0.12, 0.2]], [1.7, [0, 0, 0]]],
-    face: [[0, 'sultry'], [0.3, 'smug'], [1.1, 'sultry']],
-    cues: [[0.3, { say: 'hmm' }]],
-    look: 'viewer',
-  },
-  kiss: {
-    dur: 2.4,
-    handR: [[0, R], [0.4, [2.8, 50.4, -11.6]], [0.9, [2.8, 50.6, -11.4]], [1.2, [2, 51.5, -17.5], 'o'], [1.75, [2.4, 51, -18.5]], [2.4, R]],
-    wristR: [[0, PALM_DOWN], [0.4, turnR([-0.35, 0.92, 0.15], [-0.2, -0.1, 0.97])], [0.9, turnR([-0.35, 0.92, 0.15], [-0.2, -0.1, 0.97])], [1.2, turnR([-0.12, 0.3, -0.95], [0, 0.95, 0.3]), 'o'], [1.8, turnR([-0.12, 0.3, -0.95], [0, 0.95, 0.3])], [2.4, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.35, 0.45], [0.95, 0.45], [1.15, 0.12], [2.4, 0.35]],
-    head: [[0, [0, 0, 0]], [0.5, [-0.05, 0, 0.12]], [1.1, [0.08, 0, -0.06]], [2.4, [0, 0, 0]]],
-    face: [[0, 'sultry'], [0.45, 'pucker'], [1.15, 'sultry']],
-    cues: [[1.1, { say: 'ooh' }]],
-    look: 'viewer',
-  },
-  hairflip: {
-    dur: 1.9,
-    handL: [[0, L], [0.4, [-8, 55.5, -5]], [0.65, [-10.6, 59.5, 1], 'o'], [1.1, [-10.8, 58.5, 0.5]], [1.9, L]],
-    wristL: [[0, PALM_DOWN], [0.4, turnL([-0.1, 0.95, 0.3], [-0.95, -0.1, 0.1])], [0.65, turnL([0.35, 0.8, 0.5], [-0.9, 0.2, 0.2])], [1.1, turnL([0.4, 0.78, 0.5], [-0.9, 0.2, 0.2])], [1.9, PALM_DOWN]],
-    gripL: [[0, 0.35], [0.35, 0.1], [1.1, 0.1], [1.9, 0.35]],
-    head: [[0, [0, 0, 0]], [0.45, [0.05, 0.25, -0.15]], [0.7, [0.18, -0.3, 0.2], 'b'], [1.4, [0.1, -0.2, 0.1]], [1.9, [0, 0, 0]]],
-    face: [[0, 'sultry'], [0.7, 'smug']],
-    cues: [[0.7, { say: 'hmm' }]],
-    look: 'free',
-  },
-  shimmy: {
-    dur: 2.4,
-    chest: [[0, [0, 0, 0]], [0.2, [0, 0.14, 0.1]], [0.4, [0, -0.14, -0.1]], [0.6, [0, 0.14, 0.1]], [0.8, [0, -0.14, -0.1]], [1.0, [0, 0.14, 0.1]], [1.2, [0, -0.14, -0.1]], [1.5, [0, 0, 0]]],
-    handR: [[0, R], [0.3, [9.5, 50, -10]], [1.6, [9.5, 50, -10]], [2.4, R]],
-    handL: [[0, L], [0.3, [-9.5, 50, -10]], [1.6, [-9.5, 50, -10]], [2.4, L]],
-    wristR: [[0, PALM_DOWN], [0.3, UP_R], [1.6, UP_R], [2.4, PALM_DOWN]],
-    wristL: [[0, PALM_DOWN], [0.3, UP_L], [1.6, UP_L], [2.4, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.3, 0.12], [1.6, 0.12], [2.4, 0.35]],
-    gripL: [[0, 0.35], [0.3, 0.12], [1.6, 0.12], [2.4, 0.35]],
-    face: [[0, 'joy'], [1.5, 'sultry']],
-    cues: [[0.2, { say: 'laugh' }]],
-    look: 'viewer',
-  },
-
-  // Idle gags.
-  phone: {
-    dur: 3.2,
-    handR: [[0, R], [0.45, [3.4, 47.5, -17]], [2.6, [3.4, 47.5, -17]], [3.2, R]],
-    wristR: [[0, PALM_DOWN], [0.45, turnR([-0.18, 0.9, -0.3], [-0.12, 0.28, 0.95])], [2.6, turnR([-0.18, 0.9, -0.3], [-0.12, 0.28, 0.95])], [3.2, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.4, 1.1], [2.7, 1.1], [3.2, 0.35]],
-    head: [[0, [0, 0, 0]], [0.5, [-0.3, 0, 0]], [1.8, [-0.3, 0, 0]], [1.9, [0.1, 0, 0]], [2.8, [0, 0, 0]]],
-    face: [[0, 'focus'], [1.85, 'shock'], [2.6, 'worried']],
-    cues: [[0.35, { prop: 'phone', show: true }], [1.85, { say: 'gasp' }], [2.9, { prop: 'phone', show: false }]],
-    look: 'hand',
-  },
-  watch: {
-    dur: 2.4,
-    handL: [[0, L], [0.4, [-2.2, 48.5, -14.5]], [1.8, [-2.2, 48.5, -14.5]], [2.4, L]],
-    wristL: [[0, PALM_DOWN], [0.4, turnL([-0.95, 0.15, -0.15], [0, -0.55, -0.85])], [1.8, turnL([-0.95, 0.15, -0.15], [0, -0.55, -0.85])], [2.4, PALM_DOWN]],
-    face: [[0, 'worried']],
-    cues: [[0.5, { say: 'hmm' }]],
-    look: 'hand',
-  },
-  legs: {
-    dur: 2.5,
-    chest: [[0, [0, 0, 0]], [0.5, [0.05, 0.25, 0]], [2, [0.05, 0.25, 0]], [2.5, [0, 0, 0]]],
-    face: [[0, 'talk']],
-    cues: [[0.3, { say: 'talk' }]],
-    look: 'viewer',
-  },
-  olive: {
-    dur: 3,
-    handR: [[0, R], [0.5, [7, 44, -22]], [0.8, [7, 44, -22]], [1.4, [2.9, 52.4, -11.4]], [2.3, [2.9, 52.4, -11.4]], [3, R]],
-    gripR: [[0, 0.35], [0.7, 1.2], [2.3, 1.2], [2.6, 0.35]],
-    head: [[1.3, [0, 0, 0]], [1.6, [0.2, 0, 0]], [2.3, [0.2, 0, 0]], [2.8, [0, 0, 0]]],
-    face: [[0, 'smug'], [1.5, 'delight']],
-    cues: [[1.7, { say: 'hmm' }]],
-    look: 'hand',
-  },
-  brow: {
-    dur: 2.6,
-    brow: [[0, 0], [0.4, 1, 'b'], [2, 1], [2.6, 0]],
-    face: [[0, 'disdain']],
-    cues: [[0.4, { say: 'hmm' }]],
-    look: 'viewer',
-  },
-  fan: {
-    dur: 2.6,
-    handR: [[0, R], [0.35, [8.2, 52.5, -9.5]], [2.1, [8.2, 52.5, -9.5]], [2.6, R]],
-    wristR: [[0, PALM_DOWN], [0.35, turnR([-0.3, 0.95, 0], [-0.92, -0.1, 0.35])], [2.1, turnR([-0.3, 0.95, 0], [-0.92, -0.1, 0.35])], [2.6, PALM_DOWN]],
-    rub: { amp: [[0.35, 0], [0.45, 1.6], [2.0, 1.6], [2.1, 0]], hz: 5, axis: 'x' },
-    gripR: [[0, 0.35], [0.3, 0.05]],
-    face: [[0, 'delight'], [1.3, 'smug']],
-    cues: [[0.4, { say: 'ooh' }]],
-    look: 'up',
-  },
-  laugh: {
-    dur: 2.4,
-    hips: [[0, [0, 0, 0]], [0.2, [0, 1.2, 0]], [0.35, [0, 0, 0]], [0.5, [0, 1.2, 0]], [0.65, [0, 0, 0]], [0.8, [0, 1.2, 0]], [0.95, [0, 0, 0]], [1.1, [0, 1.2, 0]], [1.3, [0, 0, 0]]],
-    head: [[0, [0, 0, 0]], [0.2, [0.4, 0, 0]], [1.4, [0.4, 0, 0]], [1.8, [0, 0, 0]]],
-    handR: [[0, R], [0.3, [6, 40.6, -16]], [1.4, [6, 40.6, -16]], [1.8, R]],
-    face: [[0, 'joy']],
-    cues: [[0.1, { say: 'laugh' }]],
-    look: 'up',
-  },
-  slam: {
-    dur: 1.6,
-    handR: [[0, R], [0.35, [8, 60, -10], 'o'], [0.55, [7, 40.8, -20], 'i'], [1.0, [7, 40.8, -20]], [1.6, R]],
-    gripR: [[0, 0.35], [0.3, 1.8], [1.0, 1.8], [1.6, 0.35]],
-    face: [[0, 'angry'], [0.6, 'grin']],
-    cues: [[0.55, { slam: true }], [0.6, { say: 'laugh' }]],
-    look: 'board',
-  },
-  calculate: {
-    dur: 3,
-    handR: [[0, R], [0.4, [8, 43, -20]], [0.6, [10, 44, -20]], [0.8, [8, 45, -20]], [1.0, [6, 44, -20]], [1.2, [8, 43, -20]], [1.4, [10, 44, -20]], [1.6, [8, 45, -20]], [1.8, [6, 44, -20]], [2.0, [8, 43, -20]], [2.5, R]],
-    gripR: [[0, 0.35], [0.35, 1.4], [2.1, 1.4], [2.5, 0.35]],
-    face: [[0, 'focus'], [1.9, 'shock'], [2.4, 'grin']],
-    cues: [[0.8, { fx: 'spark', at: 'handR', count: 12, up: 8, spread: 1.5 }], [1.4, { fx: 'spark', at: 'handR', count: 18, up: 9, spread: 1.5 }], [1.9, { fx: 'puff', at: 'handR', count: 3, up: 4, spread: 1 }], [1.9, { fx: 'paper', at: 'handR' }], [1.95, { say: 'yelp' }]],
-    look: 'hand',
-  },
-  scribble: {
-    dur: 2.4,
-    handR: [[0, R], [0.35, [4, 40.6, -20]], [0.5, [6, 40.6, -19]], [0.65, [4, 40.6, -18.5]], [0.8, [6, 40.6, -19]], [0.95, [4, 40.6, -18.5]], [1.1, [6, 40.6, -19]], [1.25, [4, 40.6, -18.5]], [1.4, [6, 40.6, -19]], [1.9, R]],
-    gripR: [[0, 0.35], [0.3, 1.2], [1.5, 1.2], [1.9, 0.35]],
-    face: [[0, 'focus'], [1.5, 'grin']],
-    cues: [[0.4, { say: 'talk' }]],
-    look: 'hand',
-  },
-  goggles: {
-    dur: 1.8,
-    face: [[0, 'shock'], [0.6, 'joy']],
-    cues: [[0.1, { say: 'ooh' }]],
-    look: 'up',
-  },
-  doze: {
-    dur: 5,
-    head: [[0, [0, 0, 0]], [1, [-0.45, 0, 0.15]], [4.3, [-0.45, 0, 0.15]], [4.5, [0.25, 0, 0], 'b'], [5, [0, 0, 0]]],
-    chest: [[0, [0, 0, 0]], [1, [-0.08, 0, 0]], [4.3, [-0.08, 0, 0]], [4.5, [0.08, 0, 0]], [5, [0, 0, 0]]],
-    face: [[0, 'flat'], [0.8, 'sleepy'], [4.35, 'shock'], [4.9, 'glare']],
-    cues: [[1.2, { say: 'snore' }], [2.7, { say: 'snore' }], [4.35, { say: 'gasp' }]],
-    look: 'down',
-  },
-  bite: {
-    dur: 2.6,
-    handR: [[0, R], [0.4, [4, 51.2, -12.2]], [2, [4, 51.2, -12.2]], [2.6, R]],
-    gripR: [[0, 0.35], [0.3, 1.3], [2.1, 1.3], [2.6, 0.35]],
-    face: [[0, 'glare'], [0.7, 'wince'], [1.0, 'glare'], [1.3, 'wince'], [1.7, 'smug']],
-    cues: [[0.3, { prop: 'coin', show: true }], [0.75, { say: 'hmm' }], [2.3, { prop: 'coin', show: false }]],
-    look: 'hand',
-  },
-  lorgnette: {
-    dur: 3,
-    handR: [[0, R], [0.5, [3.8, 51.4, -14.8]], [2.4, [3.8, 51.4, -14.8]], [3, R]],
-    wristR: [[0, PALM_DOWN], [0.5, turnR([-0.35, 0.93, 0], [0, 0, 1])], [2.4, turnR([-0.35, 0.93, 0], [0, 0, 1])], [3, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.4, 1.4], [2.5, 1.4], [3, 0.35]],
-    face: [[0, 'glare'], [1.5, 'disdain']],
-    cues: [[0.4, { prop: 'lorgnette', show: true }], [1, { say: 'hmm' }], [2.7, { prop: 'lorgnette', show: false }]],
-    look: 'viewer',
-  },
-  perfume: {
-    dur: 2.6,
-    handR: [[0, R], [0.4, [7.4, 53, -11.5]], [2, [7.4, 53, -11.5]], [2.6, R]],
-    gripR: [[0, 0.35], [0.35, 1.2], [0.8, 1.7], [0.9, 1.2], [1.2, 1.7], [1.3, 1.2], [2.1, 0.35]],
-    head: [[0, [0, 0, 0]], [0.4, [0.3, 0.2, 0]], [2, [0.3, 0.2, 0]], [2.6, [0, 0, 0]]],
-    face: [[0, 'disdain'], [1.4, 'delight']],
-    cues: [[0.3, { prop: 'atomiser', show: true }], [0.8, { fx: 'mist', at: 'handR', count: 5, up: 2, spread: 1 }], [1.2, { fx: 'mist', at: 'handR', count: 5, up: 2, spread: 1 }], [1.4, { say: 'sniff' }], [2.3, { prop: 'atomiser', show: false }]],
-    look: 'free',
-  },
-  cuffs: {
-    dur: 2.2,
-    handR: [[0, R], [0.4, [-2, 45, -12]], [1.6, [-2, 45, -12]], [2.2, R]],
-    handL: [[0, L], [0.4, [-6, 44, -13]], [1.6, [-6, 44, -13]], [2.2, L]],
-    wristR: [[0, PALM_DOWN], [0.4, turnR([-0.92, -0.1, -0.35], [0.05, -0.9, 0.4])], [1.6, turnR([-0.92, -0.1, -0.35], [0.05, -0.9, 0.4])], [2.2, PALM_DOWN]],
-    gripR: [[0, 0.35], [0.4, 1.1], [1.6, 1.1], [2.2, 0.35]],
-    face: [[0, 'disdain']],
-    look: 'hand',
-  },
-  drum: {
-    dur: 2.4,
-    gripR: [[0, 0.35], [0.2, 0.9], [0.35, 0.1], [0.5, 0.9], [0.65, 0.1], [0.8, 0.9], [0.95, 0.1], [1.1, 0.9], [1.25, 0.1], [1.4, 0.9], [1.55, 0.1], [2.0, 0.35]],
-    face: [[0, 'flat']],
-    look: 'actor',
-  },
-};
+/** How the hands are turned round the bars of the cage. */
+const BARS = handTurn([0, 0, -1], [0, -1, 0], new Quaternion());
 
 // ---------------------------------------------------------------------------
 // Sampling.
@@ -742,11 +268,15 @@ export class Actor {
     return this.clip !== null;
   }
 
-  /** Plays a clip now (replacing any current one, unless it is the protected one). */
-  play(name: string, force = false) {
-    const c = CLIPS[name];
+  /** Plays a gesture now, this character's own version of it if there is one. The winner's is not to be interrupted. */
+  play(kind: string, force = false) {
+    const own = `${kind}_${this.member.id}`;
+    const name = ACTS[own] ? own : kind;
+    const c = ACTS[name];
     if (!c || this.gone) return;
-    if (this.clip && !force && this.clip.name === 'win') return;
+    if (this.clip && !force && this.clip.name.startsWith('win_')) return;
+    // Whatever the last one held is put away.
+    if (this.clip) for (const [, cue] of this.clip.c.cues ?? []) if ('prop' in cue && !cue.show) this.cue(cue);
     this.clip = { name, c, t0: this.now, fired: new Set() };
   }
 
@@ -791,10 +321,9 @@ export class Actor {
     }
   }
 
-  /** Called when the game wants this character to react: picks the clip (in this character's own style). */
+  /** Something happened to them or in front of them. */
   react(kind: string) {
-    const own = `${kind}_${this.member.id}`;
-    this.play(CLIPS[own] ? own : kind, true);
+    this.play(kind, true);
   }
 
   update(dt: number, t: number, viewerLookAt: Vector3 | null) {
@@ -986,8 +515,6 @@ export class Actor {
       restR.set(10, 52, -12);
       restL.set(-10, 52, -12);
     }
-    const faceR = MathUtils.smoothstep(18 - goalR.distanceTo(FACE), 2, 10);
-    const faceL = MathUtils.smoothstep(18 - goalL.distanceTo(FACE), 2, 10);
     if (c?.handR) this.reach(goalR, awayR).lerp(restR, 1 - w);
     else goalR.copy(restR);
     if (c?.handL) this.reach(goalL, awayL).lerp(restL, 1 - w);
@@ -1012,14 +539,13 @@ export class Actor {
     const kh = 1 - Math.exp(-dt * 18);
     this.handR.lerp(goalR, kh);
     this.handL.lerp(goalL, kh);
-    // Without a turn of its own, a raised hand holds things to the face and a low one lies flat.
     const caged = this.caged;
-    this.solve('R', this.handR, c?.wristR ? sampleQ(c.wristR, ct, this.turn) : this.turn.slerpQuaternions(PALM_DOWN, HOLD_R, caged ? 0 : faceR), caged ? 1 : awayR);
-    this.solve('L', this.handL, c?.wristL ? sampleQ(c.wristL, ct, this.turn) : this.turn.slerpQuaternions(PALM_DOWN, HOLD_L, caged ? 0 : faceL), caged ? 1 : awayL);
+    this.solve('R', this.handR, c?.wristR ? sampleQ(c.wristR, ct, this.turn) : BARS, caged ? 1 : awayR);
+    this.solve('L', this.handL, c?.wristL ? sampleQ(c.wristL, ct, this.turn) : BARS, caged ? 1 : awayL);
 
     // --- Fingers.
-    this.fingers('R', c, ct, w, awayR, dt, t, still);
-    this.fingers('L', c, ct, w, awayL, dt, t, still);
+    this.fingers('R', c, ct, w, dt, t, still);
+    this.fingers('L', c, ct, w, dt, t, still);
 
     // --- Face.
     if (this.mood && t > this.mood.until) this.mood = null;
@@ -1115,15 +641,12 @@ export class Actor {
   }
 
   /** The fingers: the stance's own shape, or the gesture's, and never quite still. */
-  private fingers(s: 'R' | 'L', c: Clip | undefined, ct: number, w: number, away: number, dt: number, t: number, still: number) {
+  private fingers(s: 'R' | 'L', c: Clip | undefined, ct: number, w: number, dt: number, t: number, still: number) {
     const own = this.now2[s].shape;
     const track = s === 'R' ? c?.shapeR : c?.shapeL;
-    const grip = s === 'R' ? c?.gripR : c?.gripL;
-    const moved = (s === 'R' ? c?.handR : c?.handL) ? away : w;
     const goal = this.goalShape;
-    if (this.caged) gripShape(1.4, goal);
+    if (this.caged) mixShape(SHAPES.fist, SHAPES.wrap, 0.5, goal);
     else if (track) mixShape(own, sampleShape(track, ct, own, this.someShape), w, goal);
-    else if (grip) mixShape(own, gripShape(sampleN(grip, ct), this.someShape), moved, goal);
     else for (let i = 0; i < 7; i++) goal[i] = own[i];
     for (let i = 1; i < 5; i++) goal[i] += 0.04 * Math.sin(t * (0.45 + i * 0.13) + this.seat * 2 + i * 2.3) * still;
     const out = s === 'R' ? this.rig.pose.handR : this.rig.pose.handL;
