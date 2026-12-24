@@ -9,6 +9,7 @@ import type { GameState } from '../../engine/types';
 import { useGame, type Quality } from '../../store/gameStore';
 import { ShiftChart, WorthChart } from '../charts/Charts';
 import { money } from '../format';
+import { agree } from '../grammar';
 import { IconClose } from '../icons';
 import { Portrait } from '../Portrait';
 
@@ -311,7 +312,7 @@ export function GameOver({ game }: { game: GameState }) {
         <h2 id="go-title">
           <Portrait kind={winner.token} badge /> {winner.name === 'You' ? 'You win!' : `${winner.name} wins`}
         </h2>
-        <p>{reason}</p>
+        <p>{agree(reason)}</p>
         <div className="results-grid">
         <ol className="standings">
           {ranked.map((p, k) => (

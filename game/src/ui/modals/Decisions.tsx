@@ -14,7 +14,7 @@ import { actorOf, isBusy, useGame } from '../../store/gameStore';
 import { ShiftChart } from '../charts/Charts';
 import { DeedCard } from '../DeedCard';
 import { Portrait } from '../Portrait';
-import { money, signed } from '../format';
+import { money, shortScreen, signed } from '../format';
 import { GameOver } from './Panels';
 
 export function Modal({ title, kicker, children, wide, onClose, tone, sheet, aside }: { title: string; kicker?: string; children: ReactNode; wide?: boolean; onClose?: () => void; tone?: string; sheet?: boolean; /** A picture beside the words. */ aside?: ReactNode }) {
@@ -168,14 +168,6 @@ function BuyModal({ game, space }: { game: GameState; space: number }) {
           </p>
         </div>
       </div>
-      <div className="modal-actions">
-        <button className="btn" data-hotkey="a" onClick={() => dispatch({ type: 'DECLINE' })}>
-          Auction it instead <kbd>A</kbd>
-        </button>
-        <button className="btn primary" data-hotkey="b" disabled={short} onClick={() => dispatch({ type: 'BUY' })}>
-          Buy for {money(price)} <kbd>B</kbd>
-        </button>
-      </div>
       {short ? (
         <p className="note warn">
           You are {money(price - me.cash)} short.{' '}
@@ -185,6 +177,14 @@ function BuyModal({ game, space }: { game: GameState; space: number }) {
           or let it go to auction.
         </p>
       ) : null}
+      <div className="modal-actions">
+        <button className="btn" data-hotkey="a" onClick={() => dispatch({ type: 'DECLINE' })}>
+          Auction it instead <kbd>A</kbd>
+        </button>
+        <button className="btn primary" data-hotkey="b" disabled={short} onClick={() => dispatch({ type: 'BUY' })}>
+          Buy for {money(price)} <kbd>B</kbd>
+        </button>
+      </div>
     </Modal>
   );
 }
@@ -280,7 +280,7 @@ function CardModal({ game, interactive }: { game: GameState; interactive: boolea
     <Modal title={card.title} kicker={`${shock ? 'Market Shock' : 'Policy Desk'} · drawn by ${me.name}`} tone={shock ? '#e2513a' : '#3157c9'}>
       <div className="card-face">
         <p className="card-text">{card.text}</p>
-        {card.graph !== 'none' ? <ShiftChart kind={card.graph} height={190} /> : null}
+        {card.graph !== 'none' ? <ShiftChart kind={card.graph} height={shortScreen() ? 140 : 190} /> : null}
         {concept ? (
           <button className="concept-chip" onClick={() => openPanel('codex', card.concept)}>
             Concept: {concept.title}

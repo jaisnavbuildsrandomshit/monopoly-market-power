@@ -249,10 +249,14 @@ export function Wardrobe() {
               <Portrait kind={t} />
               <span className="wd-char-name">{CAST[t].name}</span>
               <span className="wd-char-title">{CAST[t].title}</span>
-              <span className="wd-char-perk">{PERKS[t].name}: {PERKS[t].text}</span>
-              <span className="wd-char-perk">{SKILLS[t].name}: {SKILLS[t].text}</span>
             </button>
           ))}
+        </div>
+
+        {/* Only the chosen person's: six sets of these left no height for the things to try on. */}
+        <div className="wd-about">
+          <p>{PERKS[token].name}: {PERKS[token].text}</p>
+          <p>{SKILLS[token].name}: {SKILLS[token].text}</p>
         </div>
 
         <div className="wd-tabs" role="tablist" aria-label="What to change" onKeyDown={(e) => arrowNav(e, '[role=tab]')}>

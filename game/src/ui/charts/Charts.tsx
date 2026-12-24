@@ -48,7 +48,7 @@ function Frame({ w, h, children, label }: { w: number; h: number; children: Reac
 }
 
 const Txt = ({ x, y, children, anchor = 'start', color = C.text, size = 13, weight = 600 }: { x: number; y: number; children: ReactNode; anchor?: 'start' | 'middle' | 'end'; color?: string; size?: number; weight?: number }) => (
-  <text x={x} y={y} fill={color} fontSize={size} fontWeight={weight} textAnchor={anchor} fontFamily="'Barlow', system-ui, sans-serif">
+  <text x={x} y={y} fill={color} fontSize={size} fontWeight={weight} textAnchor={anchor} fontFamily="'Barlow', system-ui, sans-serif" stroke={C.surface} strokeWidth={String(children).length > 2 ? 3 : 0} strokeLinejoin="round" paintOrder="stroke">
     {children}
   </text>
 );
@@ -135,6 +135,8 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
       {t}
     </Txt>
   );
+  // What a shift does, said under the crossing lines: the one place wide enough on a phone.
+  const note = (t: string) => lab(0.5, 0.04, t, C.text, 'middle');
   const arrow = (q1: number, p1: number, q2: number, p2: number) => (
     <line x1={X(q1)} y1={Y(p1)} x2={X(q2)} y2={Y(p2)} stroke={C.shifted} strokeWidth={2} markerEnd="url(#arrow)" />
   );
@@ -153,7 +155,7 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {lab(0.06, 0.88, 'D')}
           {lab(0.95, 0.3, 'D′', undefined, 'end')}
           {lab(0.92, 0.85, 'S', undefined, 'end')}
-          {lab(0.62, 0.52, 'Higher price, more sold')}
+          {note('Higher price, more sold')}
         </>
       );
       break;
@@ -169,7 +171,7 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {lab(0.06, 0.88, 'D')}
           {lab(0.06, 0.66, 'D′')}
           {lab(0.92, 0.85, 'S', undefined, 'end')}
-          {lab(0.45, 0.3, 'Lower price, less sold')}
+          {note('Lower price, less sold')}
         </>
       );
       break;
@@ -185,7 +187,7 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {lab(0.92, 0.85, 'S', undefined, 'end')}
           {lab(0.72, 0.97, 'S′', undefined, 'end')}
           {lab(0.06, 0.88, 'D')}
-          {lab(0.42, 0.68, 'Price up, quantity down', undefined, 'end')}
+          {note('Price up, quantity down')}
         </>
       );
       break;
@@ -203,7 +205,7 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {lab(0.92, 0.85, 'S', undefined, 'end')}
           {lab(0.95, 0.66, 'S′', undefined, 'end')}
           {lab(0.06, 0.88, 'D')}
-          {lab(0.64, 0.42, kind === 'subsidy' ? 'Subsidy: cheaper, more sold' : 'Price down, quantity up')}
+          {note(kind === 'subsidy' ? 'Subsidy: cheaper, more sold' : 'Price down, quantity up')}
         </>
       );
       break;
@@ -296,7 +298,7 @@ export function ShiftChart({ kind, height = 200 }: { kind: CardGraph | ConceptGr
           {arrow(0.45, 0.72, 0.66, 0.52)}
           {lab(0.05, 0.98, 'More firms', C.quiet)}
           {lab(0.95, 0.06, 'More plants', C.quiet, 'end')}
-          {lab(0.6, 0.66, 'Gain plants, give up firms')}
+          {lab(0.06, 0.4, 'Gain plants, give up firms')}
         </>
       );
       break;

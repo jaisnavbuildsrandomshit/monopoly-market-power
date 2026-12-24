@@ -21,3 +21,6 @@ export function hhiLabel(h: number): string {
 }
 
 export const playerName = (g: GameState, id: number | null | undefined) => (id === null || id === undefined ? 'the bank' : g.players[id]?.name ?? '');
+
+/** A phone held sideways: charts in windows are drawn lower, so that the controls under them show. */
+export const shortScreen = () => window.innerHeight <= 520;

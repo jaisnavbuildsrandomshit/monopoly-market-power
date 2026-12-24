@@ -702,7 +702,7 @@ export function Characters() {
           }}
         >
           {bubbles[seat] ? (
-            <Html center zIndexRange={[15, 0]} style={{ pointerEvents: 'none' }} calculatePosition={onPage(bubbles[seat]!.text)}>
+            <Html center zIndexRange={[4, 0]} style={{ pointerEvents: 'none' }} calculatePosition={onPage(bubbles[seat]!.text)}>
               <div key={bubbles[seat]!.key} className="speech">
                 {bubbles[seat]!.text}
               </div>

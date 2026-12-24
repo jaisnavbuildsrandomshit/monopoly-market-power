@@ -111,6 +111,10 @@
 :root .btn kbd {
   border-radius: 2px;
 }
+/* Dark on amber needs to be nearly solid to read. */
+:root .btn.primary kbd {
+  opacity: 0.85;
+}
 :root .icon-btn {
   background: transparent;
   color: var(--ink-2);
@@ -424,6 +428,13 @@
   :root .title-card .quick-note {
     margin-top: 12px;
     font-size: 13px;
+  }
+}
+/* A phone held upright sees a narrow strip of the picture: the dealer, his face above the words. */
+@media (max-width: 760px) and (orientation: portrait) {
+  :root .screen-title {
+    background-position: 49% 0;
+    background-size: auto 88%;
   }
 }
 @media (max-height: 700px) {
@@ -905,6 +916,14 @@
     background: var(--panel-solid);
   }
 }
+/* The strategy in force has a lighter ground: its small print is a shade lighter too. */
+:root .payoff .cell.now :is(span, em) {
+  color: var(--ink);
+}
+/* Out of the game: faded, and still readable. */
+:root .player.out {
+  opacity: 0.75;
+}
 /* The dressing room. */
 :root .wd-heading .kicker {
   display: none;
@@ -1001,7 +1020,7 @@
     padding: 6px 10px 0;
     gap: 6px;
   }
-  :root .wd-char-perk,
+  :root .wd-about,
   :root .wd-char-title {
     display: none;
   }
@@ -1027,12 +1046,6 @@
     padding: 6px 10px;
   }
 }
-/* A short phone: the dressing room needs its height for the racks. */
-@media (max-width: 860px) and (max-height: 700px) {
-  :root .wd-char-perk {
-    display: none;
-  }
-}
 /* On a narrow screen the arrows stay above the tallest card. */
 @media (max-width: 859px) and (min-height: 521px) and (max-height: 700px) {
   :root .meet-arrow {
@@ -1055,6 +1068,46 @@
     max-width: 100px;
     white-space: normal;
     line-height: 1.1;
+  }
+}
+/* Words in a button or a line of text that are pressed on their own. */
+@media (pointer: coarse), (max-width: 760px) {
+  :root :is(.modal, .side-panel) .link {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  :root .wheel-tabs button {
+    min-height: 40px;
+  }
+}
+/* A phone held sideways: windows get nearly the whole height and keep their buttons in view (their charts are drawn lower: ui/format.ts). */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root .modal-backdrop.sheet .modal {
+    max-height: calc(100% - 16px);
+  }
+  :root .modal-backdrop:not(.sheet) .modal:not(.gameover) .modal-actions {
+    position: sticky;
+    bottom: -20px;
+    margin: 10px -22px -20px;
+    padding: 8px 22px 12px;
+    background: var(--panel-solid);
+  }
+  /* The auction fits without scrolling to the bid. */
+  :root .sheet .bidders {
+    margin-block: 4px;
+  }
+  :root .sheet .bid-facts {
+    margin-top: 4px;
+  }
+  :root .sheet .bid-facts p {
+    display: none;
+  }
+  :root .sheet .bid-row {
+    margin-top: 4px;
+  }
+  /* The court's bar is two lines high: the name cards stand above it. */
+  :root .hud:has(.actionbar:not(.turn) .bar-note) .players {
+    bottom: 112px;
   }
 }
 /* The price editor opens from the side panel: give it the whole screen, not the panel's width. */

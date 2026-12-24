@@ -23,7 +23,7 @@ import { tradeDelta } from '../../engine/valuation';
 import { controlsSeat } from '../../net/online';
 import { useGame } from '../../store/gameStore';
 import { MarketChart, PayoffMatrix } from '../charts/Charts';
-import { hhiLabel, money, signed, STRUCTURE_LABEL, times } from '../format';
+import { hhiLabel, money, shortScreen, signed, STRUCTURE_LABEL, times } from '../format';
 import { IconClose } from '../icons';
 import { Modal } from './Decisions';
 
@@ -190,7 +190,7 @@ function PricingModal({ game, group, onClose }: { game: GameState; group: GroupI
   const el = elasticityAt(def.piMax, pi);
   return (
     <Modal title={`Set the ${def.name} price`} kicker={`${me.name} · monopoly pricing`} tone={def.color} wide onClose={onClose}>
-      <MarketChart piMax={def.piMax} pi={pi} piM={def.piM} height={250} />
+      <MarketChart piMax={def.piMax} pi={pi} piM={def.piM} height={shortScreen() ? 140 : 250} />
       <label className="field slider-field">
         <span>
           Price: <strong>{times(pi)}</strong> marginal cost

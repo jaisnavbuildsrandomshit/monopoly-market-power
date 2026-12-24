@@ -299,7 +299,10 @@
   .meet-about { margin-top: 6px; font-size: 14px; line-height: 1.35; }
   .meet-who dl { gap: 6px; margin-top: 8px; }
   .meet-who dl > div { padding: 7px 10px; font-size: 14px; }
-  .step-1 .meet-about { display: none; }
+  /* Against rivals the card has more on it: less of it, so that the person in front still shows above. */
+  .step-1 .meet-about, .step-1 .meet-who dl > div:first-child { display: none; }
+  .step-1 .meet-card { gap: 8px; }
+  .step-1 .meet-lengths button { padding-block: 4px; }
   .meet-say { left: 50%; top: 62px; font-size: 16px; max-width: 80vw; }
   .meet-arrow { top: 25%; width: 46px; height: 46px; }
   .meet-arrow.prev { left: 8px; }
@@ -309,7 +312,7 @@
   .meet-strip .portrait { width: 46px; height: 46px; }
 }
 /* Short, wide screens: phones on their side and small laptops. */
-@media (max-height: 700px) and (min-width: 860px), (max-height: 520px) {
+@media (max-height: 850px) and (min-width: 860px), (max-height: 520px) {
   .meet-head { padding: 8px 14px; }
   .meet-head h2 { font-size: 22px; }
   .meet-card { left: 12px; top: 50px; transform: none; padding: 12px 14px; gap: 8px; width: min(340px, 40vw); max-height: calc(100% - 58px); overflow: auto; }
@@ -328,6 +331,14 @@
   .meet-card > .primary, .meet-buttons { position: sticky; bottom: -12px; }
   .meet-strip button span:last-of-type { display: none; }
   .meet-strip button { width: 50px; }
+  /* Against rivals the game length has to show above the seat button. */
+  .step-1 .meet-card { width: min(380px, 46vw); gap: 6px; }
+  .meet-arrow.prev { left: calc(min(330px, 44vw) + 20px); }
+  .step-1 .meet-arrow.prev { left: calc(min(380px, 46vw) + 20px); }
+  .step-1 .meet-title, .step-1 .meet-who dt small { display: none; }
+  .step-1 .meet-who h3 { font-size: 19px; }
+  .step-1 .meet-who dl { margin-top: 4px; gap: 4px; }
+  .step-1 .meet-who dl > div { padding-block: 3px; line-height: 1.3; }
 }
 @media (prefers-reduced-motion: reduce) {
   .meet-who, .meet-say { animation: none; }
