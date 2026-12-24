@@ -1,4 +1,5 @@
 import { Color, DoubleSide, MeshPhysicalMaterial, type MeshPhysicalMaterialParameters, type Object3D, ShaderChunk, type Texture, Vector2, Vector3, Vector4 } from 'three';
+import { plain } from '../plain';
 import { PACKED_NORMAL, PACKED_ROUGH, type Scan, SCANS, wear } from '../bar/scan';
 
 // Surfaces for the people at the table: physically based, lit by the lamp over the table and by the room's own
@@ -135,7 +136,7 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
       .replace('#include <common>', `#include <common>\nuniform vec4 uUnpack;\nvarying vec3 vBind;\n${p.vertexPars ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBind = position * uUnpack.w + uUnpack.xyz;\n${p.vertex ?? ''}`)
       .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>\n${p.morphed ?? ''}`);
-    let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}#include <common>\n${PARS}\n${p.pars ?? ''}`);
+    let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}${plain.on ? '#define MP_FEW\n' : ''}#include <common>\n${PARS}\n${p.pars ?? ''}`);
     f = f.replace('#include <alphahash_fragment>', FADE);
     // Shade is baked into the vertex colours together with a tint: its strongest channel is the shade alone.
     f = f.replace('#include <color_fragment>', `#ifdef USE_COLOR\nmpAO = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);\n#endif\n${p.color ?? '#include <color_fragment>'}`);
@@ -152,7 +153,7 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
     f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mpAO * mpAO;\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, mpAO);\nreflectedLight.directSpecular *= mix(0.25, 1.0, mpAO);\n${PORTRAIT}${p.end ?? ''}`);
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `mp-${p.key}-${p.cover ? 1 : 0}`;
+  m.customProgramCacheKey = () => `mp-${p.key}-${p.cover ? 1 : 0}-${plain.on ? 1 : 0}`;
   return m;
 }
 
@@ -277,14 +278,19 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
         diffuseColor.a = clamp(0.4 / max(fwidth(vHairUv.x), 1e-4), 0.16, 1.0);
       }
       else {
-        vec3 a = sheaf(vHairUv, n * 0.62, seed), b = sheaf(vHairUv, n, seed + 7.0), c = sheaf(vHairUv, n * 1.55, seed + 19.0);
-        float cover = 1.0 - (1.0 - a.x) * (1.0 - b.x) * (1.0 - c.x * 0.9);
+        #ifdef MP_FEW // one layer of strands instead of three
+          vec3 top = sheaf(vHairUv, n * 0.85, seed);
+          float cover = mix(0.35, 1.0, top.x);
+        #else
+          vec3 a = sheaf(vHairUv, n * 0.62, seed), b = sheaf(vHairUv, n, seed + 7.0), c = sheaf(vHairUv, n * 1.55, seed + 19.0);
+          float cover = 1.0 - (1.0 - a.x) * (1.0 - b.x) * (1.0 - c.x * 0.9);
+          vec3 top = a.x > 0.5 ? a : b.x > 0.5 ? b : c;
+        #endif
         // Rooted together, parted toward the tips, and never a straight side.
         float side = min(vHairUv.x, 1.0 - vHairUv.x) + (hn(vHairUv.y * 9.0, seed) - 0.5) * 0.10;
         float shade, group = wisps(vHairUv, clamp(n * 0.22, 2.0, 7.0), seed, shade);
         cover = max(cover, 0.92 * (1.0 - smoothstep(0.05, 0.30, vHairUv.y))) * smoothstep(-0.02, 0.07, side) * group;
         diffuseColor.a *= cover;
-        vec3 top = a.x > 0.5 ? a : b.x > 0.5 ? b : c;
         mpTone = (top.y - 0.5) * 0.8 + (shade - 0.5) * 0.45;
         mpRound = top.z;
       }

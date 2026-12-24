@@ -17,7 +17,7 @@ export function Effects() {
   // The composer needs a flat list of effect elements (no fragments or falsy children).
   const fx: ReactElement[] = [];
   if (fine) fx.push(<N8AO key="ao" halfRes aoRadius={7} distanceFalloff={0.6} intensity={2.4} quality={quality === 'high' ? 'performance' : 'medium'} color="black" />);
-  if (fine) fx.push(<DepthOfField key="dof" target={gazeWorld} worldFocusRange={95} bokehScale={2.1} resolutionScale={0.5} />);
+  if (fine) fx.push(<DepthOfField key="dof" target={gazeWorld} worldFocusRange={150} bokehScale={1.35} resolutionScale={0.5} />);
   fx.push(<Bloom key="bloom" mipmapBlur intensity={0.75} luminanceThreshold={0.9} luminanceSmoothing={0.4} radius={0.72} />, <ToneMapping key="tone" mode={ToneMappingMode.AGX} />, <primitive key="film" object={film} />, <SMAA key="smaa" />);
   const only = (typeof localStorage !== 'undefined' && localStorage.getItem('mp-fx')) || '';
   const list = only ? fx.filter((e) => only.split(',').includes(String(e.key))) : fx;

@@ -6,14 +6,14 @@ import { sfx } from '../../audio/sfx';
 import { air } from './air';
 import { Lamp } from './Lamp';
 import { Room } from './Room';
-import { Street } from './Street';
+import { fireworks, Street } from './Street';
 import { Table } from './Table';
 
 /** Cards that turn the weather. */
 const BAD = new Set(['recession', 'coffee-blight', 'chip-shortage', 'oil-spike', 'new-substitute', 'price-war', 'rent-control', 'public-health', 'pollution-tax', 'antitrust-probe']);
 const HUES = ['#ff5a3c', '#ffc24a', '#4ad8ff', '#ff5ac8', '#7dff8a'];
 
-/** Thunder over the street and fireworks at the end of it: what the city makes of the news. */
+/** Thunder over the hills and fireworks over the strip: what the city makes of the news. */
 function News() {
   const queue = useRef<{ at: number; hue: string }[]>([]);
   const thunder = useRef(8);
@@ -25,7 +25,7 @@ function News() {
         const salute = (n: number, over: number) => {
           for (let k = 0; k < n; k++) queue.current.push({ at: clock.current + (k / Math.max(1, n)) * over + Math.random() * 0.3, hue: HUES[Math.floor(Math.random() * HUES.length)] });
         };
-        if (e.t === 'monopoly') salute(4, 1.6);
+        if (e.t === 'monopoly') salute(5, 2.2);
         else if (e.t === 'finale') salute(5, 2);
         else if (e.t === 'gameOver') salute(16, 8);
         else if (e.t === 'bounty' && e.claimedBy !== null) salute(2, 0.5);
@@ -43,7 +43,8 @@ function News() {
     air.burst.multiplyScalar(Math.exp(-step * 2.4));
     while (queue.current.length && queue.current[0].at <= clock.current) {
       const q = queue.current.shift()!;
-      air.burst.add(tint.set(q.hue).multiplyScalar(0.9));
+      air.burst.add(tint.set(q.hue).multiplyScalar(0.5));
+      if (!useGame.getState().settings.reduceMotion) fireworks.push({ hue: q.hue });
       sfx.play('pop', 0, 0.6);
     }
     if (air.storm > 0.55 && !useGame.getState().settings.reduceMotion) {

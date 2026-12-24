@@ -6,10 +6,10 @@ Nothing to install. It runs on computers, tablets and phones.
 
 A 3D property-trading board game where every rule is a microeconomics lesson, filmed like real life: buy firms, set monopoly prices on a live demand curve, form or break cartels, bid in sealed Vickrey auctions and stay ahead of the antitrust regulator. Play against one to three AI rivals (there are five economic personalities to choose from), pass one device between friends, or play online: host a room and friends join from their own phones or computers with a five-letter code (peer-to-peer through the free PeerJS matchmaking service).
 
-You sit in your own chair at the card table of **the High Demand**, a bar that never closes, on a wet neon street. Six original characters drink here, up to three of them across the table from you and the rest at the bar: Captain Zara Quill, stunt pilot; Ruby Kwan, jewel thief (retired); Brick Hollister, bullion baron; Dr. Vik Ohm, inventor; Odile Frost, countess of compound interest; and Prince Lucien Vale, who used to have a country.
+You sit in your own chair at the high rollers' table of **the High Demand**, a casino on the top floor of a tower, on a gallery over the gaming floor. In front of you are roulette, blackjack and rows of machines, and behind them a wall of glass with the whole strip below. Six original characters play here, up to three of them across the table from you and the rest at the bar: Captain Zara Quill, stunt pilot; Ruby Kwan, jewel thief (retired); Brick Hollister, bullion baron; Dr. Vik Ohm, inventor; Odile Frost, countess of compound interest; and Prince Lucien Vale, who used to have a country.
 
-- **It looks like a film**: one lamp over the table, walnut, worn leather and bottles behind the bar, rain on the window. The room is path traced, and its light falls on everybody at the table. Skin has pores, eyes are wet, hair is drawn strand by strand and clothes are scanned cloth.
-- **The weather is the market**: a clear night in a boom, rain and lightning in a slump.
+- **It looks like a film**: crystal chandeliers, gold, red carpet, a crowd at the tables. The hall is path traced, and its light falls on everybody at the table. Skin has pores, eyes are wet, hair is drawn strand by strand and clothes are scanned cloth.
+- **The city is alive**: cars run along the avenues, the big wheels play with their lights, beams sweep the sky. A clear night in a boom, rain and lightning in a slump, fireworks when somebody completes a set or wins.
 - **The board** is lacquer, gold foil and brass on walnut. Firms are an architect's model that grows floor by floor, with lit windows and your colour glowing along the edge. A news ticker runs round the **Market Wheel**, a real roulette wheel in the middle.
 - **The opening deal**: everybody starts with two firms on the house. The cards fly across the table and land on the board, so there is rent to pay from the very first roll.
 - **Every round the wheel spins** and changes the rules for everybody: double rents in one industry, a sale, a price freeze, cash for all, half-price building, a grant for whoever is last, a windfall tax on the richest or double wages.
@@ -18,22 +18,22 @@ You sit in your own chair at the card table of **the High Demand**, a bar that n
 - **The last round is a finale**: every rent is doubled, the light turns red, the music speeds up, and one landing can still turn the game.
 - **Throw the dice yourself** (hold to shake, flick to throw), use your character's perk, and send emotes and pranks: roses, tomatoes, paper planes, champagne corks.
 - **The dressing room**: outfits, hair and skin colours, hats, eyewear, neckwear, animal heads, auras, skins for your piece on the board and for your dice. Everything is earned by playing; nothing is for sale.
-- **They are alive**: each character has a signature pose, looks around, mutters and reacts to everything. They throw the dice in their own style, wince when they pay rent, get caged for court and drop through a trapdoor when they go bankrupt. Online, a character's head follows where that player is really looking.
+- **Nobody moves like anybody else**: each of the six has their own ways of sitting, their own drink and something to fiddle with (sunglasses, a ruby, a gold coin, a pencil, a pocket watch, a chess king), and their own version of every reaction, more than 160 gestures in all. They throw the dice in their own style, get caged for court and drop through a trapdoor when they go bankrupt. Online, a character's head follows where that player is really looking.
 
 On a computer your head follows the mouse like a seated first-person game (drag on a phone), scroll or pinch to lean in, and V stands you up over the table. New players can hit Quick game and the dealer explains each thing the first time it happens. The picture adapts to your device: from a plain mode for old phones to film light on a good graphics card.
 
-It is an original game with its own bar, people and rules. None of the people is a real person.
+It is an original game with its own casino, people and rules. None of the people is a real person.
 
 **Made with**
 - People: our own Blender scripts, starting from the public-domain (CC0) [MakeHuman](http://www.makehumancommunity.org/) body and skins. Fine skin detail was added with an image model run on our own machine.
-- Room, cloth, wood and the chair: scans and models from [Poly Haven](https://polyhaven.com/) (CC0), arranged, lit and path traced by our own scripts.
-- The street outside and the rug: pictures made with an image model.
+- The casino: built, lit and path traced by our own scripts, with furniture, wood, marble and cloth scanned by [Poly Haven](https://polyhaven.com/) (CC0). The guests on the gaming floor are our own six in other clothes, posed by the game.
+- The city outside: a picture made with an image model on our own machine, brought to life in code.
 - Board, buildings, pieces, notes, cards and every sound: made in code.
-- Lettering: Barlow and Barlow Condensed (SIL Open Font License).
+- Lettering: Barlow, Barlow Condensed, and on the signs Limelight, Oswald, Playfair Display SC and Yellowtail (all SIL Open Font License).
 
 **For developers**
 - Source: `game/` (Vite, TypeScript, React Three Fiber, postprocessing, cannon-es). Build: `cd game && npm install && npm run build` (writes `play/`). Tests: `npm test`.
-- The bar at run time: `game/src/three/bar`. Its scene and renders: `tools/bar`. People: `tools/characters`. Both write into `game/src/assets` and are only needed if you want to change them.
+- The casino at run time: `game/src/three/bar`. Its scene and renders: `tools/bar`. People: `tools/characters`. Both write into `game/src/assets` and are only needed if you want to change them.
 - What changed and what was measured: `docs/UPGRADE-LOG.md`. Design: `docs/superpowers/specs/2026-12-18-market-power-game-design.md`. Research on game-dev repos and agent skills: `docs/research/GAME-DEV-REPOS.md`.
 
 ---

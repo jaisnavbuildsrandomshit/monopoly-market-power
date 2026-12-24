@@ -1067,10 +1067,7 @@
   }
 }
 
-/* On the lowest setting the page does what the film pass does on the others: deeper blacks and a dark margin. */
-.stage.plain canvas {
-  filter: contrast(1.24) brightness(0.84) saturate(1.06);
-}
+/* On the lowest setting the page adds the dark margin that the film pass draws on the others (its colours: three/plain.ts). */
 .stage.plain::after {
   content: '';
   position: absolute;

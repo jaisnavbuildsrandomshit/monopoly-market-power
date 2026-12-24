@@ -1,7 +1,7 @@
 import { Color, Vector3 } from 'three';
 
-// The light in the bar, in three parts that were traced apart and are mixed live: lamps, neon, and what comes in
-// from the street. The market sets the mix; storms, surges and lightning play on it.
+// The light in the casino, in three parts that were traced apart and are mixed live: lamps, neon, and what comes in
+// from the city. The market sets the mix; storms, surges and lightning play on it.
 
 export const M = 52.3; // game units in a metre
 /** Blender's metres (z up, the first chair at −y) to game units. */
@@ -12,7 +12,7 @@ export const air = {
   storm: 0,
   /** A lightning flash, 1 fading to 0. */
   flash: 0,
-  /** Coloured light from fireworks far down the street. */
+  /** Coloured light from fireworks over the strip. */
   burst: new Color(0, 0, 0),
   lamps: new Color(1, 1, 1),
   neon: new Color(1, 1, 1),

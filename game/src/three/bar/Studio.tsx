@@ -6,7 +6,7 @@ import type { TokenKind } from '../../engine/types';
 import { FilmEffect } from '../film';
 import { surround } from './surround';
 
-// A corner of the bar for the small stages (choosing a player, the dressing room): the same room out of focus behind,
+// A corner of the casino for the small stages (choosing a player, the dressing room): the same room out of focus behind,
 // one warm lamp in front and above, neon from the side.
 
 /** Whose neon is on. */
@@ -22,10 +22,11 @@ export function Studio({ sign, from = [-34, 118, 96], at = [0, 46, 0], power = 1
       if (!live) return it.dispose();
       scene.environment = it.texture;
       scene.background = it.texture;
-      scene.backgroundBlurriness = 0.09;
+      scene.backgroundBlurriness = 0.045;
       scene.backgroundIntensity = 0.95;
       scene.environmentIntensity = 0.9;
-      scene.backgroundRotation.y = scene.environmentRotation.y = 2.5;
+      // Behind them the gaming floor and the lights of the city.
+      scene.backgroundRotation.y = scene.environmentRotation.y = 0.12;
       undo = () => {
         scene.environment = null;
         scene.background = null;

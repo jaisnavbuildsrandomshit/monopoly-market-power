@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Color, Group, InstancedMesh, MathUtils, Matrix4, AgXToneMapping, Vector3 } from 'three';
+import { Color, Group, InstancedMesh, MathUtils, Matrix4, Vector3 } from 'three';
 import type { Look } from '../../cosmetics/types';
 import { TOKEN_KINDS } from '../../engine/tokens';
 import type { TokenKind } from '../../engine/types';
@@ -14,6 +14,7 @@ import { lightPerson, SOFT_EDGES } from '../characters/materials';
 import { attachBody, buildControl, type Detail, loadModel, type Model, outside } from '../characters/model';
 import { Actor, setFade } from '../characters/motion';
 import { Lens, SIGN, Studio } from '../bar/Studio';
+import { plain as simple, printed } from '../plain';
 
 // Meet the players: the six high rollers in their chairs on a turning stage. Whoever is chosen comes round to
 // the front, and the page behind takes on their colour; everybody else waits in the dark and watches you. One
@@ -194,10 +195,12 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
 
   const turn = useRef(-index * STEP);
   const frame = useRef(0);
+  /** Their own time: it slows down with the picture, so that a blink stays a blink on a slow machine. */
+  const clock = useRef(0);
   const compact = size.width < 860;
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const t = state.clock.elapsedTime;
+    const t = (clock.current += dt);
     frame.current++;
     // The short way round to whoever was picked.
     const want = -index * STEP;
@@ -275,8 +278,9 @@ export function LineupStage(props: LineupProps) {
   const rich = quality !== 'low' && quality !== 'medium';
   const plain = quality === 'low';
   SOFT_EDGES.value = 1;
+  simple.on = plain;
   return (
-    <Canvas key={plain ? 'plain' : 'film'} shadows={plain ? false : 'soft'} className="meet-canvas" dpr={[1, rich ? 1.6 : 1.1]} flat={!plain} camera={{ fov: 27, near: 10, far: 700, position: [0, 62, 248] }} gl={{ antialias: plain, powerPreference: 'high-performance', stencil: false }} onCreated={({ gl }) => plain && (gl.toneMapping = AgXToneMapping)}>
+    <Canvas key={plain ? 'plain' : 'film'} shadows={plain ? false : 'soft'} className="meet-canvas" dpr={[1, rich ? 1.6 : 1.1]} flat={!plain} camera={{ fov: 27, near: 10, far: 700, position: [0, 62, 248] }} gl={{ antialias: plain, powerPreference: 'high-performance', stencil: false }} onCreated={({ gl }) => plain && printed(gl)}>
       <Scene {...props} />
     </Canvas>
   );

@@ -1,7 +1,7 @@
 {
   "name": "Market Power",
   "short_name": "Market Power",
-  "description": "A property game at a late-night card table, where every rule is a microeconomics lesson.",
+  "description": "A property game at the high rollers' table of a top-floor casino, where every rule is a microeconomics lesson.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

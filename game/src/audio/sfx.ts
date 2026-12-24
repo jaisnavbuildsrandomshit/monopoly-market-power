@@ -59,7 +59,7 @@ let musicOn = false;
 let ambienceOn = true;
 let musicTimer: number | null = null;
 let ambienceNodes: AudioNode[] = [];
-let hornTimer: number | null = null;
+let hallTimer: number | null = null;
 let volumes: Volumes = { master: 0.8, effects: 0.9, music: 0.45, ambience: 0.5 };
 
 function impulse(c: AudioContext, seconds: number, decay: number): AudioBuffer {
@@ -394,46 +394,130 @@ function stopMusic() {
 }
 
 // ---------------------------------------------------------------------------
-// Ambience: rooftop wind, a far-off city hum, the occasional distant horn.
+// Ambience: a casino floor. A crowd murmurs, machines chime to either side, chips click, a ball runs round a wheel,
+// and now and then somebody wins.
 // ---------------------------------------------------------------------------
+
+let crowd: AudioBuffer | null = null;
+
+/** Twenty people talking at once, none of them clearly: ten seconds that repeat without a seam. */
+async function murmur(c: AudioContext): Promise<AudioBuffer> {
+  if (crowd) return crowd;
+  const rate = 16000;
+  const len = rate * 10;
+  const buf = c.createBuffer(2, len, rate);
+  const out = [buf.getChannelData(0), buf.getChannelData(1)];
+  for (let v = 0; v < 20; v++) {
+    // One voice at a time, so that the picture never waits for them.
+    await new Promise((ok) => window.setTimeout(ok, 30));
+    const f0 = v % 2 ? r(175, 235) : r(92, 135);
+    const side = r(0.15, 0.85);
+    let at = Math.floor(r(0, len));
+    const end = at + len;
+    while (at < end - rate * 0.4) {
+      // A few syllables, then somebody else's turn.
+      const words = 3 + Math.floor(r(0, 9));
+      for (let k = 0; k < words && at < end - rate * 0.4; k++) {
+        const n = Math.floor(rate * r(0.09, 0.24));
+        const f = f0 * r(0.88, 1.18) * (1 - 0.018 * k);
+        const [a, b] = [r(320, 720), r(950, 1900)];
+        const loud = r(0.5, 1);
+        const parts = Array.from({ length: 9 }, (_, h) => {
+          const x = f * (h + 1);
+          return (Math.exp(-(((x - a) / 210) ** 2)) + 0.45 * Math.exp(-(((x - b) / 330) ** 2)) + 0.12 / (h + 1)) * loud;
+        });
+        for (let i = 0; i < n; i++) {
+          const t = i / rate;
+          let y = 0;
+          for (let h = 0; h < 9; h++) y += parts[h] * Math.sin(6.2832 * f * (h + 1) * t * (1 + 0.02 * Math.sin(t * 19)));
+          y *= Math.sin((Math.PI * i) / n) ** 0.7 * 0.05;
+          const o = (at + i) % len;
+          out[0][o] += y * (1 - side);
+          out[1][o] += y * side;
+        }
+        at += n + Math.floor(rate * r(0.01, 0.06));
+      }
+      at += Math.floor(rate * r(0.5, 2.6));
+    }
+  }
+  return (crowd = buf);
+}
+
+/** Somewhere in the hall: `pan` from left to right, already far away. */
+function hall(pan: number): AudioNode {
+  const p = ctx!.createStereoPanner();
+  p.pan.value = pan;
+  p.connect(ambBus!);
+  return p;
+}
+
+/** Machines are all tuned to the same chord, so that a hundred of them together are never sour. */
+const CHIME = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568];
+
+function somewhere() {
+  if (!ctx || !ambBus) return;
+  const t = ctx.currentTime + 0.02;
+  const out = hall(r(-0.9, 0.9));
+  const kind = Math.random();
+  if (kind < 0.62) {
+    // A spin that came to nothing.
+    const n = 3 + Math.floor(r(0, 4));
+    const start = Math.floor(r(0, 3));
+    for (let k = 0; k < n; k++) tone(CHIME[(start + k) % CHIME.length], t + k * r(0.09, 0.12), 0.16, { gain: 0.012, type: 'triangle', dest: out });
+  } else if (kind < 0.76) {
+    // A spin that did not.
+    for (let k = 0; k < 14; k++) tone(CHIME[(k * 2) % 6] * (k > 7 ? 2 : 1), t + k * 0.075, 0.2, { gain: 0.017, type: 'square', dest: out });
+    for (let k = 0; k < 16; k++) tone(r(2400, 3900), t + 0.7 + k * r(0.05, 0.08), 0.05, { gain: 0.012, type: 'triangle', dest: out });
+  } else if (kind < 0.9) {
+    // Chips being thought about.
+    for (let k = 0; k < 6; k++) tone(r(1900, 2700), t + k * r(0.05, 0.1), 0.03, { gain: 0.016, type: 'triangle', dest: out });
+  } else {
+    // The ball, losing interest.
+    let at = t;
+    for (let k = 0; k < 26; k++) {
+      tone(r(1500, 1750), at, 0.025, { gain: 0.012, type: 'triangle', dest: out });
+      at += 0.045 + 0.0011 * k * k;
+    }
+  }
+}
 
 function startAmbience() {
   if (!ctx || !ambBus || ambienceNodes.length) return;
-  const wind = ctx.createBufferSource();
-  wind.buffer = noise;
-  wind.loop = true;
-  const wf = ctx.createBiquadFilter();
-  wf.type = 'bandpass';
-  wf.frequency.value = 420;
-  wf.Q.value = 0.6;
-  const wg = ctx.createGain();
-  wg.gain.value = 0.05;
-  const lfo = ctx.createOscillator();
-  lfo.frequency.value = 0.07;
-  const lg = ctx.createGain();
-  lg.gain.value = 180;
-  lfo.connect(lg).connect(wf.frequency);
-  wind.connect(wf).connect(wg).connect(ambBus);
+  // The room itself: air, and the city through the glass.
   const hum = ctx.createBufferSource();
   hum.buffer = noise;
   hum.loop = true;
   const hf = ctx.createBiquadFilter();
   hf.type = 'lowpass';
-  hf.frequency.value = 160;
+  hf.frequency.value = 190;
   const hg = ctx.createGain();
-  hg.gain.value = 0.09;
+  hg.gain.value = 0.07;
   hum.connect(hf).connect(hg).connect(ambBus);
-  wind.start();
   hum.start();
-  lfo.start();
-  ambienceNodes = [wind, hum, lfo];
-  hornTimer = window.setInterval(() => {
-    if (!ctx || Math.random() < 0.6) return;
-    const t = ctx.currentTime;
-    const f = r(330, 440);
-    tone(f, t, 0.35, { gain: 0.012, type: 'square', dest: ambBus! });
-    tone(f * 1.26, t, 0.35, { gain: 0.008, type: 'square', dest: ambBus! });
-  }, 9000);
+  ambienceNodes = [hum];
+  // Making the crowd takes a moment: not in the middle of a click.
+  window.setTimeout(async () => {
+    if (!ctx) return;
+    const voices = await murmur(ctx);
+    if (!ambBus || !ambienceNodes.length) return;
+    const talk = ctx.createBufferSource();
+    talk.buffer = voices;
+    talk.loop = true;
+    const lf = ctx.createBiquadFilter();
+    lf.type = 'lowpass';
+    lf.frequency.value = 1500;
+    const lg = ctx.createGain();
+    lg.gain.setValueAtTime(0, ctx.currentTime);
+    lg.gain.linearRampToValueAtTime(0.34, ctx.currentTime + 3);
+    talk.connect(lf).connect(lg).connect(ambBus);
+    talk.start();
+    ambienceNodes.push(talk);
+  }, 600);
+  const next = () => {
+    if (Math.random() < 0.85) somewhere();
+    hallTimer = window.setTimeout(next, r(900, 3800));
+  };
+  hallTimer = window.setTimeout(next, 1500);
 }
 
 function stopAmbience() {
@@ -445,8 +529,8 @@ function stopAmbience() {
     }
   }
   ambienceNodes = [];
-  if (hornTimer !== null) window.clearInterval(hornTimer);
-  hornTimer = null;
+  if (hallTimer !== null) window.clearTimeout(hallTimer);
+  hallTimer = null;
 }
 
 export const sfx = {

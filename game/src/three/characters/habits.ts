@@ -114,11 +114,11 @@ export const HABITS: Record<Habit, (h: Stage, t: number) => void> = {
     if (!h.thing) return;
     home(h.thing);
     if (u < 2.05) {
-      h.thing.position.set(1.75 - s * 1.16, -5.0 - Math.sin((clamp(s / 3) * Math.PI)) * 0.55, 1.35 + 0.38 * Math.abs(Math.sin(s * Math.PI)));
+      h.thing.position.set(1.75 - s * 1.16, -5.0 - Math.sin((clamp(s / 3) * Math.PI)) * 0.55, 0.45 + 0.3 * Math.abs(Math.sin(s * Math.PI)));
       h.thing.quaternion.copy(q.setFromAxisAngle(Y, s * Math.PI)).multiply(q2.setFromAxisAngle(X, Math.PI / 2));
     } else {
       const b = smooth(2.05, 3.1, u);
-      h.thing.position.set(-2.2 + b * 4.1, -5.2, 1.2 - Math.sin(Math.min(1, b * 1.6) * Math.PI * 0.5) * 3.2 + smooth(0.8, 1, b) * 2.4);
+      h.thing.position.set(-2.2 + b * 4.1, -5.2, 0.4 - Math.sin(Math.min(1, b * 1.6) * Math.PI * 0.5) * 2.5 + smooth(0.8, 1, b) * 2.4);
       h.thing.quaternion.copy(q.setFromAxisAngle(Y, b * Math.PI * 3));
     }
   },

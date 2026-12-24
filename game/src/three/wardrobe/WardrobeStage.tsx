@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Group, MathUtils, AgXToneMapping, Vector3 } from 'three';
+import { Group, MathUtils, Vector3 } from 'three';
 import type { DiceId, Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
@@ -14,6 +14,7 @@ import { Actor, setFade } from '../characters/motion';
 import { lightPerson, SOFT_EDGES } from '../characters/materials';
 import { makeDie } from '../Dice';
 import { Lens, SIGN, Studio } from '../bar/Studio';
+import { plain as simple, printed } from '../plain';
 import { SKIN_TIME } from '../skins';
 import { useMini } from '../Tokens';
 import { makePiece } from '../tokenModels';
@@ -148,10 +149,11 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
   const plain = useGame((s) => s.settings.quality === 'low');
   const aim = useMemo(() => new Vector3(), []);
   const eye = useMemo(() => new Vector3(0, 0, 0), []);
+  const clock = useRef(0);
   const person = focus === 'body' || focus === 'face';
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const time = state.clock.elapsedTime;
+    const time = (clock.current += dt); // slows down with the picture: a blink stays a blink
     SKIN_TIME.value = time % 3600;
     const s = spin.current;
     s.idle += dt;
@@ -212,8 +214,9 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
 export function WardrobeStage(props: WardrobeStageProps) {
   const plain = useGame((s) => s.settings.quality === 'low');
   SOFT_EDGES.value = 1;
+  simple.on = plain;
   return (
-    <Canvas key={plain ? 'plain' : 'film'} shadows={plain ? false : 'soft'} className="wd-canvas" flat={!plain} dpr={[1, 1.75]} camera={{ fov: 26, near: 1, far: 600, position: [0, 58, 176] }} gl={{ antialias: plain }} onCreated={({ gl }) => plain && (gl.toneMapping = AgXToneMapping)}>
+    <Canvas key={plain ? 'plain' : 'film'} shadows={plain ? false : 'soft'} className="wd-canvas" flat={!plain} dpr={[1, 1.75]} camera={{ fov: 26, near: 1, far: 600, position: [0, 58, 176] }} gl={{ antialias: plain }} onCreated={({ gl }) => plain && printed(gl)}>
       <Scene {...props} />
     </Canvas>
   );

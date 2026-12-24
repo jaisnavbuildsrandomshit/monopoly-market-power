@@ -1,6 +1,6 @@
 import { at } from './air';
 
-// Where people stand and sit in the bar, away from the table (Blender's metres). `ry` turns someone who faces −z.
+// Where people stand and sit on the gallery, away from the table (Blender's metres). `ry` turns someone who faces −z.
 
 export interface Spot {
   name: string;
@@ -15,12 +15,16 @@ function spot(name: string, kind: Spot['kind'], x: number, y: number, z: number,
   return { name, kind, pos: [p.x, p.y, p.z], ry: (-face * Math.PI) / 180 };
 }
 
+/** The bar's stools and the machines' (scene.py: `bar` and `machines`). */
+const STOOL = (k: number) => -1.95 + k * 0.94;
+const MACHINE = (k: number) => -1.55 + k * 0.76;
+
 export const SPOTS: Spot[] = [
-  spot('bartender', 'stand', -3.72, 1.2, 0, 90),
-  spot('stool_3', 'sit', -2.1, 1.69, 0.75, -62),
-  spot('stool_4', 'sit', -2.1, 0.83, 0.75, -118),
-  spot('stool_1', 'sit', -2.1, -0.89, 0.75, -80),
-  spot('bench_0', 'sit', -0.35, 4.02, 0.46, 170),
-  spot('bench_1', 'sit', 0.62, 4.02, 0.46, 196),
-  spot('slot_0', 'sit', 2.72, 3.35, 0.65, 0),
+  spot('bartender', 'stand', -5.74, 0.15, 0, 90),
+  spot('stool_3', 'sit', -4.12, STOOL(3), 0.72, -78),
+  spot('stool_4', 'sit', -4.12, STOOL(4), 0.72, -106),
+  spot('stool_1', 'sit', -4.12, STOOL(1), 0.72, -84),
+  spot('slot_0', 'sit', 5.03, MACHINE(4), 0.72, 90),
+  spot('slot_1', 'sit', 5.03, MACHINE(1), 0.72, 84),
+  spot('slot_2', 'sit', 5.03, MACHINE(5), 0.72, 96),
 ];

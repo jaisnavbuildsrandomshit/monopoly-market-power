@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
-import { AgXToneMapping, type CanvasTexture } from 'three';
+import { type CanvasTexture } from 'three';
 import { FONTS_READY } from '../fonts';
 import { useGame, type Quality } from '../store/gameStore';
 import { Board } from './Board';
@@ -15,6 +15,7 @@ import { Deeds } from './Deeds';
 import { Money } from './Money';
 import { Dice } from './Dice';
 import { DiceHand } from './DiceHand';
+import { plain, printed } from './plain';
 import { seatPlayers } from './seating';
 import { Seats } from './Seats';
 import { Characters } from './characters/Characters';
@@ -84,6 +85,7 @@ export function Stage() {
   const seating = seatPlayers(useGame((s) => s.game?.players.length ?? 4));
   // Hair is cut out strand by strand: smoothly where the picture has several samples a pixel.
   SOFT_EDGES.value = !q.post || quality !== 'medium' ? 1 : 0;
+  plain.on = small;
   const [atlas, setAtlas] = useState<CanvasTexture | null>(null);
 
   useEffect(() => {
@@ -106,7 +108,7 @@ export function Stage() {
       gl={{ antialias: !q.post, powerPreference: 'high-performance', stencil: false }}
       camera={{ fov: 38, near: 0.5, far: 1400, position: [0, 30, 40] }}
       onCreated={({ gl }) => {
-        if (!q.post) gl.toneMapping = AgXToneMapping;
+        if (!q.post) printed(gl);
       }}
     >
       <Director />

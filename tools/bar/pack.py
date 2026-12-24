@@ -5,7 +5,7 @@ centre → env.webp + env.mask.webp   the whole sphere, small, for reflections""
 import os, sys
 import numpy as np, OpenEXR
 from PIL import Image
-HERE = os.path.dirname(os.path.abspath(__file__)); IN = os.path.join(HERE, '.cache', 'pano'); OUT = os.path.join(HERE, '../../game/src/assets/bar')
+HERE = os.path.dirname(os.path.abspath(__file__)); IN = os.environ.get('PANO', os.path.join(HERE, '.cache', 'pano')); OUT = os.path.join(HERE, '../../game/src/assets/bar')
 os.makedirs(OUT, exist_ok=True)
 KX = 2.5
 

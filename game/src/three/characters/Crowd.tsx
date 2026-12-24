@@ -13,8 +13,8 @@ import { attachBody, buildControl, loadModel } from './model';
 import { Actor } from './motion';
 import { STANDING } from './stances';
 
-// The rest of the bar. Whoever is not in this game keeps a stool warm and follows the action; a few regulars sit
-// under the window and at the machines, and somebody minds the counter. They use the smallest models, cast no
+// The rest of the gallery (the crowd on the gaming floor below is part of the traced room). Whoever is not in this game
+// keeps a bar stool warm and follows the action, a few regulars feed the machines, and somebody minds the counter. They use the smallest models, cast no
 // shadows, stay silent and move at half rate, so a busy room costs little.
 
 /** Height of the armchair seat every figure is posed for; other seats lift or lower the whole figure. */
@@ -34,9 +34,9 @@ const own = (patch: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...patch });
 /** Regulars are dressed so that nobody takes them for the high rollers at the table. */
 const REGULARS: Guest[] = [
   { spot: 'bartender', token: 'rocket', look: own({ outfit: 3, hair: 1, skin: 1, neck: 'bowtie' }), color: '#d4ab55' },
-  { spot: 'bench_0', token: 'crown', look: own({ outfit: 3, hair: 0, skin: 4, eyewear: 'shades' }), color: '#b06bff' },
+  { spot: 'slot_1', token: 'crown', look: own({ outfit: 3, hair: 0, skin: 4, eyewear: 'shades' }), color: '#b06bff' },
   { spot: 'slot_0', token: 'bars', look: own({ outfit: 2, hair: 6, skin: 1, hat: 'cowboy' }), color: '#ff3d9a' },
-  { spot: 'bench_1', token: 'diamond', look: own({ outfit: 2, hair: 4, skin: 2 }), color: '#3fd8c0' },
+  { spot: 'slot_2', token: 'diamond', look: own({ outfit: 2, hair: 4, skin: 2 }), color: '#3fd8c0' },
 ];
 /** Bar stools in the order they fill up. */
 const STOOLS = ['stool_3', 'stool_4', 'stool_1'];

@@ -29,11 +29,11 @@ CAST = {
         lashes=0.65),
     # Ruby Kwan, about 36: retired jewel thief, allegedly. A blade-cut bob with one red streak.
     'ruby': dict(
-        macro=dict(gender=0.0, age=0.575, muscle=0.52, weight=0.45, height=0.62, proportions=0.88, cupsize=0.24, firmness=0.7),
+        macro=dict(gender=0.0, age=0.575, muscle=0.52, weight=0.54, height=0.62, proportions=0.88, cupsize=0.24, firmness=0.7),
         race={'asian': 0.95, 'caucasian': 0.05},
         details=[('head/head-oval', 0.30), ('forehead/forehead-scale-vert-decr', 0.25), ('chin/chin-triangle', 0.22), ('chin/chin-prominent-incr', 0.15), *pair('cheek/@-cheek-bones-incr', 0.45),
                  ('mouth/mouth-upperlip-volume-incr', 0.30), ('mouth/mouth-lowerlip-volume-incr', 0.15), ('mouth/mouth-cupidsbow-incr', 0.30), ('nose/nose-scale-horiz-decr', 0.35), ('nose/nose-point-width-decr', 0.25), ('nose/nose-greek-incr', 0.15),
-                 *pair('eyes/@-eye-bag-decr', 0.8), *pair('eyes/@-eye-scale-incr', 0.30), *pair('eyes/@-eye-corner2-up', 0.35), ('neck/neck-scale-vert-incr', 0.50), ('neck/neck-scale-horiz-decr', 0.35), ('torso/measure-waist-circ-decr', 0.25), *SOFT],
+                 *pair('eyes/@-eye-bag-decr', 0.8), *pair('eyes/@-eye-scale-incr', 0.30), *pair('eyes/@-eye-corner2-up', 0.35), ('neck/neck-scale-vert-incr', 0.50), ('neck/neck-scale-horiz-decr', 0.35), ('torso/measure-waist-circ-decr', 0.45), *SOFT],
         style=dict(eye=1.07, tilt=0.055, nose=0.92, jaw=0.965, chin=0.93, lips=0.003, lift=(0.010, 0.010, 0.003), hollow=0.008, bone=0.006, cheek=0.006, clean=0.85),
         rest=dict(smile=0.05, smirk=0.14, open=-0.03, blinkL=0.04, blinkR=0.04),
         props={'head': 1.02}, scale=1.0, eyes=dict(iris='#2c170b', inner='#5a341a'),

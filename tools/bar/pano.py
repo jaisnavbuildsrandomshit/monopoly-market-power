@@ -1,5 +1,5 @@
-"""Path-traces what a chair sees: 250° round, −75° to +48° high, with one light group each for lamps, neon and street.
-usage: pano.py seat|centre width samples [mesh]     writes .cache/pano/<seat>.exr (and the raw room mesh)"""
+"""Path-traces what a chair sees: 250° round, −75° to +48° high, with one light group each for lamps, neon and city.
+usage: pano.py seat|centre|none width samples [mesh]     writes .cache/pano/<seat>.exr (and the raw room mesh)"""
 import math, os, sys, time
 import bpy
 import numpy as np
@@ -8,7 +8,7 @@ import kit as K
 import scene as R
 
 who, w, spp = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-OUT = os.path.join(K.CACHE, 'pano')
+OUT = os.environ.get('PANO', os.path.join(K.CACHE, 'pano'))
 os.makedirs(OUT, exist_ok=True)
 t = time.time()
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -22,11 +22,11 @@ print('built', round(time.time() - t, 1), flush=True)
 if 'mesh' in sys.argv:
     dg = bpy.context.evaluated_depsgraph_get()
     V, F, n = [], [], 0
-    skip = ('street', 'pane')
+    skip = ('street', 'rail glass')
     for o in sc.objects:
-        if o.type not in ('MESH', 'CURVE', 'FONT') or not o.visible_camera:
+        if o.type not in ('MESH', 'CURVE', 'FONT') or not o.visible_camera or o.get('fine'):
             continue
-        if any(m and m.name in skip for m in o.data.materials):
+        if any(m and (m.name in skip or m.name.startswith(('guest eye', 'guest metal', 'candle', 'button'))) for m in o.data.materials):
             continue
         e = o.evaluated_get(dg)
         m = e.to_mesh()
@@ -45,6 +45,8 @@ if 'mesh' in sys.argv:
     V, F = np.concatenate(V), np.concatenate(F).astype(np.uint32)
     V.tofile(f'{OUT}/room.pos'); F.tofile(f'{OUT}/room.idx')
     print('mesh', len(V), 'vertices', len(F) // 3, 'triangles', flush=True)
+    if who == 'none':
+        sys.exit()
 
 SEAT = {'0': ((0, -0.908, 1.357), 0), '1': ((-0.908, 0, 1.357), -90), '2': ((0, 0.908, 1.357), 180), '3': ((0.908, 0, 1.357), 90), 'centre': ((0, 0, 1.0), 0)}
 eye, yaw = SEAT[who]

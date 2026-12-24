@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BoxGeometry, type BufferGeometry, type Camera, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, type BufferGeometry, type Camera, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, TorusGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sfx } from '../../audio/sfx';
 import { GROUPS, SPACES } from '../../engine/board';
@@ -135,6 +135,8 @@ interface SeatRuntime {
   fade: number;
   /** Seconds since the sculpted body arrived (they fade in), or −1 while it loads. */
   born: number;
+  /** 1 in the winner's light, −1 out of it. */
+  glory: number;
 }
 
 export function Characters() {
@@ -203,7 +205,7 @@ export function Characters() {
         }
       }
       const turned = (x: number, y: number, z: number) => new Vector3(x, y, z).applyAxisAngle(UP, SEAT_ANGLE[seat]);
-      list.push({ actor, worn, group, lens, lensWorld: new Matrix4(), head: turned(0, 22, 39), pivot: turned(0, 0, HANDS_AT), body, hatch, cage, cageY: 200, drop: { t: 0, phase: info?.player?.bankrupt ? 'done' : 'none' }, fade: 1, born: -1 });
+      list.push({ actor, worn, group, lens, lensWorld: new Matrix4(), head: turned(0, 22, 39), pivot: turned(0, 0, HANDS_AT), body, hatch, cage, cageY: 200, drop: { t: 0, phase: info?.player?.bankrupt ? 'done' : 'none' }, fade: 1, born: -1, glory: 0 });
     }
     return list;
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -245,13 +247,6 @@ export function Characters() {
     stageHooks.seated = () => screen === 'game' && runtime.every((r) => !r.actor || r.born > 0.5);
     return () => void (stageHooks.seated = () => true);
   }, [runtime, screen]);
-  // The winner's spotlight.
-  const spot = useMemo(() => {
-    const s = new SpotLight('#fff1d0', 0, 0, 0.28, 0.5, 2);
-    s.position.set(0, 118, 0);
-    return s;
-  }, []);
-
   // Speech bubbles: one line per character at a time, shown over their head for a few seconds.
   const [bubbles, setBubbles] = useState<({ text: string; key: number } | null)[]>([null, null, null, null]);
   const bubbleGroups = useRef<(Group | null)[]>([]);
@@ -639,7 +634,10 @@ export function Characters() {
       // Portrait light: the pendants' warm glow on every face, and an edge in the colour of the neon behind.
       const lit = a.rig.model?.shared;
       if (lit) {
-        lightPerson(lit, a.rig.root, r.head, 0.12 + 0.20 * lightState.pendantPower);
+        // Whoever has just won stands in the light, and the others step back out of it.
+        const won = t < rain.current.until && rain.current.seat >= 0 ? (rain.current.seat === seat ? 1 : -1) : 0;
+        r.glory += (won - r.glory) * (1 - Math.exp(-dt * 3));
+        lightPerson(lit, a.rig.root, r.head, (0.12 + 0.20 * lightState.pendantPower) * (1 + (r.glory > 0 ? 2.2 : 0.45) * r.glory));
         lit.uKeyColor.value.copy(lightState.pendantColor).lerp(WHITE, 0.82);
         const n = RIM[sideOf(seat)];
         lit.uRim.value.set(n.r, n.g, n.b, 0.42 * lightState.neonPower);
@@ -660,9 +658,6 @@ export function Characters() {
     // The table throws its banknotes in the air for the winner.
     if (t < rain.current.until && rain.current.seat >= 0) {
       const head = headOf(rain.current.seat, tmp.a);
-      spot.intensity = 5200;
-      spot.target.position.copy(head);
-      spot.target.updateMatrixWorld();
       if (t < rain.current.until - 2 && Math.random() < dt * 26) {
         spawn('bill', tmp.b.set(head.x * 0.7 + (Math.random() - 0.5) * 44, 46 + Math.random() * 12, head.z * 0.7 + (Math.random() - 0.5) * 44), {
           vel: new Vector3(0, -8, 0),
@@ -671,7 +666,7 @@ export function Characters() {
           size: 0.92 + Math.random() * 0.12,
         });
       }
-    } else spot.intensity = 0;
+    }
   });
 
   return (
@@ -695,8 +690,6 @@ export function Characters() {
           ) : null}
         </group>
       ))}
-      <primitive object={spot} />
-      <primitive object={spot.target} />
       <SmallThings />
     </group>
   );

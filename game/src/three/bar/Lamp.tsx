@@ -9,7 +9,7 @@ import { mixed } from './air';
 
 /** The bulb's height; the spotlight in World hangs here too. */
 export const LAMP_Y = 57;
-const TOP = 119;
+const TOP = 132;
 
 export function Lamp() {
   const parts = useMemo(() => {

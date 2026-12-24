@@ -10,7 +10,7 @@ import { type Surrounding, surround } from './surround';
 import roomUrl from '../../assets/bar/room.bin?url';
 import roomLiteUrl from '../../assets/bar/room.lite.bin?url';
 
-// The bar itself. Its light was path-traced once from every chair; here that picture is thrown back onto the real
+// The casino itself. Its light was path-traced once from every chair; here that picture is thrown back onto the real
 // shape of the room, so it moves like a room when you lean, and its lamps, neon and street light stay adjustable.
 
 const PICS = import.meta.glob<string>('../../assets/bar/[0-3]*.webp', { eager: true, query: '?url', import: 'default' });
@@ -53,13 +53,13 @@ void main() {
 function Surround() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const kit = useRef<{ it: Surrounding; last: number[]; wait: number } | null>(null);
+  const kit = useRef<{ it: Surrounding; last: number[]; slow: number[]; wait: number } | null>(null);
   useEffect(() => {
     let live = true;
     void surround(gl).then((it) => {
       if (!live) return it.dispose();
       scene.environment = it.texture;
-      kit.current = { it, last: [], wait: 0 };
+      kit.current = { it, last: [], slow: [], wait: 0 };
     });
     return () => {
       live = false;
@@ -72,10 +72,13 @@ function Surround() {
     const k = kit.current;
     if (!k) return;
     k.wait -= dt;
-    const now = [air.lamps.r, air.lamps.b, air.neon.r, air.street.r, air.street.b];
-    if (k.wait > 0 || (k.last.length && now.every((v, i) => Math.abs(v - k.last[i]) < 0.07))) return;
-    k.last = now;
-    k.wait = 0.4;
+    scene.environmentIntensity = 1 + air.flash * 0.7 + (air.burst.r + air.burst.g + air.burst.b) * 0.05;
+    // Flicker and lightning come and go; only what lasts is worth mixing anew.
+    const now = [air.lamps.r, air.lamps.b, air.neon.r];
+    now.forEach((v, i) => (k.slow[i] = (k.slow[i] ?? v) + (v - (k.slow[i] ?? v)) * Math.min(1, dt * 1.2)));
+    if (k.wait > 0 || (k.last.length && k.slow.every((v, i) => Math.abs(v - k.last[i]) < 0.1))) return;
+    k.last = [...k.slow];
+    k.wait = 2.5;
     k.it.draw();
   });
   return null;
@@ -86,7 +89,7 @@ export function Room() {
   const fine = quality !== 'low' && quality !== 'medium';
   const [geo, setGeo] = useState<BufferGeometry | null>(null);
   const mat = useMemo(
-    () => new ShaderMaterial({ side: DoubleSide, uniforms: { uPic: { value: null as Texture | null }, uMask: { value: null as Texture | null }, uEye: { value: EYES[0] }, uAhead: { value: AHEAD[0] }, uIn: { value: 0 }, uHaze: { value: 0.0011 }, ...mixed }, vertexShader: VERT, fragmentShader: FRAG }),
+    () => new ShaderMaterial({ side: DoubleSide, uniforms: { uPic: { value: null as Texture | null }, uMask: { value: null as Texture | null }, uEye: { value: EYES[0] }, uAhead: { value: AHEAD[0] }, uIn: { value: 0 }, uHaze: { value: 0.00028 }, ...mixed }, vertexShader: VERT, fragmentShader: FRAG }),
     [],
   );
   useEffect(() => () => mat.dispose(), [mat]);
@@ -126,7 +129,7 @@ export function Room() {
   return (
     <>
       <Surround />
-      {geo ? <mesh geometry={geo} material={mat} frustumCulled={false} matrixAutoUpdate={false} renderOrder={-2} /> : null}
+      {geo ? <mesh geometry={geo} material={mat} frustumCulled={false} matrixAutoUpdate={false} renderOrder={5} /> : null}
     </>
   );
 }

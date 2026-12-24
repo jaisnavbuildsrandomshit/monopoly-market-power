@@ -1,9 +1,11 @@
 // Development only: renders the characters with the game's own runtime, as a contact sheet.
 //   /people.html?who=ruby,zara&clip=wink@0.6,victory@0.5&yaw=0,40&w=360&h=400&zoom=1&look={"hair":3}
 //   aim=handR looks at a hand, shape=all or a list shows hand shapes, repeat=n draws everybody n times
+//   cast=[{who,mode,stance,clip,at,look,color}…] lists the pictures one by one; grab=1 hands out the posed bodies as plain meshes
+//   (tools/bar/people.mjs fills the casino with them)
 //   aim=head centres the head (cy is then an offset from it), bg=none leaves the background clear: portraits for the interface
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
-import { Color, CylinderGeometry, Group, HalfFloatType, Mesh, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
+import { Color, CylinderGeometry, Group, HalfFloatType, Mesh, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, Scene, type SkinnedMesh, SpotLight, Vector3, WebGLRenderer } from 'three';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { CAST } from './cast';
@@ -14,7 +16,7 @@ import { surround } from '../bar/surround';
 import { FilmEffect } from '../film';
 import { lightPerson, SOFT_EDGES } from './materials';
 import { SHAPES } from './hands';
-import { attachBody, buildControl, type Detail, loadModel } from './model';
+import { attachBody, buildControl, type Detail, flatColor, loadModel, RIGS } from './model';
 import { dress } from './dress';
 import { ACTS } from './acts';
 import { Actor, setFirstPerson } from './motion';
@@ -35,9 +37,10 @@ const look: Look = { ...DEFAULT_LOOK, ...(q.get('look') ? JSON.parse(q.get('look
 const detail = (q.get('detail') ?? 'full') as Detail;
 
 const tokens = Object.fromEntries(Object.values(CAST).map((c) => [c.id, c.token])) as Record<string, TokenKind>;
-const jobs: { who: string; clip: string; at: number; yaw: number; stance: number; mood: string }[] = [];
+interface Job { who: string; clip: string; at: number; yaw: number; stance: number; mood: string; mode?: string; look?: Partial<Look>; color?: string }
+const jobs: Job[] = q.has('cast') ? (JSON.parse(q.get('cast')!) as Partial<Job>[]).map((j) => ({ who: 'zara', clip: 'none', at: 0.5, yaw: 0, stance: 0, mood: '', ...j })) : [];
 const mode = q.get('mode') ?? 'table';
-for (let again = 0; again < Number(q.get('repeat') ?? 1); again++) for (const who of list('who', 'zara,ruby,brick,vik,odile,lucien')) for (const c of list('clip', 'none@0')) for (const stance of list('stance', '0').map(Number)) for (const mood of list('mood', '')) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0].replace('*', who), at: Number(c.split('@')[1] ?? 0.5), yaw, stance, mood });
+if (!q.has('cast')) for (let again = 0; again < Number(q.get('repeat') ?? 1); again++) for (const who of list('who', 'zara,ruby,brick,vik,odile,lucien')) for (const c of list('clip', 'none@0')) for (const stance of list('stance', '0').map(Number)) for (const mood of list('mood', '')) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0].replace('*', who), at: Number(c.split('@')[1] ?? 0.5), yaw, stance, mood });
 
 // A hand held up to look at, palm to the camera or its side (stance=99, stance=98).
 for (const j of jobs) if (j.stance >= 98) {
@@ -93,13 +96,56 @@ composer.addPass(pass);
 composer.addPass(new EffectPass(camera, new BloomEffect({ mipmapBlur: true, intensity: 0.7, luminanceThreshold: 0.95, luminanceSmoothing: 0.4, radius: 0.7 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), ...(clear ? [] : [new FilmEffect({ vignette: 0.3 })]), new SMAAEffect()));
 composer.setSize(W, H);
 let errors = 0;
+
+/** A posed body as plain triangles, in the seat's frame: what a renderer that knows nothing of bones can use. */
+function grab(rig: Rig, seat: Group, token: TokenKind, look: Look) {
+  const out: unknown[] = [];
+  const b64 = (a: ArrayBufferView) => {
+    const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+    let t = '';
+    for (let k = 0; k < u.length; k += 0x8000) t += String.fromCharCode(...u.subarray(k, k + 0x8000));
+    return btoa(t);
+  };
+  seat.updateWorldMatrix(true, true);
+  const back = seat.matrixWorld.clone().invert();
+  const v = new Vector3();
+  rig.root.traverseVisible((o) => {
+    const m = o as SkinnedMesh;
+    if (!m.isMesh || !m.geometry.index) return;
+    const g = m.geometry;
+    const n = g.getAttribute('position').count;
+    const pos = new Float32Array(n * 3);
+    const vc = new Float32Array(n * 3).fill(1);
+    const uv = new Float32Array(n * 2);
+    const col = g.getAttribute('color');
+    const tex = g.getAttribute('uv');
+    for (let i = 0; i < n; i++) {
+      m.getVertexPosition(i, v);
+      if (!m.isSkinnedMesh) v.applyMatrix4(m.matrixWorld).applyMatrix4(back);
+      v.toArray(pos, i * 3);
+      if (col) for (let c = 0; c < 3; c++) vc[i * 3 + c] = col.getComponent(i, c);
+      if (tex) for (let c = 0; c < 2; c++) uv[i * 2 + c] = tex.getComponent(i, c);
+    }
+    const mat = m.isSkinnedMesh ? m.name.split('@')[0] : 'thing';
+    const x = m.material as unknown as { color?: Color; metalness?: number; roughness?: number; transparent?: boolean };
+    const color = m.isSkinnedMesh ? flatColor(token, look, mat) : (x.color ?? new Color('#888'));
+    const tint = mat === 'skin' ? color.clone().multiply(new Color(1 / new Color(RIGS[token].skin).r, 1 / new Color(RIGS[token].skin).g, 1 / new Color(RIGS[token].skin).b)) : color;
+    out.push({ mat, color: tint.toArray(), metal: x.metalness ?? 0, rough: x.roughness ?? 0.6, clear: !!x.transparent && !m.isSkinnedMesh, pos: b64(pos), idx: b64(new Uint32Array(g.index!.array)), vc: b64(vc), uv: b64(uv) });
+  });
+  return out;
+}
+const grabbed: { who: string; parts: unknown[] }[] = [];
+(window as unknown as { __grabbed: unknown }).__grabbed = grabbed;
 const figures = new Map<string, { scene: Scene; rig: Rig; seat: Group; home: { L: Vector3; R: Vector3 } }>();
 const t0 = performance.now();
 for (let i = 0; i < jobs.length; i++) {
   const j = jobs[i];
   try {
     const token = tokens[j.who];
-    const first = !figures.has(j.who);
+    const wear: Look = { ...look, ...j.look };
+    const key = j.who + JSON.stringify(j.look ?? 0);
+    const kind = j.mode ?? mode;
+    const first = !figures.has(key);
     if (first) {
       const scene = stage();
       const rig = buildControl(token);
@@ -108,21 +154,21 @@ for (let i = 0; i < jobs.length; i++) {
       const seat = new Group();
       seat.add(rig.root);
       scene.add(seat);
-      attachBody(rig, await loadModel(token, detail), look);
-      figures.set(j.who, { scene, rig, seat, home: { L: rig.bones.shoulderL.position.clone(), R: rig.bones.shoulderR.position.clone() } });
+      attachBody(rig, await loadModel(token, detail), wear);
+      figures.set(key, { scene, rig, seat, home: { L: rig.bones.shoulderL.position.clone(), R: rig.bones.shoulderR.position.clone() } });
     }
-    const { scene, rig, seat, home } = figures.get(j.who)!;
+    const { scene, rig, seat, home } = figures.get(key)!;
     rig.bones.shoulderL.position.copy(home.L);
     rig.bones.shoulderR.position.copy(home.R);
-    if (first && q.get('chair') !== '0' && mode !== 'stand') scene.add(buildChair());
-    if (first && q.has('look')) dress(rig, token, look, '#ffd23f').update(0, 0);
+    if (first && q.get('chair') !== '0' && kind !== 'stand') scene.add(buildChair());
+    if (first && (q.has('look') || j.look)) dress(rig, token, wear, j.color ?? '#ffd23f').update(0, 0);
     for (const o of Object.values(rig.props)) o.visible = false;
     const actor = new Actor(rig, CAST[token], 0);
     actor.holdStance = j.stance;
     rig.firstPerson = fp;
     if (j.mood) actor.feel(j.mood as Parameters<Actor['feel']>[0], 99);
-    actor.lap = mode !== 'table';
-    actor.standing = mode === 'stand' ? STANDING : 0;
+    actor.lap = kind !== 'table';
+    actor.standing = kind === 'stand' ? STANDING : 0;
     seat.position.y = actor.standing;
     actor.viewer.set(0, 60, -90);
     actor.dice.set(0, 39, -41);
@@ -136,6 +182,7 @@ for (let i = 0; i < jobs.length; i++) {
       const steps = Math.max(1, Math.round(j.at / 0.03));
       for (let k = 0; k < steps; k++) actor.update(0.03, (t += 0.03), null);
     }
+    if (q.has('grab')) grabbed.push({ who: j.who, parts: grab(rig, seat, token, wear) });
     const m = Math.PI / 180;
     const d = 150 / zoom;
     const at = new Vector3(0, cy, -4);
