@@ -16,7 +16,8 @@ import {
   strategyOf,
 } from './engine';
 import type { Action, GameState, GroupId, PersonalityId, Player, Strategy, TradeOffer } from './types';
-import { auditTargets, blackoutTargets, handOf, hasTricks, hypeTargets, takeoverPrice, takeoverTargets, trickBlock } from './tricks';
+import { frozenTargets, hasSkills, LEVY, levyTargets, prototypeCost, prototypeTargets, skillBlock, skillOf, sleightTakesCard, sleightTargets, SLEIGHT_CASH } from './skills';
+import { auditTargets, blackoutTargets, handOf, hasPlants, hasTricks, hypeTargets, takeoverPrice, takeoverTargets, trickBlock } from './tricks';
 import { tradeDelta, valueOf } from './valuation';
 
 export type CartelPlay = 'tit-for-tat' | 'always-defect' | 'always-collude' | 'grim-trigger' | 'coin-flip';
@@ -108,9 +109,9 @@ export function botAction(s: GameState, player: number): Action | null {
       }
       const expansion = expansionFor(s);
       if (expansion && me.cash - expansion.price >= personalityOf(me).reserve) return { type: 'EXPAND' };
-      return trickFor(s, me) ?? manage(s, me, false) ?? { type: 'ROLL' };
+      return trickFor(s, me) ?? skillFor(s, me) ?? manage(s, me, false) ?? { type: 'ROLL' };
     case 'postRoll':
-      return manage(s, me, true) ?? { type: 'END_TURN' };
+      return skillFor(s, me) ?? manage(s, me, true) ?? { type: 'END_TURN' };
     default:
       return null;
   }
@@ -158,6 +159,59 @@ function trickFor(s: GameState, me: Player): Action | null {
   }
   const best = plays.reduce<(typeof plays)[number] | null>((b, p) => (!b || p.v > b.v ? p : b), null);
   return best && best.v > 0 ? best.a : null;
+}
+
+/** A rival's signature skill, if now is a good moment. Now and then they wait, so it is not like clockwork. */
+function skillFor(s: GameState, me: Player): Action | null {
+  if (!hasSkills(s) || skillBlock(s, me.id) !== null) return null;
+  if (coin(s.seed, s.turn, me.id, 53) > 0.8) return null;
+  const reserve = personalityOf(me).reserve;
+  const firms = OWNABLE.filter((i) => s.props[i].owner === me.id && !s.props[i].mortgaged);
+  switch (skillOf(s, me.id).id) {
+    case 'flight': {
+      // Fly again when the next stretch is cheap enough to risk, or payday is within reach.
+      let risk = 0;
+      for (let d = 2; d <= 12; d++) {
+        const i = (me.pos + d) % SPACES.length;
+        const o = s.props[i]?.owner;
+        if (o !== null && o !== undefined && o !== me.id && !s.props[i].mortgaged) risk += (rentFor(s, i, d, me.id) * (6 - Math.abs(7 - d))) / 36;
+      }
+      const payday = me.pos + 7 >= SPACES.length;
+      return me.cash >= reserve && (risk < me.cash * 0.15 || (payday && risk < me.cash * 0.3)) ? { type: 'SKILL' } : null;
+    }
+    case 'sleight': {
+      const worth = (p: number) => (sleightTakesCard(s, me.id, p) ? 50 + handOf(s, p).length * 10 : Math.min(SLEIGHT_CASH, s.players[p].cash)) * scoreToSettle(s, me, p);
+      const player = sleightTargets(s, me.id).reduce((a, b) => (worth(b) > worth(a) ? b : a));
+      return { type: 'SKILL', player };
+    }
+    case 'collection': {
+      const rents = firms.map((i) => rentFor(s, i, 7, null));
+      return rents.reduce((t, r) => t + r, 0) >= 90 ? { type: 'SKILL' } : null;
+    }
+    case 'prototype': {
+      let best: { space: number; v: number } | null = null;
+      for (const space of prototypeTargets(s, me.id)) {
+        const cost = prototypeCost(s, me.id, space);
+        if (me.cash - cost < reserve) continue;
+        const up: GameState = { ...s, props: { ...s.props, [space]: { ...s.props[space], level: s.props[space].level + 1 } } };
+        const v = (rentFor(up, space, 7, null) - rentFor(s, space, 7, null)) / Math.max(1, cost);
+        if (!best || v > best.v) best = { space, v };
+      }
+      return best && best.v > 0 ? { type: 'SKILL', space: best.space } : null;
+    }
+    case 'frozen': {
+      const rents = (p: number) => OWNABLE.filter((i) => s.props[i].owner === p).reduce((t, i) => t + rentFor(s, i, 7, null), 0);
+      const value = (p: number) => rents(p) * scoreToSettle(s, me, p);
+      const player = frozenTargets(s, me.id).reduce((a, b) => (value(b) > value(a) ? b : a));
+      return value(player) >= 60 ? { type: 'SKILL', player } : null;
+    }
+    case 'levy': {
+      // Best when most rivals can pay in full, but it is not worth sitting on for long.
+      const payers = levyTargets(s, me.id);
+      const full = payers.filter((p) => s.players[p].cash >= LEVY).length;
+      return full * 2 >= payers.length || coin(s.seed, s.round, me.id, 59) < 0.4 ? { type: 'SKILL' } : null;
+    }
+  }
 }
 
 function wantsToBuy(s: GameState, me: Player, i: number): boolean {
@@ -315,7 +369,7 @@ function proposeTrade(s: GameState, me: Player, pers: Personality): Action | nul
     const target = missing[0];
     const owner = s.props[target].owner;
     if (owner === null || owner === me.id || s.players[owner].bankrupt) continue;
-    if (members.some((m) => s.props[m].level > 0)) continue;
+    if (hasPlants(s, owner, g)) continue;
     const last = Number(me.memory[`offer:${target}`] ?? -99);
     if (s.turn - last < 5) continue;
 
@@ -331,7 +385,7 @@ function proposeTrade(s: GameState, me: Player, pers: Personality): Action | nul
       if (h === g) continue;
       const hMissing = GROUPS[h].members.filter((m) => s.props[m].owner !== owner);
       if (hMissing.length !== 1 || s.props[hMissing[0]].owner !== me.id) continue;
-      if (GROUPS[h].members.some((m) => s.props[m].level > 0)) continue;
+      if (hasPlants(s, me.id, h)) continue;
       const swap = make([hMissing[0]], 0);
       const mine = tradeDelta(s, swap, me.id);
       const theirs = tradeDelta(s, swap, owner);
