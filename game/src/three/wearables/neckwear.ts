@@ -173,7 +173,8 @@ const bowtie: Fn = (c) => {
   const base = new Color(c.accent).multiplyScalar(0.75);
   const hex = '#' + base.getHexString();
   const mt = mat(`bow${hex}`, { color: '#ffffff', roughness: 0.4, sheen: 1, sheenColor: new Color('#ffffff'), sheenRoughness: 0.3, clearcoat: 0.2, map: dotsMap(hex, '#f6efe0') });
-  const pos = new Vector3(0, n.ny + 0.9 * u, n.nz - n.rz - 0.95 * u);
+  // Low on the neck, where a collar closes: the chin reaches far down.
+  const pos = new Vector3(0, n.ny - 0.4 * u, n.nz - n.rz - 0.95 * u);
   for (const s of [-1, 1]) {
     const w = new Shape();
     const X = (v: number) => v * s * u, Y = (v: number) => v * u;

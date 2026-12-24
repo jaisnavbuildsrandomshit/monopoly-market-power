@@ -413,7 +413,8 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
   const m = surface({ vertexColors: true, ...P[kind] });
   return patch(m, shared, {
     key: `trinket-${kind === 'teeth' ? 'teeth' : kind === 'metal' ? 'metal' : 'any'}`,
-    cover: kind === 'fuzz' || kind === 'teeth',
+    // Jewels pinned in the hair go under a hat with it.
+    cover: kind === 'fuzz' || kind === 'teeth' || kind === 'gem',
     ...(kind === 'teeth' ? { color: '#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.86, 0.80, 0.72);', end: 'float wet = smoothstep(0.5, 0.9, mpAO);\nreflectedLight.directSpecular *= wet;\nreflectedLight.indirectSpecular *= wet;\nreflectedLight.directDiffuse *= smoothstep(0.1, 0.8, mpAO);' } : {}),
   });
 }

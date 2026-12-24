@@ -246,8 +246,8 @@ const horns: Fn = (c) => {
   const lac = M.lacquer('#c4202c');
   for (const s of [-1, 1]) {
     const bx = s * c.a * 0.52, by = c.bb * 0.68, bz = -c.c * 0.2;
-    // Out through the spikes, if there are any.
-    const k = 1 + c.s.tall / (4 * u);
+    // Out through the spikes, if there are any, without growing into antlers.
+    const k = 1 + Math.min(0.8, c.s.tall / (4 * u));
     const path = [[0, -0.5, 0], [0.6, 1.0, -0.3], [1.6, 2.6, -0.7], [1.9, 4.2, -1.5], [1.3, 5.2, -2.4]].map(([x, y, z]) => new Vector3(bx + s * x * u * k, by + y * u * k, bz + z * u * k));
     c.b.parts.add(lac, spike(path, 0.95 * u * Math.sqrt(k), 0.0, { sides: 14 }));
     c.b.parts.add(M.lacquer('#2a0c10'), loft([roundEdge(0, 0, 1.08 * u, 0.28 * u, 8, -Math.PI / 2, (3 * Math.PI) / 2)], { ex: 1, ez: 1, seg: 18 }).translate(bx, by - 0.4 * u, bz));

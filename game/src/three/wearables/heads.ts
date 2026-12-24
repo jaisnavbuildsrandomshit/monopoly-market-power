@@ -167,7 +167,8 @@ const grubby = (fn: ColorFn, amt = 0.18, seed = 0): ColorFn => (p) => {
 /** The shared finish: the collar, the jaw on its hinge, and putting the meshes together. */
 function assemble(c: Ctx, r: Rig, o: { jawHinge: Vector3; extraUpdate?: (dt: number, t: number, sway: Vector3) => void }): Wearable {
   const { d } = r;
-  // The cover plane cuts the wearer's own neck in the middle of the collar.
+  // The cover plane cuts the wearer's own neck in the middle of the collar, and dips to the front: a big chin reaches
+  // further forward and lower than the collar does.
   const R = d.R;
   const yTop = d.chin.y - 0.1 * R, nz = d.neck.z;
   const planeY = yTop - 1.0 * d.u;
@@ -195,7 +196,7 @@ function assemble(c: Ctx, r: Rig, o: { jawHinge: Vector3; extraUpdate?: (dt: num
     r.jaw.rotation.x = -v.open * 0.38;
   };
   face({ open: 0, blinkL: 0, blinkR: 0, smile: 0, browUp: 0, browDown: 0 });
-  const w = wrap(c, { cover: { point: [0, c.s.cy + planeY, c.s.cz + d.neck.z], normal: [0, 1, 0] }, face, update: o.extraUpdate }, group);
+  const w = wrap(c, { cover: { point: [0, c.s.cy + planeY, c.s.cz + d.neck.z], normal: [0, 1, -0.35] }, face, update: o.extraUpdate }, group);
   return w;
 }
 

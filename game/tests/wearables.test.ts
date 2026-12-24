@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Box3, BufferGeometry, InstancedMesh, Mesh, Object3D, Points, Vector3 } from 'three';
+import rigs from '../src/assets/characters/rigs.json';
 import { AURAS, EYEWEAR, HATS, HEADS, NECKWEAR } from '../src/cosmetics/types';
 import { buildWearable, FITS, TOKENS, type WearableKind } from '../src/three/wearables';
+import { skullOf } from '../src/three/wearables/fit';
 
 const KINDS: [WearableKind, readonly string[]][] = [['hat', HATS], ['eyewear', EYEWEAR], ['neck', NECKWEAR], ['head', HEADS], ['aura', AURAS]];
 const ACCENT = '#d63a4a';
@@ -83,6 +85,29 @@ describe('wearables', () => {
           w!.dispose();
         });
       }
+  for (const token of TOKENS) {
+    it(`${token}'s measurements make sense`, () => {
+      const f = FITS[token];
+      const s = skullOf(f);
+      for (const eye of [f.eyeL, f.eyeR]) {
+        expect(Math.abs(eye[0] - s.cx)).toBeLessThan(s.rx);
+        expect(f.noseTip[2]).toBeLessThan(eye[2]);
+      }
+      expect(f.crown[1]).toBeGreaterThan(f.forehead[1]);
+    });
+    // The rig is written by the same export as the bodies, so a head remodelled without measuring it again shows here.
+    it(`${token} was measured on the body in the game`, () => {
+      const f = FITS[token];
+      const rig = rigs[token];
+      const fromHead = (p: number[]) => p.map((x, i) => x - rig.joints.head[i]);
+      const [l, r] = [fromHead(rig.eyes.l.c), fromHead(rig.eyes.r.c)];
+      for (let i = 0; i < 3; i++) {
+        expect(f.eyeL[i]).toBeCloseTo(l[i], 1);
+        expect(f.eyeR[i]).toBeCloseTo(r[i], 1);
+      }
+      expect(f.crown[1]).toBeCloseTo(fromHead(rig.crown)[1], 1);
+    });
+  }
   it('rejects unknown ids', () => {
     expect(buildWearable('hat', 'nope', FITS.bars, ACCENT)).toBeNull();
   });

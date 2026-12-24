@@ -58,11 +58,11 @@ export function dress(rig: Rig, token: TokenKind, look: Look, accent: string): D
     if (!m || m === applied) return;
     applied = m;
     m.shared.uCover.value.set(cover.n.x, cover.n.y, cover.n.z, cover.on ? cover.d : 0);
-    // An animal head swallows earrings and beards; other eyewear, or none, takes Vik's glasses off.
+    // An animal head swallows hair, beards and earrings; other eyewear, or none, takes Vik's glasses off.
     const bare = id === 'vik' && (!!look.head || look.eyewear !== 'own');
     for (const o of m.groups.head) {
       const mat = o.name.split('@')[0];
-      o.userData.off = (!!look.head && (OWN_JEWELS.includes(mat) || (id === 'brick' && mat === 'hair'))) || (bare && OWN_GLASSES.includes(mat));
+      o.userData.off = (!!look.head && (OWN_JEWELS.includes(mat) || mat.startsWith('hair'))) || (bare && OWN_GLASSES.includes(mat));
       o.visible = !o.userData.off;
     }
   };

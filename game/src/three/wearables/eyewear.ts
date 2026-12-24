@@ -239,7 +239,9 @@ const ski: Fn = (c) => {
   c.b.parts.add(mat('skimirror', { color: '#7fb9d4', metalness: 1, roughness: 0.06, clearcoat: 1, transparent: true, opacity: 0.58, depthWrite: false, side: 2, envMapIntensity: 1.6 }), lens(F, 0, y, pts.map((p) => [p[0] * 0.97, p[1] * 0.95] as P2), 0.05, 5));
   // nose gap in the foam, and a wide strap round the head above the ears
   const dy = y - c.s.cy + 0.6 * e;
-  const a = snugX(c, dy) + 0.28 * e, zc = snugZ(c, dy) + 0.28 * e;
+  // Without hair to lie on, it still has to pass outside the temples.
+  const out = 0.28 * e + Math.max(0, 0.13 * c.s.R - c.s.hair);
+  const a = snugX(c, dy) + out, zc = snugZ(c, dy) + out;
   const strap: Vector3[] = [to3(F, hw * 0.97, y, 0.1)];
   const ring = (s: number) => Array.from({ length: 9 }, (_, i) => { const th = -Math.PI / 2 + s * (0.75 + (i / 8) * (Math.PI - 0.75)); return new Vector3(Math.cos(th) * a, y + 0.6 * e, c.s.cz + Math.sin(th) * zc + c.s.backPad / 2); });
   const left = [strap[0].clone().setX(-strap[0].x), ...ring(-1)];

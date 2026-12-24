@@ -32,6 +32,9 @@ export interface Fit {
 
 export const FITS = Object.fromEntries(TOKENS.map((t) => [t, { ...(fitJson as unknown as Record<TokenId, Fit>)[t], token: t }])) as Record<TokenId, Fit>;
 
+/** How thick each person's hair lies, and how far above that it stands up, as shares of the head radius. Brick is bald. */
+const HAIR: Record<TokenId, [number, number]> = { rocket: [0.13, 0.5], diamond: [0.2, 0.12], bars: [0.02, 0], gear: [0.28, 1.5], piggy: [0.24, 0.14], crown: [0.32, 0.24] };
+
 /** The bare skull as an ellipsoid (centre, half sizes), plus how much hair sits on top of it. */
 export interface Skull {
   cx: number;
@@ -41,9 +44,9 @@ export interface Skull {
   ry: number;
   rz: number;
   R: number;
-  /** Hair thickness all round (big curls on gear). */
+  /** Hair thickness all round. */
   hair: number;
-  /** How far hair stands up above that (the spikes on gear): whatever is worn in the hair, not over it, has to clear it. */
+  /** How far hair stands up above that (Vik's spikes, Zara's crest): whatever is worn in the hair, not over it, has to clear it. */
   tall: number;
   /** Extra room needed at the back (the ponytail on piggy). */
   backPad: number;
@@ -53,7 +56,7 @@ export function skullOf(f: Fit): Skull {
   const R = f.headRadius;
   const front = f.forehead[2];
   const back = f.noseTip[2] + f.depth;
-  const hair = R * (f.token === 'gear' ? 0.25 : 0.13);
+  const [hair, tall] = HAIR[f.token ?? 'rocket'];
   return {
     cx: 0,
     cy: f.headCenter[1],
@@ -62,8 +65,8 @@ export function skullOf(f: Fit): Skull {
     ry: R,
     rz: (back - front) / 2,
     R,
-    hair,
-    tall: f.token === 'gear' ? R * 0.62 : 0,
+    hair: R * hair,
+    tall: R * tall,
     backPad: f.token === 'piggy' ? R * 0.18 : 0,
   };
 }
