@@ -183,7 +183,7 @@ function Stack({ seat, cash, color, top, side }: { seat: number; cash: number; c
       <mesh ref={cap} material={top} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[BILL_W, BILL_D]} />
       </mesh>
-      <instancedMesh ref={straps} args={[strapGeo, strapMat, MAX_SHEETS / BUNDLE]} castShadow frustumCulled={false} />
+      <instancedMesh ref={straps} args={[strapGeo, strapMat, MAX_SHEETS / BUNDLE]} frustumCulled={false} />
     </group>
   );
 }

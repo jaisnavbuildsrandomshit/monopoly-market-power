@@ -1,10 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group, type Object3D } from 'three';
+import { type BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, type Object3D } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useGame } from '../../store/gameStore';
 import { Deco, disposeModel, lit } from '../kit';
 import { FLOOR_Y } from '../lighting';
-import { aboard, polar, S } from './paint';
+import { aboard, jointedPaint, polar, S } from './paint';
 import { BAND_AT } from './spots';
 
 // The house band: three brass automatons who only know up-tempo numbers. They play faster in the last round.
@@ -135,9 +136,50 @@ function build(): Player[] {
   return [bass, drums, horn];
 }
 
+/** The whole band in three draws: every part is a joint, and the joints are set each frame. */
+function assemble(players: Player[]) {
+  const joints: Object3D[] = [];
+  const lists: Record<'wall' | 'brass' | 'glow', BufferGeometry[]> = { wall: [], brass: [], glow: [] };
+  for (const p of players)
+    for (const o of [...p.root.children]) {
+      const part = joints.push(o) - 1;
+      for (const c of [...o.children]) {
+        const m = c as Mesh<BufferGeometry>;
+        const n = m.geometry.getAttribute('position').count;
+        m.geometry.setAttribute('part', new Float32BufferAttribute(new Float32Array(n).fill(part), 1));
+        lists[m.userData.finish === 'metal' ? 'brass' : m.userData.finish === 'glow' ? 'glow' : 'wall'].push(m.geometry);
+        o.remove(m);
+      }
+    }
+  const uniform = { value: joints.map(() => new Matrix4()) };
+  const paint = jointedPaint(uniform);
+  const root = new Group();
+  for (const k of ['wall', 'brass', 'glow'] as const) {
+    const mesh = new Mesh(mergeGeometries(lists[k])!, paint[k]);
+    mesh.frustumCulled = false;
+    lists[k].forEach((g) => g.dispose());
+    root.add(mesh);
+  }
+  const update = () => {
+    for (const p of players) p.root.updateMatrixWorld(true);
+    joints.forEach((o, i) => uniform.value[i].copy(o.matrixWorld));
+  };
+  update();
+  return { root, update, paint };
+}
+
 export function Band() {
-  const players = useMemo(build, []);
-  useEffect(() => () => players.forEach((p) => disposeModel(p.root)), [players]);
+  const { players, band } = useMemo(() => {
+    const players = build();
+    return { players, band: assemble(players) };
+  }, []);
+  useEffect(
+    () => () => {
+      disposeModel(band.root);
+      Object.values(band.paint).forEach((m) => m.dispose());
+    },
+    [band],
+  );
   useFrame((state) => {
     const { settings, game } = useGame.getState();
     if (settings.reduceMotion || settings.quality === 'low') return;
@@ -159,12 +201,7 @@ export function Band() {
     horn.right.rotation.x = -0.10 - 0.22 * blow;
     horn.left.rotation.x = -0.10 - 0.22 * blow;
     horn.root.rotation.z = 0.05 * Math.sin(t * Math.PI * 0.5);
+    band.update();
   });
-  return (
-    <group>
-      {players.map((p, i) => (
-        <primitive key={i} object={p.root} />
-      ))}
-    </group>
-  );
+  return <primitive object={band.root} />;
 }

@@ -317,7 +317,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
 }
 
 /** Jewellery, buttons, teeth: the colour is in the vertices. */
-export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz', shared: Shared) {
+export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz' | 'dyed', shared: Shared) {
   const m = basic(kind === 'fuzz' ? { side: DoubleSide } : {});
   const SHADE: Record<typeof kind, string> = {
     // The bands a comic gives to gold.
@@ -340,6 +340,11 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
     outgoingLight = mix(outgoingLight, vec3(1.0), 0.85 * smoothstep(0.5, 0.58, h));
     outgoingLight *= lamp;
     outgoingLight = mix(outgoingLight, rimLight, edge * min(1.0, uRim.w));`,
+    // Everything somebody far away has on.
+    dyed: /* glsl */ `
+    float light = mpTone(ndl, 0.05, 0.12);
+    outgoingLight = paint * mix(vec3(0.40, 0.34, 0.56), vec3(1.0), light) * lamp;
+    outgoingLight = mix(outgoingLight, rimLight, edge * min(1.0, uRim.w));`,
     pearl: /* glsl */ `
     float light = mpTone(ndl, 0.02, 0.10);
     outgoingLight = paint * mix(vec3(0.62, 0.56, 0.72), vec3(1.0), light);
@@ -351,7 +356,7 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
     fuzz: /* glsl */ `
     outgoingLight = paint * lamp;`,
   };
-  return patch(m, shared, { key: `trinket-${kind}`, cover: kind === 'teeth' || kind === 'fuzz', ink: { metal: 0.9, gem: 0.6, gloss: 0.9, pearl: 0.9, teeth: 0, fuzz: 0 }[kind], shade: SHADE[kind] });
+  return patch(m, shared, { key: `trinket-${kind}`, cover: kind === 'teeth' || kind === 'fuzz', ink: { metal: 0.9, gem: 0.6, gloss: 0.9, pearl: 0.9, teeth: 0, fuzz: 0, dyed: 0.9 }[kind], shade: SHADE[kind] });
 }
 
 /** Spectacles: a wash of colour with two strokes of light across it. */

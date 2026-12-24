@@ -1,4 +1,5 @@
-import { Bone, type BufferGeometry, Color, Group, type Material, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, type Texture, TextureLoader, Vector3 } from 'three';
+import { Bone, type BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Group, type Material, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, type Texture, TextureLoader, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import rigsJson from '../../assets/characters/rigs.json';
@@ -147,6 +148,76 @@ export function loadModel(token: TokenKind, detail: Detail): Promise<Model> {
 export const readyModel = (token: TokenKind, detail: Detail) => ready.get(`${token}/${detail}`) ?? null;
 
 // ---------------------------------------------------------------------------
+// Fewer draws. A body comes in three regions so that a player can look out of it; everybody else's is joined up
+// again, and small far-away people are boiled down to skin, eyes, hair and one painted surface for the rest.
+// ---------------------------------------------------------------------------
+
+/** Joins geometries, keeping only the named attributes. */
+function join(list: BufferGeometry[], keep: string[]): BufferGeometry {
+  const plain = list.map((g) => new BufferGeometry().setIndex(g.index!.clone()));
+  for (const k of keep) {
+    const all = list.map((g) => g.getAttribute(k) as BufferAttribute);
+    const a = all[0];
+    // The packed file stores each piece as tightly as it can, so the same attribute may come in different types.
+    const same = all.every((b) => b.array.constructor === a.array.constructor && b.normalized === a.normalized && b.itemSize === a.itemSize);
+    const size = Math.min(...all.map((b) => b.itemSize));
+    all.forEach((b, n) => {
+      if (same) return void plain[n].setAttribute(k, b.clone()); // a copy is no longer interleaved
+      const out = new Float32Array(b.count * size);
+      for (let v = 0; v < b.count; v++) for (let c = 0; c < size; c++) out[v * size + c] = b.getComponent(v, c);
+      plain[n].setAttribute(k, new Float32BufferAttribute(out, size));
+    });
+  }
+  const merged = mergeGeometries(plain)!;
+  merged.userData.shared = true;
+  return merged;
+}
+const BASIC = ['position', 'normal', 'color', 'skinIndex', 'skinWeight'];
+
+const wholes = new WeakMap<Model, MeshPart[]>();
+/** The same body with every material in one piece, except the face. */
+function wholeParts(model: Model): MeshPart[] {
+  let out = wholes.get(model);
+  if (out) return out;
+  out = [];
+  const by = new Map<string, MeshPart[]>();
+  for (const p of model.parts) {
+    if (Object.keys(p.morphs).length) out.push(p);
+    else by.set(p.mat, [...(by.get(p.mat) ?? []), p]);
+  }
+  for (const [mat, list] of by) {
+    if (list.length === 1) out.push(list[0]);
+    else {
+      const keep = Object.keys(list[0].geometry.attributes).filter((k) => list.every((p) => p.geometry.hasAttribute(k)));
+      out.push({ mat, region: 'body', geometry: join(list.map((p) => p.geometry), keep), morphs: {} });
+    }
+  }
+  wholes.set(model, out);
+  return out;
+}
+
+/** A small body in at most five draws. Its clothes are dyed in the vertices, so it belongs to one person. */
+function boiled(model: Model, look: Look): MeshPart[] {
+  const way = RIGS[model.token].ways[look.outfit] ?? RIGS[model.token].ways[0];
+  const out: MeshPart[] = [];
+  const pick = (test: (mat: string) => boolean) => model.parts.filter((p) => test(p.mat));
+  const skin = pick((m) => m === 'skin');
+  if (skin.length) out.push({ mat: 'skin', region: 'body', geometry: join(skin.map((p) => p.geometry), [...BASIC, 'uv']), morphs: {} });
+  for (const mat of ['eye', 'hair', 'hair2']) out.push(...pick((m) => m === mat).slice(0, 1).map((p) => ({ ...p, morphs: {} })));
+  const rest = pick((m) => !['skin', 'eye', 'hair', 'hair2', 'teeth', 'glass'].includes(m)).map((p) => {
+    const g = p.geometry.clone();
+    const dye = new Color(p.mat in WAY ? way[WAY[p.mat as keyof typeof WAY]] : '#ffffff');
+    const from = g.getAttribute('color');
+    const to = new Float32Array(from.count * 3);
+    for (let i = 0; i < from.count; i++) to.set([from.getX(i) * dye.r, from.getY(i) * dye.g, from.getZ(i) * dye.b], i * 3);
+    g.setAttribute('color', new Float32BufferAttribute(to, 3));
+    return g;
+  });
+  if (rest.length) out.push({ mat: 'dyed', region: 'body', geometry: join(rest, BASIC), morphs: {} });
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Colours.
 // ---------------------------------------------------------------------------
 
@@ -165,11 +236,11 @@ const CLOTH_ANY: Record<string, ClothSpec> = {
 };
 const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5, glove: 6 } as const;
 
-function materialsFor(model: Model, look: Look, shared: Shared): Map<string, Material> {
+function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Shared): Map<string, Material> {
   const rig = RIGS[model.token];
   const way = rig.ways[look.outfit] ?? rig.ways[0];
   const out = new Map<string, Material>();
-  for (const { mat } of model.parts) {
+  for (const { mat } of parts) {
     if (out.has(mat)) continue;
     let m: Material;
     switch (mat) {
@@ -206,6 +277,9 @@ function materialsFor(model: Model, look: Look, shared: Shared): Map<string, Mat
       case 'teeth':
       case 'fuzz':
         m = trinketMaterial(mat, shared);
+        break;
+      case 'dyed':
+        m = trinketMaterial('dyed', shared);
         break;
       case 'glass':
         m = glassMaterial(new Color('#ffb52e'), shared);
@@ -362,8 +436,15 @@ function twistOf(r: Quaternion, axis: Vector3): number {
   return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a;
 }
 
+/** `whole`: nobody will ever look out of this body. `boiled`: it is small and far away. */
+export type Cut = 'regions' | 'whole' | 'boiled';
+
+/** The cheapest cut for somebody we only ever see from outside. A few things can only be taken off a body in regions. */
+export const outside = (token: TokenKind, look: Look): Cut => (look.head || (token === 'gear' && look.eyewear !== 'own') ? 'regions' : 'whole');
+
 /** Dresses a control rig in its sculpted body. Call it once, when the model has loaded. */
-export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK) {
+export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK, cut: Cut = 'regions') {
+  const parts = cut === 'whole' ? wholeParts(model) : cut === 'boiled' ? boiled(model, look) : model.parts;
   const d = RIGS[model.token];
   const b = rig.bones;
   const shared = newShared();
@@ -418,7 +499,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK) {
   shared.uHead.value.set(J.head.x, J.head.y, J.head.z - 0.9, J.head.y - 3.2);
   shared.uHead2.value.set(J.eye_l.y - J.head.y - 0.3, J.eye_l.z - J.head.z, Math.abs(J.eye_l.x) * 2);
 
-  let mats = materialsFor(model, look, shared);
+  let mats = materialsFor(model, parts, look, shared);
   const discard = (list: Iterable<Material>) => {
     for (const m of list) m.dispose();
   };
@@ -427,7 +508,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK) {
   const faces: { influences: number[]; index: Record<string, number> }[] = [];
   const groups: Record<MeshPart['region'], SkinnedMesh[]> = { head: [], body: [], arm: [] };
   const sphere = new Sphere(new Vector3(0, 38, -6), 60);
-  for (const p of model.parts) {
+  for (const p of parts) {
     const m = new SkinnedMesh(p.geometry, mats.get(p.mat));
     m.name = `${p.mat}@${p.region}`;
     m.bind(skeleton, new Matrix4());
@@ -546,7 +627,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK) {
     // New colours on the same body: only the materials change.
     restyle: (next) => {
       const old = mats;
-      mats = materialsFor(model, next, shared);
+      mats = materialsFor(model, parts, next, shared);
       for (const m of body.children as SkinnedMesh[]) m.material = mats.get(m.name.split('@')[0])!;
       rig.materials = [...mats.values()];
       discard(old.values());
@@ -568,5 +649,6 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK) {
     rig.firstPersonHidden = own;
     skeleton.dispose();
     discard(mats.values());
+    if (cut === 'boiled') for (const p of parts) if (p.mat === 'dyed' || p.mat === 'skin') p.geometry.dispose();
   };
 }

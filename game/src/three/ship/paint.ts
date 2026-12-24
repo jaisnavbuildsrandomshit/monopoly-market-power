@@ -1,4 +1,4 @@
-import { type BufferGeometry, Color, DoubleSide, Float32BufferAttribute, type Mesh, MeshBasicMaterial, type Object3D, type Texture, Vector3 } from 'three';
+import { type BufferGeometry, Color, DoubleSide, Float32BufferAttribute, type Matrix4, type Mesh, MeshBasicMaterial, type Object3D, type Texture, Vector3 } from 'three';
 import { CEL } from '../ink/cel';
 import { INKED, inkOut } from '../ink/inked';
 import type { Deco } from '../kit';
@@ -56,10 +56,23 @@ const VERT = (map: boolean) => [
 
 type Kind = 'wall' | 'brass';
 
-function shipMaterial(kind: Kind, map: Texture | null = null): MeshBasicMaterial {
+/** Where the parts of something that moves are now. Its vertices say which part they belong to (`part`). */
+export type Joints = { value: Matrix4[] };
+/** Vertex code that puts every vertex where its part is. */
+const jointed = (vertex: string, n: number) =>
+  vertex
+    .replace('#include <common>', `#include <common>\nattribute float part;\nuniform mat4 uParts[${n}];`)
+    .replace('#if defined ( USE_ENVMAP ) || defined ( USE_SKINNING )', '#if 1')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (uParts[int(part)] * vec4(transformed, 1.0)).xyz;\nobjectNormal = mat3(uParts[int(part)]) * objectNormal;');
+
+function shipMaterial(kind: Kind, map: Texture | null = null, joints: Joints | null = null): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ vertexColors: !map, map, side: DoubleSide });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shipLight);
+    if (joints) {
+      s.uniforms.uParts = joints;
+      s.vertexShader = jointed(s.vertexShader, joints.value.length);
+    }
     for (const [from, to] of VERT(false)) s.vertexShader = s.vertexShader.replace(from, to);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform vec3 uLamp;\nuniform vec3 uMoon;\nuniform vec3 uDusk;\nuniform float uFlash;\nuniform float uInked;\nvarying vec3 vWorld;\nvarying vec3 vWorldN;\n${CEL}`)
@@ -95,24 +108,30 @@ function shipMaterial(kind: Kind, map: Texture | null = null): MeshBasicMaterial
       ${inkOut(0.8)}`,
       );
   };
-  m.customProgramCacheKey = () => `ship-${kind}-${map ? 1 : 0}`;
+  m.customProgramCacheKey = () => `ship-${kind}-${map ? 1 : 0}-${joints?.value.length ?? 0}`;
   return m;
 }
 
-function glowMaterial(): MeshBasicMaterial {
+function glowMaterial(joints: Joints | null = null): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
   m.onBeforeCompile = (s) => {
+    if (joints) {
+      s.uniforms.uParts = joints;
+      s.vertexShader = jointed(s.vertexShader, joints.value.length);
+    }
     s.uniforms.uGlow = shipLight.uGlow;
     s.uniforms.uInked = INKED;
     s.fragmentShader = `uniform float uGlow;\nuniform float uInked;\n${s.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight *= uGlow;\n${inkOut(0.35)}`)}`;
   };
-  m.customProgramCacheKey = () => 'ship-glow';
+  m.customProgramCacheKey = () => `ship-glow-${joints?.value.length ?? 0}`;
   return m;
 }
 
 let cache: { wall: MeshBasicMaterial; brass: MeshBasicMaterial; glow: MeshBasicMaterial } | null = null;
 /** Shared by everything aboard and never disposed. */
 export const shipPaint = () => (cache ??= { wall: shipMaterial('wall'), brass: shipMaterial('brass'), glow: glowMaterial() });
+/** The same three paints for something with moving parts (dispose them with it). */
+export const jointedPaint = (joints: Joints) => ({ wall: shipMaterial('wall', null, joints), brass: shipMaterial('brass', null, joints), glow: glowMaterial(joints) });
 /** A printed surface (the carpet) in the same light. */
 export const printed = (map: Texture) => shipMaterial('wall', map);
 

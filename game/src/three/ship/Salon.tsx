@@ -356,7 +356,7 @@ interface Sign {
   font: string;
 }
 const SIGNS: Sign[] = [
-  { text: 'Bar', color: '#ffb02e', a: BAR_AT - 0.21, r: 158, y: 60, w: 34, font: 'italic 800 190px "Bricolage Grotesque", sans-serif' },
+  { text: 'Bar', color: '#ffb02e', a: BAR_AT - 0.21, r: 158, y: 61, w: 48, font: 'italic 800 190px "Bricolage Grotesque", sans-serif' },
   { text: 'THE INVISIBLE HANDS', color: '#35d6e8', a: BAND_AT, r: 157, y: 63, w: 84, font: '400 92px "Anton", "Bricolage Grotesque", sans-serif' },
   { text: 'HIGH DEMAND', color: '#ff3d8b', a: Math.PI, r: 157, y: 64, w: 66, font: '400 130px "Anton", "Bricolage Grotesque", sans-serif' },
 ];

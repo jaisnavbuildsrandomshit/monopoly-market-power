@@ -109,7 +109,7 @@ export function Crowd() {
         actor.standing = stands ? STANDING : 0;
         actor.fortune = 0.4 + 0.4 * Math.random();
         const worn = dress(rig, guest.token, guest.look, guest.color);
-        attachBody(rig, model, guest.look);
+        attachBody(rig, model, guest.look, 'boiled');
         root.traverse((o) => {
           (o as Mesh).castShadow = false;
         });

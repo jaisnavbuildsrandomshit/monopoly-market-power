@@ -293,7 +293,6 @@ function base(g: Group, m: PieceMats) {
   p.add(lathe([[0, 0.014], [0.39, 0.014], [0.425, 0.03], [0.448, 0.055], [0.446, 0.078], [0.428, 0.09], [0.4, 0.094], [0.345, 0.094], [0.335, 0.088], [0.335, BASE_TOP - 0.004], [0.385, BASE_TOP], [0, BASE_TOP]], 48), m.dark);
   p.add(new TorusGeometry(0.4, 0.007, 8, 48), m.trim, 0, BASE_TOP + 0.002, 0, flatX);
   p.add(new TorusGeometry(0.447, 0.006, 8, 48), m.trim, 0, 0.056, 0, flatX);
-  p.add(new CylinderGeometry(0.385, 0.385, 0.016, 64), m.felt, 0, 0.007, 0);
   p.build(g);
   // The enamel ring sits in a groove in the top face (its own mesh: it lights up on the player's turn).
   const r = new Mesh(new TorusGeometry(0.368, 0.021, 8, 64), m.glow);

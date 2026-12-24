@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import {
+  BoxGeometry,
   BufferGeometry,
   CanvasTexture,
   Color,
@@ -303,7 +304,7 @@ function OwnerStrips() {
   const owner = useGame((s) => s.visual.owner);
   const players = useGame((s) => s.game?.players);
   const levels = useRef(new Float32Array(OWNABLE.length * BARS).fill(-1));
-  const geo = useMemo(() => new RoundedBoxGeometry(1, 0.13, 1, 2, 0.03), []);
+  const geo = useMemo(() => new BoxGeometry(1, 0.13, 1), []);
   const mat = useMemo(() => inked(new MeshBasicMaterial(), 0.8), []);
   useEffect(
     () => () => {

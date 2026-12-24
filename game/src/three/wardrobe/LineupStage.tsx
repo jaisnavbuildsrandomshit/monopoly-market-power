@@ -10,7 +10,7 @@ import { CAST } from '../characters/cast';
 import { dress, type Dressed } from '../characters/dress';
 import { addProps, buildChair } from '../characters/furniture';
 import { lightPerson } from '../characters/materials';
-import { attachBody, buildControl, type Detail, loadModel, type Model } from '../characters/model';
+import { attachBody, buildControl, type Detail, loadModel, type Model, outside } from '../characters/model';
 import { Actor, setFade } from '../characters/motion';
 import { Burst, PAGE } from '../ink/Burst';
 import { Print } from '../ink/Print';
@@ -132,7 +132,7 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
         const model = await loadModel(p.token, 'lite').catch(() => null);
         if (!live) return;
         if (!model || p.detail) continue;
-        attachBody(p.actor.rig, model, latest.current.looks[p.token]);
+        attachBody(p.actor.rig, model, latest.current.looks[p.token], outside(p.token, latest.current.looks[p.token]));
         p.detail = 'lite';
         setFade(p.actor.rig, 0);
         await gl.compileAsync(p.root, camera, scene).catch(() => null);
@@ -161,7 +161,7 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
       const model: Model | null = live ? await loadModel(p.token, 'full').catch(() => null) : null;
       if (!live || !model || p.detail !== 'lite' || p.born < 0) return;
       p.actor.rig.dispose();
-      attachBody(p.actor.rig, model, latest.current.looks[p.token]);
+      attachBody(p.actor.rig, model, latest.current.looks[p.token], outside(p.token, latest.current.looks[p.token]));
       p.detail = 'full';
       p.born = 9;
     };

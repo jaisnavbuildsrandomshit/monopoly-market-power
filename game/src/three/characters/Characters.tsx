@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BoxGeometry, type Camera, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, type BufferGeometry, type Camera, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sfx } from '../../audio/sfx';
 import { GROUPS, SPACES } from '../../engine/board';
 import type { GameEvent, Player, TokenKind } from '../../engine/types';
@@ -20,7 +21,7 @@ import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
 import { addProps, buildChair, buildPlaceProp } from './furniture';
 import { lightPerson } from './materials';
-import { attachBody, buildControl, type Detail, loadModel } from './model';
+import { attachBody, buildControl, type Detail, loadModel, outside } from './model';
 import { CartoonFx, spawn } from './fx';
 import { Actor, setFade, setFirstPerson } from './motion';
 import { remoteGaze } from './gaze';
@@ -64,48 +65,28 @@ interface SeatInfo {
 
 /** A gilded birdcage that drops from the ceiling over a player sent to court. */
 function makeCage(): Object3D {
-  const gold = new MeshStandardMaterial({ color: '#d4ab55', metalness: 1, roughness: 0.25 });
-  const g = new Group();
   const R = 15;
   const H = 62;
-  const bar = new CylinderGeometry(0.32, 0.32, H, 6);
-  for (let k = 0; k < 22; k++) {
-    const a = (k / 22) * Math.PI * 2;
-    const b = new Mesh(bar, gold);
-    b.position.set(Math.cos(a) * R, H / 2, Math.sin(a) * R);
-    b.castShadow = true;
-    g.add(b);
+  const parts: BufferGeometry[] = [];
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    parts.push(new CylinderGeometry(0.5, 0.5, H, 6).translate(Math.cos(a) * R, H / 2, Math.sin(a) * R));
   }
-  const ring = new TorusGeometry(R, 0.7, 8, 48);
-  for (const y of [0.5, H * 0.5, H]) {
-    const r = new Mesh(ring, gold);
-    r.rotation.x = Math.PI / 2;
-    r.position.y = y;
-    g.add(r);
-  }
+  for (const y of [0.5, H * 0.5, H]) parts.push(new TorusGeometry(R, 0.95, 8, 40).rotateX(Math.PI / 2).translate(0, y, 0));
   // The dome: half rings arching over the top, then a hook and a chain up to the ceiling.
-  const arcGeo = new TorusGeometry(R, 0.35, 6, 32, Math.PI);
-  for (let k = 0; k < 6; k++) {
-    const arc = new Mesh(arcGeo, gold);
-    arc.position.y = H;
-    arc.rotation.y = (k / 6) * Math.PI;
-    arc.scale.y = 0.6;
-    g.add(arc);
-  }
-  const hook = new Mesh(new TorusGeometry(2.4, 0.5, 8, 20), gold);
-  hook.position.y = H + R * 0.6 + 2.2;
-  g.add(hook);
-  const chain = new Mesh(new CylinderGeometry(0.25, 0.25, 200, 6), gold);
-  chain.position.y = H + R * 0.6 + 104;
-  g.add(chain);
-  return g;
+  for (let k = 0; k < 6; k++) parts.push(new TorusGeometry(R, 0.5, 6, 24, Math.PI).scale(1, 0.6, 1).rotateY((k / 6) * Math.PI).translate(0, H, 0));
+  parts.push(new TorusGeometry(2.4, 0.6, 8, 18).translate(0, H + R * 0.6 + 2.2, 0));
+  parts.push(new CylinderGeometry(0.35, 0.35, 200, 6).translate(0, H + R * 0.6 + 104, 0));
+  const cage = new Mesh(mergeGeometries(parts)!, new MeshStandardMaterial({ color: '#ffc531', metalness: 1, roughness: 0.6 }));
+  cage.castShadow = true;
+  return cage;
 }
 
 /** The trapdoor under a chair: two flaps flush with the carpet, trimmed in brass. */
 function makeHatch(): { root: Object3D; flaps: Object3D[] } {
   const root = new Group();
-  const flapMat = new MeshStandardMaterial({ color: '#2a0a10', roughness: 0.9 });
-  const trim = new MeshStandardMaterial({ color: '#c9a04e', metalness: 1, roughness: 0.3 });
+  const flapMat = new MeshStandardMaterial({ color: '#571029', roughness: 1 });
+  const trim = new MeshStandardMaterial({ color: '#ffc531', metalness: 1, roughness: 0.6 });
   const flaps: Object3D[] = [];
   for (const side of [-1, 1]) {
     // Each flap hinges on its outer edge and swings down.
@@ -224,7 +205,8 @@ export function Characters() {
       loadModel(s.token, detail).then(
         (model) => {
           if (!live || !r.actor) return;
-          attachBody(r.actor.rig, model, s.look);
+          const bot = !!useGame.getState().game?.players[s.seat]?.bot;
+          attachBody(r.actor.rig, model, s.look, bot ? outside(s.token, s.look) : 'regions');
           r.born = 0;
         },
         (e) => console.error('Could not load a character', e),

@@ -130,17 +130,15 @@ function PlaceCard({ p, ready }: { p: Player; ready: boolean }) {
     [ready, p.name, p.color, p.bot],
   );
   const mats = useMemo(() => new MeshStandardMaterial({ map: face, roughness: 1, emissive: '#ffffff', emissiveMap: face, emissiveIntensity: 0.2 }), [face]);
-  const geo = useMemo(() => new PlaneGeometry(CARD_W, CARD_H), []);
-  const y = TABLE_TOP + (CARD_H / 2) * Math.cos(CARD_TILT);
-  const dz = (CARD_H / 2) * Math.sin(CARD_TILT);
+  // A folded tent card: the name faces the player and, on the back panel, the table.
+  const geo = useMemo(() => {
+    const y = TABLE_TOP + (CARD_H / 2) * Math.cos(CARD_TILT);
+    const dz = (CARD_H / 2) * Math.sin(CARD_TILT);
+    const panel = () => new PlaneGeometry(CARD_W, CARD_H).rotateX(-CARD_TILT).translate(0, y, dz);
+    return mergeGeometries([panel(), panel().rotateY(Math.PI)])!;
+  }, []);
   if (!face) return null;
-  return (
-    <group position={[CARD_AT[0], 0, CARD_AT[1]]}>
-      {/* A folded tent card: the name faces the player and, on the back panel, the table. */}
-      <mesh geometry={geo} material={mats} position={[0, y, dz]} rotation-x={-CARD_TILT} castShadow receiveShadow />
-      <mesh geometry={geo} material={mats} position={[0, y, -dz]} rotation={[CARD_TILT, Math.PI, 0]} castShadow receiveShadow />
-    </group>
-  );
+  return <mesh geometry={geo} material={mats} position={[CARD_AT[0], 0, CARD_AT[1]]} />;
 }
 
 export function Seats() {

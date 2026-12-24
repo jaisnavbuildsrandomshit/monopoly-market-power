@@ -1,15 +1,8 @@
 name: Windows app
 
-# Builds the game into a Windows 11 desktop app (installer and portable .exe) and publishes both on the
-# "Market Power for Windows" release every time the game changes on master. Pushes to the dev branch
-# build too (kept as run artifacts) without publishing.
+# Builds the game into a Windows 11 desktop app (installer and portable .exe). The game itself is a browser game
+# (see README); this runs only when somebody starts it by hand from the Actions tab.
 on:
-  push:
-    branches: [master, claude/clever-clarke-k9du8w]
-    paths:
-      - 'game/**'
-      - 'desktop/**'
-      - '.github/workflows/windows.yml'
   workflow_dispatch:
 
 permissions:
