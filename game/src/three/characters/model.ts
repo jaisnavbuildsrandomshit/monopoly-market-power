@@ -392,6 +392,7 @@ export function buildControl(token: TokenKind): Rig {
     hips: J('pelvis'),
     headAt: J('head'),
     mouthAt: mouth,
+    shoulderAt: J('upperarm_l'),
     props: {},
     materials: [],
     firstPersonHidden: [],

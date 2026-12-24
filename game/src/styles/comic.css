@@ -704,3 +704,233 @@
   opacity: 0.55;
   background: #6d5a84;
 }
+
+/* ---------- The dressing room ---------- */
+:root .wd-bar {
+  background: var(--panel);
+  border-bottom: 4px solid var(--black);
+}
+:root .wd-heading .kicker {
+  display: none;
+}
+:root .wd-heading h2 {
+  display: inline-block;
+  padding: 2px 14px 4px;
+  background: var(--sun);
+  color: var(--black);
+  border: 4px solid var(--black);
+  box-shadow: 4px 4px 0 var(--black);
+  font: 400 26px/1.2 var(--display);
+  text-transform: uppercase;
+  text-shadow: none;
+  transform: rotate(-1.5deg);
+}
+:root .wd-chips {
+  background: var(--panel-2);
+  border: 3px solid var(--black);
+  border-radius: 9px;
+  box-shadow: none;
+}
+:root .wd-chips strong {
+  font-weight: 400;
+}
+:root .wd-caption {
+  background: var(--paper);
+  color: var(--black);
+  border: 4px solid var(--black);
+  border-radius: 4px;
+  box-shadow: 4px 5px 0 var(--black);
+}
+:root .wd-caption strong {
+  font: 400 26px/1.15 var(--display);
+  text-transform: uppercase;
+  color: var(--black);
+}
+:root .wd-caption span {
+  color: #4a3a5c;
+  font-weight: 650;
+}
+:root .wd-hint {
+  padding: 3px 9px;
+  background: var(--black);
+  color: #ffffff;
+  border-radius: 4px;
+}
+:root .wd-side {
+  padding: 14px 18px 14px 16px;
+}
+:root .wd-char {
+  column-gap: 12px;
+  padding: 8px;
+}
+:root .wd-char-name {
+  font: 400 17px/1.2 var(--display);
+  text-transform: uppercase;
+}
+:root .wd-tabs {
+  border-bottom: 4px solid var(--black);
+}
+:root .wd-tabs button {
+  border-radius: 6px 6px 0 0;
+  font-weight: 700;
+}
+:root .wd-tabs button:hover {
+  background: var(--panel-2);
+}
+:root .wd-tabs button.on {
+  background: var(--sun);
+  color: var(--black);
+}
+:root .wd-item {
+  background: var(--panel-2);
+  border: 3px solid var(--edge, var(--black));
+}
+:root .wd-item.on {
+  background: var(--sun);
+  border-color: var(--black);
+  box-shadow: 0 0 0 3px #ffffff;
+}
+:root .wd-item.on .wd-item-name,
+:root .wd-item.on .wd-item-price {
+  color: var(--black);
+}
+:root .wd-icon {
+  background: rgba(255, 246, 223, 0.1);
+}
+:root .wd-item.on .wd-icon {
+  background: rgba(21, 12, 30, 0.14);
+}
+:root .wd-detail {
+  background: var(--panel-2);
+  border: 3px solid var(--black);
+  border-radius: 8px;
+}
+@media (max-width: 760px) {
+  :root .wd-heading h2 {
+    font-size: 20px;
+  }
+  :root .wd-caption strong {
+    font-size: 20px;
+  }
+  :root .wd-side {
+    border-left: 0;
+    border-top: 4px solid var(--black);
+    padding: 10px 12px;
+  }
+}
+
+/* ---------- Tricks ---------- */
+:root .trick {
+  background: var(--paper);
+  color: var(--black);
+  border: 4px solid var(--black);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 5px var(--tc), 4px 5px 0 var(--black);
+}
+:root .trick svg {
+  border: 3px solid var(--black);
+}
+:root .trick strong {
+  font-weight: 400;
+  text-transform: uppercase;
+}
+:root .trick.small {
+  border-width: 3px;
+  box-shadow: inset 0 0 0 3px var(--tc), 3px 3px 0 var(--black);
+}
+/* You choose from this sheet, so the buttons under it must not show through. */
+:root .trick-sheet {
+  background: var(--panel-solid);
+}
+
+/* ---------- The action bar with an expansion on offer: offer on top, the three usual buttons below ---------- */
+@media (min-width: 781px) {
+  :root .actionbar:has(.charter) {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+  }
+  :root .actionbar:has(.charter) .bar-buttons {
+    display: contents;
+  }
+  :root .actionbar:has(.charter) .bar-note,
+  :root .actionbar .charter {
+    grid-column: span 3;
+  }
+  :root .actionbar .charter {
+    order: 1;
+    justify-content: center;
+  }
+  :root .actionbar:has(.charter) .btn:not(.charter) {
+    grid-column: span 2;
+    order: 2;
+    justify-content: center;
+  }
+}
+@media (max-width: 780px) {
+  /* A phone keeps its three buttons in one row: that leaves room for the whole board above them. */
+  :root .actionbar.turn .bar-buttons {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 8px;
+  }
+  :root .actionbar.turn .btn {
+    padding-inline: 8px;
+    justify-content: center;
+  }
+  :root .actionbar.turn .charter {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+}
+
+/* ---------- What the game earned you ---------- */
+.chips-earned {
+  margin: 12px 0 6px;
+  padding: 12px 16px;
+  background: var(--panel-2);
+  border: 3px solid var(--black);
+  border-radius: 9px;
+}
+.chips-earned strong {
+  font: 400 21px/1.2 var(--display);
+  text-transform: uppercase;
+  color: var(--sun);
+}
+.chips-earned ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.chips-earned li {
+  display: flex;
+  gap: 8px;
+}
+.chips-earned b {
+  color: var(--mint);
+}
+@media (max-width: 780px) {
+  :root .actionbar.turn .btn {
+    gap: 6px;
+  }
+  :root .actionbar.turn .btn svg {
+    flex: none;
+  }
+}
+/* A short phone: with an expansion on offer the bar would cover the front row of the board. */
+@media (max-width: 780px) and (max-height: 700px) {
+  :root .actionbar.turn:has(.charter) .bar-note {
+    display: none;
+  }
+}
+/* A tablet held upright: the name cards go to the top, over the windows, clear of the buttons. */
+@media (min-width: 761px) and (max-width: 1119px) and (orientation: portrait) {
+  :root .hud .players {
+    top: 62px;
+    bottom: auto;
+  }
+}

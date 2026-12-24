@@ -16,7 +16,8 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 });
 
 // Preserve fine lid, lip and knuckle contours. Normal error matters on curls and polished accessories.
-function reduce(p, budget, mini) {
+// Skin is cut into regions (head, body, arms): their shared edges stay exactly as they were, or hairline cracks open between them.
+function reduce(p, budget, mini, shared) {
   const normal = p.getAttribute('NORMAL');
   const count = p.getIndices().getCount()/3;
   if (count <= budget) return;
@@ -28,7 +29,7 @@ function reduce(p, budget, mini) {
       for (let i=0; i<normal.getCount(); ++i) ns.set(normal.getElement(i,v),i*3);
       const w = mini ? 0.002 : 0.009;
       const result = MeshoptSimplifier.simplifyWithAttributes(indices,pos,stride,ns,3,[w,w,w],null,
-        target,1,['Permissive','Prune','RegularizeLight']);
+        target,1,shared ? ['Permissive','LockBorder','RegularizeLight'] : ['Permissive','Prune','RegularizeLight']);
       return result[0].length ? result : MeshoptSimplifier.simplify(indices,pos,stride,target,1,["Permissive"]);
     },
   };
@@ -61,13 +62,15 @@ for (const rig of rigs) {
     const parts = root.listMeshes().map(mesh => {
       const name = mesh.getName(), p = mesh.listPrimitives()[0];
       const n = p.getIndices().getCount()/3;
+      // Spectacles and earrings sit on the face, where everybody looks: round things stay round.
+      if (suffix === '.lite' && /^(glass|metal|gem)@head$/.test(name)) fixed[name] = Math.round(Math.min(n, Math.max(240, n * 0.36)));
       const weight = name in fixed ? 0 : Math.pow(n,0.82) * (/^(lapel|second|main|hair)/.test(name) ? 1.35 : 0.78);
       return {name,p,n,weight};
     });
     const pool = budget - parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
     const sum = parts.reduce((a,m)=>a+m.weight,0);
     for (const {name,p,weight} of parts) {
-      reduce(p, fixed[name] ?? Math.max(8,Math.round(weight*pool/sum)), suffix === '.mini');
+      reduce(p, fixed[name] ?? Math.max(8,Math.round(weight*pool/sum)), suffix === '.mini', suffix !== '.mini' && name.startsWith('skin@'));
     }
     await doc.transform(prune({keepAttributes:true}));
     doc.createExtension(EXTMeshoptCompression).setRequired(true)

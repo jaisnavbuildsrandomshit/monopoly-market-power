@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { BufferGeometry, CanvasTexture, Float32BufferAttribute, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import { BufferGeometry, CanvasTexture, Float32BufferAttribute, Mesh, MeshStandardMaterial, Shape, ShapeGeometry, SRGBColorSpace, Vector2 } from 'three';
 import { FONTS_READY } from '../../fonts';
 import { useGame } from '../../store/gameStore';
 import { Deco, disposeModel, lit } from '../kit';
@@ -40,7 +40,7 @@ function rail(section: [number, number][], h: number, c: number, per = 10): Buff
     for (let j = 0; j < m - 1; j++) {
       const a = i * m + j;
       const b = ((i + 1) % n) * m + j;
-      idx.push(a, a + 1, b, b, a + 1, b + 1);
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
     }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
@@ -146,7 +146,13 @@ export function Table() {
         for (const x of [-20, -17.6, 17.6, 20]) d.ball('glow', lit('#ffbf5a', 1.1), 0.3, x, y + 0.45, h + 1.9, 1, 1, 1, 8);
       }, { ry: (k * Math.PI) / 2 });
     const map = cloth(low ? 0.5 : 1);
-    const top = new Mesh(new PlaneGeometry(CLOTH * 2, CLOTH * 2).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map, roughness: 1 }));
+    // The cloth has the same round corners as the rail that holds it.
+    const shape = new Shape(outline(h, c).map(([x, z]) => new Vector2(x, -z)));
+    const sheet = new ShapeGeometry(shape).rotateX(-Math.PI / 2);
+    const at = sheet.getAttribute('position');
+    const uv = sheet.getAttribute('uv');
+    for (let i = 0; i < at.count; i++) uv.setXY(i, at.getX(i) / (h * 2) + 0.5, 0.5 - at.getZ(i) / (h * 2));
+    const top = new Mesh(sheet, new MeshStandardMaterial({ map, roughness: 1 }));
     top.position.y = y + 0.01;
     top.receiveShadow = true;
     return { model: d.build(), top, map };

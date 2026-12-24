@@ -1268,6 +1268,9 @@ export class Actor {
 /** Hides the head and body (keeps the arms) for the viewer's own character. */
 export function setFirstPerson(rig: Rig, on: boolean) {
   rig.firstPerson = on;
+  // Looking down, you see your sleeves from just above the elbow; further up they would end in mid-air.
+  const cut = rig.model?.shared.uCut.value;
+  if (cut) cut.set(Math.abs(rig.shoulderAt.x), rig.shoulderAt.y, rig.shoulderAt.z, on ? rig.l1.L * 0.5 : 0);
   for (const o of rig.firstPersonHidden) o.visible = !on && !o.userData.off;
 }
 

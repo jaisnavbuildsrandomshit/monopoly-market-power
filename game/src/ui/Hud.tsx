@@ -307,7 +307,7 @@ function ActionBar({ game }: { game: GameState }) {
     const expansion = expansionFor(game);
     const industries = contractProgress(game, me.id);
     return (
-      <div className="actionbar">
+      <div className="actionbar turn">
         <TrickHand game={game} />
         <div className="bar-note" style={{ ['--pc' as string]: me.color }}>
           <Portrait kind={me.token} />

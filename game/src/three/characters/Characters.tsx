@@ -601,7 +601,8 @@ export function Characters() {
       r.cage.visible = r.cageY < 190;
 
       // First person, and the pose (worked out as if there were no lens).
-      const mine = seat === viewerSeat;
+      // From above you still look out of your own head: hair must not cover the board.
+      const mine = seat === viewerSeat || (inGame && st.settings.view === 'top' && seat === camSeat.seat);
       setFirstPerson(a.rig, mine);
       a.rig.lens = mine ? null : portraitLens(r.lensWorld, camera, r.head, r.pivot);
       r.lens.matrix.identity();

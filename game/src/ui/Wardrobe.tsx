@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { sfx } from '../audio/sfx';
 import { AURA_ITEMS, EYEWEAR_ITEMS, FINISH_ITEMS, HAIR_NAMES, HAT_ITEMS, HEAD_ITEMS, DICE_ITEMS, NECK_ITEMS, OUTFIT_WAYS, PIECE_ITEMS, SKIN_NAMES, type Item, type Kind, type Rarity } from '../cosmetics/catalog';
+import { BIOS } from '../cosmetics/bios';
 import { ItemIcon, type IconKind } from '../cosmetics/ItemIcon';
 import { useWardrobeNav } from '../cosmetics/nav';
 import { TOKENS, useProfile } from '../cosmetics/profile';
@@ -59,7 +60,7 @@ const TABS: Tab[] = [
         field: 'outfit',
         options: Array.from({ length: OUTFITS }, (_, n) => {
           const w = OUTFIT_WAYS[token][n];
-          return { field: 'outfit', value: n, buy: n === 0 ? null : { kind: 'outfit', id: `${token}:${n}` }, name: w.name, blurb: n === 0 ? 'The one they arrived in.' : `A new look for ${CAST[token].name.split(' ')[0]}.`, price: w.price, rarity: w.rarity, icon: { kind: 'outfit', id: String(n), swatch: w.swatch } } as Option;
+          return { field: 'outfit', value: n, buy: n === 0 ? null : { kind: 'outfit', id: `${token}:${n}` }, name: w.name, blurb: n === 0 ? 'The one they arrived in.' : `A new look for ${BIOS[token].short}.`, price: w.price, rarity: w.rarity, icon: { kind: 'outfit', id: String(n), swatch: w.swatch } } as Option;
         }),
       },
     ],

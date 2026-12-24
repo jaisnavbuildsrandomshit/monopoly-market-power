@@ -297,6 +297,13 @@ def odile(hd):
         out.append(lay(hd, pts, 0.135, 0.46, 7.0, 0.10 + 0.05 * d, (0.72, 1.0), seg=28))
         pts = [(part + 0.02, 0.62 + 0.22 * d, -1.10 + 0.22 * d), (0.76, 0.42 + 0.26 * d, -1.34 + 0.16 * d), (1.08, 0.12 + 0.18 * d, -1.14 + 0.14 * d), (1.32, -0.32 + 0.10 * d, -0.92 + 0.12 * d), (1.36, -0.80, -0.60 + 0.10 * d)]
         out.append(lay(hd, pts, 0.120, 0.46, 7.0, 0.10 + 0.05 * d, (0.72, 1.0), seg=24))
+    # Between the dip and the first wave, on the full side of the part: no scalp when she looks down.
+    dip = np.array([(part, 0.84, -0.88), (0.10, 0.80, -1.36), (-0.38, 0.52, -1.54), (-0.86, 0.38, -1.38), (-1.18, 0.24, -1.06), (-1.36, -0.22, -0.84), (-1.36, -0.80, -0.52)])
+    crest = np.array([(part, 0.87, -0.71), (0.10, 1.00, -0.73), (-0.38, 0.96, -0.77), (-0.86, 0.76, -0.82), (-1.18, 0.38, -0.87), (-1.38, -0.30, -0.81), (-1.36, -0.86, -0.62)])
+    for k in range(5):
+        d = (k + 0.4) / 5
+        pts = dip + (crest - dip) * d + np.array([0, 0.07 * np.sin(d * np.pi), 0])
+        out.append(lay(hd, pts, 0.175, 0.46, 8.0, 0.12, (0.62 + 0.03 * k, 0.94), seg=28, wave=0.09, turns=2.4, start=0.05))
     for s in (1, -1):  # a kiss curl on each cheek
         t = np.linspace(0, 1, 34)
         a = 0.4 + t * 2.15 * np.pi * 1.35
