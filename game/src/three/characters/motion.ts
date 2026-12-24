@@ -1,8 +1,13 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from 'three';
 import type { CastMember } from './cast';
-import { spawn, type FxKind } from './fx';
-import { elbowOf, solveArm, stepJiggles, type BoneName, type Rig } from './rig';
-import { handTurn, PLAIN, STANCES, type Hand, type Stance } from './stances';
+import { ACTS } from './acts';
+import { type Clip, type Cue, type Ease, type Expr, FACE, type Key, type LookKind, REST_L, REST_R, type V3 } from './clip';
+import { spawn } from './fx';
+import { gripShape, mixShape, type Shape, shapeOf, SHAPES } from './hands';
+import { elbowOf, solveArm, stepJiggles, type Rig } from './rig';
+import { HABITS, type Stage } from './habits';
+import { ASIDE, handTurn, STANCES, type Hand, type Stance } from './stances';
+import { reachFor, type ThingName } from './things';
 import { say, type Line, type Syllable } from './voice';
 
 // How the characters move. Everything is procedural and layered every frame:
@@ -13,69 +18,6 @@ import { say, type Line, type Syllable } from './voice';
 //   4. at most one gesture clip at a time: keyframed hand targets (solved by IK), grips, body and head
 //      offsets, facial expressions, effect and voice cues, eased in and out so nothing pops;
 //   5. springs on loose parts, which wobble after every move.
-
-type V3 = [number, number, number];
-type Ease = 'io' | 'i' | 'o' | 'l' | 'b';
-type Key<T> = [number, T, Ease?];
-
-export type Expr =
-  | 'neutral'
-  | 'grin'
-  | 'smug'
-  | 'shock'
-  | 'wince'
-  | 'sulk'
-  | 'angry'
-  | 'joy'
-  | 'focus'
-  | 'sleepy'
-  | 'flat'
-  | 'scheme'
-  | 'delight'
-  | 'worried'
-  | 'glare'
-  | 'disdain'
-  | 'talk'
-  | 'poise'
-  | 'sultry'
-  | 'pucker'
-  | 'dare'
-  | 'charm'
-  | 'stern';
-
-export type Cue =
-  | { fx: FxKind; at: BoneName; count?: number; up?: number; spread?: number }
-  | { say: Line }
-  | { prop: string; show: boolean }
-  | { slam: true };
-
-export interface Clip {
-  dur: number;
-  handR?: Key<V3>[];
-  handL?: Key<V3>[];
-  wristR?: Key<Quaternion>[];
-  wristL?: Key<Quaternion>[];
-  gripR?: Key<number>[];
-  gripL?: Key<number>[];
-  thumbR?: Key<number>[];
-  chest?: Key<V3>[];
-  head?: Key<V3>[];
-  hips?: Key<V3>[];
-  stand?: Key<number>[];
-  brow?: Key<number>[];
-  /** Close the right eye only (0..1). */
-  wink?: Key<number>[];
-  face?: [number, Expr][];
-  cues?: [number, Cue][];
-  /** Shake added to the right hand (amplitude over time). */
-  trembleR?: Key<number>[];
-  /** Oscillate the hands together (rubbing, clapping): amplitude over time and frequency. */
-  rub?: { amp: Key<number>[]; hz: number; axis: 'x' | 'y' };
-  /** Who to look at while it plays. */
-  look?: LookKind;
-}
-
-export type LookKind = 'dice' | 'viewer' | 'board' | 'down' | 'up' | 'hand' | 'actor' | 'free';
 
 interface Face {
   lid: number;
@@ -129,10 +71,10 @@ const RAIL_Y = 41.6;
 // Rest pose (character space: origin on the floor under the seat, facing −z; the felt is at y ≈ 38.7).
 // ---------------------------------------------------------------------------
 
-const REST_R: V3 = [10.5, 40.2, -15];
-const REST_L: V3 = [-10.5, 40.2, -15];
-/** The mouth the gestures below were written for. */
-const FACE = new Vector3(0, 57, -8);
+/** Closing round a glass that stands to the right, and feeling for something in a pocket under the table. */
+const GRAB: Hand = { at: [0, 0, 0], f: [-0.3, 0, -0.95], p: [-0.95, 0, 0.3], shape: 'wrap', elbow: [19, 42, -4] };
+const POCKET: Hand = { at: [9.5, 34, -5], f: [-0.3, -0.7, -0.6], p: [-0.8, 0, 0.4], shape: 'cup', elbow: [20, 42, 6] };
+
 const ZERO: V3 = [0, 0, 0];
 /** A turn of the right hand, from where its fingers point and its palm faces; and the same for the left. */
 const turnR = (f: V3, p: V3) => handTurn(f, p, new Quaternion());
@@ -159,6 +101,7 @@ const R = REST_R;
 const L = REST_L;
 
 export const CLIPS: Record<string, Clip> = {
+  ...ACTS,
   // Dice throws, one style each.
   throw: {
     dur: 1.15,
@@ -610,14 +553,6 @@ export const CLIPS: Record<string, Clip> = {
   },
 };
 
-/** How some characters play a common reaction their own way. */
-const STYLE: Partial<Record<string, Record<string, string>>> = {
-  ruby: { buy: 'wink', scheme: 'hairflip' },
-  zara: { payday: 'shimmy' },
-  brick: { owed: 'slam', payday: 'bite' },
-  odile: { owed: 'lorgnette', collect: 'brow' },
-};
-
 // ---------------------------------------------------------------------------
 // Sampling.
 // ---------------------------------------------------------------------------
@@ -677,6 +612,15 @@ function sampleQ(keys: Key<Quaternion>[], t: number, out: Quaternion): Quaternio
   return out.copy(keys[keys.length - 1][1]);
 }
 
+function sampleShape(keys: Key<Shape | null>[], t: number, own: Shape, out: Shape): Shape {
+  let i = keys.findIndex(([at]) => t <= at);
+  if (i < 0) i = keys.length - 1;
+  const [t1, v1, e] = keys[i];
+  const [t0, v0] = keys[Math.max(0, i - 1)];
+  return mixShape(v0 ?? own, v1 ?? own, t >= t1 || i === 0 ? 1 : ease((t - t0) / Math.max(1e-4, t1 - t0), e), out);
+}
+
+const Y_UP = new Vector3(0, 1, 0);
 const resting = (v: V3) => v === REST_R || v === REST_L;
 
 /**
@@ -745,16 +689,28 @@ export class Actor {
   private apart = 0;
   /** The stance as it is right now, easing toward the chosen one. */
   private sit = {
-    R: { at: new Vector3(...REST_R), q: handTurn([0, 0, -1], [0, -1, 0], new Quaternion()), elbow: new Vector3(22, 30, 6), grip: 0.35 },
-    L: { at: new Vector3(...REST_L), q: handTurn([0, 0, -1], [0, -1, 0], new Quaternion()), elbow: new Vector3(-22, 30, 6), grip: 0.35 },
+    R: { at: new Vector3(...REST_R), q: handTurn([0, 0, -1], [0, -1, 0], new Quaternion()), elbow: new Vector3(22, 30, 6), shape: [...SHAPES.rest] as Shape },
+    L: { at: new Vector3(...REST_L), q: handTurn([0, 0, -1], [0, -1, 0], new Quaternion()), elbow: new Vector3(-22, 30, 6), shape: [...SHAPES.rest] as Shape },
     chest: new Vector3(),
     head: new Vector3(),
     hips: new Vector3(),
   };
+  /** What is really asked of the hands this frame: the stance with its habit on top. */
+  private now2: Stage = {
+    R: { at: new Vector3(), q: new Quaternion(), shape: [...SHAPES.rest] as Shape },
+    L: { at: new Vector3(), q: new Quaternion(), shape: [...SHAPES.rest] as Shape },
+    thing: null,
+    up: new Vector3(0, 1, 0),
+    mouth: new Vector3(),
+  };
+  /** What the right hand has in it, and since when it has been on its way to change that. */
+  private held: ThingName | null = null;
+  private errand = 0;
+  private habitT = 0;
+  /** Their drink where it stands on the table (set by the scene): it is hidden while they hold it. */
+  cup: Object3D | null = null;
   private handR = new Vector3(...REST_R);
   private handL = new Vector3(...REST_L);
-  private gripR = 0.35;
-  private gripL = 0.35;
   /** A persistent pose: caged (court), gone (bankrupt). */
   caged = false;
   gone = false;
@@ -837,9 +793,8 @@ export class Actor {
 
   /** Called when the game wants this character to react: picks the clip (in this character's own style). */
   react(kind: string) {
-    const id = this.member.id;
-    if (kind === 'throw') this.play(CLIPS[`throw_${id}`] ? `throw_${id}` : 'throw', true);
-    else this.play(STYLE[id]?.[kind] ?? kind, true);
+    const own = `${kind}_${this.member.id}`;
+    this.play(CLIPS[own] ? own : kind, true);
   }
 
   update(dt: number, t: number, viewerLookAt: Vector3 | null) {
@@ -1016,12 +971,17 @@ export class Actor {
     b.eyeR.rotation.set(this.eyePitch, this.eyeYaw, 0, 'YXZ');
 
     // --- Arms: hand targets from the clip (or the stance, or the cage bars), solved by IK.
+    if (c?.handR && this.held) this.letGo();
     this.easeStance(dt);
-    const restR = this.v3.copy(sit.R.at);
-    const restL = this.v4.copy(sit.L.at);
-    // Drift a little at rest, as hands do.
-    restR.x += Math.sin(t * 0.7 + this.seat) * 0.25;
-    restL.x += Math.sin(t * 0.6 + this.seat * 3) * 0.25;
+    const hands = this.now2;
+    for (const s of ['R', 'L'] as const) {
+      hands[s].at.copy(sit[s].at);
+      hands[s].q.copy(sit[s].q);
+      for (let i = 0; i < 7; i++) hands[s].shape[i] = sit[s].shape[i];
+    }
+    this.fidget(dt, t);
+    const restR = this.v3.copy(hands.R.at);
+    const restL = this.v4.copy(hands.L.at);
     if (this.caged) {
       restR.set(10, 52, -12);
       restL.set(-10, 52, -12);
@@ -1058,16 +1018,8 @@ export class Actor {
     this.solve('L', this.handL, c?.wristL ? sampleQ(c.wristL, ct, this.turn) : this.turn.slerpQuaternions(PALM_DOWN, HOLD_L, caged ? 0 : faceL), caged ? 1 : awayL);
 
     // --- Fingers.
-    const gR = this.caged ? 1.4 : c?.gripR ? MathUtils.lerp(sit.R.grip, sampleN(c.gripR, ct), c.handR ? awayR : w) : sit.R.grip;
-    const gL = this.caged ? 1.4 : c?.gripL ? MathUtils.lerp(sit.L.grip, sampleN(c.gripL, ct), c.handL ? awayL : w) : sit.L.grip;
-    this.gripR += (gR - this.gripR) * (1 - Math.exp(-dt * 20));
-    this.gripL += (gL - this.gripL) * (1 - Math.exp(-dt * 20));
-    rig.pose.gripR = this.gripR;
-    rig.pose.gripL = this.gripL;
-    if (this.clip?.name === 'drum') {
-      rig.pose.drum ??= [0, 0, 0, 0];
-      for (let i = 0; i < 4; i++) rig.pose.drum[i] = Math.sin(t * 18 + i * 1.3) * 0.4;
-    } else rig.pose.drum = null;
+    this.fingers('R', c, ct, w, awayR, dt, t, still);
+    this.fingers('L', c, ct, w, awayL, dt, t, still);
 
     // --- Face.
     if (this.mood && t > this.mood.until) this.mood = null;
@@ -1162,13 +1114,103 @@ export class Actor {
     return p.addScaledVector(this.faceShift.subVectors(this.rig.mouthAt, FACE), near);
   }
 
+  /** The fingers: the stance's own shape, or the gesture's, and never quite still. */
+  private fingers(s: 'R' | 'L', c: Clip | undefined, ct: number, w: number, away: number, dt: number, t: number, still: number) {
+    const own = this.now2[s].shape;
+    const track = s === 'R' ? c?.shapeR : c?.shapeL;
+    const grip = s === 'R' ? c?.gripR : c?.gripL;
+    const moved = (s === 'R' ? c?.handR : c?.handL) ? away : w;
+    const goal = this.goalShape;
+    if (this.caged) gripShape(1.4, goal);
+    else if (track) mixShape(own, sampleShape(track, ct, own, this.someShape), w, goal);
+    else if (grip) mixShape(own, gripShape(sampleN(grip, ct), this.someShape), moved, goal);
+    else for (let i = 0; i < 7; i++) goal[i] = own[i];
+    for (let i = 1; i < 5; i++) goal[i] += 0.04 * Math.sin(t * (0.45 + i * 0.13) + this.seat * 2 + i * 2.3) * still;
+    const out = s === 'R' ? this.rig.pose.handR : this.rig.pose.handL;
+    const k = 1 - Math.exp(-dt * 22);
+    for (let i = 0; i < 7; i++) out[i] += (goal[i] - out[i]) * k;
+  }
+  private goalShape: Shape = [...SHAPES.rest];
+  private someShape: Shape = [...SHAPES.rest];
+
+  /** The habit of the moment, on top of the stance. */
+  private fidget(dt: number, t: number) {
+    const h = this.now2;
+    const st = this.stance;
+    // Hands are never quite still.
+    h.R.at.x += Math.sin(t * 0.7 + this.seat) * 0.16;
+    h.R.at.y += Math.sin(t * 0.53 + this.seat * 2) * 0.08;
+    h.L.at.x += Math.sin(t * 0.6 + this.seat * 3) * 0.16;
+    h.L.at.y += Math.sin(t * 0.47 + this.seat) * 0.08;
+    const wants = st?.R.hold ?? null;
+    h.thing = this.held ? (this.rig.props[this.held] ?? null) : null;
+    h.up.set(0, 1, 0).applyQuaternion(this.rig.bones.handR.getWorldQuaternion(this.qb).invert());
+    if (h.thing?.userData.plumb) h.thing.quaternion.setFromUnitVectors(Y_UP, h.up);
+    const ready = !!st?.habit && !this.clip && !this.caged && this.stanceAge > 1.1 && wants === this.held;
+    this.habitT = ready ? this.habitT + dt : 0;
+    if (!ready || !st?.habit) return;
+    const frame = this.rig.root.parent ?? this.rig.root;
+    frame.worldToLocal(this.rig.bones.mouth.getWorldPosition(h.mouth));
+    HABITS[st.habit](h, this.habitT);
+  }
+
+  /** Whatever is in the hand is back where it belongs. */
+  private letGo() {
+    const o = this.held ? this.rig.props[this.held] : null;
+    if (o) o.visible = false;
+    if (this.held === 'drink' && this.cup) this.cup.visible = true;
+    this.held = null;
+    this.errand = 0;
+  }
+
+  private takeUp(name: ThingName) {
+    this.held = name;
+    this.errand = 0;
+    const o = this.rig.props[name];
+    if (o) o.visible = true;
+    if (name === 'drink' && this.cup) this.cup.visible = false;
+  }
+
+  /** Where the right hand has to go before it can do what the stance asks: to the glass on the table, or to a pocket. */
+  private via(dt: number, wants: ThingName | null): Hand | null {
+    if (wants === this.held) return null;
+    const what = this.held ?? wants!;
+    const quick = !!this.lap || !!this.standing || this.mute || this.holdStance >= 0 || (what === 'drink' && !this.cup);
+    if (quick) {
+      this.letGo();
+      if (wants) this.takeUp(wants);
+      return null;
+    }
+    this.errand += dt;
+    const to = what === 'drink' ? GRAB : POCKET;
+    const at = what === 'drink' ? reachFor(this.member.id, handTurn(GRAB.f, GRAB.p, this.qb), this.v10) : this.v10.set(...POCKET.at);
+    if (this.errand > 2.4 || this.sit.R.at.distanceTo(at) < 0.7) {
+      if (this.held) this.letGo();
+      else this.takeUp(wants!);
+      return this.via(dt, wants);
+    }
+    const o = this.errandHand;
+    o.at = [at.x, at.y, at.z];
+    o.f = to.f;
+    o.p = to.p;
+    o.shape = to.shape;
+    o.elbow = to.elbow;
+    return o;
+  }
+  private errandHand: Hand = { at: [0, 0, 0], f: [0, 0, -1], p: [0, -1, 0] };
+
   /** Chooses how to sit: attentive on their own turn, otherwise a change of position every so often. */
   private pickStance(dt: number, t: number) {
     const all = STANCES[this.member.id];
     const set = this.standing ? all.stand : this.lap ? all.lounge : all.table;
     let next: Stance;
-    if (this.rig.firstPerson) next = PLAIN;
-    else if (this.holdStance >= 0) next = set[this.holdStance % set.length];
+    if (this.rig.firstPerson) {
+      if (t > this.stanceAt && !this.clip) {
+        this.stanceNo++;
+        this.stanceAt = t + 14 + Math.random() * 16;
+      }
+      next = all.own[this.holdStance >= 0 ? this.holdStance % all.own.length : this.active ? 0 : this.stanceNo % all.own.length];
+    } else if (this.holdStance >= 0) next = set[this.holdStance % set.length];
     else if (this.active && !this.lap) {
       next = set[0];
       this.stanceNo = 0;
@@ -1176,7 +1218,7 @@ export class Actor {
     } else {
       if (t > this.stanceAt && !this.clip) {
         this.stanceNo = (this.stanceNo + 1 + Math.floor(Math.random() * (set.length - 1))) % set.length;
-        this.stanceAt = t + 11 + Math.random() * 14;
+        this.stanceAt = t + 9 + Math.random() * 9;
       }
       next = set[this.stanceNo % set.length];
     }
@@ -1197,26 +1239,37 @@ export class Actor {
 
   /** Moves the resting hands toward the stance; hands at the face follow the head closely once they are there. */
   private easeStance(dt: number) {
-    const st = this.stance ?? PLAIN;
+    const st = this.stance ?? STANCES[this.member.id].own[0];
     const settled = this.stanceAge > 9;
-    const k = settled ? 1 : 1 - Math.exp(-dt * MathUtils.lerp(3.4, 16, MathUtils.smoothstep(this.stanceAge, 0.9, 2.2)));
+    const near = MathUtils.lerp(3.4, 16, MathUtils.smoothstep(this.stanceAge, 0.9, 2.2));
     for (const s of ['R', 'L'] as const) {
-      const h: Hand = st[s];
       const now = this.sit[s];
+      const via = s === 'R' && !this.clip ? this.via(dt, st.R.hold ?? null) : null;
+      const parted = !!st.both && !this.lap && !this.standing && !!(this.clip?.c.handR || this.clip?.c.handL);
+      const h: Hand = via ?? (parted ? ASIDE[s] : st[s]);
+      if (parted) this.stanceAge = 0.2;
+      const k = settled && !via && !parted ? 1 : 1 - Math.exp(-dt * (via ? 5.5 : this.errandDone > 0 && s === 'R' ? 4.2 : near));
       const p = this.v9.set(...h.at);
       if (h.face) {
         const frame = this.rig.root.parent ?? this.rig.root;
         frame.updateWorldMatrix(true, false);
         p.add(frame.worldToLocal(this.rig.bones.mouth.getWorldPosition(this.v10)));
       } else p.y -= this.standing;
+      // From one place on the table to another a hand goes over things, not through them.
+      const over = Math.min(3.2, Math.hypot(p.x - now.at.x, p.z - now.at.z) * 0.32);
+      if (!settled || via) p.y += over;
       now.at.lerp(p, k);
       now.q.slerp(handTurn(h.f, h.p, this.qa), k);
       if (h.elbow) p.set(h.elbow[0], h.elbow[1] - this.standing, h.elbow[2]);
       else p.set(s === 'R' ? 22 : -22, 30, 6);
       now.elbow.lerp(p, k);
-      now.grip += ((h.grip ?? 0.35) - now.grip) * k;
+      mixShape(now.shape, shapeOf(h.shape), k, now.shape);
+      if (via) this.errandDone = 1.4;
     }
+    this.errandDone = Math.max(0, this.errandDone - dt);
   }
+  /** Seconds left in which the right hand is still coming back from an errand. */
+  private errandDone = 0;
 
   /** Lifts the elbow just so far that the forearm lies on the leather rail and not in it. */
   private overRail(s: 'L' | 'R', frame: Object3D, target: Vector3, side: number) {
@@ -1268,7 +1321,7 @@ export class Actor {
     if (!this.lap && !this.standing && local.y < 52 && local.z < RAIL_Z - 1) this.overRail(s, frame, target, side);
     solveArm(b[`arm${s}`], b[`fore${s}`], this.rig.l1[s], this.rig.l2[s], target, this.pole);
     // The hand's orientation, in character space: the stance's own, or the gesture's.
-    this.qb.copy(sit.q);
+    this.qb.copy(this.now2[s].q);
     if (w > 0) this.qb.slerp(wrist, w);
     root.getWorldQuaternion(this.qa).multiply(this.qb);
     const hand = b[`hand${s}`];

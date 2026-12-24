@@ -7,6 +7,7 @@ import { DEFAULT_LOOK, HAIR_COLORS, type Look, SKIN_TONES } from '../../cosmetic
 import type { TokenKind } from '../../engine/types';
 import { clothMaterial, type ClothSpec, eyeMaterial, glassMaterial, hairMaterial, newShared, type Shared, skinMaterial, trinketMaterial } from './materials';
 import { FLAT } from '../bar/scan';
+import { type Shape, SHAPES } from './hands';
 import { type BoneName, makeJiggle, type Rig } from './rig';
 
 // The sculpted characters. tools/characters builds them (body, clothes, hair, face shapes, baked shade)
@@ -336,25 +337,28 @@ export type FaceShape = 'blinkL' | 'blinkR' | 'wide' | 'squint' | 'browUpL' | 'b
 
 /** What the actor hands over each frame, on top of the control bones. */
 export interface Pose {
-  gripL: number;
-  gripR: number;
-  /** Extra curl per right-hand finger (drumming). */
-  drum: number[] | null;
+  /** What each hand is doing (see hands.ts). */
+  handL: Shape;
+  handR: Shape;
   breath: number;
   face: Record<FaceShape, number>;
 }
 
 export const newPose = (): Pose => ({
-  gripL: 0.35,
-  gripR: 0.35,
-  drum: null,
+  handL: [...SHAPES.rest],
+  handR: [...SHAPES.rest],
   breath: 0,
   face: { blinkL: 0, blinkR: 0, wide: 0, squint: 0, browUpL: 0, browUpR: 0, browDown: 0, browSad: 0, smile: 0, smirk: 0, frown: 0, open: 0, pucker: 0, grin: 0, pupil: 0 },
 });
 
 const SPLAY = 0.16;
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const;
+const THUMB = [0.34, 0.6, 0.8];
 const CURL = [0.72, 1.12, 0.72];
+/** How far each finger goes when they spread, and the axes for that and for the thumb's swing (bind pose, palm down). */
+const FAN = [1, 0.2, -0.45, -1.1];
+const UP = new Vector3(0, 1, 0);
+const ALONG = new Vector3(0, 0, 1);
 
 export function buildControl(token: TokenKind): Rig {
   const d = RIGS[token];
@@ -625,19 +629,25 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK, cu
       set(`foretw1_${k}`, turnAt(work, fore, elbow, q2.setFromAxisAngle(h.foreAxis, twist * 0.45)));
       set(`foretw2_${k}`, turnAt(work, fore, elbow, q2.setFromAxisAngle(h.foreAxis, twist * 0.88)));
       set(`hand_${k}`, hand);
-      const grip = (s === 'R' ? pose.gripR : pose.gripL) - 0.35;
+      // The sculpted hand is already a little curled: shapes are measured from straight.
+      const shape = s === 'R' ? pose.handR : pose.handL;
+      const way = s === 'R' ? 1 : -1;
       h.fingers.forEach((f, i) => {
         chain.copy(hand);
-        const g = grip * (0.9 + i * 0.06) + (s === 'R' && pose.drum ? pose.drum[i] : 0);
+        const g = shape[i + 1] - 0.35;
         f.forEach((j, n) => {
-          turnAt(work, chain, j.at, q2.setFromAxisAngle(j.axis, g * CURL[n]));
+          q2.setFromAxisAngle(j.axis, g * CURL[n]);
+          if (n === 0) q2.premultiply(q.setFromAxisAngle(UP, shape[5] * FAN[i] * way));
+          turnAt(work, chain, j.at, q2);
           chain.copy(work);
           j.bone?.matrixWorld.multiplyMatrices(chain, mT.makeTranslation(j.at));
         });
       });
       chain.copy(hand);
       h.thumb.forEach((j, n) => {
-        turnAt(work, chain, j.at, q2.setFromAxisAngle(j.axis, grip * [0.28, 0.42, 0.6][n]));
+        q2.setFromAxisAngle(j.axis, (shape[0] - 0.35) * THUMB[n]);
+        if (n === 0) q2.premultiply(q.setFromAxisAngle(ALONG, shape[6] * way));
+        turnAt(work, chain, j.at, q2);
         chain.copy(work);
         j.bone?.matrixWorld.multiplyMatrices(chain, mT.makeTranslation(j.at));
       });

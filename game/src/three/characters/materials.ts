@@ -420,7 +420,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
 export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz' | 'dyed', shared: Shared) {
   const P: Record<typeof kind, MeshPhysicalMaterialParameters> = {
     metal: { metalness: 1, roughness: 0.24, envMapIntensity: 1.2 },
-    gem: { metalness: 0.1, roughness: 0.03, envMapIntensity: 2.4, clearcoat: 1, ior: 2.0, iridescence: 0.25 },
+    gem: { metalness: 0.1, roughness: 0.14, envMapIntensity: 1.5, clearcoat: 1, clearcoatRoughness: 0.12, ior: 2.0, iridescence: 0.25 },
     gloss: { roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.1 },
     pearl: { roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.12, iridescence: 0.4, iridescenceIOR: 1.4 },
     teeth: { roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.14, envMapIntensity: 0.6 },

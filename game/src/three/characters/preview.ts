@@ -1,5 +1,6 @@
 // Development only: renders the characters with the game's own runtime, as a contact sheet.
 //   /people.html?who=ruby,zara&clip=wink@0.6,victory@0.5&yaw=0,40&w=360&h=400&zoom=1&look={"hair":3}
+//   aim=handR looks at a hand, shape=all or a list shows hand shapes, repeat=n draws everybody n times
 //   aim=head centres the head (cy is then an offset from it), bg=none leaves the background clear: portraits for the interface
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
 import { Color, CylinderGeometry, Group, HalfFloatType, Mesh, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
@@ -8,14 +9,16 @@ import type { TokenKind } from '../../engine/types';
 import { CAST } from './cast';
 import { buildChair } from '../bar/chair';
 import { addProps } from './furniture';
+import { addThings } from './things';
 import { surround } from '../bar/surround';
 import { FilmEffect } from '../film';
 import { lightPerson, SOFT_EDGES } from './materials';
+import { SHAPES } from './hands';
 import { attachBody, buildControl, type Detail, loadModel } from './model';
 import { dress } from './dress';
 import { Actor, CLIPS, setFirstPerson } from './motion';
 import type { Rig } from './rig';
-import { STANDING } from './stances';
+import { STANCES, STANDING } from './stances';
 
 const q = new URLSearchParams(location.search);
 const list = (k: string, d: string) => (q.get(k) ?? d).split(',');
@@ -33,8 +36,15 @@ const detail = (q.get('detail') ?? 'full') as Detail;
 const tokens = Object.fromEntries(Object.values(CAST).map((c) => [c.id, c.token])) as Record<string, TokenKind>;
 const jobs: { who: string; clip: string; at: number; yaw: number; stance: number; mood: string }[] = [];
 const mode = q.get('mode') ?? 'table';
-for (const who of list('who', 'zara,ruby,brick,vik,odile,lucien')) for (const c of list('clip', 'none@0')) for (const stance of list('stance', '0').map(Number)) for (const mood of list('mood', '')) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0], at: Number(c.split('@')[1] ?? 0.5), yaw, stance, mood });
+for (let again = 0; again < Number(q.get('repeat') ?? 1); again++) for (const who of list('who', 'zara,ruby,brick,vik,odile,lucien')) for (const c of list('clip', 'none@0')) for (const stance of list('stance', '0').map(Number)) for (const mood of list('mood', '')) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0].replace('*', who), at: Number(c.split('@')[1] ?? 0.5), yaw, stance, mood });
 
+// A hand held up to look at, palm to the camera or its side (stance=99, stance=98).
+for (const j of jobs) if (j.stance >= 98) {
+  const set = STANCES[CAST[tokens[j.who]].id].table;
+  const side = j.stance === 98;
+  set.push({ R: { at: [9, 56, -20], f: [0, 1, 0], p: side ? [-1, 0, 0] : [0, 0, -1], elbow: [16, 44, -10] }, L: { at: [-9, 56, -20], f: [0, 1, 0], p: side ? [1, 0, 0] : [0, 0, -1], elbow: [-16, 44, -10] } });
+  j.stance = set.length - 1;
+}
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const n = cols || Math.min(jobs.length, Math.floor(1800 / W));
 const rows = Math.ceil(jobs.length / n);
@@ -93,6 +103,7 @@ for (let i = 0; i < jobs.length; i++) {
       const scene = stage();
       const rig = buildControl(token);
       addProps(rig, CAST[token].id);
+      addThings(rig, CAST[token].id);
       const seat = new Group();
       seat.add(rig.root);
       scene.add(seat);
@@ -104,13 +115,16 @@ for (let i = 0; i < jobs.length; i++) {
     rig.bones.shoulderR.position.copy(home.R);
     if (first && q.get('chair') !== '0' && mode !== 'stand') scene.add(buildChair());
     if (first && q.has('look')) dress(rig, token, look, '#ffd23f').update(0, 0);
+    for (const o of Object.values(rig.props)) o.visible = false;
     const actor = new Actor(rig, CAST[token], 0);
     actor.holdStance = j.stance;
+    rig.firstPerson = fp;
     if (j.mood) actor.feel(j.mood as Parameters<Actor['feel']>[0], 99);
     actor.lap = mode !== 'table';
     actor.standing = mode === 'stand' ? STANDING : 0;
     seat.position.y = actor.standing;
     actor.viewer.set(0, 60, -90);
+    actor.dice.set(0, 39, -41);
     actor.actorLook.set(0, 58, -80);
     actor.idleLook = { kind: 'viewer', point: new Vector3(0, 60, -90) };
     Math.random = () => 0.5;
@@ -124,6 +138,21 @@ for (let i = 0; i < jobs.length; i++) {
     const m = Math.PI / 180;
     const d = 150 / zoom;
     const at = new Vector3(0, cy, -4);
+    const forced = q.get('shape');
+    if (forced) {
+      const all = forced === 'all' ? Object.keys(SHAPES) : forced.split(',');
+      const sh = SHAPES[all[i % all.length] as keyof typeof SHAPES];
+      rig.pose.handR.splice(0, 7, ...sh);
+      rig.pose.handL.splice(0, 7, ...sh);
+      rig.drive?.();
+      j.mood = all[i % all.length];
+    }
+    if (/^hand[LR]$/.test(q.get('aim') ?? '')) {
+      rig.root.updateWorldMatrix(true, true);
+      const h = rig.bones[q.get('aim') as 'handR'];
+      h.localToWorld(at.set(0, -4, -1));
+      at.y += Number(q.get('cy') ?? 0);
+    }
     if (q.get('aim') === 'head') {
       rig.root.updateWorldMatrix(true, true);
       rig.bones.head.getWorldPosition(at);
@@ -132,9 +161,9 @@ for (let i = 0; i < jobs.length; i++) {
     camera.position.set(at.x + Math.sin(j.yaw * m) * Math.cos(pitch * m) * d, at.y + Math.sin(pitch * m) * d, at.z - Math.cos(j.yaw * m) * Math.cos(pitch * m) * d);
     if (fp) {
       // Through their own eyes, as the game's camera sits.
-      camera.position.set(-2.2, 66, -1);
-      camera.lookAt(0, 38, -40);
-      camera.fov = 48;
+      camera.position.set(0, 71, 6.5);
+      camera.lookAt(0, 38, -46);
+      camera.fov = 52;
       setFirstPerson(rig, true);
     } else camera.lookAt(at);
     camera.updateProjectionMatrix();

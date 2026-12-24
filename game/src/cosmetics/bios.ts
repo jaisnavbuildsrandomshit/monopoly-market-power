@@ -29,7 +29,7 @@ export const BIOS: Record<TokenKind, Bio> = {
     edge: 'Danger pay: payday can bring them anything from $120 to $360.',
     bot: 'otto',
     style: 'Buys on impulse. Nobody knows what comes next, least of all Zara.',
-    clips: ['victory', 'wink', 'dare'],
+    clips: ['wings', 'victory_zara', 'dare_zara'],
   },
   diamond: {
     short: 'Ruby',
@@ -39,7 +39,7 @@ export const BIOS: Record<TokenKind, Bio> = {
     edge: 'Pays 20% less rent.',
     bot: 'vera',
     style: 'Builds hard and plays fair, until you cross her.',
-    clips: ['hairflip', 'wink', 'fan'],
+    clips: ['vanish', 'wink', 'dare_ruby'],
   },
   bars: {
     short: 'Brick',
@@ -49,7 +49,7 @@ export const BIOS: Record<TokenKind, Bio> = {
     edge: 'Collects 10% more rent.',
     bot: 'rex',
     style: 'Charges high, buys everything and never keeps a deal.',
-    clips: ['laugh', 'bite', 'slam'],
+    clips: ['victory_brick', 'laugh_brick', 'dare_brick'],
   },
   gear: {
     short: 'Vik',
@@ -59,7 +59,7 @@ export const BIOS: Record<TokenKind, Bio> = {
     edge: 'Builds plants for 20% less.',
     bot: 'ada',
     style: 'Works out the best price for everything. Rarely wrong.',
-    clips: ['goggles', 'victory', 'calculate'],
+    clips: ['equation', 'payday_vik', 'dare_vik'],
   },
   piggy: {
     short: 'Odile',
@@ -69,7 +69,7 @@ export const BIOS: Record<TokenKind, Bio> = {
     edge: 'Earns 5% interest on cash every payday.',
     bot: 'penny',
     style: 'Sits on a pile of cash and waits for you to slip.',
-    clips: ['lorgnette', 'bow', 'brow'],
+    clips: ['gloves', 'victory_odile', 'dare_odile'],
   },
   crown: {
     short: 'Lucien',
@@ -79,6 +79,6 @@ export const BIOS: Record<TokenKind, Bio> = {
     edge: 'Starts $100 richer and pays 20% less in taxes and fines.',
     bot: 'otto',
     style: 'Spends like a man with a treasury, which he no longer has.',
-    clips: ['cuffs', 'bow', 'phone'],
+    clips: ['dismiss', 'payday_lucien', 'dare_lucien'],
   },
 };

@@ -24,6 +24,7 @@ import { buildChair } from '../bar/chair';
 import { scanned } from '../bar/scan';
 import { worn } from '../kit';
 import { addProps, buildPlaceProp } from './furniture';
+import { addThings, DRINK_AT, placeDrink } from './things';
 import { lightPerson } from './materials';
 import { attachBody, buildControl, type Detail, loadModel, outside } from './model';
 import { SmallThings, spawn } from './fx';
@@ -184,9 +185,15 @@ export function Characters() {
       let worn: Dressed | null = null;
       if (info) {
         const rig = buildControl(info.token);
-        addProps(rig, CAST[info.token].id);
+        const id = CAST[info.token].id;
+        addProps(rig, id);
+        addThings(rig, id);
         body.add(rig.root);
         actor = new Actor(rig, CAST[info.token], seat);
+        const drink = placeDrink(id);
+        drink.root.position.set(DRINK_AT.x, TABLE_TOP, SEAT_Z + DRINK_AT.z);
+        group.add(drink.root);
+        actor.cup = drink.cup;
         worn = dress(rig, info.token, info.look, info.color);
         if (!compact) {
           const prop = buildPlaceProp(info.token);
