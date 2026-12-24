@@ -155,43 +155,17 @@ export const readyModel = (token: TokenKind, detail: Detail) => ready.get(`${tok
 // ---------------------------------------------------------------------------
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
-  vivienne: {
-    main: { sequins: { size: 0.085 }, roughness: 0.3, metalness: 0.7, envMapIntensity: 1.7, clearcoat: 0.3 },
-    trim: { roughness: 0.25, metalness: 1, envMapIntensity: 1.4 },
-    glove: { roughness: 0.34, sheen: 0.5, sheenRoughness: 0.3, clearcoat: 0.35, weave: 'pile', repeat: 2, depth: 0.12 },
-  },
-  jet: {
-    main: { weave: 'twill', repeat: 3, depth: 0.35, roughness: 0.78, sheen: 0.35, sheenRoughness: 0.5 },
-    second: { weave: 'plain', repeat: 5, depth: 0.25, roughness: 0.85 },
-    lapel: { roughness: 0.32, anisotropy: 0.6, sheen: 0.4, sheenRoughness: 0.3 },
-  },
-  lou: {
-    main: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.82, sheen: 0.4, sheenRoughness: 0.5, stripes: { gap: 0.2, width: 0.009, strength: 0.28 } },
-    trousers: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.85 },
-    lapel: { weave: 'twill', repeat: 3, depth: 0.3, roughness: 0.75, sheen: 0.4 },
-  },
-  ida: {
-    main: { weave: 'leather', repeat: 1.6, depth: 0.55, roughness: 0.46, clearcoat: 0.25 },
-    lapel: { weave: 'leather', repeat: 1.6, depth: 0.4, roughness: 0.42, clearcoat: 0.3 },
-    trim: { roughness: 0.3, metalness: 1, envMapIntensity: 1.3 },
-  },
-  agatha: {
-    main: { weave: 'pile', repeat: 2, depth: 0.22, roughness: 0.9, sheen: 1, sheenRoughness: 0.32 },
-    lapel: { roughness: 0.3, anisotropy: 0.7, sheen: 0.5, sheenRoughness: 0.3 },
-  },
-  percival: {
-    main: { weave: 'pile', repeat: 2, depth: 0.22, roughness: 0.9, sheen: 1, sheenRoughness: 0.3 },
-    lapel: { roughness: 0.28, anisotropy: 0.7, sheen: 0.4, sheenRoughness: 0.3 },
-  },
+  vivienne: { main: { scales: { size: 0.085, color: '#b8ffe0' } }, glove: { gloss: 0.8 } },
+  jet: { lapel: { gloss: 0.8 } },
+  lou: { main: { stripes: { gap: 0.2, width: 0.016, color: '#c9cde0' } } },
+  ida: { main: { gloss: 0.5 }, lapel: { gloss: 0.5 } },
+  agatha: { main: { velvet: 0.8 }, lapel: { gloss: 0.7 } },
+  percival: { main: { velvet: 0.8 }, lapel: { gloss: 0.7 } },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {
-  main: { weave: 'twill', repeat: 3, depth: 0.4, roughness: 0.8, sheen: 0.4 },
-  second: { weave: 'plain', repeat: 5, depth: 0.3, roughness: 0.72, sheen: 0.2, sheenRoughness: 0.6 },
-  lapel: { roughness: 0.35, sheen: 0.4 },
-  accent: { roughness: 0.32, anisotropy: 0.6, sheen: 0.5, sheenRoughness: 0.35 },
-  trim: { roughness: 0.25, metalness: 1, envMapIntensity: 1.3 },
-  trousers: { weave: 'twill', repeat: 3, depth: 0.35, roughness: 0.88 },
-  glove: { roughness: 0.36, sheen: 0.4, clearcoat: 0.3 },
+  accent: { gloss: 0.6 },
+  trim: { gloss: 0.6 },
+  glove: { gloss: 0.5 },
 };
 const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5 } as const;
 
@@ -212,7 +186,7 @@ function materialsFor(model: Model, look: Look, shared: Shared): Map<string, Mat
           const want = new Color(SKIN_TONES[look.skin]);
           tint.setRGB(want.r / own.r, want.g / own.g, want.b / own.b);
         }
-        m = skinMaterial(model.maps, tint, shared, lite, rig.id === 'jet');
+        m = skinMaterial(model.maps, tint, shared, lite);
         break;
       }
       case 'eye':
@@ -244,7 +218,7 @@ function materialsFor(model: Model, look: Look, shared: Shared): Map<string, Mat
       default: {
         const slot = WAY[mat as keyof typeof WAY];
         const color = new Color(mat === 'glove' ? (rig.id === 'vivienne' ? way[1] : '#121014') : slot !== undefined ? way[slot] : '#888888');
-        m = clothMaterial(color, CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? { roughness: 0.7 }, shared, lite);
+        m = clothMaterial(color, CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {}, shared, lite);
       }
     }
     m.name = mat;

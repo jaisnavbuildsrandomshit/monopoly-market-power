@@ -1,25 +1,17 @@
-import {
-  Color,
-  DataTexture,
-  DoubleSide,
-  LinearMipmapLinearFilter,
-  MeshPhysicalMaterial,
-  type MeshPhysicalMaterialParameters,
-  MeshStandardMaterial,
-  RepeatWrapping,
-  RGBAFormat,
-  ShaderChunk,
-  SRGBColorSpace,
-  type Texture,
-  Vector3,
-  Vector4,
-} from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, type MeshBasicMaterialParameters, type Texture, Vector3, Vector4 } from 'three';
+import { CEL } from '../ink/cel';
+import { INKED, inkOut } from '../ink/inked';
 
-// Surfaces for the people at the table. Everything is a standard physical material with small additions:
-//   skin    light wraps softly past the terminator, reddest first, and creases darken warm, not grey;
-//   hair    two highlight bands that run across the strands (a sharp white one and a soft tinted one);
-//   sequins a disc grid whose every disc is tilted its own way, so a gown glitters as anyone moves;
-//   cloth   weave, leather and knit normal maps made here, sheen for velvet, stripes for suits.
+// Paint for the people. They are drawn, not lit: every surface knows its own flat colour, the colour of its
+// shadow and where its highlight sits, and one lamp per person decides which is which. No scene lights are
+// evaluated, so a person costs about as much as a poster of them.
+//
+//   skin    two tones with a dotted border, warm in the shade; the head is shaded like a simpler shape than
+//           it is, so a face stays a face instead of a map of bumps
+//   hair    a flat colour, a deep one, and a comb-edged ring of light across the strands
+//   cloth   flat, with a cool shadow; satin and leather get a hard gleam, velvet a pale edge, suits their stripes
+//   metal   the bands a comic gives to gold: dark, mid, light, white
+//
 // All of them share a dithered fade and a clipping plane (a hat hides the hair above its brim).
 
 /** Values shared by every material of one character. */
@@ -30,129 +22,44 @@ export interface Shared {
   uCover: { value: Vector4 };
   /** Turns stored vertex positions back into bind-pose positions: xyz offset, w scale. */
   uUnpack: { value: Vector4 };
-  /** The portrait key: a soft light at a world position (xyz) with a strength (w), and its colour. */
+  /** The lamp this person is drawn by: a world position (xyz) and how bright it is (w, 1 is normal). */
   uKeyAt: { value: Vector4 };
   uKeyColor: { value: Color };
-  /** The edge light from behind the chair: colour (rgb) and strength (a). */
+  /** The edge light from the other side: colour (rgb) and strength (a, 1 is normal). */
   uRim: { value: Vector4 };
-  /** The middle of the head in the bind pose (xyz) and where the neck begins (w): see mpOutline. */
+  /** The middle of the head in the bind pose (xyz) and where the neck begins (w). */
   uHead: { value: Vector4 };
-  /** The eyes from there: up and forward, and how far around them the shade is held back. */
+  /** The eyes from there (up, forward) and their distance apart. */
   uHead2: { value: Vector3 };
 }
 
-export const newShared = (): Shared => ({ uFade: { value: 1 }, uCover: { value: new Vector4(0, 0, 0, 0) }, uUnpack: { value: new Vector4(0, 0, 0, 1) }, uKeyAt: { value: new Vector4(0, 14, 0, 0) }, uKeyColor: { value: new Color('#ffdcb4') }, uRim: { value: new Vector4(1, 1, 1, 0) }, uHead: { value: new Vector4(0, 0, 0, 1e6) }, uHead2: { value: new Vector3(0, 0, 1) } });
+export const newShared = (): Shared => ({
+  uFade: { value: 1 },
+  uCover: { value: new Vector4(0, 0, 0, 0) },
+  uUnpack: { value: new Vector4(0, 0, 0, 1) },
+  uKeyAt: { value: new Vector4(-30, 90, 60, 1) },
+  uKeyColor: { value: new Color('#fff1dc') },
+  uRim: { value: new Vector4(1, 0.2, 0.5, 0.8) },
+  uHead: { value: new Vector4(0, 0, 0, 1e6) },
+  uHead2: { value: new Vector3(0, 0, 1) },
+});
 
-/** Light the way a photographer would light a face at a card table, whatever the room is doing. */
-const PORTRAIT_PARS = /* glsl */ `
+const VARYINGS = /* glsl */ `
+varying vec3 vBind;
+varying vec3 vInkN;
+varying vec3 vInkP;
+`;
+const FRAG_PARS = /* glsl */ `
+uniform float uFade;
+uniform vec4 uCover;
 uniform vec4 uKeyAt;
 uniform vec3 uKeyColor;
 uniform vec4 uRim;
-`;
-const PORTRAIT = /* glsl */ `if (uKeyAt.w + uRim.w > 0.0) {
-  vec3 kn = normalize(normal), kv = normalize(vViewPosition);
-  vec3 kl = (viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition;
-  vec3 kup = viewMatrix[1].xyz;
-  vec3 back = normalize(-kl - kup * dot(-kl, kup) + kup * 14.0);
-  kl = normalize(kl);
-  float soft = dot(kn, kl) * 0.5 + 0.5;
-  float shade = mix(0.35, 1.0, mpAO);
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * uKeyColor * (soft * soft * uKeyAt.w * shade);
-  float edge = pow(1.0 - clamp(dot(kn, kv), 0.0, 1.0), 2.6) * smoothstep(-0.05, 0.75, dot(kn, back)) * mpOutline;
-  totalEmissiveRadiance += uRim.rgb * (edge * uRim.w * shade) * (0.12 + diffuseColor.rgb);
-}
-`;
-
-const ANISO = 8;
-
-function tiled(size: number, texel: (x: number, y: number) => [number, number, number], srgb = false): DataTexture {
-  const d = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const c = texel(x, y);
-      const i = (y * size + x) * 4;
-      d[i] = c[0];
-      d[i + 1] = c[1];
-      d[i + 2] = c[2];
-      d[i + 3] = 255;
-    }
-  const t = new DataTexture(d, size, size, RGBAFormat);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.generateMipmaps = true;
-  t.minFilter = LinearMipmapLinearFilter;
-  t.anisotropy = ANISO;
-  if (srgb) t.colorSpace = SRGBColorSpace;
-  t.needsUpdate = true;
-  return t;
-}
-
-/** A normal map from a height function on the unit torus (heights in texels). */
-function bumps(size: number, height: (u: number, v: number) => number, strength: number): DataTexture {
-  const h = new Float32Array(size * size);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) h[y * size + x] = height(x / size, y / size);
-  const at = (x: number, y: number) => h[((y + size) % size) * size + ((x + size) % size)];
-  return tiled(size, (x, y) => {
-    const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
-    const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
-    const l = Math.hypot(dx, dy, 1);
-    return [127.5 - (dx / l) * 127.5, 127.5 - (dy / l) * 127.5, 127.5 + 127.5 / l];
-  });
-}
-
-const made = new Map<string, DataTexture>();
-const once = (k: string, f: () => DataTexture) => {
-  let t = made.get(k);
-  if (!t) made.set(k, (t = f()));
-  return t;
-};
-const tau = Math.PI * 2;
-let seed = 1;
-const rnd = () => ((seed = (seed * 16807) % 2147483647), (seed - 1) / 2147483646);
-
-const WEAVES = {
-  /** Diagonal suiting twill. */
-  twill: () => once('twill', () => bumps(128, (u, v) => Math.sin((u * 8 + v * 8) * tau) * 0.5 + Math.sin(u * 32 * tau) * 0.22 + Math.sin(v * 32 * tau) * 0.22, 1.6)),
-  /** Over-under shirt cloth. */
-  plain: () => once('plain', () => bumps(128, (u, v) => (Math.sin(u * 16 * tau) * Math.sign(Math.sin(v * 8 * tau)) + Math.sin(v * 16 * tau) * Math.sign(Math.sin(u * 8 * tau))) * 0.35, 1.3)),
-  /** Pebbled leather: cells with soft creases between them. */
-  leather: () =>
-    once('leather', () => {
-      seed = 77;
-      const n = 11;
-      const pts = Array.from({ length: n * n }, (_, i) => [((i % n) + 0.15 + rnd() * 0.7) / n, (Math.floor(i / n) + 0.15 + rnd() * 0.7) / n]);
-      return bumps(
-        256,
-        (u, v) => {
-          let a = 9;
-          let b = 9;
-          for (const [px, py] of pts) {
-            const dx = Math.abs(u - px);
-            const dy = Math.abs(v - py);
-            const d = Math.hypot(Math.min(dx, 1 - dx), Math.min(dy, 1 - dy));
-            if (d < a) {
-              b = a;
-              a = d;
-            } else if (d < b) b = d;
-          }
-          return Math.min(1, (b - a) * n * 1.5) * 2.4;
-        },
-        0.9,
-      );
-    }),
-  /** Short pile: fine directional noise, so velvet never looks like plastic. */
-  pile: () =>
-    once('pile', () => {
-      seed = 9;
-      const a = Array.from({ length: 14 }, () => [Math.floor(3 + rnd() * 34), Math.floor(rnd() * 12), rnd() * tau, 0.3 + rnd()]);
-      return bumps(128, (u, v) => a.reduce((s, [fx, fy, p, k]) => s + Math.sin((u * fx + v * fy) * tau + p) * k * 0.09, 0), 2.2);
-    }),
-};
-export type Weave = keyof typeof WEAVES;
-
-const FADE_PARS = /* glsl */ `
-uniform float uFade;
-uniform vec4 uCover;
-varying vec3 vBind;
+uniform vec4 uHead;
+uniform vec3 uHead2;
+uniform float uInked;
+${VARYINGS}
+${CEL}
 float mpDither(vec2 p) {
   // Interleaved gradient noise: an even screen-door pattern.
   return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
@@ -164,80 +71,82 @@ if (uFade < 0.995 && mpDither(gl_FragCoord.xy) >= uFade) discard;
   if (dot(vBind, uCover.xyz) + uCover.w > 0.0) discard;
 #endif
 `;
-
-/** On the head, only skin that faces outward from the middle of the skull can catch the light from behind. */
-const OUTLINE_PARS = /* glsl */ `varying vec3 vBindN;
-uniform vec4 uHead;
-`;
-const OUTLINE = /* glsl */ `
-{
-  float side = dot(normalize(vBindN.xz + vec2(1e-5)), normalize(vBind.xz - uHead.xz + vec2(1e-5)));
-  mpOutline = mix(1.0, smoothstep(0.45, 0.88, side), smoothstep(uHead.w - 1.0, uHead.w + 1.0, vBind.y));
-}
+/** Everything a surface needs to decide its tone. */
+const SETUP = /* glsl */ `
+vec3 N = normalize(vInkN) * (gl_FrontFacing ? 1.0 : -1.0);
+vec3 V = normalize(vInkP);
+vec3 kl = (viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vInkP;
+vec3 up = viewMatrix[1].xyz;
+vec3 L = normalize(kl);
+vec3 across = -kl + up * dot(kl, up);
+vec3 back = normalize(across / max(length(across), 1e-3) + up * 0.45);
+float ndl = dot(N, L);
+float facing = clamp(dot(N, V), 0.0, 1.0);
+float ao = 1.0;
+#ifdef USE_COLOR
+  ao = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);
+#endif
+/** The hard line of coloured light down the far side. */
+float edge = mpTone(1.0 - facing, 0.60, 0.05) * smoothstep(0.02, 0.10, dot(N, back)) * smoothstep(0.28, 0.45, ao);
+vec3 rimLight = uRim.rgb * uRim.w * edge;
+vec3 paint = diffuseColor.rgb;
+vec3 lamp = uKeyColor * uKeyAt.w;
 `;
 
 interface Patch {
+  key: string;
   /** Clip against the cover plane. */
   cover?: boolean;
-  /** Hand the raw texture coordinates to the fragment shader as vMpUv. */
+  /** Shade the head like a simpler shape, 0 to 1. */
+  round?: number;
+  /** The mesh carries the direction of its strands. */
+  strands?: boolean;
+  /** The pattern needs texture coordinates. */
   uv?: boolean;
-  /** Keep the edge light to the outline of the head. */
-  outline?: boolean;
-  /** Extra uniforms and globals. */
   uniforms?: Record<string, { value: unknown }>;
   pars?: string;
-  /** Replaces how vertex colours (baked shade × tint) reach the surface colour. */
-  color?: string;
-  /** Runs after the normal map. */
-  normal?: string;
-  /** Replaces the direct diffuse and direct specular lines of the lighting model. */
-  diffuse?: string;
-  specular?: string;
-  /** Runs just before the output colour is put together. */
-  end?: string;
-  key: string;
+  /** Turns \`paint\` into \`outgoingLight\`. */
+  shade: string;
+  /** How heavily it is outlined. */
+  ink: number;
 }
 
-const DIFFUSE_LINE = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );';
-const SPECULAR_LINE = 'reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;';
-
-function patch<M extends MeshStandardMaterial>(m: M, shared: Shared, p: Patch): M {
+function patch(m: MeshBasicMaterial, shared: Shared, p: Patch): MeshBasicMaterial {
+  m.toneMapped = true;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, p.uniforms ?? {});
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uUnpack;\nvarying vec3 vBind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position * uUnpack.w + uUnpack.xyz;');
-    if (p.uv) s.vertexShader = s.vertexShader.replace('varying vec3 vBind;', 'varying vec3 vBind;\nvarying vec2 vMpUv;').replace('vBind = position', 'vMpUv = uv;\nvBind = position');
-    if (p.outline) s.vertexShader = s.vertexShader.replace('varying vec3 vBind;', 'varying vec3 vBind;\nvarying vec3 vBindN;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvBindN = objectNormal;');
-    let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}#include <common>\n${FADE_PARS}\n${PORTRAIT_PARS}\n${p.uv ? 'varying vec2 vMpUv;\n' : ''}float mpAO = 1.0;\nfloat mpOutline = 1.0;\n${p.outline ? OUTLINE_PARS : ''}${p.pars ?? ''}`);
-    f = f.replace('#include <alphahash_fragment>', FADE_MAIN + (p.outline ? OUTLINE : ''));
-    f = f.replace('#include <color_fragment>', `#ifdef USE_COLOR\nmpAO = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);\n#endif\n${p.color ?? '#include <color_fragment>\nmpAO = 1.0;'}`);
-    if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
-    let lit = ShaderChunk.lights_physical_pars_fragment;
-    if (p.diffuse) lit = swap(lit, DIFFUSE_LINE, p.diffuse);
-    if (p.specular) lit = swap(lit, SPECULAR_LINE, p.specular);
-    if (p.diffuse || p.specular) f = f.replace('#include <lights_physical_pars_fragment>', lit);
-    // Creases lose their reflections too.
-    f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mpAO;\nreflectedLight.directSpecular *= mix(0.35, 1.0, mpAO);\n${PORTRAIT}${p.end ?? ''}`);
-    s.fragmentShader = f;
+    Object.assign(s.uniforms, shared, { uInked: INKED }, p.uniforms ?? {});
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform vec4 uUnpack;\nuniform vec4 uHead;\nuniform vec3 uHead2;\n${VARYINGS}${p.strands ? 'attribute vec4 tangent;\nvarying vec3 vStrand;\n' : ''}${p.uv ? 'varying vec2 vInkUv;\n' : ''}`)
+      .replace('#if defined ( USE_ENVMAP ) || defined ( USE_SKINNING )', '#if 1')
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        vBind = position * uUnpack.w + uUnpack.xyz;
+        ${p.uv ? 'vInkUv = uv;' : ''}
+        ${
+          p.round
+            ? `{ // Above the neck the light sees something closer to an egg than to a face.
+          vec3 o = (vBind - uHead.xyz - vec3(0.0, uHead2.x - 0.8, -0.4)) * vec3(1.0, 0.66, 1.0);
+          float k = ${p.round.toFixed(2)} * smoothstep(uHead.w - 0.5, uHead.w + 2.0, vBind.y);
+          objectNormal = normalize(mix(objectNormal, normalize(o), k));
+        }`
+            : ''
+        }`,
+      )
+      .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>\nvInkN = normalize(transformedNormal);${p.strands ? '\nvec3 strandT = tangent.xyz;\n#ifdef USE_SKINNING\nstrandT = (skinMatrix * vec4(strandT, 0.0)).xyz;\n#endif\nstrandT = (modelViewMatrix * vec4(strandT, 0.0)).xyz;\nvStrand = cross(vInkN, strandT) * tangent.w;' : ''}`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvInkP = -mvPosition.xyz;');
+    // The normals must be ready before the skin is: three writes them just before it.
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}#include <common>\n${FRAG_PARS}\n${p.strands ? 'varying vec3 vStrand;\n' : ''}${p.uv ? 'varying vec2 vInkUv;\n' : ''}${p.pars ?? ''}`)
+      .replace('#include <alphahash_fragment>', FADE_MAIN)
+      // Vertex colours are shade as well as tint, so every surface applies them its own way.
+      .replace('#include <opaque_fragment>', `${SETUP}\n${p.shade}\n${inkOut(p.ink)}`);
   };
-  m.customProgramCacheKey = () => `mp-${p.key}-${p.cover ? 1 : 0}`;
+  m.customProgramCacheKey = () => `ink-${p.key}-${p.cover ? 1 : 0}`;
   return m;
 }
 
-function swap(src: string, line: string, by: string): string {
-  if (!src.includes(line)) throw new Error('three.js changed its lighting model: update characters/materials.ts');
-  return src.replace(line, by);
-}
-
-/** Greyscale shade × a tint: the shade itself is what darkens reflections. */
-const SHADED = '#include <color_fragment>\n';
-
-/** Uses the richer physical model, or the plain one on low settings. */
-const surface = (lite: boolean, p: MeshPhysicalMaterialParameters): MeshStandardMaterial => {
-  if (!lite) return new MeshPhysicalMaterial(p);
-  const { color, map, normalMap, roughnessMap, normalScale, roughness, metalness, envMapIntensity, side, vertexColors, emissive, emissiveIntensity } = p;
-  const q = { color, map, normalMap, roughnessMap, normalScale, roughness, metalness, envMapIntensity, side, vertexColors, emissive, emissiveIntensity };
-  return new MeshStandardMaterial(Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined)));
-};
+const basic = (p: MeshBasicMaterialParameters) => new MeshBasicMaterial({ vertexColors: true, ...p });
 
 export interface SkinMaps {
   color: Texture;
@@ -245,244 +154,189 @@ export interface SkinMaps {
   rough: Texture;
 }
 
-/** Strength of the ring light on skin, as a share of the portrait key. */
-const RING = 0.38;
-
-export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared, lite: boolean, clipped = false) {
-  const m = surface(lite, { map: maps.color, normalMap: maps.normal, roughnessMap: maps.rough, color: tint, roughness: 1, metalness: 0, vertexColors: true, envMapIntensity: 0.85, specularIntensity: 0.58, sheen: 0.16, sheenRoughness: 0.45, sheenColor: new Color('#ffb9a0') });
-  m.normalScale.set(0.9, 0.9);
-  return patch(m, shared, {
-    key: clipped ? 'fade' : 'skin',
+export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared, _lite: boolean) {
+  return patch(basic({ map: maps.color, color: tint }), shared, {
+    key: 'skin',
     cover: true,
-    outline: true,
-    // Blood shows in the creases: shade turns red before it turns dark.
-    // Around the eyes and the bridge of the nose the shade is held back: there it only makes people look tired.
-    color: /* glsl */ `#ifdef USE_COLOR
-      float mpBeauty = 1.0 - smoothstep(0.55, 1.0, length((vBind - uHead.xyz - vec3(0.0, uHead2.x, uHead2.y)) / uHead2.z));
-      // Follow the bind pose, so blush stays on the cheeks during head turns.
-      vec3 q = (vBind - uHead.xyz - vec3(0.0,uHead2.x,uHead2.y)) / max(uHead2.z, 0.01);
-      vec3 cheek = (vec3(abs(q.x),q.y,q.z) - vec3(0.67,-0.40,0.0)) * vec3(2.8,3.8,2.0);
-      float flush = exp(-dot(cheek,cheek));
-      ${clipped ? `// Filter stubble across the temples without softening the brow or eye.
-      float temple = smoothstep(0.34,0.90,q.z) * smoothstep(-0.08,0.52,q.y);
-      vec3 shortHair = texture2D(map, vMapUv, 2.3).rgb * diffuse;
-      diffuseColor.rgb = mix(diffuseColor.rgb,shortHair,0.91*temple);` : ''}
-      diffuseColor.rgb *= mix(vec3(1.0),vec3(1.07,0.77,0.76),flush);
-      float mpShade = mix(max(vColor.r, 0.02), 1.0, 0.34 * mpBeauty);
-      diffuseColor.rgb *= pow(vec3(mpShade), vec3(0.62, 1.12, 1.28));
-    #endif`,
-    pars: 'vec3 mpSoftN;\nuniform vec3 uHead2;',
-    normal: 'mpSoftN = normalize(mix(normal, nonPerturbedNormal, 0.6));',
-    diffuse: /* glsl */ `{
-      float ndl = dot(mpSoftN, directLight.direction);
-      vec3 w = vec3(0.46, 0.17, 0.10);
-      vec3 soft = clamp((vec3(ndl) + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
-      reflectedLight.directDiffuse += soft * directLight.color * diffuseBRDF * (1.0 - F);
-    }`,
-    // A little light from the viewer's own side, as from a photographer's ring lamp: no hard lines beside a nose.
-    end: /* glsl */ `if (uKeyAt.w > 0.0) {
-      float ring = clamp(dot(mpSoftN, normalize(vViewPosition)) * 0.65 + 0.35, 0.0, 1.0);
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * uKeyColor * (ring * ring * uKeyAt.w * ${RING.toFixed(3)} * mix(0.5, 1.0, mpAO));
-    }`,
+    round: 0.5,
+    ink: 0.85,
+    shade: /* glsl */ `
+    paint /= max(vec3(ao), vec3(0.02));
+    float light = mpTone(ndl - (1.0 - ao) * 0.95, 0.06, 0.13);
+    // Shade on skin is red before it is dark; in the creases it turns to ink.
+    vec3 shadow = paint * vec3(0.60, 0.37, 0.42);
+    shadow *= mix(0.55, 1.0, smoothstep(0.16, 0.30, ao));
+    outgoingLight = mix(shadow, paint, light) * lamp;
+    // One clean gleam on the brow, the nose and the shoulder.
+    float gleam = pow(clamp(dot(N, normalize(L + V)), 0.0, 1.0), 38.0);
+    outgoingLight += lamp * paint * 0.30 * smoothstep(0.60, 0.66, gleam) * light;
+    outgoingLight = mix(outgoingLight, paint * 0.35 + rimLight, edge * min(1.0, uRim.w));
+    `,
   });
 }
 
-export function eyeMaterial(map: Texture, shared: Shared, lite: boolean) {
-  const m = surface(lite, { map, vertexColors: true, roughness: 0.16, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.14, envMapIntensity: 0.14 });
-  return patch(m, shared, {
+export function eyeMaterial(map: Texture, shared: Shared, _lite: boolean) {
+  return patch(basic({ map }), shared, {
     key: 'eye',
     cover: true,
-    color: '#ifdef USE_COLOR\ndiffuseColor.rgb *= mix(vec3(0.30, 0.22, 0.20), vec3(1.0), smoothstep(0.05, 0.75, vColor.r));\n#endif',
-    // Catchlights that are always there, crisp like a studio lamp: eyes without them look dead. The lower
-    // half of the iris glows a little, the way light gathers in a real one.
-    end: /* glsl */ `{
-      vec3 r = reflect(-geometryViewDir, geometryNormal);
-      float open = smoothstep(0.02, 0.25, mpAO);
-      float lid = smoothstep(0.08,0.62,geometryNormal.y);
-      reflectedLight.directDiffuse *= 1.0 - 0.42 * lid;
-      reflectedLight.indirectDiffuse *= 1.0 - 0.30 * lid;
-      float film = pow(1.0 - clamp(dot(geometryNormal, geometryViewDir),0.0,1.0), 3.0);
-      totalEmissiveRadiance += vec3(0.12,0.16,0.20) * film * open;
-      float key = smoothstep(0.957, 0.979, dot(r, normalize(vec3(-0.40, 0.56, 0.72))));
-      float small = smoothstep(0.988, 0.997, dot(r, normalize(vec3(0.42, -0.36, 0.83))));
-      totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * (key * 2.2 + small * 0.43) * open;
-      float low = smoothstep(0.25, 0.75, dot(geometryNormal, normalize(vec3(0.12, -0.62, 0.77)))) * smoothstep(0.80, 0.93, geometryNormal.z);
-      totalEmissiveRadiance += diffuseColor.rgb * low * 0.34 * open;
-    }`,
+    ink: 0.0,
+    shade: /* glsl */ `
+    paint /= max(vec3(ao), vec3(0.02));
+    // The lid throws a clear shadow over the top of the eye.
+    float open = smoothstep(0.10, 0.34, ao);
+    float lid = max(1.0 - smoothstep(0.40, 0.52, ao), smoothstep(0.44, 0.52, N.y));
+    outgoingLight = paint * mix(vec3(1.0), vec3(0.52, 0.50, 0.66), lid) * mix(0.25, 1.0, open) * lamp;
+    // Two highlights, cut out of the page. Eyes without them look dead.
+    vec3 r = reflect(-V, N);
+    float big = smoothstep(0.962, 0.970, dot(r, normalize(vec3(-0.36, 0.50, 0.79))));
+    float small = smoothstep(0.990, 0.993, dot(r, normalize(vec3(0.40, -0.34, 0.85))));
+    outgoingLight = mix(outgoingLight, vec3(1.25), max(big, small * 0.8) * open);
+    `,
   });
 }
 
-export function hairMaterial(maps: { color: Texture; normal: Texture }, color: Color, shared: Shared, lite: boolean) {
-  const m = surface(lite, { map: maps.color, normalMap: maps.normal, color, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.6 });
-  m.normalScale.set(0.42, 0.42);
+export function hairMaterial(maps: { color: Texture; normal: Texture }, color: Color, shared: Shared, _lite: boolean) {
   const light = color.r * 0.3 + color.g * 0.6 + color.b * 0.1;
-  return patch(m, shared, {
+  return patch(basic({ color }), shared, {
     key: 'hair',
     cover: true,
-    uniforms: { uGloss: { value: 0.94 - 0.28 * Math.min(1, light * 2.5) } },
-    pars: 'uniform float uGloss;\nvec3 mpT;\nfloat mpStrand;',
-    color: '#ifdef USE_COLOR\nfloat sh = max(vColor.r, 0.02);\ndiffuseColor.rgb *= pow(vec3(sh), vec3(0.9, 1.08, 1.18));\n#endif',
-    // The strand direction is baked into the locks as their bitangent.
-    normal: /* glsl */ `
-    #ifdef USE_TANGENT
-      mpT = normalize(vBitangent);
-    #else
-      mpT = normalize(cross(normal, vec3(1.0, 0.05, 0.0)));
-    #endif
-      mpStrand = texture2D(map, vMapUv).g - 0.8;`,
-    diffuse: /* glsl */ `{
-      float ndl = dot(geometryNormal, directLight.direction);
-      float soft = clamp((ndl + 0.4) / 1.96, 0.0, 1.0);
-      reflectedLight.directDiffuse += soft * directLight.color * diffuseBRDF;
-    }`,
-    specular: /* glsl */ `{
-      vec3 h = normalize(directLight.direction + geometryViewDir);
-      vec3 t1 = normalize(mpT + geometryNormal * (0.10 + mpStrand * 0.56));
-      vec3 t2 = normalize(mpT + geometryNormal * (-0.16 + mpStrand * 0.56));
-      float a = dot(t1, h), b = dot(t2, h);
-      float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 110.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 28.0);
-      float seen = smoothstep(-0.2, 0.55, dot(geometryNormal, directLight.direction));
-      vec3 tinted = sqrt(max(material.diffuseColor, vec3(0.0)));
-      reflectedLight.directSpecular += directLight.color * seen * uGloss * (s1 * 0.13 * mix(vec3(1.0), tinted, 0.45) + s2 * 0.17 * tinted);
-    }`,
+    round: 0.55,
+    strands: true,
+    ink: 0.7,
+    uniforms: { uStrand: { value: maps.color }, uShine: { value: light < 0.06 ? new Color('#8fa4dc') : color.clone().lerp(new Color('#fff6e0'), 0.55) }, uDark: { value: light < 0.06 ? 0.30 : 0.42 } },
+    pars: 'uniform sampler2D uStrand;\nuniform vec3 uShine;\nuniform float uDark;\n',
+    shade: /* glsl */ `
+    float lock = ao;
+    paint /= max(vec3(ao), vec3(0.02));
+    float light = mpTone(ndl - (1.0 - lock) * 0.9, 0.02, 0.10);
+    vec3 shadow = paint * vec3(uDark, uDark * 0.82, uDark * 1.05);
+    outgoingLight = mix(shadow, paint, light);
+    // The ring of light across the strands: where they turn through the line between the lamp and the eye.
+    vec3 T = normalize(vStrand + vec3(1e-4));
+    vec3 H = normalize(L * 0.55 + V + up * 0.25);
+    float along = dot(T, H);
+    float comb = (fract(lock * 37.0) - 0.5) * 0.16;
+    float ring = 1.0 - smoothstep(0.075, 0.095, abs(along + 0.06 + comb));
+    outgoingLight = mix(outgoingLight, uShine, ring * light * 0.62 * smoothstep(0.45, 0.62, lock));
+    outgoingLight *= lamp;
+    outgoingLight = mix(outgoingLight, rimLight + paint * 0.2, edge * min(1.0, uRim.w) * 0.9);
+    `,
   });
 }
 
 export interface ClothSpec {
-  roughness?: number;
-  metalness?: number;
-  weave?: Weave;
-  /** Tiles per texture unit (a unit is 10 cm of cloth) and depth of the weave. */
-  repeat?: number;
-  depth?: number;
-  /** Velvet and wool glow at grazing angles, in a lighter shade of their colour. */
-  sheen?: number;
-  sheenRoughness?: number;
-  clearcoat?: number;
-  anisotropy?: number;
-  envMapIntensity?: number;
-  /** Chalk stripes: spacing and width in texture units, and strength. */
-  stripes?: { gap: number; width: number; strength: number };
-  sequins?: { size: number };
-  iridescence?: number;
+  /** Satin, leather, latex: how hard the gleam is, 0 to 1. */
+  gloss?: number;
+  /** Velvet and wool: a paler edge, 0 to 1. */
+  velvet?: number;
+  /** What the shadow is multiplied by. Cool by default. */
+  shadow?: string;
+  /** Stripes: spacing and width (a unit is 10 cm of cloth) and their colour. */
+  stripes?: { gap: number; width: number; color: string };
+  /** Overlapping scales that catch the light one by one (sequins, dragon scales, mail). */
+  scales?: { size: number; color: string };
   double?: boolean;
 }
 
-const SEQUINS = /* glsl */ `{
-  vec2 p = vNormalMapUv * uSequin;
-  float px = max(length(dFdx(p)), length(dFdy(p)));
-  p.x += 0.5 * mod(floor(p.y), 2.0);
-  vec2 cell = floor(p), q = fract(p) - 0.5;
-  float near = 1.0 - smoothstep(0.35, 1.1, px);
-  vec3 r = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))) * 43758.5453);
-  vec3 t = normalize(cross(normal, vec3(0.13, 0.98, 0.17)));
-  vec3 b = cross(normal, t);
-  vec2 tilt = (r.xy - 0.5) * 0.95 + q * 0.55;
-  normal = normalize(normal + (t * tilt.x + b * tilt.y) * mix(0.35, 1.0, near));
-  float gap = 1.0 - smoothstep(0.44, 0.52, length(q));
-  diffuseColor.rgb *= mix(1.0, 0.28 + 0.72 * gap, near) * mix(0.75, 1.3, r.z);
-}`;
-
-export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, lite: boolean, cover = false) {
-  const m = surface(lite, {
-    color,
-    vertexColors: true,
-    roughness: c.roughness ?? 0.8,
-    metalness: c.metalness ?? 0,
-    envMapIntensity: c.envMapIntensity ?? 1,
-    ...(c.double ? { side: DoubleSide } : {}),
-    ...(c.sheen ? { sheen: c.sheen, sheenRoughness: c.sheenRoughness ?? 0.4, sheenColor: color.clone().lerp(new Color('#fff2e6'), 0.35) } : {}),
-    ...(c.clearcoat ? { clearcoat: c.clearcoat, clearcoatRoughness: 0.25 } : {}),
-    ...(c.anisotropy ? { anisotropy: c.anisotropy } : {}),
-    ...(c.iridescence ? { iridescence: c.iridescence, iridescenceIOR: 1.6 } : {}),
-  });
-  const weave = c.sequins ? 'plain' : c.weave;
-  if (weave) {
-    const t = WEAVES[weave]().clone();
-    t.repeat.setScalar(c.sequins ? 1 : (c.repeat ?? 3));
-    t.needsUpdate = true;
-    m.normalMap = t;
-    m.normalScale.setScalar(c.sequins ? 0 : (c.depth ?? 0.5));
-  }
-  const stripes = c.stripes;
+export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, _lite: boolean, cover = false) {
+  const m = basic({ color, ...(c.double ? { side: DoubleSide } : {}) });
+  const uniforms: Record<string, { value: unknown }> = {
+    uShade: { value: new Color(c.shadow ?? '#8b78b4') },
+    uGloss: { value: c.gloss ?? 0 },
+    uVelvet: { value: c.velvet ?? 0 },
+  };
+  if (c.stripes) uniforms.uStripe = { value: new Vector4(...new Color(c.stripes.color).toArray(), c.stripes.width / c.stripes.gap) };
+  if (c.stripes) uniforms.uStripeGap = { value: c.stripes.gap };
+  if (c.scales) uniforms.uScale = { value: new Vector4(...new Color(c.scales.color).toArray(), 1 / c.scales.size) };
   return patch(m, shared, {
-    key: `cloth-${stripes ? 's' : ''}${c.sequins ? 'q' : ''}`,
+    key: `cloth${c.stripes ? '-s' : ''}${c.scales ? '-q' : ''}`,
     cover,
-    uniforms: { ...(stripes ? { uStripe: { value: new Vector3(stripes.gap, stripes.width, stripes.strength) } } : {}), ...(c.sequins ? { uSequin: { value: 1 / c.sequins.size } } : {}) },
-    pars: `${stripes ? 'uniform vec3 uStripe;' : ''}${c.sequins ? 'uniform float uSequin;' : ''}`,
-    color: `${SHADED}${
-      stripes
+    uv: !!(c.stripes || c.scales),
+    ink: 1,
+    uniforms,
+    pars: `uniform vec3 uShade;\nuniform float uGloss;\nuniform float uVelvet;\n${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.scales ? 'uniform vec4 uScale;\n' : ''}`,
+    shade: /* glsl */ `
+    paint /= max(vec3(ao), vec3(0.02));
+    ${
+      c.stripes
         ? /* glsl */ `{
-      float u = vNormalMapUv.x / ${(c.repeat ?? 3).toFixed(1)};
-      float d = abs(fract(u / uStripe.x + 0.5) - 0.5) * uStripe.x, aa = fwidth(u);
-      float line = 1.0 - smoothstep(uStripe.y * 0.5 - aa * 0.5, uStripe.y * 0.5 + aa, d);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.80, 0.86) * mpAO, line * uStripe.z * max(smoothstep(34.0, 36.0, vBind.y), smoothstep(-9.0, -7.0, vBind.z) * smoothstep(24.0, 27.0, vBind.y)));
+      float u = vInkUv.x / uStripeGap, aa = fwidth(u);
+      float line = 1.0 - smoothstep(uStripe.w * 0.5 - aa * 0.5, uStripe.w * 0.5 + aa, abs(fract(u) - 0.5));
+      paint = mix(paint, uStripe.rgb, line);
     }`
         : ''
-    }`,
-    normal: c.sequins ? SEQUINS : undefined,
+    }
+    float light = mpTone(ndl - (1.0 - ao) * 0.9, 0.05, 0.12);
+    float deep = 1.0 - mpTone(ndl + (ao - 1.0) * 0.8, -0.42, 0.14);
+    vec3 shadow = paint * uShade * uShade * mix(1.0, 0.5, deep);
+    outgoingLight = mix(shadow, paint, light);
+    ${
+      c.scales
+        ? /* glsl */ `{
+      vec2 p = vInkUv * uScale.w;
+      float px = max(length(dFdx(p)), length(dFdy(p)));
+      p.x += 0.5 * mod(floor(p.y), 2.0);
+      vec2 cell = floor(p), q = fract(p) - vec2(0.5, 0.62);
+      float near = 1.0 - smoothstep(0.35, 0.9, px);
+      float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+      float rim = smoothstep(0.40, 0.50, length(q));
+      float lit = step(0.80, fract(h + dot(N.xy, vec2(1.7, 2.3)) + V.x * 2.0));
+      outgoingLight = mix(outgoingLight, outgoingLight * 0.45, rim * near);
+      outgoingLight = mix(outgoingLight, uScale.rgb, lit * (1.0 - rim) * mix(0.35, 1.0, near) * mix(0.25, 1.0, light));
+    }`
+        : ''
+    }
+    float h = pow(clamp(dot(N, normalize(L + V)), 0.0, 1.0), 26.0);
+    outgoingLight = mix(outgoingLight, mix(paint, vec3(1.0), 0.75), uGloss * smoothstep(0.50, 0.58, h) * light);
+    // A second, broken gleam from the window side makes satin and leather read as wet ink.
+    float w = pow(clamp(dot(N, normalize(back + V * 0.6)), 0.0, 1.0), 14.0);
+    outgoingLight = mix(outgoingLight, mix(paint, uRim.rgb, 0.6), uGloss * 0.55 * smoothstep(0.62, 0.70, w));
+    outgoingLight = mix(outgoingLight, mix(paint, vec3(1.0), 0.28), uVelvet * mpTone(1.0 - facing, 0.62, 0.22) * light);
+    outgoingLight *= lamp;
+    outgoingLight = mix(outgoingLight, rimLight + paint * 0.15, edge * min(1.0, uRim.w));
+    `,
   });
 }
-
-const DIM_MOUTH = /* glsl */ `
-float mpWet = smoothstep(0.5, 0.9, mpAO);
-reflectedLight.directSpecular *= mpWet;
-reflectedLight.indirectSpecular *= mpWet;
-#ifdef USE_CLEARCOAT
-  clearcoatSpecularDirect *= mpWet;
-  clearcoatSpecularIndirect *= mpWet;
-#endif
-`;
 
 /** Jewellery, buttons, teeth: the colour is in the vertices. */
-export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz', shared: Shared, lite: boolean) {
-  const P: Record<typeof kind, MeshPhysicalMaterialParameters> = {
-    metal: { metalness: 1, roughness: 0.2, envMapIntensity: 1.5 },
-    gem: { metalness: 0.15, roughness: 0.04, envMapIntensity: 2.8, clearcoat: 1, iridescence: 0.35, emissive: '#ffffff', emissiveIntensity: 0.0 },
-    gloss: { roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.12 },
-    pearl: { roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.1, iridescence: 0.55, iridescenceIOR: 1.45, sheen: 0.4, sheenColor: '#ffe3ef' },
-    teeth: { roughness: 0.2, clearcoat: 0.8, clearcoatRoughness: 0.14, envMapIntensity: 0.8 },
-    fuzz: { roughness: 0.62, side: DoubleSide },
+export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz', shared: Shared, _lite: boolean) {
+  const m = basic(kind === 'fuzz' ? { side: DoubleSide } : {});
+  const SHADE: Record<typeof kind, string> = {
+    // The bands a comic gives to gold.
+    metal: /* glsl */ `
+    float y = reflect(-V, N).y + (ndl - 0.3) * 0.35;
+    outgoingLight = paint * mix(vec3(0.30, 0.20, 0.22), vec3(0.78, 0.70, 0.66), smoothstep(-0.36, -0.30, y));
+    outgoingLight = mix(outgoingLight, paint * 1.12, smoothstep(0.02, 0.08, y));
+    outgoingLight = mix(outgoingLight, mix(paint, vec3(1.0), 0.8) * 1.15, smoothstep(0.56, 0.62, y) * (1.0 - smoothstep(0.80, 0.86, y)));
+    outgoingLight *= lamp;
+    outgoingLight = mix(outgoingLight, rimLight, edge * 0.6 * min(1.0, uRim.w));`,
+    gem: /* glsl */ `
+    float cut = fract(dot(N, vec3(2.7, 3.9, 1.3)) + V.x * 1.5);
+    outgoingLight = paint * (cut < 0.35 ? 0.45 : cut < 0.75 ? 1.0 : 1.5);
+    outgoingLight = mix(outgoingLight, vec3(1.5), step(0.90, cut));
+    outgoingLight *= lamp;`,
+    gloss: /* glsl */ `
+    float light = mpTone(ndl, 0.05, 0.10);
+    outgoingLight = paint * mix(vec3(0.42, 0.36, 0.55), vec3(1.0), light);
+    float h = pow(clamp(dot(N, normalize(L + V)), 0.0, 1.0), 40.0);
+    outgoingLight = mix(outgoingLight, vec3(1.0), 0.85 * smoothstep(0.5, 0.58, h));
+    outgoingLight *= lamp;
+    outgoingLight = mix(outgoingLight, rimLight, edge * min(1.0, uRim.w));`,
+    pearl: /* glsl */ `
+    float light = mpTone(ndl, 0.02, 0.10);
+    outgoingLight = paint * mix(vec3(0.62, 0.56, 0.72), vec3(1.0), light);
+    float h = pow(clamp(dot(N, normalize(L + V)), 0.0, 1.0), 60.0);
+    outgoingLight = mix(outgoingLight, vec3(1.25), smoothstep(0.5, 0.58, h)) * lamp;`,
+    teeth: /* glsl */ `
+    outgoingLight = paint / max(ao, 0.05) * mix(vec3(0.20, 0.08, 0.10), vec3(1.0), smoothstep(0.34, 0.48, ao)) * lamp;`,
+    // Brows and lashes are strokes of the pen.
+    fuzz: /* glsl */ `
+    outgoingLight = paint * lamp;`,
   };
-  const m = surface(lite, { vertexColors: true, ...P[kind] });
-  // Only the front teeth glint: a highlight deep in the mouth looks like a hole.
-  if (kind === 'teeth') return patch(m, shared, { key: 'teeth', cover: true, color: SHADED, end: DIM_MOUTH });
-  return patch(m, shared, { key: 'trinket', cover: kind === 'fuzz', color: SHADED });
+  return patch(m, shared, { key: `trinket-${kind}`, cover: kind === 'teeth' || kind === 'fuzz', ink: { metal: 0.9, gem: 0.6, gloss: 0.9, pearl: 0.9, teeth: 0, fuzz: 0 }[kind], shade: SHADE[kind] });
 }
 
-/**
- * Plush fur drawn as nested shells: every shell keeps only the parts that are inside a strand, and strands
- * thin out and end at different heights. The vertex colour holds shade, height above the skin and shade again.
- */
+/** Fur and feathers: cut in tufts by the modeller, painted like velvet here. */
 export function furMaterial(color: Color, shared: Shared, lite: boolean) {
-  const m = surface(lite, { color, vertexColors: true, roughness: 0.92, metalness: 0, envMapIntensity: 0.9, sheen: 0.7, sheenRoughness: 0.4, sheenColor: color.clone().lerp(new Color('#ffffff'), 0.5) });
-  return patch(m, shared, {
-    key: 'fur',
-    uv: true,
-    pars: 'vec2 mpTuft;',
-    color: /* glsl */ `{
-      float shade = max(vColor.b, 1e-3), h = vColor.g / shade;
-      vec2 g = vMpUv * 58.0;
-      g += h * h * vec2(1.1 * sin(vMpUv.y * 23.0 + vMpUv.x * 25.13274), 0.7 * sin(vMpUv.y * 9.0 + vMpUv.x * 18.84956));
-      vec2 id = floor(g);
-      id.x = mod(id.x, 58.0);
-      vec3 r = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
-      vec2 q = fract(g) - 0.5 + (r.xy - 0.5) * 0.4;
-      float clump = 0.78 + 0.22 * sin(vMpUv.y * 34.0 + 2.5 * sin(vMpUv.x * 31.41593));
-      float len = (0.45 + 0.55 * r.z) * clump;
-      float rad = 0.74 * (1.0 - h / len);
-      if (h > 0.03 && (rad <= 0.0 || dot(q, q) > rad * rad)) discard;
-      diffuseColor.rgb *= shade * mix(0.50, 1.05, smoothstep(0.0, 0.75, h)) * mix(0.92, 1.05, r.x);
-      mpAO = shade;
-      mpTuft = q;
-    }`,
-    normal: /* glsl */ `{
-      vec3 t = normalize(cross(normal, vec3(0.13, 0.98, 0.17)));
-      normal = normalize(normal + (t * mpTuft.x + cross(normal, t) * mpTuft.y) * 0.9);
-    }`,
-    diffuse: /* glsl */ `{
-      float ndl = dot(geometryNormal, directLight.direction);
-      reflectedLight.directDiffuse += clamp((ndl + 0.45) / 2.1, 0.0, 1.0) * directLight.color * diffuseBRDF;
-    }`,
-  });
+  return clothMaterial(color, { velvet: 0.8 }, shared, lite);
 }

@@ -1,7 +1,9 @@
+import './ink/cel';
+import { INKED } from './ink/inked';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
-import { AgXToneMapping, type CanvasTexture } from 'three';
+import { NeutralToneMapping, type CanvasTexture } from 'three';
 import { FONTS_READY } from '../fonts';
 import { useGame, type Quality } from '../store/gameStore';
 import { Board } from './Board';
@@ -81,6 +83,7 @@ export function Stage() {
   const small = quality === 'low';
   const scale = small || quality === 'medium' ? 1 : 2;
   const q = QUALITY[quality];
+  INKED.value = q.post ? 1 : 0;
   const [atlas, setAtlas] = useState<CanvasTexture | null>(null);
 
   useEffect(() => {
@@ -103,7 +106,7 @@ export function Stage() {
       gl={{ antialias: !q.post, powerPreference: 'high-performance', stencil: false }}
       camera={{ fov: 38, near: 0.5, far: 1400, position: [0, 30, 40] }}
       onCreated={({ gl }) => {
-        if (!q.post) gl.toneMapping = AgXToneMapping;
+        if (!q.post) gl.toneMapping = NeutralToneMapping;
       }}
     >
       <Director />

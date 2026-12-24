@@ -32,9 +32,8 @@ import { lineFor, type Moment } from './lines';
 
 /** Distance of a character's chair from the table centre, in the seat frame (the table edge is at 29). */
 export const SEAT_Z = 41;
-/** Strength of the portrait light on the cast, and of the neon edge behind each seat. */
-const KEY_LIGHT = 0.8;
-const RIM_LIGHT = 1.5;
+/** Where the lamp that draws each person stands, from their head in the seat frame: up, in front and to one side. */
+const KEY_FROM = new Vector3(-17, 21, -27);
 /** Where someone's signature prop stands on the felt, in the seat frame. */
 const PROP_AT: [number, number] = [-13.4, 22.4];
 /** The middle of a player's hands on the table: what stays put when the lens squeezes them. */
@@ -45,7 +44,7 @@ const UP = new Vector3(0, 1, 0);
 const SEAT_TURN = SEAT_ANGLE.map((a) => new Matrix4().makeRotationY(a));
 const SEAT_BACK = SEAT_ANGLE.map((a) => new Matrix4().makeRotationY(-a));
 /** The sign on the wall behind each seat lends its colour (seats go round from +z, −x, −z, +x). */
-const RIM = ['#b06bff', '#ff3d9a', '#ffb347', '#3fe0ff'].map((c) => new Color(c));
+const RIM = ['#7d5cff', '#ff3d8b', '#35d6e8', '#35d6e8'].map((c) => new Color(c));
 
 const REACTION_CLIP = EMOTES.map((e) => e.clip);
 
@@ -636,11 +635,11 @@ export function Characters() {
       // Portrait light: the pendants' warm glow on every face, and an edge in the colour of the neon behind.
       const lit = a.rig.model?.shared;
       if (lit) {
-        const spill = 0.35 + 0.65 * lightState.pendantPower;
-        lit.uKeyAt.value.set(0, 13, 0, KEY_LIGHT * spill);
-        lit.uKeyColor.value.copy(lightState.pendantColor).lerp(WHITE, 0.55);
+        tmp.a.copy(KEY_FROM).applyAxisAngle(UP, SEAT_ANGLE[seat]).add(r.head);
+        lit.uKeyAt.value.set(tmp.a.x, tmp.a.y, tmp.a.z, 0.55 + 0.45 * lightState.pendantPower);
+        lit.uKeyColor.value.copy(lightState.pendantColor).lerp(WHITE, 0.82);
         const n = RIM[seat % 4];
-        lit.uRim.value.set(n.r, n.g, n.b, RIM_LIGHT * lightState.neonPower);
+        lit.uRim.value.set(n.r, n.g, n.b, 0.9 * lightState.neonPower);
       }
 
       r.worn?.show(!mine && shown > 0.5);
