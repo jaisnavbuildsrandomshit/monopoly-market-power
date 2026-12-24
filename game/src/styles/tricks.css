@@ -7,37 +7,41 @@
   width: 150px;
   min-height: 206px;
   padding: 16px 12px 12px;
-  border-radius: 12px;
+  border-radius: 3px;
   text-align: center;
-  color: #2a1218;
-  background: linear-gradient(180deg, #fffaf0, #f3e2c2);
-  border: 2px solid #d9b45c;
-  box-shadow: inset 0 0 0 4px #fffaf0, inset 0 0 0 5.5px color-mix(in srgb, var(--tc) 70%, #fff), 0 10px 26px rgba(0, 0, 0, 0.5);
+  color: var(--ink);
+  background: linear-gradient(180deg, #2a2019, var(--panel-solid));
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 14px 30px -16px #000;
+  border-top: 3px solid var(--tc);
 }
 .trick svg {
   width: 74px;
   height: 74px;
   padding: 13px;
   border-radius: 50%;
-  background: var(--tc);
+  background: var(--ground);
   fill: none;
-  stroke: #fffaf0;
-  stroke-width: 3.4;
+  stroke: var(--brass-2);
+  stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+  box-shadow: 0 0 0 1px var(--tc);
 }
 .trick strong {
-  font: 800 18px/1.1 var(--display);
+  font: 700 19px/1.1 var(--display);
+  letter-spacing: 0.03em;
 }
 .trick > span {
-  font: 550 13.5px/1.35 var(--ui);
+  font: 500 13.5px/1.35 var(--ui);
+  color: var(--ink-2);
 }
 .trick.small {
   width: 84px;
   min-height: 112px;
   padding: 11px 6px 8px;
   gap: 6px;
-  border-radius: 9px;
+  border-radius: 3px;
   border-width: 1.5px;
   align-content: start;
 }
@@ -111,11 +115,11 @@
   max-height: min(440px, calc(100% - 90px));
   padding: 18px;
   transform: translateX(-50%);
-  border-radius: 16px;
-  border: 1px solid #8a6634;
-  background: linear-gradient(180deg, rgba(38, 15, 22, 0.98), rgba(20, 8, 12, 0.98));
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--panel-solid);
   color: var(--ink);
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 50px -20px #000;
   animation: te-in 0.2s ease-out;
 }
 .trick-side {
@@ -128,8 +132,9 @@
 .trick-side h3,
 .trick-no {
   margin: 0;
-  font: 800 20px/1.2 var(--display);
-  color: #fff3dc;
+  font: 700 22px/1.2 var(--display);
+  color: var(--ink);
+  letter-spacing: 0.03em;
 }
 .trick-no {
   font-size: 17px;
@@ -147,17 +152,18 @@
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: 9px;
-  border: 1px solid #5c4024;
-  border-left: 6px solid var(--gc);
-  background: rgba(255, 214, 150, 0.06);
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gc);
+  background: var(--panel-2);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  min-height: 44px;
 }
 .trick-choices button:hover {
-  background: rgba(214, 171, 85, 0.22);
+  background: #33261b;
 }
 .trick-choices .portrait {
   width: 30px;
@@ -165,7 +171,7 @@
   flex: none;
   border-radius: 50%;
   overflow: hidden;
-  background: #4a2a2c;
+  background: var(--panel-2);
 }
 .trick-choices .portrait img {
   width: 100%;
@@ -176,7 +182,7 @@
   height: 30px;
   flex: none;
   border-radius: 50%;
-  border: 2px dashed #8a6634;
+  border: 1px dashed var(--line-strong);
 }
 .trick-choices span {
   display: grid;
@@ -217,11 +223,12 @@
 .te-trick p {
   margin: 0;
   padding: 7px 16px;
-  border-radius: 999px;
-  background: rgba(20, 8, 12, 0.94);
-  border: 1px solid var(--tc);
-  font: 700 16px/1.3 var(--display);
+  border-radius: 3px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font: 600 18px/1.3 var(--display);
   text-align: center;
+  border-bottom: 2px solid var(--tc);
 }
 .te-trick-who {
   position: absolute;
@@ -236,28 +243,29 @@
   height: 50px;
   border-radius: 50%;
   overflow: hidden;
-  background: #4a1424;
-  border: 2px solid #d9b45c;
+  background: var(--panel-2);
+  border: 1px solid var(--brass);
 }
 .te-trick-who .portrait img {
   width: 100%;
   height: 100%;
 }
 .te-trick-who i {
-  font: 800 20px/1 var(--ui);
-  color: #ffe2a8;
+  font: 700 20px/1 var(--ui);
+  color: var(--brass-2);
 }
 .te-trick .stamp {
   position: absolute;
   top: 82px;
   padding: 5px 16px;
-  border: 4px solid #c8202e;
-  border-radius: 8px;
-  background: rgba(255, 250, 240, 0.92);
-  color: #c8202e;
-  font: 900 26px/1 var(--display);
-  transform: rotate(-14deg);
-  animation: trick-stamp 0.35s 0.55s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+  border: 1px solid var(--coral);
+  border-radius: 3px;
+  background: var(--panel-solid);
+  color: var(--coral);
+  font: 700 24px/1 var(--display);
+  animation: trick-stamp 0.2s 0.5s ease-out backwards;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
 }
 @keyframes trick-flip {
   from { transform: perspective(600px) rotateY(180deg) scale(0.5); opacity: 0; }

@@ -22,21 +22,21 @@ function useWidth<T extends HTMLElement>(fallback = 360): [React.RefObject<T | n
 }
 
 const C = {
-  surface: '#1a0e2a',
-  demand: '#f0e4cf',
-  mr: '#338ced',
-  mc: '#00a888',
-  price: '#d28e05',
-  supply: '#338ced',
-  shifted: '#d28e05',
-  limit: '#e0405e',
-  cs: 'rgba(51,140,237,0.26)',
-  ps: 'rgba(0,168,136,0.26)',
-  dwl: 'rgba(224,64,94,0.42)',
-  axis: 'rgba(240,228,207,0.42)',
-  grid: 'rgba(240,228,207,0.13)',
-  quiet: '#b9a590',
-  text: '#f0e4cf',
+  surface: '#14100e',
+  demand: '#f3ece3',
+  mr: '#4f8fe8',
+  mc: '#1fa883',
+  price: '#d08a1e',
+  supply: '#4f8fe8',
+  shifted: '#d08a1e',
+  limit: '#e8546a',
+  cs: 'rgba(79,143,232,0.28)',
+  ps: 'rgba(31,168,131,0.28)',
+  dwl: 'rgba(232,84,106,0.45)',
+  axis: 'rgba(255,236,214,0.42)',
+  grid: 'rgba(255,236,214,0.12)',
+  quiet: '#b8ab9e',
+  text: '#f3ece3',
 };
 
 function Frame({ w, h, children, label }: { w: number; h: number; children: ReactNode; label: string }) {
@@ -48,7 +48,7 @@ function Frame({ w, h, children, label }: { w: number; h: number; children: Reac
 }
 
 const Txt = ({ x, y, children, anchor = 'start', color = C.text, size = 13, weight = 600 }: { x: number; y: number; children: ReactNode; anchor?: 'start' | 'middle' | 'end'; color?: string; size?: number; weight?: number }) => (
-  <text x={x} y={y} fill={color} fontSize={size} fontWeight={weight} textAnchor={anchor} fontFamily="'Inter Variable', system-ui, sans-serif">
+  <text x={x} y={y} fill={color} fontSize={size} fontWeight={weight} textAnchor={anchor} fontFamily="'Barlow', system-ui, sans-serif">
     {children}
   </text>
 );

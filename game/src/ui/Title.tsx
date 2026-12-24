@@ -9,6 +9,7 @@ import { CAST } from '../three/characters/cast';
 import { IconBook, IconHelp } from './icons';
 import { Portrait } from './Portrait';
 import { sfx } from '../audio/sfx';
+import './motion';
 import { openWardrobe } from '../cosmetics/nav';
 import { useProfile } from '../cosmetics/profile';
 import { nearestFreeToken } from '../cosmetics/lobby';
@@ -26,11 +27,6 @@ export function Title() {
   const canContinue = !!saved && saved.phase !== 'gameOver';
   return (
     <main className="title-screen">
-      <div className="company" aria-hidden="true">
-        {(['gear', 'crown', 'piggy', 'bars', 'rocket', 'diamond'] as const).map(t => (
-          <div className="cast-frame" key={t}><Portrait kind={t} /><span>{BIOS[t].short}</span></div>
-        ))}
-      </div>
       <div className="title-card">
         <div className="edition">The economics board game</div>
         <h1 className="wordmark">Market <span>Power</span></h1>

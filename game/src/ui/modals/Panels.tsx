@@ -119,7 +119,7 @@ export function SettingsPanel() {
       </label>
       <label className="toggle">
         <input id="set-ambience" type="checkbox" checked={settings.ambience} onChange={(e) => update({ ambience: e.target.checked })} />
-        <span>Rooftop ambience</span>
+        <span>Bar ambience</span>
       </label>
       <div className="volumes">
         {(

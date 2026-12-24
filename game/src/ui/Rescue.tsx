@@ -16,7 +16,7 @@ export class Rescue extends Component<{ children: ReactNode; instead: ReactNode 
 export function Turbulence() {
   return (
     <div className="gl-notice" role="alert">
-      <p>Turbulence! Something went wrong, but your game is saved: reload, then press Continue.</p>
+      <p>Somebody knocked the table over. Your game is saved: reload, then press Continue.</p>
       <button className="btn primary" onClick={() => location.reload()}>
         Reload
       </button>

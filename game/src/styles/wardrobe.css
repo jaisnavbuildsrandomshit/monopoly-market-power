@@ -1,4 +1,4 @@
-/* The dressing room: a grand casino changing room. Velvet, gold leaf, a little neon. */
+/* The dressing room. */
 .wd {
   position: fixed;
   inset: 0;
@@ -6,7 +6,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(380px, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  background: radial-gradient(ellipse at 28% 40%, #4a1424 0%, #240a12 55%, #0b0507 100%);
+  background: radial-gradient(ellipse at 28% 40%, #2c1f16 0%, #140e0b 55%, var(--ground) 100%);
   color: var(--ink);
 }
 .wd-bar {
@@ -15,39 +15,38 @@
   align-items: center;
   gap: 18px;
   padding: 12px 22px;
-  border-bottom: 1px solid #5c4024;
-  background: linear-gradient(180deg, rgba(10, 4, 6, 0.9), rgba(26, 13, 17, 0.75));
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
 .wd-heading {
   flex: 1;
   min-width: 0;
 }
 .wd-heading .kicker {
-  color: var(--brass);
-  font: 700 11px/1 var(--ui);
+  color: var(--ink-2);
+  font: 600 13px/1 var(--display);
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 .wd-heading h2 {
   margin: 2px 0 0;
-  font: 800 28px/1.1 var(--display);
-  color: #fff3dc;
-  text-shadow: 0 0 10px rgba(255, 179, 71, 0.55), 0 0 26px rgba(255, 61, 154, 0.35);
+  font: 700 28px/1.1 var(--display);
+  color: var(--ink);
+  letter-spacing: 0.03em;
 }
 .wd-chips {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px 14px 6px 8px;
-  border-radius: 999px;
-  background: #120a0d;
-  border: 1px solid #8a6634;
-  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.6);
+  border-radius: 3px;
+  background: var(--ground);
+  border: 1px solid var(--line);
 }
 .wd-chips strong {
   min-width: 3ch;
   text-align: right;
-  font: 800 20px/1 var(--display);
+  font: 700 22px/1 var(--display);
   color: var(--brass-2);
   font-variant-numeric: tabular-nums;
 }
@@ -59,8 +58,8 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: repeating-conic-gradient(#d0342a 0 20deg, #f4ead6 20deg 40deg);
-  box-shadow: 0 0 0 2px #7a1812, inset 0 0 0 5px #d0342a, inset 0 0 0 7px #f4ead6;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--brass), inset 0 0 0 5px var(--ground), inset 0 0 0 6px var(--brass);
 }
 .wd-actions {
   display: flex;
@@ -88,14 +87,15 @@
   display: grid;
   gap: 2px;
   padding: 8px 14px 9px;
-  border-radius: 8px;
-  background: rgba(14, 6, 9, 0.78);
-  border: 1px solid #8a6634;
+  border-radius: 3px;
+  background: var(--panel);
+  border: 1px solid var(--line);
   pointer-events: none;
 }
 .wd-caption strong {
-  font: 700 18px/1.2 var(--display);
-  color: var(--brass-2);
+  font: 700 22px/1.2 var(--display);
+  color: var(--ink);
+  letter-spacing: 0.03em;
 }
 .wd-caption span {
   font-size: 13px;
@@ -130,22 +130,22 @@
   text-align: left;
   min-height: 62px;
   padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid #4c3221;
-  background: linear-gradient(180deg, #2c1a1f, #1d1015);
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
   cursor: pointer;
 }
 .wd-char:hover {
-  border-color: #9a7438;
+  border-color: var(--line-strong);
 }
 .wd-char.on {
-  border-color: var(--brass-2);
-  background: linear-gradient(180deg, #3b2124, #26141a);
-  box-shadow: 0 0 0 1px var(--brass), 0 0 18px -6px var(--brass);
+  border-color: var(--brass);
+  background: #2a2019;
 }
 .wd-char-name {
-  font: 700 13px/1.2 var(--display);
-  color: var(--brass-2);
+  font: 600 15px/1.2 var(--display);
+  color: var(--ink);
+  letter-spacing: 0.02em;
 }
 .wd-char-title {
   font-size: 11.5px;
@@ -166,26 +166,30 @@
   overflow-x: auto;
   scrollbar-width: thin;
   padding-bottom: 2px;
-  border-bottom: 1px solid #5c4024;
+  border-bottom: 1px solid var(--line);
 }
 .wd-tabs button {
   flex: none;
   min-height: 40px;
   padding: 0 13px;
   border: 0;
-  border-radius: 8px 8px 0 0;
   background: transparent;
   color: var(--ink-2);
   font-weight: 600;
   cursor: pointer;
+  font: 600 16px var(--display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-bottom: 2px solid transparent;
 }
 .wd-tabs button:hover {
   color: var(--ink);
-  background: #2a171d;
+  background: var(--panel-2);
 }
 .wd-tabs button.on {
-  color: #2a1408;
-  background: var(--gold-leaf);
+  color: var(--ink);
+  background: transparent;
+  border-bottom-color: var(--brass);
 }
 
 .wd-list {
@@ -197,10 +201,10 @@
 }
 .wd-group h3 {
   margin: 10px 0 6px;
-  font: 700 12px/1 var(--ui);
+  font: 600 15px/1 var(--display);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--brass);
+  color: var(--ink-2);
 }
 .wd-grid {
   display: grid;
@@ -213,35 +217,36 @@
   justify-items: center;
   gap: 3px;
   padding: 10px 6px 8px;
-  border-radius: 12px;
-  border: 2px solid var(--edge, #4c3221);
-  background: linear-gradient(180deg, #2a171d, #1a0d11);
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
   cursor: pointer;
   text-align: center;
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition: background 0.18s, border-color 0.18s;
+  border-top: 2px solid var(--edge, var(--line));
 }
 .wd-item[data-rarity='rare'] {
-  --edge: #5aa8e8;
+  --edge: #8fb6d9;
 }
 .wd-item[data-rarity='legendary'] {
-  --edge: #f2c14e;
-  box-shadow: 0 0 14px -4px #f2c14e;
+  --edge: var(--brass);
 }
 .wd-item:hover {
-  transform: translateY(-2px);
+  background: #2a2019;
 }
 .wd-item.locked .wd-icon {
   opacity: 0.78;
 }
 .wd-item.on {
-  background: linear-gradient(180deg, #17503a, #0e3626);
-  box-shadow: 0 0 0 2px var(--brass-2), 0 0 20px -4px var(--brass);
+  background: #33261b;
+  box-shadow: inset 0 0 0 1px var(--brass);
+  border-color: var(--brass);
 }
 .wd-icon {
   width: 44px;
   height: 44px;
-  background: rgba(244, 234, 214, 0.07);
-  border-radius: 10px;
+  background: rgba(255, 236, 214, 0.07);
+  border-radius: 3px;
   padding: 2px;
 }
 .wd-item-name {
@@ -269,17 +274,17 @@
   min-height: 76px;
   margin: 0 0 14px;
   padding: 10px 14px;
-  border-radius: 12px;
-  background: #120a0d;
-  border: 1px solid #5c4024;
+  border-radius: 3px;
+  background: var(--ground);
+  border: 1px solid var(--line);
 }
 .wd-detail-text {
   flex: 1;
   min-width: 160px;
 }
 .wd-detail-text strong {
-  font: 700 16px/1.2 var(--display);
-  color: var(--brass-2);
+  font: 700 19px/1.2 var(--display);
+  color: var(--ink);
 }
 .wd-detail-text p,
 .wd-note {
@@ -290,19 +295,23 @@
 .wd-rarity {
   margin-left: 8px;
   padding: 1px 8px;
-  border-radius: 5px;
-  font: 700 10.5px/1.6 var(--ui);
+  border-radius: 3px;
+  font: 600 12px/1.5 var(--display);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  background: #4c3221;
-  color: var(--ink);
+  background: transparent;
+  color: var(--ink-2);
+  border: 1px solid var(--line);
 }
 .wd-rarity.rare {
-  background: #1d4f80;
+  background: transparent;
+  color: #8fb6d9;
+  border-color: #8fb6d9;
 }
 .wd-rarity.legendary {
-  background: var(--gold-leaf);
-  color: #2a1408;
+  background: transparent;
+  color: var(--brass-2);
+  border-color: var(--brass);
 }
 .wd-why {
   flex-basis: 100%;
@@ -361,7 +370,7 @@
   .wd-char {
     flex: none;
     width: 150px;
-    min-height: 36px;
+    min-height: 40px;
     padding: 6px 10px;
     align-content: center;
   }

@@ -6,7 +6,7 @@ import { useOnline } from './net/online';
 import { Rescue, Turbulence } from './ui/Rescue';
 import './styles/app.css';
 import './styles/portraits.css';
-import './styles/comic.css';
+import './styles/noir.css';
 
 declare global {
   interface Window {

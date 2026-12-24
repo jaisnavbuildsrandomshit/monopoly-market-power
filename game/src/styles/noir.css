@@ -1,0 +1,1068 @@
+/* ==========================================================================
+   After hours. The interface of a late-night bar: smoked panels, hairlines, one amber light.
+   Loaded last. Selectors start at :root so they also win over sheets that arrive later with their screen.
+   ========================================================================== */
+:root {
+  color-scheme: dark;
+  --ground: #0b0908;
+  --panel: rgba(16, 12, 10, 0.8);
+  --panel-solid: #14100e;
+  --panel-2: #211a16;
+  --line: rgba(255, 236, 214, 0.14);
+  --line-2: rgba(255, 236, 214, 0.09);
+  --line-strong: rgba(255, 236, 214, 0.32);
+  --core: var(--line);
+  --ink: #f3ece3;
+  --ink-2: #b8ab9e;
+  --ink-3: #a89b8e;
+  --brass: #f0a23a;
+  --brass-2: #ffc778;
+  --on-brass: #1a1109;
+  --mint: #63d6a4;
+  --coral: #ff5a4a;
+  --sky: #ffc778;
+  --radius: 3px;
+  --display: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --ui: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --shadow: 0 24px 50px -28px #000;
+  --fade: 0.18s ease;
+  font-synthesis: none;
+}
+:root,
+:root body,
+:root #root {
+  background: var(--ground);
+}
+:root body {
+  font-variant-numeric: tabular-nums;
+}
+:root :where(h1, h2, h3, h4) {
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+:root :where(strong, b) {
+  font-weight: 600;
+}
+:root :where(button, a, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--brass-2);
+  outline-offset: 2px;
+}
+
+/* ---------- Things you press ---------- */
+:root .btn {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  transition: background var(--fade), border-color var(--fade), color var(--fade);
+}
+:root .btn:hover:not(:disabled) {
+  background: #2f251e;
+  border-color: var(--line-strong);
+}
+:root .btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+:root .btn.primary {
+  background: var(--brass);
+  border-color: var(--brass);
+  color: var(--on-brass);
+  font-weight: 700;
+}
+:root .btn.primary:hover:not(:disabled) {
+  background: var(--brass-2);
+  border-color: var(--brass-2);
+}
+:root .btn.danger {
+  background: var(--coral);
+  border-color: var(--coral);
+  color: #1a0705;
+}
+:root .btn.danger:hover:not(:disabled) {
+  background: #ff7a6d;
+}
+:root .btn.ghost,
+:root .btn.danger.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+:root .btn.ghost:hover:not(:disabled) {
+  background: rgba(255, 236, 214, 0.08);
+}
+:root .btn.danger.ghost {
+  color: var(--coral);
+}
+:root .btn.big {
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:root .btn.small {
+  font-size: 15px;
+}
+:root .btn:disabled {
+  opacity: 0.45;
+}
+:root .btn kbd {
+  border-radius: 2px;
+}
+:root .icon-btn {
+  background: transparent;
+  color: var(--ink-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  transition: color var(--fade), background var(--fade);
+}
+:root .icon-btn:hover,
+:root .icon-btn.on {
+  background: rgba(255, 236, 214, 0.08);
+  border-color: var(--line);
+  color: var(--ink);
+}
+:root .icon-btn.on {
+  box-shadow: inset 0 -2px var(--brass);
+}
+:root .icon-btn .badge {
+  background: var(--brass);
+  color: var(--on-brass);
+  border-radius: 2px;
+}
+:root .link {
+  color: var(--brass-2);
+}
+
+/* ---------- Panels ---------- */
+:root .actionbar,
+:root .tile-panel,
+:root .side-panel,
+:root .modal,
+:root .toast,
+:root .online-card,
+:root .setup-card,
+:root .react-pop,
+:root .coach,
+:root .gl-notice {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+:root .modal,
+:root .side-panel,
+:root .tile-panel,
+:root .gl-notice {
+  background: var(--panel-solid);
+}
+:root .online-card {
+  background: rgba(255, 236, 214, 0.03);
+  box-shadow: none;
+}
+:root .modal {
+  border-top: 2px solid var(--tone, var(--brass));
+  animation: rise 0.18s ease-out;
+}
+:root .side-panel,
+:root .tile-panel {
+  animation: rise 0.18s ease-out;
+}
+:root .modal-backdrop {
+  background: rgba(5, 4, 3, 0.66);
+}
+:root .modal-backdrop.sheet {
+  background: linear-gradient(0deg, rgba(5, 4, 3, 0.6), transparent 45%);
+}
+:root .modal h2,
+:root .side-panel h3,
+:root .tile-panel h3,
+:root .setup-head h2 {
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+:root .modal h2 {
+  font-size: clamp(24px, 3vw, 32px);
+}
+:root .side-panel h3,
+:root .tile-panel h3 {
+  font-size: 24px;
+}
+:root .setup-head h2 {
+  font-size: clamp(30px, 4vw, 40px);
+}
+:root .online-card h3,
+:root .manage-group h4,
+:root .trade-side h4 {
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+:root .kicker {
+  font-family: var(--display);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+:root .field input,
+:root .field select {
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+}
+:root .field input:hover,
+:root .field select:hover {
+  border-color: var(--line-strong);
+}
+:root .segmented label,
+:root .chip,
+:root .prop-chip {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  transition: background var(--fade), border-color var(--fade);
+}
+:root .prop-chip {
+  border-left: 3px solid var(--band);
+}
+:root .segmented label.on,
+:root .chip.on,
+:root .prop-chip.on {
+  background: rgba(240, 162, 58, 0.12);
+  border-color: var(--brass);
+}
+:root .prop-chip.on {
+  border-left-color: var(--band);
+}
+:root .segmented label strong {
+  font-family: var(--display);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+:root .segmented.stack label strong {
+  font-size: 17px;
+}
+:root .facts dd,
+:root .econ-cell strong,
+:root .bid-facts dd,
+:root .payoff .cell strong,
+:root .standings .worth,
+:root .standings .rank,
+:root .standings strong,
+:root .award strong,
+:root .money-field input {
+  font-family: var(--display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+:root .econ-cell strong {
+  font-size: 23px;
+}
+:root .standings strong,
+:root .standings .worth,
+:root .award strong {
+  font-size: 19px;
+}
+:root .room-code {
+  color: var(--brass-2);
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+:root .swatch {
+  /* The colour is a dot; the whole square is the target. */
+  padding: 12px;
+  border-radius: 50%;
+  background-clip: content-box !important;
+  border: 1px solid transparent;
+}
+:root .swatch.on {
+  border-color: var(--ink);
+  box-shadow: none;
+}
+:root .modal .concept-chip {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--brass-2);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+/* ---------- Title: the menu of a film ---------- */
+:root .screen-title {
+  background: var(--ground) url(../assets/title.webp) 62% 50% / cover no-repeat;
+}
+:root .title-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  overflow-y: auto;
+  padding: max(32px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(7vw, env(safe-area-inset-left));
+  background: linear-gradient(90deg, rgba(11, 9, 8, 0.94) 0%, rgba(11, 9, 8, 0.82) 30%, rgba(11, 9, 8, 0.2) 58%, transparent 75%);
+}
+:root .title-card {
+  width: min(520px, 100%);
+  animation: rise 0.22s ease-out;
+}
+:root .edition {
+  font: 600 15px/1.3 var(--display);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+:root .wordmark {
+  margin: 14px 0 0;
+  font: 700 clamp(56px, 8vw, 108px) / 0.92 var(--display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+:root .wordmark span {
+  display: block;
+}
+:root .wordmark::after {
+  content: '';
+  display: block;
+  width: 96px;
+  height: 2px;
+  margin-top: 22px;
+  background: var(--brass);
+}
+:root .tagline {
+  max-width: 36ch;
+  margin: 20px 0 26px;
+  font-size: 17px;
+  color: var(--ink);
+}
+:root .title-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+:root .title-actions .btn {
+  position: relative;
+  justify-content: flex-start;
+  min-width: 260px;
+  min-height: 44px;
+  padding: 0 16px 0 24px;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font: 600 23px/1 var(--display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+:root .title-actions .btn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 12px;
+  height: 2px;
+  background: var(--brass);
+  opacity: 0;
+  translate: -6px 0;
+  transition: opacity var(--fade), translate var(--fade);
+}
+:root .title-actions .btn:hover::before,
+:root .title-actions .btn:focus-visible::before {
+  opacity: 1;
+  translate: 0 0;
+}
+:root .title-actions .btn:hover:not(:disabled),
+:root .title-actions .btn:focus-visible {
+  background: linear-gradient(90deg, rgba(240, 162, 58, 0.14), transparent);
+  color: var(--brass-2);
+}
+:root .title-actions .btn.primary {
+  min-height: 56px;
+  font-size: 34px;
+  font-weight: 700;
+  color: var(--brass);
+}
+:root .title-actions .btn.ghost {
+  min-height: 40px;
+  font-size: 18px;
+  color: var(--ink-2);
+}
+:root .title-actions .btn.ghost svg {
+  display: none;
+}
+:root .title-card .quick-note {
+  max-width: 44ch;
+  margin: 22px 0 0 24px;
+  color: var(--ink-2);
+}
+@media (max-width: 760px) {
+  :root .screen-title {
+    background-position: 70% 0;
+  }
+  :root .title-screen {
+    justify-content: safe flex-end;
+    padding: max(24px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+    background: linear-gradient(0deg, rgba(11, 9, 8, 0.96) 0%, rgba(11, 9, 8, 0.86) 55%, rgba(11, 9, 8, 0.15) 90%);
+  }
+  :root .title-card .tagline {
+    margin: 14px 0 16px;
+    font-size: 15px;
+  }
+  :root .title-card .quick-note {
+    margin-top: 12px;
+    font-size: 13px;
+  }
+}
+@media (max-height: 700px) {
+  :root .wordmark {
+    font-size: 60px;
+  }
+  :root .wordmark::after {
+    margin-top: 12px;
+  }
+  :root .title-card .tagline {
+    margin: 12px 0;
+  }
+  :root .title-card .quick-note {
+    display: none;
+  }
+  :root .title-actions .btn {
+    min-height: 40px;
+    font-size: 20px;
+  }
+  :root .title-actions .btn.primary {
+    min-height: 46px;
+    font-size: 28px;
+  }
+}
+/* A phone held sideways: the wordmark on one line, the menu in two columns. */
+@media (max-height: 520px) {
+  :root .title-screen {
+    justify-content: safe center;
+    padding-block: 12px;
+  }
+  :root .edition,
+  :root .title-card .tagline {
+    display: none;
+  }
+  :root .wordmark {
+    margin: 0 0 16px;
+    font-size: 48px;
+  }
+  :root .wordmark span {
+    display: inline;
+  }
+  :root .wordmark::after {
+    margin-top: 10px;
+  }
+  :root .title-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+  :root .title-actions .btn {
+    min-width: 0;
+    width: 100%;
+  }
+  :root .title-actions .btn.primary {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Custom game, lobby and waiting screens ---------- */
+:root .screen-setup,
+:root .screen-online,
+:root .preparing {
+  background: radial-gradient(90% 70% at 50% 0%, #2c1f16, var(--ground) 75%);
+}
+:root .setup-screen {
+  background: none;
+}
+:root .setup-card {
+  background: var(--panel-solid);
+  border-top: 2px solid var(--brass);
+}
+:root .seat {
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--seat);
+  border-radius: var(--radius);
+  background: rgba(255, 236, 214, 0.025);
+}
+:root .seat-blurb {
+  color: var(--ink-2);
+}
+:root .seat-cast {
+  color: var(--ink);
+}
+
+/* ---------- The table: soft dark behind the top and bottom, so words stay readable ---------- */
+:root .hud::before,
+:root .hud::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 130px;
+  pointer-events: none;
+}
+:root .hud::before {
+  top: 0;
+  background: linear-gradient(180deg, rgba(11, 9, 8, 0.86), rgba(11, 9, 8, 0.45) 45%, transparent);
+}
+:root .hud::after {
+  bottom: 0;
+  height: 160px;
+  background: linear-gradient(0deg, rgba(11, 9, 8, 0.82), transparent);
+}
+:root .hud > :where(.actionbar, .players) {
+  z-index: 1;
+}
+:root .topbar {
+  background: none;
+  z-index: 1;
+}
+:root .brand-mark {
+  font: 700 18px/1.2 var(--display);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+:root .round {
+  font: 600 15px/1.3 var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+:root .round.finale {
+  color: var(--coral);
+}
+:root .pill,
+:root .thinking.pill {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: 600 16px/1.3 var(--display);
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+:root .pill.bull {
+  color: var(--mint);
+}
+:root .pill.bear {
+  color: var(--ink-2);
+}
+
+/* ---------- Player cards: the colour is a slim bar ---------- */
+:root .player {
+  position: relative;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--pc);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  transition: background var(--fade), border-color var(--fade);
+}
+:root .player.active {
+  background: rgba(46, 35, 26, 0.92);
+  border-color: var(--brass);
+  border-left-color: var(--pc);
+}
+:root .player.active::after {
+  content: 'Playing';
+  position: absolute;
+  right: 10px;
+  bottom: 7px;
+  font: 600 13px/1.3 var(--display);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brass-2);
+}
+:root .player-id strong,
+:root .player-cash strong {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+:root .player-cash strong {
+  letter-spacing: 0.01em;
+}
+:root .player-id span,
+:root .player-cash span {
+  color: var(--ink-2);
+}
+:root .player-tags span {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--ink-2);
+}
+:root .player-tags .tag-mono {
+  color: var(--brass-2);
+  border-color: rgba(240, 162, 58, 0.45);
+}
+:root .player-tags .tag-court {
+  color: var(--coral);
+  border-color: rgba(255, 90, 74, 0.45);
+}
+:root .heat-track {
+  height: 3px;
+  background: rgba(255, 236, 214, 0.12);
+}
+@media (min-width: 1120px) and (min-aspect-ratio: 5/4) {
+  :root .player-id strong,
+  :root .player-cash strong {
+    font-size: 17px;
+  }
+  :root .player.active::after {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  :root .player.active::after {
+    display: none;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  :root .player .player-id strong {
+    font-size: 13px;
+  }
+  :root .player .player-cash strong {
+    font-size: 15px;
+  }
+}
+
+/* ---------- The action bar ---------- */
+:root .bar-note,
+:root .actionbar.status {
+  color: var(--ink);
+}
+:root .actionbar.turn .bar-note {
+  color: var(--ink-2);
+}
+:root .btn.speedup.on {
+  background: var(--brass);
+  color: var(--on-brass);
+}
+:root .actionbar .charter {
+  border-color: rgba(240, 162, 58, 0.5);
+  color: var(--brass-2);
+  white-space: normal;
+}
+:root .reel {
+  border-block: 1px solid var(--line);
+}
+:root .reel strong {
+  font-family: var(--display);
+  font-size: 22px;
+}
+
+/* ---------- Notices ---------- */
+:root .toast {
+  border-left: 2px solid var(--tc, var(--brass));
+  background: rgba(16, 12, 10, 0.92);
+  animation: rise 0.2s ease-out;
+}
+:root .toast strong {
+  font: 600 17px/1.3 var(--display);
+  letter-spacing: 0.04em;
+}
+:root .toast p {
+  color: var(--ink-2);
+}
+
+/* ---------- The dealer's tips and what people say ---------- */
+:root .coach {
+  border-top: 2px solid var(--brass);
+  background: rgba(16, 12, 10, 0.95);
+  animation: rise 0.2s ease-out;
+}
+:root .coach-badge {
+  justify-self: start;
+  font: 600 14px/1.3 var(--display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass-2);
+}
+:root .coach strong {
+  font: 700 21px/1.2 var(--display);
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+:root .speech {
+  padding: 6px 12px 7px;
+  background: rgba(16, 12, 10, 0.9);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font: 600 17px/1.2 var(--display);
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 20px -10px #000;
+  animation: speech-pop 3.6s ease forwards;
+}
+:root .speech::after {
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: var(--panel-solid);
+  border-right: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+  transform: translateX(-50%) rotate(45deg);
+}
+@keyframes speech-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  6%,
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Blur is for desktops with a mouse: it is slow on phones. */
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  :root .actionbar,
+  :root .toast,
+  :root .coach,
+  :root .player,
+  :root .pill,
+  :root .meet-card,
+  :root .te-banner {
+    backdrop-filter: blur(8px);
+  }
+}
+
+/* ---------- What the game earned you ---------- */
+.chips-earned {
+  margin: 12px 0 6px;
+  padding: 12px 16px;
+  background: rgba(255, 236, 214, 0.04);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.chips-earned strong {
+  font: 700 22px/1.2 var(--display);
+  letter-spacing: 0.04em;
+  color: var(--brass-2);
+}
+.chips-earned ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.chips-earned li {
+  display: flex;
+  gap: 8px;
+}
+.chips-earned b {
+  color: var(--mint);
+}
+
+/* ==========================================================================
+   Layout that has to hold, whatever the look
+   ========================================================================== */
+/* You choose from this sheet, so the buttons under it must not show through. */
+:root .trick-sheet {
+  background: var(--panel-solid);
+}
+/* The action bar with an expansion on offer: offer on top, the three usual buttons below. */
+@media (min-width: 781px) {
+  :root .actionbar:has(.charter) {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+  }
+  :root .actionbar:has(.charter) .bar-buttons {
+    display: contents;
+  }
+  :root .actionbar:has(.charter) .bar-note,
+  :root .actionbar .charter {
+    grid-column: span 3;
+  }
+  :root .actionbar .charter {
+    order: 1;
+    justify-content: center;
+  }
+  :root .actionbar:has(.charter) .btn:not(.charter) {
+    grid-column: span 2;
+    order: 2;
+    justify-content: center;
+  }
+}
+@media (max-width: 780px) {
+  /* A phone keeps its three buttons in one row: that leaves room for the whole board above them. */
+  :root .actionbar.turn .bar-buttons {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 8px;
+  }
+  :root .actionbar.turn .btn {
+    gap: 6px;
+    padding-inline: 8px;
+    justify-content: center;
+  }
+  :root .actionbar.turn .btn svg {
+    flex: none;
+  }
+  :root .actionbar.turn .charter {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+}
+/* A short phone: with an expansion on offer the bar would cover the front row of the board. */
+@media (max-width: 780px) and (max-height: 700px) {
+  :root .actionbar.turn:has(.charter) .bar-note {
+    display: none;
+  }
+}
+/* A tablet held upright: the name cards go to the top, over the windows, clear of the buttons. */
+@media (min-width: 761px) and (max-width: 1119px) and (orientation: portrait) {
+  :root .hud .players {
+    top: 62px;
+    bottom: auto;
+  }
+}
+/* A phone held sideways: everything low and slim, so the board shows. */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root .actionbar.turn {
+    padding: 6px 8px;
+  }
+  :root .actionbar.turn:has(.charter) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  :root .actionbar.turn:has(.charter) .bar-note {
+    display: none;
+  }
+  :root .actionbar.turn .btn {
+    padding: 8px 12px;
+    white-space: nowrap;
+  }
+  :root .actionbar.turn .charter {
+    order: -1;
+    max-width: 270px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :root .hud .players {
+    bottom: 72px;
+  }
+  :root .modal-backdrop.sheet .econ-cell p {
+    display: none;
+  }
+}
+/* Tips never cover what they are about. */
+@media (min-width: 1120px) and (min-aspect-ratio: 5/4) {
+  :root body:has(.modal-backdrop.sheet) .coach {
+    bottom: auto;
+    top: 84px;
+  }
+  :root body:has(.tile-panel, .side-panel) .coach {
+    right: 396px;
+  }
+}
+@media (max-width: 760px) {
+  :root body:has(.modal-backdrop) .coach {
+    bottom: auto;
+    top: 180px;
+  }
+}
+:root .picker.faces .chip:disabled {
+  opacity: 0.45;
+}
+/* Dialog actions that stay in reach are opaque. */
+:root .modal-backdrop.sheet .modal-actions,
+:root .gameover .modal-actions {
+  background: linear-gradient(180deg, transparent, var(--panel-solid) 22%);
+}
+@media (max-width: 760px) {
+  :root .modal-actions {
+    background: var(--panel-solid);
+  }
+}
+/* The dressing room. */
+:root .wd-heading .kicker {
+  display: none;
+}
+:root .wd-side {
+  padding: 14px 18px 0 16px;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+:root .wd-hint {
+  padding: 3px 9px;
+  background: var(--panel);
+  color: var(--ink-2);
+  border-radius: var(--radius);
+}
+@media (max-width: 860px) {
+  :root .wd-side {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 10px 12px 0;
+  }
+}
+/* On a phone a notice is one line and its link: the faces and the board stay in view. */
+@media (max-width: 760px) {
+  :root .toast.concept {
+    padding: 8px 12px;
+  }
+  :root .toast.concept .toast-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+  }
+  :root .toast.concept .toast-body > :is(p, span) {
+    display: none;
+  }
+}
+/* …and it sits between the face across the table and the board. */
+@media (max-width: 760px) and (orientation: portrait) {
+  :root .toasts {
+    top: 33.5%;
+  }
+}
+/* Touch: nothing smaller than a thumb. */
+@media (pointer: coarse), (max-width: 760px) {
+  :root :is(.btn, .btn.small, .concept-chip, .prop-chip, .wd-tabs button, .concept-row) {
+    min-height: 40px;
+  }
+  :root .icon-btn,
+  :root .icon-btn.small,
+  :root .top-actions .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* The game's own reduce-motion setting (see ui/motion.ts), as well as the system's. */
+:root.still-motion *,
+:root.still-motion *::before,
+:root.still-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+/* The round sits beside six icons on a phone. */
+@media (max-width: 760px) {
+  :root .round {
+    font-size: 14px;
+    letter-spacing: 0.02em;
+  }
+}
+/* A shade over the stage, so the heading reads against any backdrop. */
+:root .meet-head {
+  background: linear-gradient(180deg, rgba(11, 9, 8, 0.88), rgba(11, 9, 8, 0.6) 55%, transparent);
+  padding-bottom: 28px;
+}
+/* A phone held sideways in the dressing room: the figure on the left, the racks on the right. */
+@media (max-height: 520px) and (orientation: landscape) {
+  :root .wd {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  :root .wd-bar {
+    flex-wrap: nowrap;
+    padding: 6px 12px;
+  }
+  :root .wd-actions {
+    flex: none;
+    order: 0;
+  }
+  :root .wd-side {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding: 6px 10px 0;
+    gap: 6px;
+  }
+  :root .wd-char-perk,
+  :root .wd-char-title {
+    display: none;
+  }
+  :root .wd-cast {
+    display: flex;
+    overflow-x: auto;
+    flex: none;
+  }
+  :root .wd-char {
+    flex: none;
+    width: 150px;
+    min-height: 46px;
+    align-content: center;
+  }
+  :root .wd-char .portrait {
+    grid-row: 1;
+    width: 32px;
+    height: 32px;
+  }
+  :root .wd-detail {
+    min-height: 0;
+    margin-bottom: 6px;
+    padding: 6px 10px;
+  }
+}
+/* A short phone: the dressing room needs its height for the racks. */
+@media (max-width: 860px) and (max-height: 700px) {
+  :root .wd-char-perk {
+    display: none;
+  }
+}
+/* On a narrow screen the arrows stay above the tallest card. */
+@media (max-width: 859px) and (min-height: 521px) and (max-height: 700px) {
+  :root .meet-arrow {
+    top: 13%;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  :root .wd-actions .btn {
+    flex: none;
+    padding: 0 14px;
+  }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  :root .gameover .note .link {
+    padding-block: 10px;
+  }
+}
+@media (max-width: 760px) {
+  :root .brand .round.finale {
+    max-width: 100px;
+    white-space: normal;
+    line-height: 1.1;
+  }
+}
+/* The price editor opens from the side panel: give it the whole screen, not the panel's width. */
+:root .side-panel > .modal-backdrop {
+  position: fixed;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  :root .slider-marks .link {
+    padding-block: 10px;
+  }
+}

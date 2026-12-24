@@ -1,5 +1,4 @@
-/* The social wheel (emotes and throws) and the splat on your own screen. Cut from the same mountboard
-   as the rest of the interface: cards with a core edge, a cutting-mat hub, masking-tape highlights. */
+/* The social wheel (emotes and throws) and the splat on your own screen. */
 .social-btn {
   flex: none;
 }
@@ -9,8 +8,7 @@
   z-index: 30;
   display: grid;
   place-items: center;
-  background: rgba(24, 38, 33, 0.34);
-  backdrop-filter: blur(2px);
+  background: rgba(5, 4, 3, 0.66);
   pointer-events: auto;
 }
 .social-wheel {
@@ -20,7 +18,7 @@
   position: relative;
   width: calc(var(--r) * 2 + var(--pod-w) + 10px);
   height: calc(var(--r) * 2 + var(--pod-h) + 10px);
-  animation: wheel-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation: wheel-in 0.18s ease-out both;
 }
 .social-wheel.still {
   animation: none;
@@ -45,7 +43,7 @@
   top: 50%;
   width: var(--pod-w);
   min-height: var(--pod-h);
-  --pc: var(--mat);
+  --pc: var(--brass);
   transform-origin: 0 0;
   transform: rotate(var(--a)) translateY(calc(var(--r) * -1)) rotate(calc(var(--a) * -1)) translate(-50%, -50%);
   display: flex;
@@ -54,14 +52,15 @@
   justify-content: center;
   gap: 2px;
   padding: 6px 4px;
-  border-radius: 14px;
+  border-radius: 3px;
   background: var(--panel-solid);
-  border: 1px solid var(--core);
-  box-shadow: 0 2px 0 var(--core), 6px 9px 16px -9px rgba(26, 44, 38, 0.55);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 22px -14px #000;
   color: var(--ink);
-  font: 700 11.5px/1.1 var(--display);
+  font: 600 13px/1.1 var(--display);
   text-align: center;
   cursor: pointer;
+  letter-spacing: 0.03em;
 }
 .pod span {
   display: block;
@@ -72,42 +71,43 @@
   display: grid;
   place-items: center;
   font-style: normal;
-  color: var(--mat-deep);
+  color: var(--brass-2);
 }
 .pod:hover {
-  border-color: var(--mat);
-  background: #ffffff;
+  border-color: var(--brass);
+  background: var(--panel-2);
 }
 .pod:focus-visible,
 .wheel-tabs button:focus-visible,
 .wheel-hub .btn:focus-visible,
 .wheel-close:focus-visible {
-  outline: 3px solid var(--sky);
+  outline: 2px solid var(--brass-2);
   outline-offset: 2px;
   z-index: 2;
 }
 .pod:active {
-  background: var(--panel-2);
+  background: #33261b;
 }
 .pod.rival {
   --pod-w: clamp(92px, 26vw, 116px);
   width: var(--pod-w);
-  border-color: var(--pc);
-  box-shadow: 0 2px 0 var(--pc), 6px 9px 16px -9px rgba(26, 44, 38, 0.55);
-  font-size: 13px;
+  border-color: var(--line);
+  box-shadow: 0 10px 22px -14px #000;
+  font-size: 15px;
+  border-bottom: 3px solid var(--pc);
 }
 .pod.rival .pod-token {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--pc) 22%, #ffffff);
+  background: var(--panel-2);
   color: var(--ink);
-  border: 2px solid var(--pc);
+  border: 1px solid var(--pc);
 }
 .pod.pre {
-  background: color-mix(in srgb, var(--pc) 16%, #ffffff);
-  outline: 2px dashed var(--pc);
-  outline-offset: 3px;
+  background: #33261b;
+  outline: 1px solid var(--brass);
+  outline-offset: 2px;
 }
 .wheel-hub {
   position: absolute;
@@ -123,14 +123,16 @@
   gap: 8px;
   padding: 10px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 28%, var(--mat-2), var(--mat) 55%, var(--mat-deep));
-  color: #ffffff;
-  box-shadow: 0 3px 0 var(--mat-deep), 8px 12px 22px -10px rgba(10, 30, 24, 0.6);
+  background: var(--panel-solid);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 30px -18px #000;
   text-align: center;
-  font: 700 13px/1.25 var(--display);
+  font: 600 14px/1.25 var(--display);
 }
 .wheel-hub strong {
-  font-size: 14px;
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .wheel-tabs {
   display: grid;
@@ -139,17 +141,19 @@
 }
 .wheel-tabs button {
   padding: 6px 8px;
-  border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-radius: 3px;
+  border: 1px solid var(--line);
   background: transparent;
-  color: #ffffff;
-  font: 700 13px/1 var(--display);
+  color: var(--ink-2);
+  font: 600 15px/1 var(--display);
   cursor: pointer;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .wheel-tabs button.on {
-  background: var(--tape);
-  border-color: var(--tape);
-  color: var(--ink);
+  background: var(--brass);
+  border-color: var(--brass);
+  color: #1a1109;
 }
 .wheel-tabs button:disabled {
   opacity: 0.45;
@@ -158,7 +162,7 @@
 .wheel-note {
   max-width: 90%;
   font: 600 11px/1.25 var(--ui);
-  color: #e8f6ef;
+  color: var(--ink-2);
 }
 .wheel-close {
   position: absolute;
