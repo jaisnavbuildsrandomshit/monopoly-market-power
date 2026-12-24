@@ -41,7 +41,7 @@ CAST = {
         brow=dict(color='#17110f', width=0.027, path=[(0.105, 7.468), (0.24, 7.498), (0.40, 7.525), (0.545, 7.482)], n=260),
         lashes=0.9),
     # Brick Hollister, about 46: eleven rounds with the champ, now eleven vaults of gold.
-    'brick': dict(
+    'brick': dict(wide=0.6, 
         macro=dict(gender=1.0, age=0.655, muscle=0.94, weight=0.78, height=0.74, proportions=0.62),
         race={'caucasian': 1.0},
         details=[('head/head-square', 0.45), ('chin/chin-width-incr', 0.35), ('chin/chin-prominent-incr', 0.25), ('chin/chin-jaw-drop-incr', 0.15), *pair('cheek/@-cheek-bones-incr', 0.30),
@@ -53,7 +53,7 @@ CAST = {
         brow=dict(color='#7a3a18', width=0.050, path=[(0.090, 7.425), (0.26, 7.462), (0.42, 7.485), (0.560, 7.428)], n=260),
         lashes=0.12),
     # Dr. Vik Ohm, about 40: inventor. The hair is load-bearing.
-    'vik': dict(
+    'vik': dict(wide=0.9, 
         macro=dict(gender=1.0, age=0.61, muscle=0.40, weight=0.36, height=0.72, proportions=0.70),
         race={'caucasian': 0.58, 'african': 0.17, 'asian': 0.25},
         details=[('head/head-oval', 0.45), ('head/head-scale-vert-incr', 0.15), ('forehead/forehead-scale-vert-incr', 0.15), ('chin/chin-triangle', 0.25), ('chin/chin-prominent-incr', 0.20), *pair('cheek/@-cheek-bones-incr', 0.55), *pair('cheek/@-cheek-volume-decr', 0.50),
@@ -78,7 +78,7 @@ CAST = {
         brow=dict(color='#6a5a50', width=0.023, path=[(0.110, 7.478), (0.25, 7.516), (0.41, 7.545), (0.560, 7.492)], n=200),
         lashes=0.75),
     # Prince Lucien Vale, about 34: heir to a country that was repossessed.
-    'lucien': dict(
+    'lucien': dict(wide=0.8, 
         macro=dict(gender=1.0, age=0.57, muscle=0.66, weight=0.44, height=0.78, proportions=0.86),
         race={'caucasian': 0.90, 'african': 0.10},
         details=[('head/head-oval', 0.35), ('forehead/forehead-scale-vert-decr', 0.15), ('nose/nose-scale-horiz-decr', 0.25), ('nose/nose-greek-incr', 0.35), ('chin/chin-prominent-incr', 0.30), *pair('cheek/@-cheek-bones-incr', 0.60), *pair('cheek/@-cheek-volume-decr', 0.40),

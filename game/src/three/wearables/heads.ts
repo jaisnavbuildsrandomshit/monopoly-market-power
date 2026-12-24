@@ -1,11 +1,10 @@
-// Animal heads: funny, a bit grubby, with a jaw that opens, eyelids that close and brows that move.
-// Each is a handful of merged meshes: fur body (vertex-coloured markings), glossy bits (eyes, nose, teeth), a jaw, two lids, two brows.
-import { BufferGeometry, Color, Group, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
+// Carnival heads of papier-mâché, a bit battered: painted eyes and brows, and a jaw on a hinge that follows the wearer's.
+// Each is a handful of merged meshes: the painted body, the varnished bits (eyes, nose, teeth), the jaw and a cloth collar.
+import { BufferGeometry, Color, Group, Mesh, SphereGeometry, Vector3 } from 'three';
 import type { Ctx } from './ctx';
 import { wrap } from './ctx';
 import { blob, loft, noise3, paint, Parts, place, rng, scaleUV, smooth, spline, sweep, TAU, type P2 } from './kit';
 import { M } from './mats';
-import { tuft } from './props';
 import type { FaceValues, Wearable } from './types';
 
 type ColorFn = (p: Vector3) => Color;
@@ -33,45 +32,8 @@ class Rig {
   lids: { g: Group; open: number; shut: number }[] = [];
   brows: { g: Group; side: number; y: number }[] = [];
   d: D;
-  constructor(public c: Ctx, public body: ReturnType<typeof M.fur>) {
+  constructor(public c: Ctx, public body: ReturnType<typeof M.papier>) {
     this.d = dims(c);
-  }
-}
-
-/** A tuft oriented along `dir`, root at `p`, curling back and down the way fur lies. */
-function tuftAt(len: number, w: number, p: Vector3, dir: Vector3, c0: Color, c1: Color, bend = 0.35): BufferGeometry {
-  const g = tuft(len, w, '#' + c0.getHexString(), '#' + c1.getHexString(), bend);
-  const dn = dir.clone().normalize();
-  const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), dn);
-  // roll so the curl points along the fur flow (back and down)
-  const zAxis = new Vector3(0, 0, 1).applyQuaternion(q);
-  const want = new Vector3(0, -0.35, 1);
-  want.addScaledVector(dn, -want.dot(dn)).normalize();
-  const ang = Math.atan2(new Vector3().crossVectors(zAxis, want).dot(dn), zAxis.dot(want));
-  g.applyQuaternion(new Quaternion().setFromAxisAngle(dn, ang).multiply(q));
-  g.translate(p.x, p.y, p.z);
-  return g;
-}
-
-/** Scatter fur tufts on an ellipsoid (centre, radii) where `want` says so; fur flows back and down. */
-function scatter(r: Rig, o: { centre: [number, number, number]; radii: [number, number, number]; count: number; len: number; w: number; want: (p: Vector3, d: Vector3) => number; color: ColorFn; tip?: (p: Vector3) => Color; seed: number; flow?: [number, number, number]; parts?: Parts }) {
-  const rd = rng(o.seed);
-  const ctr = new Vector3(...o.centre);
-  let made = 0, tries = 0;
-  const flow = new Vector3(...(o.flow ?? [0, -0.35, 0.55]));
-  while (made < o.count && tries < o.count * 30) {
-    tries++;
-    const d = new Vector3(rd() * 2 - 1, rd() * 2 - 1, rd() * 2 - 1);
-    if (d.lengthSq() > 1 || d.lengthSq() < 0.05) continue;
-    d.normalize();
-    const p = new Vector3(d.x * o.radii[0], d.y * o.radii[1], d.z * o.radii[2]).add(ctr);
-    if (rd() > o.want(p, d)) continue;
-    const n = new Vector3(d.x / o.radii[0], d.y / o.radii[1], d.z / o.radii[2]).normalize();
-    const dir = n.clone().multiplyScalar(0.9).add(flow.clone().multiplyScalar(0.9 + rd() * 0.5)).add(new Vector3(rd() - 0.5, rd() - 0.5, rd() - 0.5).multiplyScalar(0.25));
-    const base = o.color(p);
-    const tip = o.tip ? o.tip(p) : mix(base, col('#ffffff'), 0.1);
-    (o.parts ?? r.fur).add(r.body, tuftAt(o.len * (0.7 + rd() * 0.6), o.w, p.clone().addScaledVector(n, -o.w * 0.4), dir, base.multiplyScalar(0.97), tip));
-    made++;
   }
 }
 
@@ -202,34 +164,23 @@ const grubby = (fn: ColorFn, amt = 0.18, seed = 0): ColorFn => (p) => {
   return fn(p).multiplyScalar(1 - amt * 0.6 + n * amt);
 };
 
-/** The shared finish: ruff round the neck, jaw pivot, assembling the meshes and the face() handler. */
-function assemble(c: Ctx, r: Rig, o: { jawHinge: Vector3; ruffColor: ColorFn; ruffTip?: Color; folds?: boolean; extraUpdate?: (dt: number, t: number, sway: Vector3) => void }): Wearable {
+/** The shared finish: the collar, the jaw on its hinge, and putting the meshes together. */
+function assemble(c: Ctx, r: Rig, o: { jawHinge: Vector3; extraUpdate?: (dt: number, t: number, sway: Vector3) => void }): Wearable {
   const { d } = r;
-  // neat ruff of tufts under the jaw, over the collar; the cover plane cuts the wearer's own neck in the middle of it
+  // The cover plane cuts the wearer's own neck in the middle of the collar.
   const R = d.R;
   const yTop = d.chin.y - 0.1 * R, nz = d.neck.z;
   const planeY = yTop - 1.0 * d.u;
-  const rr = rng(77);
-  if (o.folds) {
-    for (let k = 0; k < 2; k++) {
-      const y = yTop - 0.4 * d.u - k * 1.0 * d.u, rad = 1.0 * d.u + k * 0.3 * d.u;
-      const g = loft([[[d.nrx + 0.5 * d.u, y - 0.7 * d.u], [d.nrx + rad + 0.5 * d.u, y - 0.25 * d.u], [d.nrx + rad + 0.8 * d.u, y + 0.3 * d.u], [d.nrx + 0.8 * d.u, y + 0.8 * d.u]]], { ex: 1, ez: (d.nrz + 1) / (d.nrx + 1), zc: nz, seg: 40, deform: (p, th) => { p.y += 0.25 * d.u * Math.sin(th * 7 + k * 2); } });
-      paint(g, (p) => o.ruffColor(p));
-      r.fur.add(r.body, g);
-    }
-  }
-  for (let ring = 0; ring < (o.folds ? 0 : 3); ring++) {
-    const n = [60, 66, 54][ring];
-    for (let i = 0; i < n; i++) {
-      const th = (i / n) * TAU + rr() * 0.05;
-      const flare = [1.5, 1.2, 1.0][ring] * d.u;
-      const rad = d.nrx + flare + 0.3 * d.u, radz = d.nrz + flare + 0.3 * d.u;
-      const p = new Vector3(Math.cos(th) * rad, yTop - ring * 1.0 * d.u + rr() * 0.4 * d.u, nz + Math.sin(th) * radz);
-      const out = new Vector3(Math.cos(th), -0.5 - ring * 0.15, Math.sin(th));
-      const base = o.ruffColor(p);
-      r.fur.add(r.body, tuftAt((2.1 + rr() * 1.0) * d.u, 0.62 * d.u, p, out, base.clone().multiplyScalar(0.85), o.ruffTip ?? mix(base, col('#ffffff'), 0.25), 0.3));
-    }
-  }
+  // Under the paper, a gathered collar of black cloth closes the gap to the shoulders.
+  const cloth = loft([spline([[d.nrx + 0.9 * d.u, yTop - 3.1 * d.u], [d.nrx + 1.5 * d.u, yTop - 1.9 * d.u], [d.nrx + 1.8 * d.u, yTop - 0.5 * d.u], [d.nrx + 1.4 * d.u, yTop + 1.8 * d.u]], 12)], {
+    ex: 1, ez: (d.nrz + 1) / (d.nrx + 1), zc: nz, seg: 120,
+    deform: (p, th, _r, y) => {
+      const k = 1 + 0.045 * Math.sin(th * 23) * smooth(yTop + 0.6 * d.u, yTop - 1.2 * d.u, y);
+      p.x *= k;
+      p.z = nz + (p.z - nz) * k - 1.5 * d.u * Math.max(0, -Math.sin(th)); // room for the chin
+    },
+  });
+  r.cloth.add(M.felt('#15110f'), cloth);
   const group = c.pivot;
   for (const m of r.fur.build()) group.add(m);
   for (const m of r.gloss.build()) group.add(m);
@@ -241,16 +192,7 @@ function assemble(c: Ctx, r: Rig, o: { jawHinge: Vector3; ruffColor: ColorFn; ru
   for (const l of r.lids) group.add(l.g);
   for (const b of r.brows) group.add(b.g);
   const face = (v: FaceValues) => {
-    r.jaw.rotation.x = -v.open * 0.5;
-    const blink = [v.blinkL, v.blinkR];
-    r.lids.forEach((l, i) => {
-      const k = Math.min(1, Math.max(blink[i] ?? 0, v.smile * 0.25));
-      l.g.rotation.x = l.open + (l.shut - l.open) * k;
-    });
-    r.brows.forEach((b) => {
-      b.g.position.y = b.y + (v.browUp * 0.42 - v.browDown * 0.3 + v.smile * 0.05) * d.u;
-      b.g.rotation.z = b.side * (v.browDown * 0.4 - v.browUp * 0.18);
-    });
+    r.jaw.rotation.x = -v.open * 0.38;
   };
   face({ open: 0, blinkL: 0, blinkR: 0, smile: 0, browUp: 0, browDown: 0 });
   const w = wrap(c, { cover: { point: [0, c.s.cy + planeY, c.s.cz + d.neck.z], normal: [0, 1, 0] }, face, update: o.extraUpdate }, group);
@@ -266,9 +208,9 @@ function cranium(d: D, k: { x: number; y: number; z: number; cy: number; cz: num
 }
 
 const raccoon = (c: Ctx): Wearable => {
-  const r = new Rig(c, M.fur());
+  const r = new Rig(c, M.papier());
   const { d } = r;
-  const { R, u } = d;
+  const { R } = d;
   const base = col('#7a7268'), dark = col('#1c1817'), cream = col('#e6dccb'), grey2 = col('#4d4843');
   const cr = cranium(d, { x: 1.4, y: 1.6, z: 1.28, cy: -0.4, cz: 0.08 });
   const Ye = d.eye.y, ex = d.ex * 1.12;
@@ -331,10 +273,7 @@ const raccoon = (c: Ctx): Wearable => {
     paint(tg, '#f2e8c8');
     r.jawGloss.add(M.vcol(), tg);
   }
-  const ctr: [number, number, number] = [0, cr.cy, cr.cz], rad: [number, number, number] = [cr.rx, cr.ry, cr.rz];
-  scatter(r, { centre: ctr, radii: rad, count: 260, len: 1.0 * u, w: 0.75 * u, seed: 5, color, want: (p, dv) => (Math.abs(dv.x) > 0.8 && p.y < Ye + 0.1 * R && p.y > Ye - 1.6 * R ? 1 : 0), flow: [0.3, -0.5, 0.4] });
-  scatter(r, { centre: ctr, radii: rad, count: 170, len: 0.9 * u, w: 0.7 * u, seed: 6, color, want: (_p, dv) => (dv.y > 0.7 ? 1 : 0), flow: [0, 0.2, 0.2] });
-  return assemble(c, r, { jawHinge: new Vector3(0, Ye - 1.4 * R, 0.05 * R), ruffColor: (p) => mix(color(new Vector3(p.x * 0.5, Ye - 1.5 * R, -d.rz)), grey2, 0.3 + 0.2 * noise3(p.x, p.y, p.z)) });
+  return assemble(c, r, { jawHinge: new Vector3(0, Ye - 1.4 * R, 0.05 * R) });
 };
 
 /** The lower part of the head as a separate jaw: a copy of the cranium cut off flat at the mouth line, its cut face the mouth floor. */
@@ -359,9 +298,9 @@ function jawShell(r: Rig, cr: ReturnType<typeof cranium>, mouthY: number, color:
 
 // ───────────────────────── alley cat ─────────────────────────
 const cat = (c: Ctx): Wearable => {
-  const r = new Rig(c, M.fur());
+  const r = new Rig(c, M.papier());
   const { d } = r;
-  const { R, u } = d;
+  const { R } = d;
   const ginger = col('#c4713a'), stripe = col('#6f3519'), cream = col('#f0dfc2'), pink = col('#e58f94');
   const cr = cranium(d, { x: 1.46, y: 1.55, z: 1.24, cy: -0.38, cz: 0.08 });
   const Ye = d.eye.y, ex = d.ex * 1.12;
@@ -407,7 +346,7 @@ const cat = (c: Ctx): Wearable => {
   lineOf(r, [new Vector3(-0.55 * R, Ye - 1.2 * R, snZ - 0.55 * R), new Vector3(-0.28 * R, Ye - 1.1 * R, snZ - 0.78 * R), new Vector3(0, Ye - 1.05 * R, snZ - 0.8 * R), new Vector3(0.28 * R, Ye - 1.1 * R, snZ - 0.78 * R), new Vector3(0.55 * R, Ye - 1.2 * R, snZ - 0.55 * R)], 0.035 * R, '#3a2220');
   for (const s of [-1, 1]) {
     const at = new Vector3(s * ex, Ye + 0.12 * R, Ze);
-    eyeball(r, at, d.er * 1.4, { sclera: '#f1ead0', iris: '#9fcb3a', ring: '#5a8a1a', pupil: 'slit', irisSize: 0.95 });
+    eyeball(r, at, d.er * 1.4, { sclera: '#d8cfae', iris: '#8a9440', ring: '#3f4a16', pupil: 'round', irisSize: 0.85 });
     lid(r, at, d.er * 1.4, (p) => mix(ginger, color(p), 0.7), s < 0 ? 0.85 : 1.05, -0.5);
     const bag = blob(d.er * 1.55, d.er * 0.3, d.er * 1.1, { w: 16, h: 8 });
     place(bag, [at.x, at.y - d.er * 1.28, at.z - d.er * 0.1], [-0.2, 0, 0]);
@@ -431,15 +370,12 @@ const cat = (c: Ctx): Wearable => {
     r.gloss.add(M.vcol(), place(fang(0.42 * R, 0.07 * R, { chip: s > 0 }), [s * 0.3 * R, Ye - 1.2 * R, snZ - 0.7 * R]));
     r.jawGloss.add(M.vcol(), place(fang(0.28 * R, 0.05 * R, { up: true }), [s * 0.22 * R, Ye - 1.56 * R, snZ - 0.62 * R]));
   }
-  const ctr: [number, number, number] = [0, cr.cy, cr.cz], rad: [number, number, number] = [cr.rx, cr.ry, cr.rz];
-  scatter(r, { centre: ctr, radii: rad, count: 70, len: 2.0 * u, w: 0.9 * u, seed: 12, color, want: (p, dv) => (Math.abs(dv.x) > 0.86 && p.y < Ye + 0.0 * R && p.y > Ye - 1.4 * R && dv.z < 0.3 ? 1 : 0), flow: [0.9, -0.2, 0.5], tip: (p) => mix(color(p), cream, 0.4) });
-  scatter(r, { centre: ctr, radii: rad, count: 160, len: 0.9 * u, w: 0.7 * u, seed: 13, color, want: (_p, dv) => (dv.y > 0.6 ? 1 : 0), flow: [0, 0.2, 0.2] });
-  return assemble(c, r, { jawHinge: new Vector3(0, Ye - 1.4 * R, 0.05 * R), ruffColor: (p) => mix(ginger, cream, 0.35 + 0.3 * noise3(p.x, p.y, p.z)) });
+  return assemble(c, r, { jawHinge: new Vector3(0, Ye - 1.4 * R, 0.05 * R) });
 };
 
 // ───────────────────────── toad ─────────────────────────
 const toad = (c: Ctx): Wearable => {
-  const r = new Rig(c, M.wart());
+  const r = new Rig(c, M.papier());
   const { d } = r;
   const { R, u } = d;
   const olive = col('#6f7d3a'), moss = col('#3f4c24'), pale = col('#d9cf8e'), wartC = col('#8d8a46');
@@ -488,8 +424,8 @@ const toad = (c: Ctx): Wearable => {
   const mouthY = cr.cy - 0.34 * cr.ry;
   const fzm = cr.fz(0, mouthY);
   jawShell(r, cr, mouthY, (p) => mix(color(p), pale, smooth(mouthY - 0.1 * R, mouthY - 0.9 * R, p.y)), '#a84a50', bump);
-  const tongue = blob(0.7 * R, 0.14 * R, 0.9 * R, { w: 14, h: 6 });
-  place(tongue, [0, mouthY + 0.02 * R, fzm + 1.0 * R]);
+  const tongue = blob(0.5 * R, 0.1 * R, 0.6 * R, { w: 14, h: 6 });
+  place(tongue, [0, mouthY + 0.06 * R, fzm + 0.9 * R]);
   paint(tongue, '#d7707c');
   r.jawGloss.add(M.vcol(), tongue);
   // the mouth line runs right across, turning down at the corners
@@ -501,12 +437,12 @@ const toad = (c: Ctx): Wearable => {
   const fly = new Vector3(0.2 * R, cr.cy + cr.ry * 0.97, 0.1 * cr.rz);
   r.gloss.add(M.vcol(), paint(place(blob(0.12 * R, 0.1 * R, 0.2 * R, { w: 8, h: 6 }), [fly.x, fly.y + 0.03 * R, fly.z]), '#15131a'));
   for (const s of [-1, 1]) r.gloss.add(M.vcol(), paint(place(blob(0.16 * R, 0.01 * R, 0.07 * R, { w: 8, h: 4 }), [fly.x + s * 0.15 * R, fly.y + 0.1 * R, fly.z + 0.02 * R], [0, 0, s * 0.3]), '#c9d4e0'));
-  return assemble(c, r, { jawHinge: new Vector3(0, mouthY, cr.cz + 0.5 * cr.rz), folds: true, ruffColor: (p) => mix(pale, olive, 0.45 + 0.3 * noise3(p.x, p.y, p.z)) });
+  return assemble(c, r, { jawHinge: new Vector3(0, mouthY, cr.cz + 0.5 * cr.rz) });
 };
 
 // ───────────────────────── walrus ─────────────────────────
 const walrus = (c: Ctx): Wearable => {
-  const r = new Rig(c, M.skin());
+  const r = new Rig(c, M.papier());
   const { d } = r;
   const { R, u } = d;
   const hide = col('#a8715d'), deep = col('#7b4a3d'), padC = col('#d4a38b'), ivory = '#f3ead2';
@@ -541,12 +477,13 @@ const walrus = (c: Ctx): Wearable => {
     place(pad, [s * 0.62 * R, Ye - 1.3 * R, padZ]);
     paint(pad, (p) => mix(padC, deep, 0.25 * smooth(0.7, 1.0, noise3(p.x * 6, p.y * 6, p.z * 6, 2))));
     r.fur.add(r.body, pad);
-    const rb = rng(40 + s);
-    for (let i = 0; i < 26; i++) {
-      const a = rb() * TAU, b = 0.15 + rb() * 0.75;
-      const dir = new Vector3(Math.cos(a) * b * 0.9, Math.sin(a) * b * 0.8, -1).normalize();
-      const p = new Vector3(s * 0.62 * R + dir.x * 0.78 * R, Ye - 1.3 * R + dir.y * 0.62 * R, padZ + dir.z * 0.78 * R);
-      r.fur.add(r.body, tuftAt(0.55 * R * (0.7 + rb() * 0.6), 0.075 * R, p, new Vector3(dir.x * 0.8, dir.y * 0.8 - 0.2, -1), col('#efe3c6'), col('#d8c79e'), 0.1));
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, b = 0.16 + (i % 4) * 0.17;
+      const dir = new Vector3(Math.cos(a) * b, Math.sin(a) * b * 0.9, -1).normalize();
+      const dot = blob(0.045 * R, 0.045 * R, 0.03 * R, { w: 6, h: 4 });
+      place(dot, [s * 0.62 * R + dir.x * 0.77 * R, Ye - 1.3 * R + dir.y * 0.61 * R, padZ + dir.z * 0.77 * R]);
+      paint(dot, '#4a3022');
+      r.gloss.add(M.vcol(), dot);
     }
     const tl = s > 0 ? 2.5 * R : 1.7 * R;
     const path = [new Vector3(s * 0.5 * R, Ye - 1.6 * R, padZ - 0.3 * R), new Vector3(s * 0.62 * R, Ye - 2.4 * R, padZ - 0.45 * R), new Vector3(s * 0.7 * R, Ye - 1.6 * R - tl * 0.8, padZ - 0.55 * R), new Vector3(s * 0.72 * R, Ye - 1.4 * R - tl, padZ - 0.5 * R)];
@@ -575,17 +512,15 @@ const walrus = (c: Ctx): Wearable => {
   place(pad2, [-0.5 * R, bandY + 0.2 * R, cr.fz(-0.5 * R, bandY + 0.2 * R) - 0.05 * R], [0, 0.2, 0.1]);
   paint(pad2, '#e7d9b4');
   r.cloth.add(M.cloth(), pad2);
-  const ctr: [number, number, number] = [0, cr.cy, cr.cz], rad: [number, number, number] = [cr.rx, cr.ry, cr.rz];
-  scatter(r, { centre: ctr, radii: rad, count: 80, len: 0.5 * u, w: 0.35 * u, seed: 22, color, want: (_p, dv) => (dv.y > 0.4 ? 0.6 : 0.2), flow: [0, 0, 0.3] });
-  return assemble(c, r, { jawHinge: new Vector3(0, Ye - 1.7 * R, 0.1 * R), folds: true, ruffColor: (p) => mix(hide, deep, 0.2 + 0.3 * noise3(p.x, p.y, p.z)) });
+  return assemble(c, r, { jawHinge: new Vector3(0, Ye - 1.7 * R, 0.1 * R) });
 };
 
 // ───────────────────────── long-snouted pair: rat and possum ─────────────────────────
 interface SnoutSpec { fur: Color; dark: Color; face: Color; ear: Color; earIn: Color; nose: string; eyeIris: string; seed: number; possum: boolean }
 function longSnout(c: Ctx, sp: SnoutSpec): Wearable {
-  const r = new Rig(c, M.fur());
+  const r = new Rig(c, M.papier());
   const { d } = r;
-  const { R, u } = d;
+  const { R } = d;
   const cr = cranium(d, { x: 1.22, y: 1.5, z: 1.2, cy: -0.22, cz: 0.16 });
   const Ye = d.eye.y, ex = d.ex * 1.12;
   const Ze = cr.fz(ex, Ye) + 0.2 * d.er;
@@ -645,9 +580,7 @@ function longSnout(c: Ctx, sp: SnoutSpec): Wearable {
     r.cloth.add(M.cloth(), pl);
     r.cloth.add(M.cloth(), paint(place(blob(0.16 * R, 0.14 * R, 0.5 * R, { w: 8, h: 6 }), [0, Ye - 0.8 * R, snZ - 0.88 * R], [0.35, 0, 0.2]), '#e6d9bf'));
   }
-  const ctr: [number, number, number] = [0, cr.cy, cr.cz], rad: [number, number, number] = [cr.rx, cr.ry, cr.rz];
-  scatter(r, { centre: ctr, radii: rad, count: 170, len: 1.5 * u, w: 0.55 * u, seed: sp.seed + 1, color, want: (p, dv) => (dv.y > 0.55 || (Math.abs(dv.x) > 0.8 && p.y < Ye + 0.2 * R) ? 0.9 : 0.1), flow: [0.2, 0.15, 0.5] });
-  return assemble(c, r, { jawHinge: new Vector3(0, Ye - 1.3 * R, 0.1 * R), ruffColor: (p) => mix(sp.fur, sp.face, 0.35 + 0.3 * noise3(p.x, p.y, p.z)) });
+  return assemble(c, r, { jawHinge: new Vector3(0, Ye - 1.3 * R, 0.1 * R) });
 }
 
 const rat = (c: Ctx) => longSnout(c, { fur: col('#6d6157'), dark: col('#3d352f'), face: col('#a99a8b'), ear: col('#7b6a5f'), earIn: col('#e6a1a6'), nose: '#d68088', eyeIris: '#120d0d', seed: 3, possum: false });

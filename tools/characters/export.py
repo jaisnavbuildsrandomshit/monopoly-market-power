@@ -33,7 +33,7 @@ TOKEN = dict(zara='rocket', ruby='diamond', brick='bars', vik='gear', odile='pig
 MERGED = {
     'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#e0142f'), 'emerald': ('gem', '#0fa066'), 'amethyst': ('gem', '#8a48cc'),
     'shoe': ('gloss', '#0d0a0a'), 'sole': ('gloss', '#1a1512'), 'button': ('gloss', '#17120f'), 'enamel': ('gloss', '#0c0d12'), 'pencil': ('gloss', '#e0a020'), 'lens': ('gloss', '#2f6a58'),
-    'teeth': ('teeth', '#f3ecdf'), 'gum': ('teeth', '#a84a50'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'), 'glass': ('glass', '#ffb52e'),
+    'teeth': ('teeth', '#ddd2bf'), 'gum': ('teeth', '#a84a50'), 'tongue': ('teeth', '#a3504f'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'), 'glass': ('glass', '#ffb52e'),
 }
 HARD = {'gold': 0.75, 'brass': 0.75, 'trim': 0.9, 'shoe': 0.9, 'sole': 0.7, 'button': 0.7, 'enamel': 0.7, 'pencil': 0.8, 'lens': 0.6}
 
@@ -132,6 +132,26 @@ def hair_rig(name, body, parts, names):
 # Baked shade.
 # ---------------------------------------------------------------------------
 
+CLOTHS = ('main', 'second', 'lapel', 'accent', 'trousers', 'glove')
+
+
+def dug_out(a, f, rounds=40):
+    """Points buried in something else saw no light at all. They take theirs from the cloth around them."""
+    lost = a < 0.05
+    if not lost.any() or len(a) == 0:
+        return a
+    e = np.unique(np.sort(np.concatenate([np.stack([np.array(x), np.roll(np.array(x), -1)], 1) for x in f]), 1), axis=0)
+    e = e[(e < len(a)).all(1)]
+    know, a = (~lost).astype(float), np.where(lost, 0, a)
+    for _ in range(rounds):
+        s = np.bincount(e[:, 0], a[e[:, 1]] * know[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]] * know[e[:, 0]], len(a))
+        n = np.bincount(e[:, 0], know[e[:, 1]], len(a)) + np.bincount(e[:, 1], know[e[:, 0]], len(a))
+        new = lost & (n > 0)
+        a = np.where(new, s / np.maximum(n, 1e-9), a)
+        know = np.where(new, 1.0, know)
+    return np.where(know > 0, a, 0.5)
+
+
 def shade(parts, distance=9.0, samples=40):
     """Ambient occlusion per vertex, with the whole dressed character in place (one mesh, so one bake)."""
     B.reset()
@@ -184,6 +204,8 @@ def shade(parts, distance=9.0, samples=40):
                     m = np.linalg.norm(p.morphs[k], axis=1)
                     lid = soft(0.10, 0.45, m / max(m.max(), 1e-6))
                     a = a + (np.maximum(a, 0.86) - a) * lid
+        elif p.mat in CLOTHS:  # an armpit is dark only as long as the arm is down
+            a = 0.34 + 0.66 * dug_out(a, p.f)
         out.append(p.shade if hasattr(p, 'shade') else np.tile(a, getattr(p, 'shells', (1,))[0]))
     return out
 

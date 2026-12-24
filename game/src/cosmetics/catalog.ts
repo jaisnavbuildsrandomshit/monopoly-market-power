@@ -55,12 +55,12 @@ export const NECK_ITEMS: Record<(typeof NECKWEAR)[number], Item> = {
 };
 
 export const HEAD_ITEMS: Record<(typeof HEADS)[number], Item> = {
-  raccoon: it('Raccoon head', 'Professional bin diver, amateur banker.', 0),
-  toad: it('Toad head', 'Sits very still, then strikes.', 0),
-  walrus: it('Walrus head', 'Tusks of a tycoon.', 300, 'rare'),
-  rat: it('Rat head', 'Knows every exit in the building.', 250, 'rare'),
-  cat: it('Alley cat head', 'Has had nine lives and nine mortgages.', 500, 'rare'),
-  possum: it('Possum head', 'Plays dead in the downturn.', 900, 'legendary'),
+  raccoon: it('Papier-mâché raccoon', 'Professional bin diver, amateur banker.', 0),
+  toad: it('Papier-mâché toad', 'Sits very still, then strikes.', 0),
+  walrus: it('Papier-mâché walrus', 'Tusks of a tycoon.', 300, 'rare'),
+  rat: it('Papier-mâché rat', 'Knows every exit in the building.', 250, 'rare'),
+  cat: it('Papier-mâché alley cat', 'Has had nine lives and nine mortgages.', 500, 'rare'),
+  possum: it('Papier-mâché possum', 'Plays dead in the downturn.', 900, 'legendary'),
 };
 
 export const AURA_ITEMS: Record<(typeof AURAS)[number], Item> = {

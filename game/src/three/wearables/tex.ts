@@ -86,13 +86,6 @@ export const strawNormal = () => once('straw', () => normalMap(256, (u, v) => {
   return Math.pow(a, 0.6) * 0.8 + strands + pnoise(u * 48, v * 48, 48, 48) * 0.2 + (horiz ? 0.15 : 0);
 }, 2.6));
 
-/** Streaky fur: long thin fibres running along v. */
-export const furNormal = () => once('fur', () => normalMap(256, (u, v) => {
-  const a = pnoise(u * 96, v * 6, 96, 6, 3);
-  const b = pnoise(u * 48, v * 4, 48, 4, 5);
-  return a * 0.7 + b * 0.5 + pnoise(u * 160, v * 12, 160, 12, 9) * 0.3;
-}, 2.4));
-
 /** Hammered metal dimples. */
 export const hammerNormal = () => once('hammer', () => normalMap(256, (u, v) => {
   const d = worley(u * 14, v * 14, 14, 2);
@@ -105,13 +98,6 @@ export const foilNormal = () => once('foil', () => normalMap(256, (u, v) => {
   const b = Math.abs(pnoise(u * 16, v * 16, 16, 16, 4) - 0.5) * 2;
   return a * 0.8 + b * 0.35;
 }, 3.0));
-
-/** Warty skin bumps (toad, walrus). */
-export const wartNormal = () => once('wart', () => normalMap(256, (u, v) => {
-  const d = worley(u * 10, v * 10, 10, 5);
-  const big = Math.max(0, 1 - d * 2.4);
-  return big * big * 0.9 + pnoise(u * 40, v * 40, 40, 40, 2) * 0.12;
-}, 2.4));
 
 /** Fine felt / cloth fuzz as a bump map. */
 export const fuzzBump = () => once('fuzz', () => make(128, (u, v) => {

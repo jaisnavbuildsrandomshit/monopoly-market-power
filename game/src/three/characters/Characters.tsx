@@ -21,10 +21,12 @@ import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
 import { buildChair } from '../bar/chair';
+import { scanned } from '../bar/scan';
+import { worn } from '../kit';
 import { addProps, buildPlaceProp } from './furniture';
 import { lightPerson } from './materials';
 import { attachBody, buildControl, type Detail, loadModel, outside } from './model';
-import { CartoonFx, spawn } from './fx';
+import { SmallThings, spawn } from './fx';
 import { Actor, setFade, setFirstPerson } from './motion';
 import { remoteGaze } from './gaze';
 import { portraitLens } from './lens';
@@ -65,7 +67,7 @@ interface SeatInfo {
   player: Player | null;
 }
 
-/** A gilded birdcage that drops from the ceiling over a player sent to court. */
+/** An old brass birdcage, big enough for one, that drops from the ceiling over a player sent to court. */
 function makeCage(): Object3D {
   const R = 15;
   const H = 62;
@@ -79,16 +81,16 @@ function makeCage(): Object3D {
   for (let k = 0; k < 6; k++) parts.push(new TorusGeometry(R, 0.5, 6, 24, Math.PI).scale(1, 0.6, 1).rotateY((k / 6) * Math.PI).translate(0, H, 0));
   parts.push(new TorusGeometry(2.4, 0.6, 8, 18).translate(0, H + R * 0.6 + 2.2, 0));
   parts.push(new CylinderGeometry(0.35, 0.35, 200, 6).translate(0, H + R * 0.6 + 104, 0));
-  const cage = new Mesh(mergeGeometries(parts)!, new MeshStandardMaterial({ color: '#ffc531', metalness: 1, roughness: 0.6 }));
+  const cage = new Mesh(mergeGeometries(parts)!, worn(new MeshStandardMaterial({ color: '#8f6c3a', metalness: 1, roughness: 0.42 }), 1, 0.35));
   cage.castShadow = true;
   return cage;
 }
 
-/** The trapdoor under a chair: two flaps flush with the carpet, trimmed in brass. */
+/** The trapdoor under a chair: two flaps flush with the boards, trimmed in brass. */
 function makeHatch(): { root: Object3D; flaps: Object3D[] } {
   const root = new Group();
-  const flapMat = new MeshStandardMaterial({ color: '#571029', roughness: 1 });
-  const trim = new MeshStandardMaterial({ color: '#ffc531', metalness: 1, roughness: 0.6 });
+  const flapMat = scanned('walnut', { repeat: [1.6, 1.6], roughness: 1, color: '#6b5a50' });
+  const trim = worn(new MeshStandardMaterial({ color: '#8f6c3a', metalness: 1, roughness: 0.42 }), 1, 0.35);
   const flaps: Object3D[] = [];
   for (const side of [-1, 1]) {
     // Each flap hinges on its outer edge and swings down.
@@ -648,19 +650,18 @@ export function Characters() {
       g.position.copy(headWorld[seat]).add(tmp.b.set(Math.cos(ang) * 11, -5, -Math.sin(ang) * 11));
     });
 
-    // Chips raining on the winner, under a spotlight.
+    // The table throws its banknotes in the air for the winner.
     if (t < rain.current.until && rain.current.seat >= 0) {
       const head = headOf(rain.current.seat, tmp.a);
-      spot.intensity = 9000;
+      spot.intensity = 5200;
       spot.target.position.copy(head);
       spot.target.updateMatrixWorld();
-      if (Math.random() < dt * 30) {
-        spawn('chip', tmp.b.set(head.x + (Math.random() - 0.5) * 30, 70, head.z + (Math.random() - 0.5) * 30), {
-          vel: new Vector3(0, -10, 0),
-          gravity: 60,
-          life: 3,
-          size: 1.1,
-          color: new Color(['#d1142a', '#1a1a1a', '#1d5fd1', '#12a04a', '#f2f2f2'][Math.floor(Math.random() * 5)]),
+      if (t < rain.current.until - 2 && Math.random() < dt * 26) {
+        spawn('bill', tmp.b.set(head.x * 0.7 + (Math.random() - 0.5) * 44, 46 + Math.random() * 12, head.z * 0.7 + (Math.random() - 0.5) * 44), {
+          vel: new Vector3(0, -8, 0),
+          gravity: 24,
+          life: 6,
+          size: 0.92 + Math.random() * 0.12,
         });
       }
     } else spot.intensity = 0;
@@ -689,7 +690,7 @@ export function Characters() {
       ))}
       <primitive object={spot} />
       <primitive object={spot.target} />
-      <CartoonFx />
+      <SmallThings />
     </group>
   );
 }

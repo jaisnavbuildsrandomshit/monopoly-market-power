@@ -130,7 +130,8 @@ class Body:
         # Lids: MakeHuman's closure, fitted to this character's eye.
         for side, name in (('left', 'blinkL'), ('right', 'blinkR')):
             m[name] = self._closure(side, unit(f'eye-{side}-closure'))
-        m['wide'] = (unit('eye-left-opened-up') + unit('eye-right-opened-up')) * 2.2
+        lift = self.spec.get('wide', 1.25)  # heavy lids go up less
+        m['wide'] = self._opened('left', unit('eye-left-opened-up') * lift) + self._opened('right', unit('eye-right-opened-up') * lift)
         m['squint'] = (unit('eye-left-slit') + unit('eye-right-slit')) * 1.1
         m['squint'][:, 1] += brush([0.36, 7.04, 1.40], [0.36, 0.16, 0.4]) * 0.045
         brow = brush([0.36, 7.52, 1.42], [0.44, 0.34, 0.6]) * (y > 7.36)
@@ -196,6 +197,20 @@ class Body:
                 out[i] *= 1 - K.smoothstep(0.08, 0.20, far)
         return out
 
+    def _ball(self, s):
+        """Centre and radius of an eyeball, on this character's face at MakeHuman's size."""
+        e = self.shaped[self.vg[f'helper-{s}-eye']]
+        r = np.ptp(e[:, 0]) / 2
+        return np.array([(e[:, 0].min() + e[:, 0].max()) / 2, (e[:, 1].min() + e[:, 1].max()) / 2, e[:, 2].max() - r]), r
+
+    def _opened(self, side, d):
+        """A lid that goes up slides over the eyeball: it keeps its distance from the middle of the eye."""
+        c, r = self._ball(side[0])
+        w = self.shaped + d - c
+        far, was = np.linalg.norm(w, axis=1), np.linalg.norm(self.shaped - c, axis=1)
+        near = 1 - K.smoothstep(1.35 * r, 1.9 * r, was)
+        return d + w * ((was / np.maximum(far, 1e-6) - 1) * near)[:, None]
+
     def _closure(self, side, d):
         """The closing shape fitted to this face: along its whole length the upper lid comes down until it just meets
         the lower one, and it lies on the eyeball instead of standing off it."""
@@ -221,9 +236,7 @@ class Body:
         for _ in range(3):
             k = np.convolve(np.pad(k, 1, 'edge'), [0.25, 0.5, 0.25], 'valid')
         q = v + d * np.interp(np.abs(v[:, 0]), x, k)[:, None]
-        e = v[self.vg[f'helper-{s}-eye']]
-        r = np.ptp(e[:, 0]) / 2
-        c = np.array([(e[:, 0].min() + e[:, 0].max()) / 2, (e[:, 1].min() + e[:, 1].max()) / 2, e[:, 2].max() - r])
+        c, r = self._ball(s)
         w = q - c
         far = np.linalg.norm(w, axis=1)
         size = np.linalg.norm(d, axis=1)
@@ -527,10 +540,16 @@ def teeth(body, gold=()):
     ids = body.vg['helper-tongue']
     remap = {k: i for i, k in enumerate(ids)}
     fs = [[remap[k] for k in body.faces[i]] for i in range(len(body.faces)) if body.g[i] == 'helper-tongue']
-    out.append(Part('tongue', body.v[ids], fs, 'gum', np.zeros((len(ids), 2)), bone='head', morphs={k: body.morphs[k][ids] for k in ('open',)}))
+    # The tongue lies in the jaw and goes down with it, its root less than its tip.
+    t = body.v[ids]
+    k = np.clip((t[:, 2].max() - t[:, 2]) / np.ptp(t[:, 2]), 0, 1)
+    jaw = body.morphs['open'][body.vg['helper-lower-teeth']].mean(0)
+    out.append(Part('tongue', t, fs, 'tongue', np.zeros((len(ids), 2)), bone='head', morphs={'open': jaw * (0.30 + 0.62 * k)[:, None]}))
     # The mouth is shut while the shade is baked, which would leave the teeth black in every smile. Their shade
     # is set by depth instead: bright in front, dim toward the back.
     front, back = min(p.v[:, 2].min() for p in out), max(p.v[:, 2].max() for p in out)
     for p in out:
         p.shade = 0.96 - 0.72 * np.clip((p.v[:, 2] - front) / (back - front), 0, 1) ** 0.8
+        if p.morphs and p.mat == 'teeth':  # the lower row sits behind the lip
+            p.shade = p.shade * 0.80
     return out

@@ -1,6 +1,6 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from 'three';
 import type { CastMember } from './cast';
-import { spawn, stars, type FxKind } from './fx';
+import { spawn, type FxKind } from './fx';
 import { elbowOf, solveArm, stepJiggles, type BoneName, type Rig } from './rig';
 import { handTurn, PLAIN, STANCES, type Hand, type Stance } from './stances';
 import { say, type Line, type Syllable } from './voice';
@@ -45,13 +45,9 @@ export type Expr =
 
 export type Cue =
   | { fx: FxKind; at: BoneName; count?: number; up?: number; spread?: number }
-  | { stars: true }
   | { say: Line }
   | { prop: string; show: boolean }
-  | { slam: true }
-  | { bubble: true }
-  | { popButton: true }
-  | { hearts: true };
+  | { slam: true };
 
 export interface Clip {
   dur: number;
@@ -188,7 +184,7 @@ export const CLIPS: Record<string, Clip> = {
     handR: [[0, R], [0.25, [3, 52.6, -12], 'o'], [0.75, [3, 52.6, -12]], [0.92, [5, 45, -27], 'o'], [1.2, [6, 42, -22]], [1.6, R]],
     gripR: [[0, 0.35], [0.2, 1.7], [0.88, 1.7], [0.94, 0.05], [1.6, 0.35]],
     face: [[0, 'focus'], [0.3, 'delight'], [0.9, 'grin']],
-    cues: [[0.4, { fx: 'puff', at: 'mouth', count: 3, up: 2 }], [0.9, { say: 'cheer' }]],
+    cues: [[0.9, { say: 'cheer' }]],
     look: 'hand',
   },
   throw_odile: {
@@ -228,7 +224,7 @@ export const CLIPS: Record<string, Clip> = {
     gripR: [[0, 0.35], [0.3, 1.0], [1.35, 1.0], [1.45, 0.2]],
     trembleR: [[0.3, 0], [0.45, 1.2], [1.35, 1.2], [1.4, 0]],
     face: [[0, 'worried'], [0.5, 'wince']],
-    cues: [[0.3, { fx: 'sweat', at: 'head', count: 3, up: 6, spread: 1 }], [0.55, { say: 'grumble' }], [1.0, { fx: 'sweat', at: 'head', count: 2, up: 6, spread: 1 }]],
+    cues: [[0.55, { say: 'grumble' }]],
     look: 'board',
   },
   collect: {
@@ -249,7 +245,7 @@ export const CLIPS: Record<string, Clip> = {
     rub: { amp: [[0.2, 0], [0.3, 1.4], [1.0, 1.4], [1.1, 0]], hz: 8, axis: 'y' },
     chest: [[0, [0, 0, 0]], [0.3, [0, 0, 0.12]], [0.6, [0, 0, -0.12]], [0.9, [0, 0, 0.12]], [1.2, [0, 0, 0]]],
     face: [[0, 'joy']],
-    cues: [[0.2, { say: 'cackle' }], [0.3, { fx: 'coin', at: 'head', count: 3, up: 10, spread: 2 }]],
+    cues: [[0.2, { say: 'cackle' }]],
     look: 'viewer',
   },
 
@@ -338,7 +334,7 @@ export const CLIPS: Record<string, Clip> = {
     chest: [[0, [0, 0, 0]], [0.3, [0.15, 0, -0.1]], [1.4, [0.15, 0, -0.1]], [1.8, [0, 0, 0]]],
     head: [[0, [0, 0, 0]], [0.3, [0.25, 0, 0.1]], [1.4, [0.25, 0, 0.1]], [1.8, [0, 0, 0]]],
     face: [[0, 'shock'], [0.3, 'wince']],
-    cues: [[0.25, { fx: 'sweat', at: 'head', count: 3, up: 7, spread: 1.5 }], [0.3, { say: 'yelp' }]],
+    cues: [[0.3, { say: 'yelp' }]],
     look: 'up',
   },
   hurry: {
@@ -349,7 +345,7 @@ export const CLIPS: Record<string, Clip> = {
     wristR: [[0, PALM_DOWN], [0.35, turnR([-0.8, -0.6, 0], [0.6, -0.8, 0])], [1.8, turnR([-0.8, -0.6, 0], [0.6, -0.8, 0])], [2.2, PALM_DOWN]],
     gripR: [[0, 0.35], [0.3, 1.5]],
     face: [[0, 'glare'], [1.2, 'sleepy']],
-    cues: [[0.3, { say: 'grumble' }], [1.3, { bubble: true }], [1.3, { say: 'snore' }]],
+    cues: [[0.3, { say: 'grumble' }], [1.3, { say: 'snore' }]],
     look: 'actor',
   },
   bow: {
@@ -359,7 +355,7 @@ export const CLIPS: Record<string, Clip> = {
     handR: [[0, R], [0.5, [6, 41, -8]], [1.6, [6, 41, -8]], [2.4, R]],
     handL: [[0, L], [0.5, [-6, 41, -8]], [1.6, [-6, 41, -8]], [2.4, L]],
     face: [[0, 'joy'], [0.5, 'wince'], [1.4, 'sleepy'], [2.0, 'grin']],
-    cues: [[0.5, { slam: true }], [0.55, { stars: true }], [0.5, { say: 'yelp' }]],
+    cues: [[0.5, { slam: true }], [0.5, { say: 'yelp' }]],
     look: 'down',
   },
   scheme: {
@@ -435,7 +431,7 @@ export const CLIPS: Record<string, Clip> = {
     wink: [[0, 0], [0.25, 1, 'o'], [0.75, 1], [1.0, 0]],
     head: [[0, [0, 0, 0]], [0.25, [0.06, 0.12, 0.2]], [1.2, [0.06, 0.12, 0.2]], [1.7, [0, 0, 0]]],
     face: [[0, 'sultry'], [0.3, 'smug'], [1.1, 'sultry']],
-    cues: [[0.3, { hearts: true }], [0.3, { say: 'hmm' }]],
+    cues: [[0.3, { say: 'hmm' }]],
     look: 'viewer',
   },
   kiss: {
@@ -445,7 +441,7 @@ export const CLIPS: Record<string, Clip> = {
     gripR: [[0, 0.35], [0.35, 0.45], [0.95, 0.45], [1.15, 0.12], [2.4, 0.35]],
     head: [[0, [0, 0, 0]], [0.5, [-0.05, 0, 0.12]], [1.1, [0.08, 0, -0.06]], [2.4, [0, 0, 0]]],
     face: [[0, 'sultry'], [0.45, 'pucker'], [1.15, 'sultry']],
-    cues: [[1.1, { hearts: true }], [1.1, { say: 'ooh' }]],
+    cues: [[1.1, { say: 'ooh' }]],
     look: 'viewer',
   },
   hairflip: {
@@ -468,7 +464,7 @@ export const CLIPS: Record<string, Clip> = {
     gripR: [[0, 0.35], [0.3, 0.12], [1.6, 0.12], [2.4, 0.35]],
     gripL: [[0, 0.35], [0.3, 0.12], [1.6, 0.12], [2.4, 0.35]],
     face: [[0, 'joy'], [1.5, 'sultry']],
-    cues: [[0.2, { say: 'laugh' }], [1.4, { hearts: true }]],
+    cues: [[0.2, { say: 'laugh' }]],
     look: 'viewer',
   },
 
@@ -480,7 +476,7 @@ export const CLIPS: Record<string, Clip> = {
     gripR: [[0, 0.35], [0.4, 1.1], [2.7, 1.1], [3.2, 0.35]],
     head: [[0, [0, 0, 0]], [0.5, [-0.3, 0, 0]], [1.8, [-0.3, 0, 0]], [1.9, [0.1, 0, 0]], [2.8, [0, 0, 0]]],
     face: [[0, 'focus'], [1.85, 'shock'], [2.6, 'worried']],
-    cues: [[0.35, { prop: 'phone', show: true }], [1.85, { say: 'gasp' }], [2.0, { fx: 'sweat', at: 'head', count: 2, up: 6 }], [2.9, { prop: 'phone', show: false }]],
+    cues: [[0.35, { prop: 'phone', show: true }], [1.85, { say: 'gasp' }], [2.9, { prop: 'phone', show: false }]],
     look: 'hand',
   },
   watch: {
@@ -530,7 +526,7 @@ export const CLIPS: Record<string, Clip> = {
     head: [[0, [0, 0, 0]], [0.2, [0.4, 0, 0]], [1.4, [0.4, 0, 0]], [1.8, [0, 0, 0]]],
     handR: [[0, R], [0.3, [6, 40.6, -16]], [1.4, [6, 40.6, -16]], [1.8, R]],
     face: [[0, 'joy']],
-    cues: [[0.1, { say: 'laugh' }], [0.5, { popButton: true }]],
+    cues: [[0.1, { say: 'laugh' }]],
     look: 'up',
   },
   slam: {
@@ -546,7 +542,7 @@ export const CLIPS: Record<string, Clip> = {
     handR: [[0, R], [0.4, [8, 43, -20]], [0.6, [10, 44, -20]], [0.8, [8, 45, -20]], [1.0, [6, 44, -20]], [1.2, [8, 43, -20]], [1.4, [10, 44, -20]], [1.6, [8, 45, -20]], [1.8, [6, 44, -20]], [2.0, [8, 43, -20]], [2.5, R]],
     gripR: [[0, 0.35], [0.35, 1.4], [2.1, 1.4], [2.5, 0.35]],
     face: [[0, 'focus'], [1.9, 'shock'], [2.4, 'grin']],
-    cues: [[0.8, { fx: 'spark', at: 'handR', count: 6, up: 8, spread: 1.5 }], [1.4, { fx: 'spark', at: 'handR', count: 8, up: 9, spread: 1.5 }], [1.9, { fx: 'puff', at: 'handR', count: 5, up: 4, spread: 1 }], [1.9, { fx: 'paper', at: 'handR' }], [1.95, { say: 'yelp' }]],
+    cues: [[0.8, { fx: 'spark', at: 'handR', count: 12, up: 8, spread: 1.5 }], [1.4, { fx: 'spark', at: 'handR', count: 18, up: 9, spread: 1.5 }], [1.9, { fx: 'puff', at: 'handR', count: 3, up: 4, spread: 1 }], [1.9, { fx: 'paper', at: 'handR' }], [1.95, { say: 'yelp' }]],
     look: 'hand',
   },
   scribble: {
@@ -560,7 +556,7 @@ export const CLIPS: Record<string, Clip> = {
   goggles: {
     dur: 1.8,
     face: [[0, 'shock'], [0.6, 'joy']],
-    cues: [[0.05, { fx: 'puff', at: 'head', count: 6, up: 5, spread: 3 }], [0.1, { say: 'ooh' }]],
+    cues: [[0.1, { say: 'ooh' }]],
     look: 'up',
   },
   doze: {
@@ -568,7 +564,7 @@ export const CLIPS: Record<string, Clip> = {
     head: [[0, [0, 0, 0]], [1, [-0.45, 0, 0.15]], [4.3, [-0.45, 0, 0.15]], [4.5, [0.25, 0, 0], 'b'], [5, [0, 0, 0]]],
     chest: [[0, [0, 0, 0]], [1, [-0.08, 0, 0]], [4.3, [-0.08, 0, 0]], [4.5, [0.08, 0, 0]], [5, [0, 0, 0]]],
     face: [[0, 'flat'], [0.8, 'sleepy'], [4.35, 'shock'], [4.9, 'glare']],
-    cues: [[1.2, { bubble: true }], [1.2, { say: 'snore' }], [2.7, { bubble: true }], [2.7, { say: 'snore' }], [4.35, { say: 'gasp' }]],
+    cues: [[1.2, { say: 'snore' }], [2.7, { say: 'snore' }], [4.35, { say: 'gasp' }]],
     look: 'down',
   },
   bite: {
@@ -819,28 +815,8 @@ export class Actor {
     else if ('prop' in c) {
       const p = this.rig.props[c.prop];
       if (p) p.visible = c.show;
-    } else if ('stars' in c) stars(b.head);
-    else if ('bubble' in c) spawn('bubble', new Vector3(), { follow: b.mouth, life: 1.3, size: 1.5 });
-    else if ('slam' in c) {
+    } else if ('slam' in c) {
       window.dispatchEvent(new CustomEvent('mp:slam', { detail: { seat: this.seat } }));
-    } else if ('hearts' in c) {
-      // Hearts float from her lips toward whoever she is flirting with (the viewer).
-      b.mouth.getWorldPosition(at);
-      const toward = new Vector3().subVectors(this.viewer, at).normalize();
-      // Start beside the face, not over it, then drift up and across the table.
-      const side = new Vector3(-toward.z, 0, toward.x).normalize();
-      for (let k = 0; k < 3; k++) {
-        const from = at.clone().addScaledVector(toward, 3).addScaledVector(side, (k - 1) * 2.4 + 3).add(new Vector3(0, 2.5, 0));
-        spawn('heart', from, { vel: toward.clone().multiplyScalar(9 + k * 2).add(new Vector3((Math.random() - 0.5) * 3, 6 + k * 2, (Math.random() - 0.5) * 3)), life: 2.3, size: 0.55 + k * 0.15, spin: new Vector3(0, 2.4, 0) });
-      }
-    } else if ('popButton' in c) {
-      const btn = this.rig.props.button;
-      if (btn) {
-        btn.getWorldPosition(at);
-        btn.visible = false;
-        spawn('coin', at, { vel: new Vector3((Math.random() - 0.5) * 20, 30, (Math.random() - 0.5) * 20), gravity: 90, life: 1.6, size: 0.9 });
-        window.setTimeout(() => (btn.visible = true), 2500);
-      }
     } else if ('fx' in c) {
       b[c.at].getWorldPosition(at);
       if (c.at === 'head') at.y += 6;
@@ -848,16 +824,12 @@ export class Actor {
       const kind = c.fx;
       const vel = new Vector3(0, up, 0);
       const o = {
-        sweat: { gravity: 40, life: 0.9, size: 0.9, vel: vel.set((Math.random() - 0.5) * 16, up * 2, (Math.random() - 0.5) * 16) },
-        puff: { life: 1.6, size: 1.6, grow: 2, vel: vel.set(0, up, 0) },
-        spark: { gravity: 60, life: 0.6, size: 1, vel: vel.set(0, up * 2, 0) },
-        mist: { life: 1.4, size: 1.2, grow: 2.5, vel: vel.set(0, up, -6) },
-        coin: { gravity: 70, life: 1.6, size: 0.9, vel: vel.set(0, up * 3, 0) },
+        puff: { life: 2.2, size: 1.7, grow: 2.2, vel: vel.set(0, up * 0.7, 0) },
+        spark: { gravity: 60, life: 0.45, size: 1, vel: vel.set(0, up * 2, 0) },
+        mist: { life: 1.4, size: 1.8, grow: 2.5, vel: vel.set(0, up, -6) },
         paper: { life: 2.2, size: 1, vel: vel.set(0, -3, -2) },
         chip: { gravity: 60, life: 2.5, size: 1, vel: vel.set(0, up * 6, -10) },
-        star: { life: 2, size: 1 },
-        bubble: { life: 1.2, size: 1 },
-        heart: { life: 2, size: 1, vel: vel.set(0, up * 2, 0) },
+        bill: { gravity: 14, life: 6, size: 1, vel: vel.set(0, up, 0) },
       }[kind];
       spawn(kind, at, { ...o, count: c.count ?? 1, spread: c.spread ?? 0.5 });
     }
@@ -955,7 +927,8 @@ export class Actor {
       const l2 = l1 * 0.97;
       // From the hip to the ankle, forward and down; then the two-bone triangle.
       const out = feet ? feet[s === 'R' ? 0 : 2] - sit.hips.x - thigh.position.x : 0;
-      const x = feet ? 0.4 - feet[s === 'R' ? 1 : 3] : this.standing ? 1 : l1 - fwd;
+      // Whoever gets up draws their feet back under them first.
+      const x = feet ? 0.4 - feet[s === 'R' ? 1 : 3] : this.standing ? 1 : (l1 - fwd) * (1 - 0.85 * stand);
       const y = Math.hypot(l2 + up + this.standing, out);
       const d = Math.min(l1 + l2 - 0.01, Math.hypot(x, y));
       const bend = Math.atan2(x, y) + Math.acos(MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));

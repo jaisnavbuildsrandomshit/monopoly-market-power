@@ -146,6 +146,17 @@ async function getNoteTexture() {
   return noteTexture;
 }
 
+/** A note for anything outside the stacks (it is printed as soon as the lettering has arrived). */
+export function noteMaterial(): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color: '#d8d3bd', roughness: 0.9, side: DoubleSide });
+  void getNoteTexture().then((t) => {
+    m.map = t;
+    m.color.set('#ffffff');
+    m.needsUpdate = true;
+  });
+  return m;
+}
+
 /** Where each seat keeps its money: beside the near, left, far or right edge of the board. */
 export function stackSpot(seat: number): Vector3 {
   const spots = [new Vector3(-6.6, 0, 22.4), new Vector3(-22.4, 0, -6.6), new Vector3(6.6, 0, -22.4), new Vector3(22.4, 0, 6.6)];

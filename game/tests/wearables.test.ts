@@ -25,6 +25,23 @@ function stats(root: Object3D) {
   return { tris, calls, nan, box };
 }
 
+/** The lowest point of something worn, looking only at what is in front of the face. */
+function lowestInFront(o: Object3D, z: number) {
+  let y = Infinity;
+  const v = new Vector3();
+  o.updateMatrixWorld(true);
+  o.traverse((x) => {
+    const m = x as Mesh;
+    if (!m.isMesh) return;
+    const p = m.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+      if (v.z < z) y = Math.min(y, v.y);
+    }
+  });
+  return y;
+}
+
 describe('wearables', () => {
   for (const [kind, ids] of KINDS)
     for (const id of ids)
@@ -39,7 +56,7 @@ describe('wearables', () => {
           expect(s.calls).toBeLessThanOrEqual(kind === 'head' ? 16 : 8);
           const eyeY = (fit.eyeL[1] + fit.eyeR[1]) / 2;
           const R = fit.headRadius;
-          if (kind === 'hat' && !['halo', 'visor', 'party'].includes(id)) expect(s.box.min.y).toBeGreaterThan(eyeY + 0.3 * R);
+          if (kind === 'hat' && !['halo', 'visor', 'party'].includes(id)) expect(lowestInFront(w!.object, fit.headCenter[2] - 0.3 * R)).toBeGreaterThan(eyeY + 0.3 * R);
           if (kind === 'hat' && id !== 'visor') expect(s.box.max.y).toBeGreaterThan(fit.crown[1]);
           if (kind === 'eyewear') {
             expect(s.box.min.y).toBeLessThan(eyeY + 0.2 * R);

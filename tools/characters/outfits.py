@@ -780,14 +780,14 @@ def gloves(body, top, mat='glove', edge=None, gap=0.13):
     return parts
 
 
-def rolled_shirt(body, end=1.10, gap=0.42, mat='second', open_neck=4.62, collar=(1.5, 1.8, 0.9), hole=None, low=3.20):
+def rolled_shirt(body, end=1.10, gap=0.42, mat='second', open_neck=4.62, collar=(1.5, 1.8, 0.9), hole=None, low=3.20, over=None):
     """A shirt with the sleeves rolled above the elbow. Returns its parts and the cloth that shows."""
     sh = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.62, 0.9, 0.45), vee(c, open_neck, 5.6, 0.34, 0.0, 0.8), hem(c, 1.0), sleeve(c, end)]), gap, 5)
     sh = settle(sh, body, 0.085, end)
-    show = lambda c: np.maximum.reduce([np.minimum(0.24 - hole(c), c.n[:, 1] - 3.10 + 9 * (c.armw() > 0.5)), np.minimum.reduce([0.98 - np.abs(c.n[:, 0]), c.n[:, 1] - low, c.n[:, 2] - 0.2]), np.minimum(c.n[:, 1] - 5.12, 0.95 - np.abs(c.n[:, 0]))])
+    show = lambda c: np.maximum.reduce([np.minimum(0.15 - hole(c), c.n[:, 1] - 3.10 + 9 * (c.armw() > 0.5)), np.minimum.reduce([0.98 - np.abs(c.n[:, 0]) if over is None else 0.16 - over(c), c.n[:, 1] - low, c.n[:, 2] - 0.2]), np.minimum(c.n[:, 1] - 5.12, 0.95 - np.abs(c.n[:, 0]))])
     whole = sh.subdivide(1)
     line = opening(whole, open_neck + 0.02)
-    sf = tuck(whole.clip(show), show, 0.22, 0.18)
+    sf = tuck(whole.clip(show), show, 0.16, 0.30)
     parts = [sf.part('shirt', mat)]
     w, st, sw = shirt_collar(*collar)
     parts.append(band(whole, line, w, st, sweep=sw, mat=mat, name='collar', lift=0.35))
@@ -961,7 +961,7 @@ def ruby(body, rng):
 def brick(body, rng):
     """Shirt sleeves rolled over forearms like bollards, a mustard waistcoat, arm garters, a watch chain."""
     hole = lambda c: np.interp(c.n[:, 1], [3.50, 3.85, 4.20, 4.70, 5.20, 5.60], [2.05, 1.60, 1.42, 1.32, 1.38, 1.44]) - np.abs(c.n[:, 0])
-    parts, sf, whole = rolled_shirt(body, 1.04, 0.40, 'second', 4.95, (1.3, 1.7, 0.9), hole, 4.05)
+    parts, sf, whole = rolled_shirt(body, 1.04, 0.40, 'second', 4.95, (1.3, 1.7, 0.9), hole, 4.05, lambda c: vee(c, 4.15, 5.45, 0.74, 0.02, 0.72))
     v, vf = waistcoat(body, whole, hole, 4.15, 5.45, 0.74, gap=0.86)
     parts += v
     ln = opening(vf, 4.17)

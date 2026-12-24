@@ -190,22 +190,34 @@ const party: Fn = (c) => {
 
 const beanie: Fn = (c) => {
   const { u, bb } = c;
-  const h = tilt(c, 0.1, 0.04);
-  const ys = 0.2 * bb, x0 = snugX(c, ys) + 0.12 * u;
-  const knit = M.knit(c.accent);
-  const cuffH = 1.3 * u;
-  // body: hugs the skull, slightly slouched at the back
-  const body = capProfile(c, ys + cuffH * 0.5, 0.2 * u, 1.0 * u, 14);
-  c.b.parts.add(knit, scaleUV(loft([body], lo(c, {
-    seg: 72,
-    deform: (p, _th, _r, y) => { const t = smooth(0, bb + 0.5 * u, y); p.z += 0.7 * u * t * t * t; p.y -= 0.2 * u * t * t; },
+  const h = tilt(c, 0.2, 0.03);
+  // Pulled down to the middle of the forehead and over the tops of the ears.
+  const ys = -0.16 * bb, x0 = snugX(c, ys) + 0.12 * u;
+  const cuffH = 1.55 * u;
+  const RIBS = 36;
+  const zc = c.s.backPad / 2;
+  const dyed = (k: number) => new Color(c.accent).lerp(new Color('#1c1714'), k).getStyle();
+  /** Ribs stand out from the cloth, and it gives a little here and there. */
+  const ribbed = (p: Vector3, th: number, k: number) => {
+    const out = 1 + (0.055 * u * Math.cos(th * RIBS) * k + 0.05 * u * Math.sin(th * 3 + p.y * 1.7) * Math.sin(p.y * 1.1 + 1)) / Math.max(x0, 1e-3);
+    p.x *= out;
+    p.z = zc + (p.z - zc) * out;
+  };
+  const body = capProfile(c, ys + cuffH * 0.55, 0.24 * u, 0.32 * u, 14).filter((_, i) => i % 2 === 0);
+  c.b.parts.add(M.knit(dyed(0.35)), scaleUV(loft([body], lo(c, {
+    seg: RIBS * 4,
+    deform: (p, th, _r, y) => {
+      const t = smooth(0.25 * bb, bb + 1.1 * u, y);
+      ribbed(p, th, 1 - 0.55 * t);
+      p.z += 1.15 * u * t * t;
+      p.y -= 0.45 * u * t * t;
+    },
   })), 3, 3));
-  // folded cuff: a thick rolled band, ribs running down
-  const cuff = loft([[[x0 - 0.02 * u, ys - 0.02 * u], [x0 + 0.35 * u, ys + 0.1 * u], [x0 + 0.5 * u, ys + cuffH * 0.5], [x0 + 0.35 * u, ys + cuffH - 0.1 * u], [x0 * 1.0, ys + cuffH + 0.05 * u]]], lo(c, { seg: 72 }));
-  c.b.parts.add(M.knit(new Color(c.accent).offsetHSL(0, 0, 0.06).getStyle()), scaleUV(cuff, 3, 1));
-  // little tag on the cuff
-  c.b.parts.add(M.leather('#5a3b28'), place(slab(starShape(4, 0.5 * u, 0.5 * u), 0.08 * u, 0.03 * u).scale(0.7, 0.45, 1), [0.9 * u, ys + cuffH * 0.5, -(x0 + 0.52 * u) * (c.c / c.a)], [0, Math.PI, 0.1]));
-  return wrap(c, { cover: coverAt(c, h, ys) }, h);
+  // The cuff: folded once, thicker, the ribs running on down it.
+  const cuff = loft([spline([[x0 - 0.05 * u, ys + 0.05 * u], [x0 + 0.26 * u, ys], [x0 + 0.46 * u, ys + cuffH * 0.35], [x0 + 0.44 * u, ys + cuffH * 0.8], [x0 + 0.24 * u, ys + cuffH + 0.06 * u], [x0 - 0.05 * u, ys + cuffH - 0.05 * u]], 10)], lo(c, { seg: RIBS * 4, deform: (p, th) => ribbed(p, th, 1.25) }));
+  c.b.parts.add(M.knit(dyed(0.28)), scaleUV(cuff, 3, 1));
+  c.b.parts.add(M.leather('#5a3b28'), place(slab(starShape(4, 0.5 * u, 0.5 * u), 0.08 * u, 0.03 * u).scale(0.7, 0.45, 1), [0.9 * u, ys + cuffH * 0.5, -(x0 + 0.56 * u) * (c.c / c.a) + zc], [0, Math.PI, 0.1]));
+  return wrap(c, { cover: coverAt(c, h, ys + 0.3 * u) }, h);
 };
 
 const halo: Fn = (c) => {
