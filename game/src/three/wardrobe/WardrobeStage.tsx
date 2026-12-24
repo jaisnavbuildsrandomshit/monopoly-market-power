@@ -1,7 +1,6 @@
-import '../ink/cel';
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Group, MathUtils, NeutralToneMapping, Vector3 } from 'three';
+import { Group, MathUtils, AgXToneMapping, Vector3 } from 'three';
 import type { DiceId, Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
@@ -12,8 +11,7 @@ import { attachBody, buildControl, type Detail, loadModel } from '../characters/
 import { Actor, setFade } from '../characters/motion';
 import { lightPerson } from '../characters/materials';
 import { makeDie } from '../Dice';
-import { Burst, PAGE } from '../ink/Burst';
-import { Print } from '../ink/Print';
+import { Lens, SIGN, Studio } from '../bar/Studio';
 import { SKIN_TIME } from '../skins';
 import { useMini } from '../Tokens';
 import { makePiece } from '../tokenModels';
@@ -62,7 +60,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
     const actor = new Actor(rig, CAST[token], 0);
     actor.lap = true;
     actor.idleLook = { kind: 'viewer', point: new Vector3() }; // no board here: they look at you
-    const chair = buildChair(PAGE[token]);
+    const chair = buildChair(SIGN[token]);
     return { rig, actor, chair, head: new Vector3(), born: -1 };
   }, [token]);
   const latest = useRef(look);
@@ -170,8 +168,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
       const lamp = seat.rig.model?.shared;
       if (lamp) {
         // The lamp stays by the camera while they turn.
-        lightPerson(lamp, still, seat.head);
-        lamp.uRim.value.set(1, 0.86, 0.6, 1);
+        lightPerson(lamp, still, seat.head, 0.4);
       }
     }
     const y = seat.head.y || 62;
@@ -184,16 +181,14 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
 
   return (
     <>
-      <Burst color={PAGE[token]} at={[0.5, 0.58]} />
-      <hemisphereLight args={['#c9a8ff', '#6b2a52', 1.1]} />
-      <directionalLight position={[-60, 130, 150]} intensity={2.2} color="#fff1dc" />
+      <Studio sign={SIGN[token]} shadow={plain ? 0 : 1024} />
       <mesh position={[0, -1.2, 0]}>
         <cylinderGeometry args={[37, 39, 2.4, 72]} />
-        <meshStandardMaterial color="#6b1531" roughness={1} />
+        <meshStandardMaterial color="#1c0d0b" roughness={0.55} />
       </mesh>
       <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[33.6, 36, 72]} />
-        <meshStandardMaterial color="#e8ab3c" roughness={0.8} />
+        <meshStandardMaterial color="#b98544" metalness={1} roughness={0.32} />
       </mesh>
       <group ref={turn}>
         {person ? (
@@ -205,7 +200,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
           <primitive object={focus === 'piece' ? piece : dice} />
         )}
       </group>
-      {!plain && <Print heavy={1.15} />}
+      {!plain && <Lens />}
     </>
   );
 }
@@ -213,7 +208,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
 export function WardrobeStage(props: WardrobeStageProps) {
   const plain = useGame((s) => s.settings.quality === 'low');
   return (
-    <Canvas key={plain ? 'plain' : 'press'} className="wd-canvas" flat={!plain} dpr={[1, 1.75]} camera={{ fov: 26, near: 1, far: 600, position: [0, 58, 176] }} gl={{ antialias: plain }} onCreated={({ gl }) => plain && (gl.toneMapping = NeutralToneMapping)}>
+    <Canvas key={plain ? 'plain' : 'film'} shadows={plain ? false : 'soft'} className="wd-canvas" flat={!plain} dpr={[1, 1.75]} camera={{ fov: 26, near: 1, far: 600, position: [0, 58, 176] }} gl={{ antialias: plain }} onCreated={({ gl }) => plain && (gl.toneMapping = AgXToneMapping)}>
       <Scene {...props} />
     </Canvas>
   );

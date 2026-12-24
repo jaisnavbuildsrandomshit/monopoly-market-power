@@ -1,33 +1,24 @@
 import { useEffect, useMemo, type ReactElement } from 'react';
-import { useThree } from '@react-three/fiber';
-import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { Bloom, DepthOfField, EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import type { PerspectiveCamera } from 'three';
 import { useGame } from '../store/gameStore';
-import { InkEffect } from './ink/InkEffect';
+import { gazeWorld } from './CameraRig';
+import { FilmEffect } from './film';
 import { QUALITY } from './World';
 
-/**
- * The printing press: ink lines round everything, light that spills from lamps and neon, then the colours as
- * they will be printed, a darker margin and clean edges. The lines, the grade and the margin share one pass.
- */
+/** The camera: soft contact shade, a lens that focuses where you look, light that blooms, film. */
 export function Effects() {
   const quality = useGame((s) => s.settings.quality);
-  const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const q = QUALITY[quality];
-  const ink = useMemo(() => (q.post ? new InkEffect(camera) : null), [camera, q.post]);
-  useEffect(() => () => ink?.dispose(), [ink]);
-  if (!q.post || !ink) return null;
+  const film = useMemo(() => (q.post ? new FilmEffect() : null), [q.post]);
+  useEffect(() => () => film?.dispose(), [film]);
+  if (!q.post || !film) return null;
+  const fine = quality !== 'medium';
   // The composer needs a flat list of effect elements (no fragments or falsy children).
-  const fx: ReactElement[] = [
-    <primitive key="ink" object={ink} />,
-    <Bloom key="bloom" mipmapBlur intensity={0.55} luminanceThreshold={1.0} luminanceSmoothing={0.15} radius={0.66} />,
-    <ToneMapping key="tone" mode={ToneMappingMode.NEUTRAL} />,
-    <HueSaturation key="sat" saturation={0.08} />,
-    <BrightnessContrast key="contrast" brightness={0} contrast={0.06} />,
-    <Vignette key="vig" offset={0.22} darkness={0.42} />,
-    <SMAA key="smaa" />,
-  ];
+  const fx: ReactElement[] = [];
+  if (fine) fx.push(<N8AO key="ao" halfRes aoRadius={7} distanceFalloff={0.6} intensity={2.4} quality={quality === 'high' ? 'performance' : 'medium'} color="black" />);
+  if (fine) fx.push(<DepthOfField key="dof" target={gazeWorld} worldFocusRange={95} bokehScale={2.1} resolutionScale={0.5} />);
+  fx.push(<Bloom key="bloom" mipmapBlur intensity={0.75} luminanceThreshold={0.9} luminanceSmoothing={0.4} radius={0.72} />, <ToneMapping key="tone" mode={ToneMappingMode.AGX} />, <primitive key="film" object={film} />, <SMAA key="smaa" />);
   const only = (typeof localStorage !== 'undefined' && localStorage.getItem('mp-fx')) || '';
   const list = only ? fx.filter((e) => only.split(',').includes(String(e.key))) : fx;
   return (

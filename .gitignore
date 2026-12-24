@@ -14,7 +14,7 @@ desktop.ini
 
 # Market Power game sources: dependencies are installed, not committed
 game/node_modules/
-tools/**/.cache/
+tools/**/.cache
 tools/**/__pycache__/
 tools/**/node_modules/
 tools/checks/out/

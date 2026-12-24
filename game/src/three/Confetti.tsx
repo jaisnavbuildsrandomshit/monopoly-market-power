@@ -3,7 +3,6 @@ import { useFrame } from '@react-three/fiber';
 import { Color, DoubleSide, InstancedMesh, MeshBasicMaterial, Object3D, PlaneGeometry, Vector3 } from 'three';
 import { GROUPS } from '../engine/board';
 import { onGameEvent, useGame } from '../store/gameStore';
-import { inked } from './ink/inked';
 import { POSES } from './layout';
 
 // Celebrations: a burst of confetti over a newly won monopoly, and over the winner at the end.
@@ -24,7 +23,7 @@ export function Confetti() {
   const ref = useRef<InstancedMesh>(null);
   const bits = useRef<Bit[]>([]);
   const geo = useMemo(() => new PlaneGeometry(0.34, 0.56), []);
-  const mat = useMemo(() => inked(new MeshBasicMaterial({ side: DoubleSide }), 0.35), []);
+  const mat = useMemo(() => new MeshBasicMaterial({ side: DoubleSide }), []);
   const dummy = useMemo(() => new Object3D(), []);
 
   useEffect(

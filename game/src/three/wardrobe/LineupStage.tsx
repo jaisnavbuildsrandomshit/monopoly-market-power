@@ -1,7 +1,6 @@
-import '../ink/cel';
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Color, Group, InstancedMesh, MathUtils, Matrix4, NeutralToneMapping, Vector3 } from 'three';
+import { Color, Group, InstancedMesh, MathUtils, Matrix4, AgXToneMapping, Vector3 } from 'three';
 import type { Look } from '../../cosmetics/types';
 import { TOKEN_KINDS } from '../../engine/tokens';
 import type { TokenKind } from '../../engine/types';
@@ -12,8 +11,7 @@ import { addProps, buildChair } from '../characters/furniture';
 import { lightPerson } from '../characters/materials';
 import { attachBody, buildControl, type Detail, loadModel, type Model, outside } from '../characters/model';
 import { Actor, setFade } from '../characters/motion';
-import { Burst, PAGE } from '../ink/Burst';
-import { Print } from '../ink/Print';
+import { Lens, SIGN, Studio } from '../bar/Studio';
 
 // Meet the players: the six high rollers in their chairs on a turning stage. Whoever is chosen comes round to
 // the front, and the page behind takes on their colour; everybody else waits in the dark and watches you. One
@@ -73,15 +71,15 @@ function Floor() {
     <>
       <mesh position={[0, -3, 0]}>
         <cylinderGeometry args={[96, 96, 6, 72]} />
-        <meshStandardMaterial color="#6b1531" roughness={1} />
+        <meshStandardMaterial color="#1c0d0b" roughness={0.55} />
       </mesh>
       <mesh position={[0, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[88, 92, 96]} />
-        <meshStandardMaterial color="#e8ab3c" roughness={0.8} />
+        <meshStandardMaterial color="#b98544" metalness={1} roughness={0.32} />
       </mesh>
       <mesh position={[0, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[40, 42, 72]} />
-        <meshStandardMaterial color="#e8ab3c" roughness={0.8} />
+        <meshStandardMaterial color="#b98544" metalness={1} roughness={0.32} />
       </mesh>
       <instancedMesh ref={bulbs} args={[undefined, undefined, BULBS]} frustumCulled={false}>
         <sphereGeometry args={[1.7, 10, 8]} />
@@ -98,7 +96,8 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
   const size = useThree((s) => s.size);
   const quality = useGame((s) => s.settings.quality);
   const reduce = useGame((s) => s.settings.reduceMotion);
-  const rich = quality !== 'low' && quality !== 'medium';
+  const plain = quality === 'low';
+  const rich = !plain && quality !== 'medium';
   const index = TOKEN_KINDS.indexOf(front);
   const latest = useRef({ front, looks });
   latest.current = { front, looks };
@@ -115,7 +114,7 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
         const root = new Group();
         root.position.set(Math.sin(k * STEP) * RING, 0, Math.cos(k * STEP) * RING);
         root.rotation.y = k * STEP + Math.PI; // they face −z, so this turns them outward
-        root.add(rig.root, buildChair(PAGE[token]));
+        root.add(rig.root, buildChair(SIGN[token]));
         ring.add(root);
         return { token, root, actor, worn: null, born: -1, detail: null, head: new Vector3(0, 60, 0), lit: 0 };
       }),
@@ -220,8 +219,7 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
       const lamp = p.actor.rig.model?.shared;
       if (lamp) {
         p.actor.rig.bones.head.getWorldPosition(p.head);
-        lightPerson(lamp, p.root, p.head, 0.16 + 0.84 * p.lit);
-        lamp.uRim.value.set(1, 0.86, 0.6, 0.35 + 0.65 * p.lit);
+        lightPerson(lamp, p.root, p.head, 0.1 + 0.3 * p.lit);
       }
     });
     const sway = reduce ? 0 : Math.sin(t * 0.3) * 2.2;
@@ -242,14 +240,12 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
 
   return (
     <>
-      <Burst color={PAGE[front]} at={[0.5 + right / w, 0.6 + up / h]} />
-      <hemisphereLight args={['#c9a8ff', '#6b2a52', 1.1]} />
-      <directionalLight position={[-60, 150, 170]} intensity={2.2} color="#fff1dc" />
+      <Studio sign={SIGN[front]} from={[-34, 122, RING + 88]} at={[0, 46, RING]} shadow={plain ? 0 : 1024} />
       <Floor />
       <primitive object={ring} />
       {/* Simple shapes to click on: testing against the bodies would be slow. */}
       <Picker ring={ring} onPick={onPick} />
-      {quality !== 'low' && <Print heavy={1.15} />}
+      {!plain && <Lens />}
     </>
   );
 }
@@ -276,7 +272,7 @@ export function LineupStage(props: LineupProps) {
   const rich = quality !== 'low' && quality !== 'medium';
   const plain = quality === 'low';
   return (
-    <Canvas key={plain ? 'plain' : 'press'} className="meet-canvas" dpr={[1, rich ? 1.6 : 1.1]} flat={!plain} camera={{ fov: 27, near: 10, far: 700, position: [0, 62, 248] }} gl={{ antialias: plain, powerPreference: 'high-performance', stencil: false }} onCreated={({ gl }) => plain && (gl.toneMapping = NeutralToneMapping)}>
+    <Canvas key={plain ? 'plain' : 'film'} shadows={plain ? false : 'soft'} className="meet-canvas" dpr={[1, rich ? 1.6 : 1.1]} flat={!plain} camera={{ fov: 27, near: 10, far: 700, position: [0, 62, 248] }} gl={{ antialias: plain, powerPreference: 'high-performance', stencil: false }} onCreated={({ gl }) => plain && (gl.toneMapping = AgXToneMapping)}>
       <Scene {...props} />
     </Canvas>
   );

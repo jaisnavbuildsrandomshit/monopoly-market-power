@@ -1,4 +1,4 @@
-import { Bone, type BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Group, type Material, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, type Texture, TextureLoader, Vector3 } from 'three';
+import { Bone, type BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Group, type Material, Matrix4, NoColorSpace, Object3D, Quaternion, Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, type Texture, TextureLoader, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -6,6 +6,7 @@ import rigsJson from '../../assets/characters/rigs.json';
 import { DEFAULT_LOOK, HAIR_COLORS, type Look, SKIN_TONES } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { clothMaterial, type ClothSpec, eyeMaterial, glassMaterial, hairMaterial, newShared, type Shared, skinMaterial, trinketMaterial } from './materials';
+import { FLAT } from '../bar/scan';
 import { type BoneName, makeJiggle, type Rig } from './rig';
 
 // The sculpted characters. tools/characters builds them (body, clothes, hair, face shapes, baked shade)
@@ -62,7 +63,7 @@ export interface Model {
   /** Skeleton joints in order, with their inverse bind matrices. */
   joints: string[];
   inverses: Matrix4[];
-  maps: { color: Texture; eye: Texture };
+  maps: { color: Texture; normal: Texture; eye: Texture };
 }
 
 // ---------------------------------------------------------------------------
@@ -73,13 +74,13 @@ const models = new Map<string, Promise<Model>>();
 const ready = new Map<string, Model>();
 const textures = new Map<string, Promise<Texture>>();
 
-function texture(name: string): Promise<Texture> {
+function texture(name: string, data = false): Promise<Texture> {
   let p = textures.get(name);
   if (!p) {
     p = new TextureLoader().loadAsync(fileUrl(name)).then((t) => {
       t.flipY = false;
       t.anisotropy = 8;
-      t.colorSpace = SRGBColorSpace;
+      t.colorSpace = data ? NoColorSpace : SRGBColorSpace;
       return t;
     });
     textures.set(name, p);
@@ -107,9 +108,10 @@ async function load(token: TokenKind, detail: Detail): Promise<Model> {
   const id = RIGS[token].id;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const [gltf, color, eye] = await Promise.all([
+  const [gltf, color, normal, eye] = await Promise.all([
     bytes(fileUrl(`${id}${detail === 'full' ? '' : `.${detail}`}.glb`)).then((b) => loader.parseAsync(b, '')),
     texture(`${id}_color.webp`),
+    fileUrl(`${id}_normal.webp`) ? texture(`${id}_normal.webp`, true) : FLAT.normal,
     texture(`${id}_eye.webp`),
   ]);
   const parts: MeshPart[] = [];
@@ -127,7 +129,7 @@ async function load(token: TokenKind, detail: Detail): Promise<Model> {
     inverses = m.skeleton.boneInverses;
   });
   if (!parts.length) throw new Error(`No meshes in ${id}`);
-  return { token, detail, parts, joints, inverses, maps: { color, eye } };
+  return { token, detail, parts, joints, inverses, maps: { color, normal, eye } };
 }
 
 export function loadModel(token: TokenKind, detail: Detail): Promise<Model> {
@@ -222,17 +224,21 @@ function boiled(model: Model, look: Look): MeshPart[] {
 // ---------------------------------------------------------------------------
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
-  zara: { main: { gloss: 0.25, shadow: '#b58a9a' }, second: { shadow: '#b8527a' }, lapel: { shadow: '#a89ad0' }, accent: { gloss: 0.6 }, glove: { gloss: 0.7 } },
-  ruby: { main: { gloss: 0.55, shadow: '#a03a78' }, glove: { gloss: 0.85 } },
-  brick: { main: { stripes: { gap: 0.3, width: 0.02, color: '#8a4a12' }, shadow: '#b0607a' }, lapel: { gloss: 0.5 } },
-  vik: { main: { gloss: 0.2, shadow: '#5a62b8' }, accent: { gloss: 0.5 } },
-  odile: { main: { stars: { gap: 0.42, color: '#dfe9ff' }, velvet: 0.5 }, lapel: { gloss: 0.6 }, glove: { gloss: 0.7 } },
-  lucien: { main: { velvet: 0.6, shadow: '#7a5ac0' }, accent: { gloss: 0.6 } },
+  zara: { main: { scan: 'leather', depth: 1.1, rough: 0.95, sheen: 0.2 }, second: { scan: 'cotton' }, lapel: { scan: 'shearling', depth: 1.6, sheen: 0.4 }, accent: { scan: 'satin', rough: 0.9 }, trousers: { scan: 'leather', rough: 0.7, coat: 0.25 }, glove: { scan: 'leather', rough: 0.7, coat: 0.2 } },
+  ruby: { main: { scan: 'satin', depth: 0.8, rough: 0.62, sheen: 0.35 }, glove: { scan: 'leather', depth: 0.6, rough: 0.55, coat: 0.35 } },
+  brick: { main: { scan: 'herringbone', depth: 1.2, stripes: { gap: 0.3, width: 0.02, color: '#5a3210' }, sheen: 0.25 }, second: { scan: 'linen', depth: 1.1 }, lapel: { scan: 'satin', rough: 0.8 }, trousers: { scan: 'herringbone', depth: 1.2 } },
+  vik: { main: { scan: 'cotton', depth: 1.1 }, second: { scan: 'linen' }, lapel: { scan: 'velvet', sheen: 0.6 }, accent: { scan: 'satin', rough: 0.7 }, trousers: { scan: 'herringbone' } },
+  odile: { main: { scan: 'velvet', depth: 0.8, sheen: 1, sheenTint: '#5f7fd8', stars: { gap: 0.32, color: '#eaf2ff' } }, lapel: { scan: 'satin', rough: 0.55, sheen: 0.3 }, glove: { scan: 'satin', rough: 0.6 } },
+  lucien: { main: { scan: 'wool', depth: 1.2, sheen: 0.7 }, second: { scan: 'satin', rough: 0.7 }, lapel: { scan: 'velvet', sheen: 0.8 }, accent: { scan: 'satin', rough: 0.7 }, trousers: { scan: 'wool', sheen: 0.3 } },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {
-  accent: { gloss: 0.6 },
-  trim: { gloss: 0.9, shadow: '#b8709a' },
-  glove: { gloss: 0.5 },
+  main: { scan: 'wool', sheen: 0.3 },
+  second: { scan: 'linen' },
+  lapel: { scan: 'satin', rough: 0.8 },
+  accent: { scan: 'satin', rough: 0.75 },
+  trim: { scan: 'satin', metal: 0.9, rough: 0.5 },
+  trousers: { scan: 'wool' },
+  glove: { scan: 'leather', rough: 0.75, coat: 0.2 },
 };
 const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5, glove: 6 } as const;
 
@@ -252,7 +258,7 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
           const want = new Color(SKIN_TONES[look.skin]);
           tint.setRGB(want.r / own.r, want.g / own.g, want.b / own.b);
         }
-        m = skinMaterial(model.maps.color, tint, shared);
+        m = skinMaterial(model.maps, tint, shared);
         break;
       }
       case 'eye':

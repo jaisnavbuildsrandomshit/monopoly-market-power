@@ -1,14 +1,14 @@
 // Development only: renders the characters with the game's own runtime, as a contact sheet.
 //   /people.html?who=ruby,zara&clip=wink@0.6,victory@0.5&yaw=0,40&w=360&h=400&zoom=1&look={"hair":3}
 //   aim=head centres the head (cy is then an offset from it), bg=none leaves the background clear: portraits for the interface
-import '../ink/cel';
-import { Color, CylinderGeometry, Group, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
+import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode } from 'postprocessing';
+import { Color, CylinderGeometry, Group, HalfFloatType, Mesh, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { CAST } from './cast';
 import { addProps, buildChair } from './furniture';
-import { INKED } from '../ink/inked';
-import { press } from '../ink/press';
+import { surround } from '../bar/surround';
+import { FilmEffect } from '../film';
 import { lightPerson } from './materials';
 import { attachBody, buildControl, type Detail, loadModel } from './model';
 import { dress } from './dress';
@@ -41,22 +41,31 @@ const clear = q.get('bg') === 'none';
 canvas.width = n * W;
 canvas.height = rows * H;
 const page = canvas.getContext('2d', { willReadFrequently: true })!;
-// Every picture goes through the same press as the game, one at a time.
+// Every picture goes through the same lens as the game, one at a time.
 const gl = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
 gl.setPixelRatio(1);
 gl.setSize(W, H);
 gl.shadowMap.enabled = true;
-INKED.value = 1;
+gl.shadowMap.type = PCFSoftShadowMap;
+const bar = await surround(gl);
 
 function stage() {
   const s = new Scene();
-  s.add(new HemisphereLight('#a89cf0', '#6b2a52', 1));
-  const key = new SpotLight('#fff1dc', 30000, 0, 0.6, 0.6, 2);
-  key.position.set(-38, 108, -78);
-  key.target.position.set(0, 46, 0);
+  s.environment = bar.texture;
+  s.environmentIntensity = Number(q.get('env') ?? 1);
+  // The lamp over the table, where it hangs in the game (they face −z, the table's middle is 47 in front of them).
+  const key = new SpotLight('#ffcf9c', Math.PI * 60 * 60 * 1.15 * Number(q.get('lamp') ?? 1), 0, 1.2, 0.35, 2);
+  key.position.set(0, 98.5, -47.5);
+  key.target.position.set(0, 38, -47.5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.bias = -0.0006;
+  key.shadow.normalBias = 0.05;
+  key.shadow.radius = 2.4;
+  key.shadow.camera.near = 12;
   s.add(key, key.target);
   if (q.get('table') !== '0' && (q.get('mode') ?? 'table') === 'table') {
-    const table = new Mesh(new CylinderGeometry(30, 30, 2, 48), new MeshStandardMaterial({ color: '#0d6662', roughness: 1 }));
+    const table = new Mesh(new CylinderGeometry(30, 30, 2, 48), new MeshStandardMaterial({ color: '#0c3527', roughness: 1 }));
     table.position.set(0, 37.7, -41);
     s.add(table);
   }
@@ -65,8 +74,11 @@ function stage() {
 
 const labels = document.getElementById('labels')!;
 const camera = new PerspectiveCamera(24, W / H, 1, 900);
-const paper = press(gl, new Scene(), camera, Number(q.get('ink') ?? 1));
-paper.composer.setSize(W, H);
+const composer = new EffectComposer(gl, { frameBufferType: HalfFloatType });
+const pass = new RenderPass(new Scene(), camera);
+composer.addPass(pass);
+composer.addPass(new EffectPass(camera, new BloomEffect({ mipmapBlur: true, intensity: 0.7, luminanceThreshold: 0.95, luminanceSmoothing: 0.4, radius: 0.7 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), ...(clear ? [] : [new FilmEffect({ vignette: 0.3 })]), new SMAAEffect()));
+composer.setSize(W, H);
 let errors = 0;
 const figures = new Map<string, { scene: Scene; rig: Rig; seat: Group; home: { L: Vector3; R: Vector3 } }>();
 const t0 = performance.now();
@@ -130,13 +142,13 @@ for (let i = 0; i < jobs.length; i++) {
     const shared = rig.model?.shared;
     if (shared) {
       rig.root.updateWorldMatrix(true, true);
-      lightPerson(shared, rig.root, rig.bones.head.getWorldPosition(new Vector3()), 1);
-      shared.uRim.value.set(...((q.get('rim') ?? '0.49,0.36,1').split(',').map(Number) as [number, number, number]), 0.9);
+      lightPerson(shared, rig.root, rig.bones.head.getWorldPosition(new Vector3()), Number(q.get('fill') ?? 0.25));
+      shared.uRim.value.set(...((q.get('rim') ?? '1,0.2,0.5').split(',').map(Number) as [number, number, number]), Number(q.get('neon') ?? 0.6));
     }
-    paper.aim(scene);
+    pass.mainScene = scene;
     const shot = (color: string) => {
       scene.background = new Color(color);
-      paper.composer.render(0.016);
+      composer.render(0.016);
       page.drawImage(gl.domElement, x, y);
       return page.getImageData(x, y, W, H);
     };
@@ -150,7 +162,7 @@ for (let i = 0; i < jobs.length; i++) {
         for (let c = 0; c < 3; c++) k.data[p + c] = a ? Math.min(255, (k.data[p + c] * 255) / a) : 0;
       }
       page.putImageData(k, x, y);
-    } else shot(q.get('back') ?? '#c9a7ff');
+    } else shot(q.get('back') ?? '#0d0a0c');
     const l = document.createElement('span');
     l.style.left = `${x}px`;
     l.style.top = `${y}px`;

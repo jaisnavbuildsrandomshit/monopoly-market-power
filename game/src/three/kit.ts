@@ -11,6 +11,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Object3D,
   Quaternion,
@@ -22,7 +23,6 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { inked } from './ink/inked';
 
 // The builder for everything that is made of simple shapes: every part is painted per vertex and filed under one
 // of four finishes, so a whole board of buildings can be merged into four meshes.
@@ -64,14 +64,37 @@ export const C = {
   navy: '#24459e',
 };
 
+/** Handled things are never evenly shiny: fingerprints, dust and fine scratches, by position, on any standard material. */
+export function worn<T extends MeshStandardMaterial>(m: T, amount = 1, scale = 1): T {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorn;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvWorn = (instanceMatrix * vec4(position, 1.0)).xyz;\n#else\nvWorn = position;\n#endif');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorn;\nfloat wh(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}\nfloat wn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(wh(i),wh(i+vec3(1,0,0)),f.x),mix(wh(i+vec3(0,1,0)),wh(i+vec3(1,1,0)),f.x),f.y),mix(mix(wh(i+vec3(0,0,1)),wh(i+vec3(1,0,1)),f.x),mix(wh(i+vec3(0,1,1)),wh(i+vec3(1,1,1)),f.x),f.y),f.z);}')
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        {
+          vec3 wp = vWorn * ${scale.toFixed(2)};
+          float smudge = wn(wp * 2.1) * 0.6 + wn(wp * 6.7 + 3.0) * 0.4;
+          float dust = smoothstep(0.55, 0.9, wn(wp * 1.3 + 9.0));
+          float hair = smoothstep(0.94, 1.0, wn(vec3(wp.x * 40.0 + wp.y * 9.0, wp.y * 3.0, wp.z * 2.0))) + smoothstep(0.95, 1.0, wn(vec3(wp.x * 2.0, wp.y * 3.0, wp.z * 44.0 + wp.x * 6.0)));
+          roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.62 + 0.85 * smudge, ${amount.toFixed(2)}) + hair * 0.12 * ${amount.toFixed(2)}, 0.03, 1.0);
+          diffuseColor.rgb *= 1.0 - ${(0.22 * amount).toFixed(3)} * dust;
+        }`,
+      );
+  };
+  m.customProgramCacheKey = () => `worn${amount}|${scale}`;
+  return m;
+}
+
 let finishCache: Record<Finish, Material> | null = null;
-/** One material per finish, shared by everything on the board and never disposed. Small things get a lighter pen. */
+/** One material per finish, shared by everything on the board and never disposed. */
 export function finishes(): Record<Finish, Material> {
   finishCache ??= {
-    enamel: inked(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), 0.6),
-    metal: inked(new MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.6 }), 0.6),
-    matte: inked(new MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0.6),
-    glow: inked(new MeshBasicMaterial({ vertexColors: true }), 0.25),
+    enamel: worn(new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.18 }), 1, 1.6),
+    metal: worn(new MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.34 }), 1, 1.6),
+    matte: worn(new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), 0.8, 1.6),
+    glow: new MeshBasicMaterial({ vertexColors: true }),
   };
   return finishCache;
 }

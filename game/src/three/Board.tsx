@@ -28,7 +28,6 @@ import { priceOf } from '../engine/wheel';
 import { FONTS_READY } from '../fonts';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { AskLight } from './AskLight';
-import { inked } from './ink/inked';
 import { keyAt, keySpeed, pressKey, ripple, rippleKeys } from './keys';
 import { BOARD, INNER, onTile, POSES, SURFACE_Y, WHEEL_R } from './layout';
 import { Marquee } from './Marquee';
@@ -305,7 +304,7 @@ function OwnerStrips() {
   const players = useGame((s) => s.game?.players);
   const levels = useRef(new Float32Array(OWNABLE.length * BARS).fill(-1));
   const geo = useMemo(() => new BoxGeometry(1, 0.13, 1), []);
-  const mat = useMemo(() => inked(new MeshBasicMaterial(), 0.8), []);
+  const mat = useMemo(() => new MeshBasicMaterial(), []);
   useEffect(
     () => () => {
       geo.dispose();

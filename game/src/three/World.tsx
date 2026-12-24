@@ -5,19 +5,18 @@ import { moodOf } from '../engine/mood';
 import { isFinale } from '../engine/wheel';
 import { useGame, type Quality } from '../store/gameStore';
 import { lightState, shadowDirty, TABLE_TOP } from './lighting';
-import { shipLight } from './ship/paint';
-import { Ship } from './ship/Ship';
-import { moonlight } from './ship/Sky';
-import { weather } from './ship/weather';
+import { air, mixed } from './bar/air';
+import { Bar } from './bar/Bar';
+import { LAMP_Y } from './bar/Lamp';
 
 const WARM = new Color('#ffe2b4');
 const COLD = new Color('#cfdcff');
 /** The lamps in the last round: hotter and redder. */
 const LAST = new Color('#ffa06a');
-/** Where the table's own light hangs: a little to one side, so that things throw shadows you can see. */
-const KEY = { x: -17, y: 66, z: -11 };
-/** Enough candela to print a white thing white from there. */
-const KEY_CD = Math.PI * (KEY.x ** 2 + KEY.z ** 2 + (KEY.y - TABLE_TOP) ** 2) * 0.98;
+/** The bulb over the table. */
+const KEY = { x: 0, y: LAMP_Y + 1.5, z: 0 };
+/** Its strength in the units of the traced room (a white card on the cloth comes out just under white). */
+const KEY_CD = Math.PI * (KEY.y - TABLE_TOP) ** 2 * 1.15;
 
 // ---------------------------------------------------------------------------
 // Quality tiers.
@@ -39,7 +38,7 @@ function flicker(t: number, seed: number, badness: number): number {
   return 1 - (1 - dip) * badness;
 }
 
-/** The light over the table, the mood it follows, and the ship around it. */
+/** The lamp over the table, the mood it follows, and the bar around it. */
 export function World() {
   const quality = useGame((s) => s.settings.quality);
   const q = QUALITY[quality];
@@ -48,15 +47,17 @@ export function World() {
   const mood = useRef(target);
   const last = useRef(0);
 
-  // People and room are painted in their own light. This one is for the table: board, dice, money, hands' shadows.
   const key = useMemo(() => {
-    const s = new SpotLight('#ffe2b4', KEY_CD, 0, 0.62, 0.35, 2);
+    // Wide enough for the faces round the table; its shadows are kept for what stands and moves on the cloth.
+    const s = new SpotLight('#ffb872', KEY_CD, 0, 1.2, 0.34, 2);
+    s.shadow.focus = 0.54;
     s.position.set(KEY.x, KEY.y, KEY.z);
     s.target.position.set(0, TABLE_TOP, 0);
-    s.shadow.camera.near = 30;
-    s.shadow.camera.far = 100;
-    s.shadow.bias = -0.0004;
-    s.shadow.normalBias = 0.03;
+    s.shadow.camera.near = 12;
+    s.shadow.camera.far = 130;
+    s.shadow.bias = -0.0006;
+    s.shadow.normalBias = 0.05;
+    s.shadow.radius = 2.4;
     s.shadow.autoUpdate = false;
     return s;
   }, []);
@@ -77,7 +78,9 @@ export function World() {
     mood.current += (target - mood.current) * Math.min(1, dt * 0.8);
     const m = mood.current;
     const storm = Math.min(1, Math.max(0, (0.8 - m) / 0.32));
-    weather.storm = storm;
+    air.storm = storm;
+    air.time = t;
+    mixed.uTime.value = t;
     lightState.mood = m;
     lightState.time = t;
     // The last round: the lamps burn redder, the neon hums brighter, and the lights surge as it is announced.
@@ -89,24 +92,24 @@ export function World() {
     const finale = !!st.game && st.game.phase !== 'gameOver' && isFinale(st.game) && !st.queue.some((e) => e.t === 'finale');
     last.current += ((finale ? 1 : 0) - last.current) * Math.min(1, dt * 1.6);
     const surge = playing?.event.t === 'finale' && !calm ? 0.5 + 0.5 * Math.sin(t * 9) : 0;
-    lightState.pendantColor.copy(WARM).lerp(COLD, storm * 0.75).lerp(LAST, last.current * 0.7);
-    lightState.pendantPower = (1 - 0.14 * storm) * (calm ? 1 : flicker(t, 1, storm * 0.5)) * (1 - surge * 0.35);
-    lightState.neonPower = (1 - 0.25 * storm) * (calm ? 1 : flicker(t, 2, storm)) * (1 + last.current * 0.35 + surge * 0.6);
+    lightState.pendantColor.copy(WARM).lerp(COLD, storm * 0.4).lerp(LAST, last.current * 0.7);
+    lightState.pendantPower = (1 - 0.12 * storm) * (calm ? 1 : flicker(t, 1, storm * 0.5)) * (1 - surge * 0.35);
+    lightState.neonPower = (1 - 0.2 * storm) * (calm ? 1 : flicker(t, 2, storm)) * (1 + last.current * 0.4 + surge * 0.6);
     key.color.copy(lightState.pendantColor);
     key.intensity = KEY_CD * lightState.pendantPower;
-    shipLight.uLamp.value.copy(lightState.pendantColor).multiplyScalar(lightState.pendantPower);
-    shipLight.uFlash.value = calm ? 0 : weather.flash;
-    moonlight(storm, shipLight.uMoon.value);
-    shipLight.uDusk.value.setRGB(0.036 - 0.022 * storm + 0.05 * last.current, 0.008 + 0.012 * storm, 0.076 - 0.045 * storm);
+    // The same three knobs turn the traced light of the room.
+    const p = lightState.pendantPower * (1 - 0.18 * storm);
+    air.lamps.setRGB(p, p * (1 - 0.26 * last.current), p * (1 - 0.42 * last.current + 0.12 * storm));
+    air.neon.setRGB(1, 1 - 0.35 * last.current, 1 - 0.25 * last.current).multiplyScalar(lightState.neonPower);
+    const f = calm ? 0 : air.flash;
+    air.street.setRGB(1 + f * 5 + air.burst.r * 2, 1 + f * 5.6 + air.burst.g * 2, 1 + f * 7 + air.burst.b * 2);
   });
 
   return (
     <>
-      {/* What the shade is made of: violet from above, wine from below. */}
-      <hemisphereLight args={['#b4a8f6', '#7a3560', 1.25]} />
       <primitive object={key} />
       <primitive object={key.target} />
-      <Ship />
+      <Bar />
     </>
   );
 }

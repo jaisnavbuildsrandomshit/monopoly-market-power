@@ -4,7 +4,6 @@ import { CanvasTexture, Color, CylinderGeometry, InstancedMesh, MeshStandardMate
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FONTS_READY } from '../fonts';
 import { useGame } from '../store/gameStore';
-import { inked } from './ink/inked';
 import { C, Deco, disposeModel } from './kit';
 import { BANK_SPOT, DECK_AT, FUND_SPOT, SURFACE_Y } from './layout';
 import { drawIcon } from './tileAtlas';
@@ -92,7 +91,7 @@ function Deck({ word, color, light, icon, ink, position, rotation }: { word: str
   const face = useMemo(() => (ready ? cardBack(word, color, light, icon, ink) : null), [ready, word, color, light, icon, ink]);
   useEffect(() => () => face?.dispose(), [face]);
   const geo = useMemo(() => new RoundedBoxGeometry(2.2, 0.07, 3.1, 1, 0.02), []);
-  const mat = useMemo(() => inked(new MeshStandardMaterial({ roughness: 1 }), 0.7), []);
+  const mat = useMemo(() => new MeshStandardMaterial({ roughness: 1 }), []);
   const cards = useRef<InstancedMesh>(null);
   const count = 10;
   useLayoutEffect(() => {
@@ -129,7 +128,7 @@ function Fund() {
   const ref = useRef<InstancedMesh>(null);
   const pile = useRef(0);
   const coinGeo = useMemo(() => new CylinderGeometry(0.34, 0.34, 0.12, 12), []);
-  const coinMat = useMemo(() => inked(new MeshStandardMaterial({ color: '#ffc531', metalness: 1, roughness: 0.6 }), 0.7), []);
+  const coinMat = useMemo(() => new MeshStandardMaterial({ color: '#ffc531', metalness: 1, roughness: 0.6 }), []);
   const dummy = useMemo(() => new Object3D(), []);
   const pot = useMemo(() => {
     const d = new Deco();

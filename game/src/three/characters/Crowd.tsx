@@ -5,7 +5,7 @@ import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { lightState } from '../lighting';
-import { SPOTS as PLACES } from '../ship/spots';
+import { SPOTS as PLACES } from '../bar/spots';
 import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
 import { addProps } from './furniture';

@@ -1,9 +1,7 @@
-import './ink/cel';
-import { INKED } from './ink/inked';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
-import { NeutralToneMapping, type CanvasTexture } from 'three';
+import { AgXToneMapping, type CanvasTexture } from 'three';
 import { FONTS_READY } from '../fonts';
 import { useGame, type Quality } from '../store/gameStore';
 import { Board } from './Board';
@@ -21,7 +19,6 @@ import { seatPlayers } from './seating';
 import { Seats } from './Seats';
 import { Characters } from './characters/Characters';
 import { Crowd } from './characters/Crowd';
-import { Bangs } from './Bangs';
 import { Pranks } from './Pranks';
 import { Wheel } from './Wheel';
 import { Effects } from './Effects';
@@ -83,7 +80,6 @@ export function Stage() {
   const small = quality === 'low';
   const scale = small || quality === 'medium' ? 1 : 2;
   const q = QUALITY[quality];
-  INKED.value = q.post ? 1 : 0;
   const seating = seatPlayers(useGame((s) => s.game?.players.length ?? 4));
   const [atlas, setAtlas] = useState<CanvasTexture | null>(null);
 
@@ -107,7 +103,7 @@ export function Stage() {
       gl={{ antialias: !q.post, powerPreference: 'high-performance', stencil: false }}
       camera={{ fov: 38, near: 0.5, far: 1400, position: [0, 30, 40] }}
       onCreated={({ gl }) => {
-        if (!q.post) gl.toneMapping = NeutralToneMapping;
+        if (!q.post) gl.toneMapping = AgXToneMapping;
       }}
     >
       <Director />
@@ -132,7 +128,6 @@ export function Stage() {
         <Characters />
         <Crowd />
         <Pranks />
-        <Bangs />
         <Effects />
       </Suspense>
       <CameraRig />

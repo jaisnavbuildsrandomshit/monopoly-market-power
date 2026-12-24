@@ -5,7 +5,6 @@ import type { Party } from '../engine/types';
 import { FONTS_READY } from '../fonts';
 import { eventDuration, paceOf } from '../store/director';
 import { onGameEvent, useGame } from '../store/gameStore';
-import { inked } from './ink/inked';
 import { TABLE_TOP } from './lighting';
 import { FUND_SPOT, BANK_SPOT, toWorld } from './layout';
 import { SEAT_ANGLE, sideOf } from './seating';
@@ -90,7 +89,7 @@ export function Money() {
   const players = useGame((s) => s.game?.players);
   const cash = useGame((s) => s.visual.cash);
   const mat = useMemo(() => new MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, metalness: 0, side: DoubleSide }), []);
-  const edge = useMemo(() => inked(new MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), 0.55), []);
+  const edge = useMemo(() => new MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), []);
   useEffect(() => {
     let live = true;
     getNoteTexture().then((t) => {

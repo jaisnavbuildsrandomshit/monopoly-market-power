@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { inked } from '../ink/inked';
 import {
   Color,
   CanvasTexture,
@@ -159,12 +158,12 @@ export function CartoonFx() {
     };
     return new Map<FxKind, InstancedMesh>([
       make('sweat', new SphereGeometry(0.5, 12, 10).scale(1, 1.5, 1), new MeshPhysicalMaterial({ color: '#cfe9ff', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.85, envMapIntensity: 2 })),
-      make('puff', new SphereGeometry(1, 14, 10), inked(new MeshStandardMaterial({ color: '#fff3dc', emissive: '#fff3dc', emissiveIntensity: 0.3, roughness: 1 }), 0.8)),
+      make('puff', new SphereGeometry(1, 14, 10), new MeshStandardMaterial({ color: '#fff3dc', emissive: '#fff3dc', emissiveIntensity: 0.3, roughness: 1 })),
       make('spark', new SphereGeometry(0.22, 6, 4), new MeshBasicMaterial({ color: new Color('#ffcf4a').multiplyScalar(4), toneMapped: false })),
       make('star', starGeometry(), new MeshBasicMaterial({ color: new Color('#ffd23f').multiplyScalar(2.2), toneMapped: false })),
       make('bubble', new SphereGeometry(1, 20, 14), new MeshPhysicalMaterial({ color: '#bfe6ff', roughness: 0, transparent: true, opacity: 0.35, iridescence: 1, clearcoat: 1, depthWrite: false })),
       make('chip', new CylinderGeometry(1.3, 1.3, 0.36, 24), chipMaterials()),
-      make('mist', new SphereGeometry(1, 12, 8), inked(new MeshStandardMaterial({ color: '#ff9ccf', emissive: '#ff9ccf', emissiveIntensity: 0.35, roughness: 1 }), 0.5)),
+      make('mist', new SphereGeometry(1, 12, 8), new MeshStandardMaterial({ color: '#ff9ccf', emissive: '#ff9ccf', emissiveIntensity: 0.35, roughness: 1 })),
       make('coin', new CylinderGeometry(1, 1, 0.22, 20), new MeshStandardMaterial({ color: '#f0c24a', metalness: 1, roughness: 0.25 })),
       make('paper', new CylinderGeometry(0.01, 0.01, 1, 3), new MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.9 })),
       make('heart', heartGeometry(), new MeshBasicMaterial({ color: new Color('#ff4f8f').multiplyScalar(2.2), toneMapped: false })),

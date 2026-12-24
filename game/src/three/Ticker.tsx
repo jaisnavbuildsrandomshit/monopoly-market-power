@@ -7,7 +7,6 @@ import type { GameEvent } from '../engine/types';
 import { WHEEL_INFO } from '../engine/wheel';
 import { FONTS_READY } from '../fonts';
 import { onGameEvent, useGame } from '../store/gameStore';
-import { inked } from './ink/inked';
 import { WHEEL_R } from './layout';
 
 // The news ticker: a ring of amber letters that runs round the wheel, telling the table what it has just done
@@ -89,7 +88,7 @@ export function Ticker() {
     map.colorSpace = SRGBColorSpace;
     map.wrapS = RepeatWrapping;
     map.anisotropy = 8;
-    const mesh = new Mesh(band(), inked(new MeshBasicMaterial({ map }), 0.4));
+    const mesh = new Mesh(band(), new MeshBasicMaterial({ map }));
     mesh.position.y = 0.052;
     const news: string[] = [];
     let filler = Math.floor(Math.random() * FILLER.length);
