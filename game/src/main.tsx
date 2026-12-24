@@ -3,6 +3,7 @@ import { App } from './App';
 import { isGameState } from './store/persist';
 import { useGame } from './store/gameStore';
 import { useOnline } from './net/online';
+import { Rescue, Turbulence } from './ui/Rescue';
 import './styles/app.css';
 import './styles/portraits.css';
 import './styles/comic.css';
@@ -30,7 +31,11 @@ function start(data: unknown) {
     /* ignore */
   }
   document.getElementById('boot')?.remove();
-  createRoot(document.getElementById('root')!).render(<App />);
+  createRoot(document.getElementById('root')!).render(
+    <Rescue instead={<Turbulence />}>
+      <App />
+    </Rescue>,
+  );
 }
 
 // A handle for automated checks and the curious: window.marketPower.store.getState()

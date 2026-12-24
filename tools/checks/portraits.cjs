@@ -25,6 +25,6 @@ const { join } = require('node:path');
       });
     });
     names.forEach((id,i) => writeFileSync(join(__dirname,'../../game/src/assets/portraits',id+'.webp'),Buffer.from(frames[i],'base64')));
-    await p.screenshot({path:'out/portraits.png'});
+    await p.screenshot({path:require('path').join(__dirname,'out/portraits.png')});
   } finally { await b.close(); }
 })();

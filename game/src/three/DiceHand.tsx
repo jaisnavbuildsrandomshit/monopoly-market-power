@@ -5,7 +5,7 @@ import { sfx } from '../audio/sfx';
 import { controlsSeat } from '../net/online';
 import { useGame } from '../store/gameStore';
 import { createRollHint, markThrown } from '../ui/RollHint';
-import { SEAT_ANGLE } from './CameraRig';
+import { SEAT_ANGLE } from './seating';
 import { COURT, HOLD_Y, type Gesture } from './diceSim';
 import { SURFACE_Y, toBoard, toWorld } from './layout';
 

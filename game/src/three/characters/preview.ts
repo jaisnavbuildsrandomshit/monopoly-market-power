@@ -11,6 +11,7 @@ import { INKED } from '../ink/inked';
 import { press } from '../ink/press';
 import { lightPerson } from './materials';
 import { attachBody, buildControl, type Detail, loadModel } from './model';
+import { dress } from './dress';
 import { Actor, CLIPS, setFirstPerson } from './motion';
 import type { Rig } from './rig';
 import { STANDING } from './stances';
@@ -88,6 +89,7 @@ for (let i = 0; i < jobs.length; i++) {
     rig.bones.shoulderL.position.copy(home.L);
     rig.bones.shoulderR.position.copy(home.R);
     if (first && q.get('chair') !== '0' && mode !== 'stand') scene.add(buildChair('#d4ab55'));
+    if (first && q.has('look')) dress(rig, token, look, '#ffd23f').update(0, 0);
     const actor = new Actor(rig, CAST[token], 0);
     actor.holdStance = j.stance;
     if (j.mood) actor.feel(j.mood as Parameters<Actor['feel']>[0], 99);

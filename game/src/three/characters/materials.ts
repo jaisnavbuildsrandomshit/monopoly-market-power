@@ -22,6 +22,8 @@ export interface Shared {
   uCover: { value: Vector4 };
   /** For the viewer's own arms: whatever lies this near (w) to either shoulder (xyz, x ≥ 0) is not drawn. */
   uCut: { value: Vector4 };
+  /** The crease of the lap in the bind pose, and its size: no light from behind gets in there, also not once they stand up. */
+  uHip: { value: Vector4 };
   /** Turns stored vertex positions back into bind-pose positions: xyz offset, w scale. */
   uUnpack: { value: Vector4 };
   /** The lamp this person is drawn by: a world position (xyz) and how bright it is (w, 1 is normal). */
@@ -39,6 +41,7 @@ export const newShared = (): Shared => ({
   uFade: { value: 1 },
   uCover: { value: new Vector4(0, 0, 0, 0) },
   uCut: { value: new Vector4(0, 0, 0, 0) },
+  uHip: { value: new Vector4(0, 0, 0, 0) },
   uUnpack: { value: new Vector4(0, 0, 0, 1) },
   uKeyAt: { value: new Vector4(-30, 90, 60, 1) },
   uKeyColor: { value: new Color('#fff1dc') },
@@ -65,6 +68,7 @@ const FRAG_PARS = /* glsl */ `
 uniform float uFade;
 uniform vec4 uCover;
 uniform vec4 uCut;
+uniform vec4 uHip;
 uniform vec4 uKeyAt;
 uniform vec3 uKeyColor;
 uniform vec4 uRim;
@@ -102,6 +106,7 @@ float ao = 1.0;
 #endif
 /** The hard line of coloured light down the far side. */
 float edge = mpTone(1.0 - facing, 0.60, 0.05) * smoothstep(0.02, 0.10, dot(N, back)) * smoothstep(0.28, 0.45, ao);
+if (uHip.w > 0.0) edge *= smoothstep(0.85, 1.1, distance(vBind, uHip.xyz) / uHip.w);
 vec3 rimLight = uRim.rgb * uRim.w * edge;
 vec3 paint = diffuseColor.rgb;
 vec3 lamp = uKeyColor * uKeyAt.w;

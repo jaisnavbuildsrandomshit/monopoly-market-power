@@ -222,6 +222,14 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
       return 'The last round: rents are doubled';
     case 'bounty':
       return e.claimedBy !== null ? `${name(e.claimedBy)} claims the bounty` : e.grown ? `The bounty on ${name(e.player)} grows to ${money(e.amount)}` : `A bounty on ${name(e.player)}`;
+    case 'auction':
+      return e.winner === null ? `Nobody wanted ${SPACES[e.space].name}` : `${name(e.winner)} wins ${SPACES[e.space].name} for ${money(e.price)}`;
+    case 'antitrust':
+      return `${name(e.player)} is fined ${money(e.fine)}`;
+    case 'park':
+      return `The Public Fund pays everybody ${money(e.each)}`;
+    case 'bankrupt':
+      return `${name(e.player)} is bankrupt`;
     case 'payday':
       return `Payday for ${name(e.player)}: ${e.net >= 0 ? '+' : '−'}${money(Math.abs(e.net))}`;
     default:

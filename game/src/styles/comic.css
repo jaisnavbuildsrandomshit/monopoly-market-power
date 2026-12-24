@@ -934,3 +934,54 @@
     bottom: auto;
   }
 }
+
+/* ---------- The two big banners: the last round and the winner ---------- */
+:root .te-banner.finale,
+:root .te-banner.winner {
+  border: 4px solid var(--black);
+  border-radius: 8px;
+  padding: 14px 22px 16px;
+}
+:root .te-banner.finale {
+  background: #e3203a;
+  color: #ffffff;
+  box-shadow: 0 0 0 4px #ffffff, 7px 9px 0 4px var(--black);
+}
+:root .te-banner.winner {
+  background: var(--sun);
+  color: var(--black);
+  box-shadow: 0 0 0 4px #ffffff, 7px 9px 0 4px var(--black);
+}
+:root .te-banner.finale strong {
+  font-size: 34px;
+  color: #ffffff;
+  text-shadow: 3px 3px 0 var(--black);
+}
+:root .te-banner.winner strong {
+  font-size: 34px;
+  color: var(--black);
+  text-shadow: none;
+}
+:root .te-banner.finale small {
+  color: #ffffff;
+}
+:root .te-banner.finale .te-kicker,
+:root .te-banner.winner .te-kicker {
+  background: var(--black);
+  color: #ffffff;
+}
+@media (max-width: 760px) {
+  :root .te-banner.finale strong,
+  :root .te-banner.winner strong {
+    font-size: 26px;
+  }
+}
+:root .round.finale {
+  background: #e3203a;
+  color: #ffffff;
+}
+/* Links on paper are ink, not yellow. */
+:root .toast .link {
+  color: #6a1b8c;
+  font-weight: 700;
+}

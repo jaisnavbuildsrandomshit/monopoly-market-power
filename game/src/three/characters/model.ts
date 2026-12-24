@@ -497,6 +497,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK, cu
   mA.makeTranslation(J[model.joints[0]]).multiply(model.inverses[0]);
   shared.uUnpack.value.set(mA.elements[12], mA.elements[13], mA.elements[14], mA.elements[0]);
 
+  shared.uHip.value.set(0, J.pelvis.y + 2.2, J.pelvis.z - 4.5, Math.abs(J.calf_l.z - J.thigh_l.z) * 0.44);
   shared.uHead.value.set(J.head.x, J.head.y, J.head.z - 0.9, J.head.y - 3.2);
   shared.uHead2.value.set(J.eye_l.y - J.head.y - 0.3, J.eye_l.z - J.head.z, Math.abs(J.eye_l.x) * 2);
 
@@ -516,6 +517,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK, cu
     m.boundingSphere = sphere;
     // Glittering little things don't need shadows of their own.
     m.castShadow = model.detail === 'full' && p.region !== 'head' && ['main','skin','glove'].includes(p.mat);
+    m.userData.casts = m.castShadow;
     m.receiveShadow = true;
     if (Object.keys(p.morphs).length) {
       m.morphTargetDictionary = p.morphs;

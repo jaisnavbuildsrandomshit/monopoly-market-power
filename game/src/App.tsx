@@ -5,6 +5,7 @@ import { controlsSeat, useOnline } from './net/online';
 
 import { actorOf, isBusy, useGame } from './store/gameStore';
 
+import { Rescue } from './ui/Rescue';
 import { Setup, Title } from './ui/Title';
 
 const OnlineLobby = lazy(() => import('./ui/Online').then(m => ({default: m.OnlineLobby})));
@@ -108,7 +109,7 @@ export function App() {
     <div className={`app screen-${screen}`}>
       {screen === 'game' && (
         <Suspense fallback={<div className="preparing" role="status">Setting the table…</div>}>
-          {webgl && !lost && !map ? <Stage /> : <FlatBoard />}
+          {webgl && !lost && !map ? <Rescue instead={<FlatBoard />}><Stage /></Rescue> : <FlatBoard />}
         </Suspense>
       )}
       {screen === 'title' ? <Title /> : null}

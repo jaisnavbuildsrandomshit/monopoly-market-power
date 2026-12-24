@@ -8,6 +8,7 @@ import { faceoffOf, sheetView } from '../store/faceoff';
 import { isBusy, useGame } from '../store/gameStore';
 import { gazeChanged, toSeatGaze, type Gaze } from './characters/gaze';
 import { BOARD_SCALE, FUND_SPOT, HALF, POSES, SURFACE_WORLD, SURFACE_Y, toWorld } from './layout';
+import { SEAT_ANGLE } from './seating';
 
 /** Live token positions, written by <Tokens/> every frame so the head can follow them. */
 export const tokenWorld: Vector3[] = [0, 1, 2, 3].map(() => new Vector3());
@@ -21,12 +22,6 @@ export const headWorld: Vector3[] = [0, 1, 2, 3].map(() => new Vector3(0, 22, 0)
 const shake = { amount: 0 };
 /** Where the eyes are focused: on the table under the gaze, or far off at the skyline. Depth of field reads it. */
 export const gazeWorld = new Vector3(0, SURFACE_WORLD, 0);
-
-/**
- * Where each seat sits around the table, as a rotation about Y of the seat-0 pose.
- * Seat 0 faces the board from +z, 1 from −x, 2 from −z, 3 from +x (the cash stacks agree).
- */
-export const SEAT_ANGLE = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
 
 const DECK_SPOT = { shock: toWorld(new Vector3(-7.7, SURFACE_Y, -7.5)), policy: toWorld(new Vector3(7.7, SURFACE_Y, -7.5)) };
 const FUND = toWorld(FUND_SPOT.clone());

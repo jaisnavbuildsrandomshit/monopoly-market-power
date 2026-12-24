@@ -5,7 +5,7 @@ import { PERSONALITIES } from '../engine/ai';
 import type { Player } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { canvasTex, useFontsReady } from './CenterProps';
-import { SEAT_ANGLE } from './CameraRig';
+import { SEAT_ANGLE } from './seating';
 import { TABLE_TOP } from './lighting';
 
 // Each player's place at the table: a folded name card and a cup of coffee, so in first person the

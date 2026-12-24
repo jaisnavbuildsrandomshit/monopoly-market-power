@@ -1,10 +1,13 @@
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { inked } from '../ink/inked';
 import {
   Color,
+  CanvasTexture,
   CylinderGeometry,
   ExtrudeGeometry,
   InstancedMesh,
+  MathUtils,
   Matrix4,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
@@ -13,6 +16,7 @@ import {
   Quaternion,
   Shape,
   SphereGeometry,
+  SRGBColorSpace,
   Vector3,
   Euler,
   type Material,
@@ -107,33 +111,70 @@ const e = new Euler();
 const sc = new Vector3();
 const p3 = new Vector3();
 
+/** Casino chips: the body takes each chip's own colour, the notches and the ring stay white whatever the colour. */
+function chipMaterials(): MeshStandardMaterial[] {
+  const face = (ring: boolean) => {
+    const pair = ['#ffffff', '#000000'].map((ground, k) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const g = c.getContext('2d')!;
+      g.fillStyle = ground;
+      g.fillRect(0, 0, 128, 128);
+      g.fillStyle = g.strokeStyle = k ? '#ffffff' : '#000000';
+      if (ring) {
+        for (let i = 0; i < 6; i++) {
+          g.beginPath();
+          g.moveTo(64, 64);
+          g.arc(64, 64, 64, (i / 6) * Math.PI * 2 - 0.2, (i / 6) * Math.PI * 2 + 0.2);
+          g.fill();
+        }
+        g.fillStyle = ground;
+        g.beginPath();
+        g.arc(64, 64, 44, 0, Math.PI * 2);
+        g.fill();
+        g.lineWidth = 7;
+        g.beginPath();
+        g.arc(64, 64, 34, 0, Math.PI * 2);
+        g.stroke();
+      } else for (let i = 0; i < 6; i++) g.fillRect(((i / 6) * 128 + 27 + 128) % 128, 0, 9, 128);
+      const t = new CanvasTexture(c);
+      if (!k) t.colorSpace = SRGBColorSpace;
+      return t;
+    });
+    return new MeshStandardMaterial({ map: pair[0], emissive: '#ffffff', emissiveMap: pair[1], emissiveIntensity: 0.85, roughness: 0.6 });
+  };
+  const rim = face(false);
+  const flat = face(true);
+  return [rim, flat, flat];
+}
+
 export function CartoonFx() {
   const meshes = useMemo(() => {
-    const make = (kind: FxKind, geo: BufferGeometry, mat: Material) => {
+    const make = (kind: FxKind, geo: BufferGeometry, mat: Material | Material[]) => {
       const m = new InstancedMesh(geo, mat, MAX[kind]);
       m.count = 0;
       m.frustumCulled = false;
       m.castShadow = kind === 'chip' || kind === 'coin';
       return [kind, m] as const;
     };
-    const chipMat = new MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 });
     return new Map<FxKind, InstancedMesh>([
       make('sweat', new SphereGeometry(0.5, 12, 10).scale(1, 1.5, 1), new MeshPhysicalMaterial({ color: '#cfe9ff', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.85, envMapIntensity: 2 })),
-      make('puff', new SphereGeometry(1, 14, 10), new MeshStandardMaterial({ color: '#8f8a86', roughness: 1, transparent: true, opacity: 0.55, depthWrite: false })),
+      make('puff', new SphereGeometry(1, 14, 10), inked(new MeshStandardMaterial({ color: '#fff3dc', emissive: '#fff3dc', emissiveIntensity: 0.3, roughness: 1 }), 0.8)),
       make('spark', new SphereGeometry(0.22, 6, 4), new MeshBasicMaterial({ color: new Color('#ffcf4a').multiplyScalar(4), toneMapped: false })),
       make('star', starGeometry(), new MeshBasicMaterial({ color: new Color('#ffd23f').multiplyScalar(2.2), toneMapped: false })),
       make('bubble', new SphereGeometry(1, 20, 14), new MeshPhysicalMaterial({ color: '#bfe6ff', roughness: 0, transparent: true, opacity: 0.35, iridescence: 1, clearcoat: 1, depthWrite: false })),
-      make('chip', new CylinderGeometry(1.3, 1.3, 0.32, 20), chipMat),
-      make('mist', new SphereGeometry(1, 12, 8), new MeshStandardMaterial({ color: '#f3a8d0', roughness: 1, transparent: true, opacity: 0.4, depthWrite: false })),
+      make('chip', new CylinderGeometry(1.3, 1.3, 0.36, 24), chipMaterials()),
+      make('mist', new SphereGeometry(1, 12, 8), inked(new MeshStandardMaterial({ color: '#ff9ccf', emissive: '#ff9ccf', emissiveIntensity: 0.35, roughness: 1 }), 0.5)),
       make('coin', new CylinderGeometry(1, 1, 0.22, 20), new MeshStandardMaterial({ color: '#f0c24a', metalness: 1, roughness: 0.25 })),
       make('paper', new CylinderGeometry(0.01, 0.01, 1, 3), new MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.9 })),
       make('heart', heartGeometry(), new MeshBasicMaterial({ color: new Color('#ff4f8f').multiplyScalar(2.2), toneMapped: false })),
     ]);
   }, []);
-  const chipColors = useMemo(() => ['#d1142a', '#1a1a1a', '#1d5fd1', '#12a04a', '#f2f2f2'].map((c) => new Color(c)), []);
+  const chipColors = useMemo(() => ['#ff3347', '#5a2ad0', '#1f7bff', '#12b866', '#ffb91f'].map((c) => new Color(c)), []);
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
     const dt = Math.min(0.05, rawDt);
+    const eye = state.camera.position;
     const counts = new Map<FxKind, number>();
     for (let i = live.length - 1; i >= 0; i--) {
       const p = live[i];
@@ -166,7 +207,10 @@ export function CartoonFx() {
         }
       }
       if (p.kind === 'sweat' || p.kind === 'spark') size *= 1 - f * 0.6;
-      if (p.kind === 'puff' || p.kind === 'mist') size *= f < 0.2 ? f / 0.2 : 1;
+      if (p.kind === 'puff' || p.kind === 'mist') {
+        // Drawn clouds: they pop up, swell and shrink away. Never in front of your own nose.
+        size *= (f < 0.2 ? f / 0.2 : f > 0.5 ? (1 - f) * 2 : 1) * MathUtils.smoothstep(eye.distanceTo(p.pos), 24, 36);
+      }
       if (p.kind === 'heart') {
         size *= (f < 0.15 ? f / 0.15 : 1) * (f > 0.75 ? (1 - f) / 0.25 : 1) * (1 + Math.sin(p.age * 12) * 0.08);
         p.vel.multiplyScalar(1 - dt * 0.8);

@@ -206,7 +206,9 @@ const patch: Fn = (c) => {
   const bl = blob(1.75 * e, 1.5 * e, 0.5 * e, { w: 24, h: 14, shape: (p) => { p.z *= 1 + 0.0; p.x *= 1 + 0.1 * (p.y > 0 ? 0.6 : 0); } });
   c.b.parts.add(leather, place(bl, [cx, cy - 0.05 * e, fz(F, cx, 0.2)], [0, -s * Math.atan(2 * F.k * cx), -0.12 * s]));
   c.b.parts.add(M.brass(), place(blob(0.22 * e, 0.22 * e, 0.1 * e, { w: 8, h: 6 }), [cx - s * 0.7 * e, cy + 0.5 * e, fz(F, cx, -0.2)]));
-  // the cord: round the back of the head, one strap above the ear and one below, crossing at the patch
+  // the cord: round the back of the head, one strap above the ear and one below, crossing at the patch.
+  // Brick has no hair to rest it on, so his stays put by force of character.
+  if (f.token === 'bars') return wrap(c, {}, c.b.group);
   const a = (dy: number, m: number) => snugX(c, dy) + m, z = (dy: number, m: number) => snugZ(c, dy) + m;
   const loop = (dyFront: number, dyBack: number, th0: number, th1: number, n = 18) =>
     Array.from({ length: n }, (_, i) => {

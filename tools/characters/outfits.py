@@ -922,7 +922,9 @@ def ruby(body, rng):
             parts.append(Part('branch', place(v, p + n * 0.13 + 0, n, (0.5 + 0.5 * m) if s > 0 else (2.4 - 0.5 * m)), g, 'gold', uv, w=np.repeat(w[None], len(v), 0)))
     parts += gloves(body, 0.62, edge='trim') + earrings(body, 'drop', 'ruby', 3.4) + rings_on(body, [('r', 'ring', 'ruby'), ('l', 'middle', 'ruby')])
     parts += shoes(body, 'glove')
-    keep = lambda n, q: (n[1] > 5.3 and abs(n[0]) < 1.0) or (abs(n[0]) > 1.05 and abs(n[0]) < 3.35 and n[1] > 3.4)
+    # Skin ends just inside the armhole: any further in and it shows through when she throws her arms up.
+    edge = lambda y: np.interp(y, [3.6, 4.0, 4.5, 5.0, 5.5, 5.8], [2.2, 1.52, 1.34, 1.30, 1.36, 1.40]) - 0.20
+    keep = lambda n, q: (n[1] > 5.3 and abs(n[0]) < 1.0) or (abs(n[0]) > edge(n[1]) and abs(n[0]) < 3.35 and n[1] > 3.4)
     return parts, keep
 
 

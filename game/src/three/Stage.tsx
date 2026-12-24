@@ -17,6 +17,7 @@ import { Deeds } from './Deeds';
 import { Money } from './Money';
 import { Dice } from './Dice';
 import { DiceHand } from './DiceHand';
+import { seatPlayers } from './seating';
 import { Seats } from './Seats';
 import { Characters } from './characters/Characters';
 import { Crowd } from './characters/Crowd';
@@ -83,6 +84,7 @@ export function Stage() {
   const scale = small || quality === 'medium' ? 1 : 2;
   const q = QUALITY[quality];
   INKED.value = q.post ? 1 : 0;
+  const seating = seatPlayers(useGame((s) => s.game?.players.length ?? 4));
   const [atlas, setAtlas] = useState<CanvasTexture | null>(null);
 
   useEffect(() => {
@@ -97,7 +99,7 @@ export function Stage() {
 
   return (
     <Canvas
-      key={q.post ? 'post' : 'plain'}
+      key={`${q.post ? 'post' : 'plain'}-${seating}`}
       className="stage"
       shadows={q.shadow > 0}
       dpr={q.dpr}

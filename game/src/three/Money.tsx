@@ -8,6 +8,7 @@ import { onGameEvent, useGame } from '../store/gameStore';
 import { inked } from './ink/inked';
 import { TABLE_TOP } from './lighting';
 import { FUND_SPOT, BANK_SPOT, toWorld } from './layout';
+import { SEAT_ANGLE, sideOf } from './seating';
 
 // Paper money of the game's own design: each player keeps a strapped stack on the table,
 // and bills flutter from stack to stack whenever money changes hands.
@@ -78,12 +79,11 @@ async function getNoteTexture() {
   return noteTexture;
 }
 
-/** Where each seat keeps its money: front, left, back, right of the board. */
+/** Where each seat keeps its money: beside the near, left, far or right edge of the board. */
 export function stackSpot(seat: number): Vector3 {
   const spots = [new Vector3(-6.6, 0, 22.4), new Vector3(-22.4, 0, -6.6), new Vector3(6.6, 0, -22.4), new Vector3(22.4, 0, 6.6)];
-  return spots[seat % 4].clone().setY(TABLE_TOP);
+  return spots[sideOf(seat)].clone().setY(TABLE_TOP);
 }
-const stackRot = (seat: number) => [0, -Math.PI / 2, Math.PI, Math.PI / 2][seat % 4];
 
 
 export function Money() {
@@ -178,7 +178,7 @@ function Stack({ seat, cash, color, top, side }: { seat: number; cash: number; c
     if (group.current) group.current.visible = cash > 0 && n > 0;
   });
   return (
-    <group ref={group} position={pos} rotation-y={stackRot(seat)}>
+    <group ref={group} position={pos} rotation-y={SEAT_ANGLE[seat % 4]}>
       <instancedMesh ref={sheets} args={[sheetGeo, side, MAX_SHEETS]} castShadow receiveShadow frustumCulled={false} />
       <mesh ref={cap} material={top} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[BILL_W, BILL_D]} />

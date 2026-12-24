@@ -7,6 +7,7 @@ import { WHEEL_INFO } from '../engine/wheel';
 import { useGame } from '../store/gameStore';
 import { C, Deco, disposeModel } from './kit';
 import { wheelView } from './Wheel';
+import { sideOf } from './seating';
 
 // The bulbs round the edge of the board, like the sign outside a theatre. They are quiet between events:
 // the side of the player whose turn it is glows in that player's colour. When something happens they run.
@@ -17,7 +18,7 @@ const COUNT = SIDE * 4;
 const AT = 13.31;
 const GAP = (AT * 2) / SIDE;
 
-/** Bulb positions in order round the board, clockwise from the near left corner; `seat` is whose side it is. */
+/** Bulb positions in order round the board, clockwise from the near left corner; `side` is the side of the table it is on. */
 const BULBS = Array.from({ length: COUNT }, (_, k) => {
   const side = Math.floor(k / SIDE);
   const u = -AT + GAP * (k % SIDE);
@@ -28,7 +29,7 @@ const BULBS = Array.from({ length: COUNT }, (_, k) => {
     [u, -AT],
     [AT, u],
   ][side];
-  return { x, z, seat: side };
+  return { x, z, side };
 });
 
 const WARM = new Color('#ffb45a');
@@ -99,6 +100,7 @@ export function Marquee() {
     }
     const now = run.current && t < run.current.until ? run.current : null;
     const turn = st.game && st.game.phase !== 'gameOver' ? st.game.current : -1;
+    const lit = turn < 0 ? -1 : sideOf(turn);
     const lv = levels.current;
     const k0 = 1 - Math.exp(-dt * 16);
     for (let k = 0; k < COUNT; k++) {
@@ -111,7 +113,7 @@ export function Marquee() {
         const beat = calm ? 0 : Math.floor(t * 7);
         c.set(now.colors[(k + beat) % 2]).multiplyScalar((k + beat) % 2 ? 2.2 : 0.7);
       } else {
-        const mine = b.seat === turn;
+        const mine = b.side === lit;
         const wave = calm ? 0.5 : 0.5 + 0.5 * Math.cos(k * 1.1 - t * 2.2);
         if (mine) c.set(colorOf(turn)).multiplyScalar(1.1 + 0.9 * wave);
         else {

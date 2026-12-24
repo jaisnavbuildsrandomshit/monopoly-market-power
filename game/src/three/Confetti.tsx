@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Color, DoubleSide, InstancedMesh, MeshStandardMaterial, Object3D, PlaneGeometry, Vector3 } from 'three';
+import { Color, DoubleSide, InstancedMesh, MeshBasicMaterial, Object3D, PlaneGeometry, Vector3 } from 'three';
 import { GROUPS } from '../engine/board';
 import { onGameEvent, useGame } from '../store/gameStore';
+import { inked } from './ink/inked';
 import { POSES } from './layout';
 
 // Celebrations: a burst of confetti over a newly won monopoly, and over the winner at the end.
@@ -22,8 +23,8 @@ interface Bit {
 export function Confetti() {
   const ref = useRef<InstancedMesh>(null);
   const bits = useRef<Bit[]>([]);
-  const geo = useMemo(() => new PlaneGeometry(0.16, 0.26), []);
-  const mat = useMemo(() => new MeshStandardMaterial({ side: DoubleSide, roughness: 0.4, metalness: 0.3, emissiveIntensity: 0.6 }), []);
+  const geo = useMemo(() => new PlaneGeometry(0.34, 0.56), []);
+  const mat = useMemo(() => inked(new MeshBasicMaterial({ side: DoubleSide }), 0.35), []);
   const dummy = useMemo(() => new Object3D(), []);
 
   useEffect(
@@ -47,13 +48,14 @@ export function Confetti() {
         for (let k = 0; k < n && bits.current.length < MAX; k++) {
           const a = Math.random() * Math.PI * 2;
           const sp = 3 + Math.random() * 6;
+          const won = e.t === 'gameOver';
           bits.current.push({
-            p: center.clone().add(new Vector3((Math.random() - 0.5) * 2, Math.random(), (Math.random() - 0.5) * 2)),
-            v: new Vector3(Math.cos(a) * sp * 0.5, 7 + Math.random() * 7, Math.sin(a) * sp * 0.5),
+            p: center.clone().add(new Vector3((Math.random() - 0.5) * (won ? 14 : 2), Math.random(), (Math.random() - 0.5) * (won ? 14 : 2))),
+            v: new Vector3(Math.cos(a) * sp * 0.5, won ? 16 + Math.random() * 16 : 9 + Math.random() * 9, Math.sin(a) * sp * 0.5),
             rot: new Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
             spin: new Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12),
             born: now,
-            life: 2600 + Math.random() * 1400,
+            life: (won ? 4200 : 2600) + Math.random() * 1400,
             color: new Color(palette[k % palette.length]),
           });
         }
@@ -71,6 +73,7 @@ export function Confetti() {
     for (const b of bits.current) {
       b.v.y -= 14 * dt;
       b.v.multiplyScalar(1 - 1.6 * dt); // air drag makes it flutter down
+      b.v.x += Math.sin(b.rot.y * 0.7 + b.born) * 4 * dt;
       b.p.addScaledVector(b.v, dt);
       b.rot.addScaledVector(b.spin, dt);
       dummy.position.copy(b.p);

@@ -5,7 +5,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sfx } from '../audio/sfx';
 import { useGame } from '../store/gameStore';
-import { diceWorld, SEAT_ANGLE } from './CameraRig';
+import { diceWorld } from './CameraRig';
+import { SEAT_ANGLE } from './seating';
 import { AXES, DIE, FACE_ON_AXIS, faceFix, simulateThrow, topFace, toThreeQuat, type Throw } from './diceSim';
 import { SURFACE_Y, toWorld } from './layout';
 import { DEFAULT_LOOK, type DiceId } from '../cosmetics/types';

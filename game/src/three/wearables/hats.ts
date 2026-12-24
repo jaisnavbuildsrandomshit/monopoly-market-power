@@ -217,7 +217,7 @@ const halo: Fn = (c) => {
   const path = ringPath(R, R * 0.92, 0, 0, 40, (th) => 0.16 * u * Math.sin(th * 2 + 0.6) + 0.1 * u * Math.cos(th));
   c.b.parts.add(M.glow('#ffd666', 1.6), sweep(path, 0.42 * u, { closed: true, sides: 12, samples: 90 }));
   c.b.parts.add(M.glowSoft('#ffd666'), sweep(path, 0.85 * u, { closed: true, sides: 12, samples: 90 }));
-  g.position.set(0, bb + 2.2 * u, 0);
+  g.position.set(0, bb + 2.2 * u + c.s.tall, 0);
   g.rotation.set(0.12, 0, -0.1);
   const base = g.position.y;
   c.b.updaters.push((_dt, t, sway) => {
@@ -234,8 +234,10 @@ const horns: Fn = (c) => {
   const lac = M.lacquer('#c4202c');
   for (const s of [-1, 1]) {
     const bx = s * c.a * 0.52, by = c.bb * 0.68, bz = -c.c * 0.2;
-    const path = [new Vector3(bx, by - 0.5 * u, bz), new Vector3(bx + s * 0.6 * u, by + 1.0 * u, bz - 0.3 * u), new Vector3(bx + s * 1.6 * u, by + 2.6 * u, bz - 0.7 * u), new Vector3(bx + s * 1.9 * u, by + 4.2 * u, bz - 1.5 * u), new Vector3(bx + s * 1.3 * u, by + 5.2 * u, bz - 2.4 * u)];
-    c.b.parts.add(lac, spike(path, 0.95 * u, 0.0, { sides: 14 }));
+    // Out through the spikes, if there are any.
+    const k = 1 + c.s.tall / (4 * u);
+    const path = [[0, -0.5, 0], [0.6, 1.0, -0.3], [1.6, 2.6, -0.7], [1.9, 4.2, -1.5], [1.3, 5.2, -2.4]].map(([x, y, z]) => new Vector3(bx + s * x * u * k, by + y * u * k, bz + z * u * k));
+    c.b.parts.add(lac, spike(path, 0.95 * u * Math.sqrt(k), 0.0, { sides: 14 }));
     c.b.parts.add(M.lacquer('#2a0c10'), loft([roundEdge(0, 0, 1.08 * u, 0.28 * u, 8, -Math.PI / 2, (3 * Math.PI) / 2)], { ex: 1, ez: 1, seg: 18 }).translate(bx, by - 0.4 * u, bz));
   }
   return wrap(c, {}, h);
@@ -371,7 +373,7 @@ const propeller: Fn = (c) => {
 const duck: Fn = (c) => {
   const { u, bb } = c;
   const g = new Group();
-  g.position.set(0, bb + 1.5 * u, c.s.backPad / 2);
+  g.position.set(0, bb + 1.5 * u + c.s.tall * 0.75, c.s.backPad / 2);
   c.pivot.add(g);
   const yel = M.rubber('#ffbe0a'), org = M.rubber('#ff8a1c'), blk = M.wet('#1a1214');
   const S = 1.45;

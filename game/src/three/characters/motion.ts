@@ -1272,6 +1272,8 @@ export function setFirstPerson(rig: Rig, on: boolean) {
   const cut = rig.model?.shared.uCut.value;
   if (cut) cut.set(Math.abs(rig.shoulderAt.x), rig.shoulderAt.y, rig.shoulderAt.z, on ? rig.l1.L * 0.5 : 0);
   for (const o of rig.firstPersonHidden) o.visible = !on && !o.userData.off;
+  // Your arms are right under the lamp: their shadow would black out half the board whenever you throw.
+  for (const m of rig.model?.groups.arm ?? []) m.castShadow = !on && !!m.userData.casts;
 }
 
 /** Dithered fade of a whole character. */

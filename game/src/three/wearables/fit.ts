@@ -43,6 +43,8 @@ export interface Skull {
   R: number;
   /** Hair thickness all round (big curls on gear). */
   hair: number;
+  /** How far hair stands up above that (the spikes on gear): whatever is worn in the hair, not over it, has to clear it. */
+  tall: number;
   /** Extra room needed at the back (the ponytail on piggy). */
   backPad: number;
 }
@@ -61,6 +63,7 @@ export function skullOf(f: Fit): Skull {
     rz: (back - front) / 2,
     R,
     hair,
+    tall: f.token === 'gear' ? R * 0.62 : 0,
     backPad: f.token === 'piggy' ? R * 0.18 : 0,
   };
 }

@@ -12,7 +12,8 @@ import { faceoffOf } from '../../store/faceoff';
 import { isBusy, onGameEvent, stageHooks, useGame } from '../../store/gameStore';
 import { EMOTES } from '../../store/socialRules';
 import { clipQueue } from '../pranksShared';
-import { camSeat, diceWorld, headWorld, SEAT_ANGLE, tokenWorld } from '../CameraRig';
+import { camSeat, diceWorld, headWorld, tokenWorld } from '../CameraRig';
+import { SEAT_ANGLE, sideOf } from '../seating';
 import { FLOOR_Y, lightState, TABLE_TOP } from '../lighting';
 import { SURFACE_WORLD } from '../layout';
 import { LAND, wheelView } from '../Wheel';
@@ -48,9 +49,9 @@ const onPage = (text: string) => (el: Object3D, cam: Camera, size: { width: numb
 };
 const UP = new Vector3(0, 1, 0);
 /** Each seat's turn, and back. */
-const SEAT_TURN = SEAT_ANGLE.map((a) => new Matrix4().makeRotationY(a));
-const SEAT_BACK = SEAT_ANGLE.map((a) => new Matrix4().makeRotationY(-a));
-/** The sign on the wall behind each seat lends its colour (seats go round from +z, −x, −z, +x). */
+const SEAT_TURN = SEAT_ANGLE.map(() => new Matrix4());
+const SEAT_BACK = SEAT_ANGLE.map(() => new Matrix4());
+/** The sign on the wall behind each side of the table lends its colour (near, left, far, right). */
 const RIM = ['#7d5cff', '#ff3d8b', '#35d6e8', '#35d6e8'].map((c) => new Color(c));
 
 const REACTION_CLIP = EMOTES.map((e) => e.clip);
@@ -152,6 +153,10 @@ export function Characters() {
   const compact = useGame(s => s.settings.quality === 'low');
   const key = `${compact}|${detail}|${seats.map((s) => `${s.seat}:${s.token}:${s.color}:${JSON.stringify(s.look)}`).join('|')}`;
   const runtime = useMemo(() => {
+    SEAT_ANGLE.forEach((angle, i) => {
+      SEAT_TURN[i].makeRotationY(angle);
+      SEAT_BACK[i].makeRotationY(-angle);
+    });
     const list: SeatRuntime[] = [];
     for (let seat = 0; seat < 4; seat++) {
       const info = seats.find((s) => s.seat === seat);
@@ -536,8 +541,7 @@ export function Characters() {
       a.active = current === seat;
       a.caged = !!p?.inCourt && r.drop.phase === 'none';
       if (p) a.fortune = ranks.length > 1 ? 1 - ranks.findIndex((x) => x.id === p.id) / (ranks.length - 1) : 0.5;
-      const rel = ((seat - (viewerSeat < 0 ? 0 : viewerSeat)) % 4 + 4) % 4;
-      a.pan = rel === 1 ? -0.8 : rel === 3 ? 0.8 : 0;
+      a.pan = 0.8 * Math.sin(SEAT_ANGLE[seat] - SEAT_ANGLE[Math.max(0, viewerSeat)]);
       // Idle look: the dice while they roll, the active player otherwise, sometimes you.
       const idle = a.idleLook;
       const phase = Math.sin(t * 0.21 + seat * 1.7);
@@ -627,7 +631,7 @@ export function Characters() {
       if (lit) {
         lightPerson(lit, a.rig.root, r.head, 0.55 + 0.45 * lightState.pendantPower);
         lit.uKeyColor.value.copy(lightState.pendantColor).lerp(WHITE, 0.82);
-        const n = RIM[seat % 4];
+        const n = RIM[sideOf(seat)];
         lit.uRim.value.set(n.r, n.g, n.b, 0.9 * lightState.neonPower);
       }
 
