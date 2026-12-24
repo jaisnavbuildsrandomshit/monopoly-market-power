@@ -10,7 +10,7 @@ import type { GameState, Player } from '../engine/types';
 import { controlsSeat, useOnline } from '../net/online';
 import { REACTIONS } from '../net/protocol';
 import { SocialButton, SocialOverlay, SocialWheel } from './SocialWheel';
-import { actorOf, isBusy, useGame } from '../store/gameStore';
+import { actorOf, everybodyOut, isBusy, useGame } from '../store/gameStore';
 import { moodOf } from '../engine/mood';
 import { BountyBadge, Changed, TableEventBanner, WheelChip } from './TableEvents';
 import { handOf } from '../engine/tricks';
@@ -254,9 +254,21 @@ function ActionBar({ game }: { game: GameState }) {
   const busy = useGame((s) => isBusy(s));
   const playing = useGame((s) => s.playing);
   const seating = useGame((s) => !s.playing && s.queue[0]?.t === 'deal');
+  const finish = useGame((s) => s.finish);
+  const local = useOnline((s) => s.role === 'local');
   const dispatch = useGame((s) => s.dispatch);
   const openPanel = useGame((s) => s.openPanel);
   if (game.phase === 'gameOver') return null;
+  if (local && everybodyOut(game) && playing?.event.t !== 'bankrupt') {
+    return (
+      <div className="actionbar status out">
+        <span>{game.players.filter((p) => !p.bot).length > 1 ? 'Everybody here is out.' : 'You are out.'} The others play on.</span>
+        <button className="btn primary" onClick={finish}>
+          See who wins <IconNext />
+        </button>
+      </div>
+    );
+  }
   const actor = actorOf(game);
   const who = game.players[actor];
   const me = game.players[game.current];

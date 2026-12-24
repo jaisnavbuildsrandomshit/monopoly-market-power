@@ -58,8 +58,10 @@ Everything you see is new: drawing style, people, room, board and interface. The
 
 **Seats and screens.** Two players now sit face to face (`three/seating.ts`); before, the only rival sat at the side and a phone showed an empty chair. Tall screens frame the face across the table, the whole board and one row of buttons. If the 3D scene fails, the flat board takes over.
 
+**Out early.** When every person at the table is bankrupt, *See who wins* plays the computers' last turns in one go and shows the result.
+
 **Cost.** With the table quiet: about 160 draws and 312,000 triangles on Low (was 191 and 405,000), 188 plus 79 for shadows and 333,000 on Medium (was 257 and 560,000). The modelled hall and its baked light are gone from the download. Measured in software rendering; no real graphics card or phone has been measured.
 
-**Checks.** 499 tests, a full Quick game with a rematch (`play.cjs`), an online game with a rematch (`online.cjs`).
+**Checks.** 500 tests, a full Quick game with a rematch (`play.cjs`), an online game with a rematch (`online.cjs`).
 
 **Desktop.** The game is a browser game first. Windows builds run only when started by hand; the earlier download stays as it was.

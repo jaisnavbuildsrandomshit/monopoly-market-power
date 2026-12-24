@@ -32,6 +32,25 @@ describe('game store', () => {
     expect(st.visual.cash).toEqual([1500, 1500]);
   });
 
+  it('goes straight to the winner once every person is out', () => {
+    useGame.getState().newGame({ seats: [seat('Ana'), seat('Bo', 'vera'), seat('Cy', 'rex')], seed: 5, maxRounds: 8, simple: true, dynamic: true });
+    useGame.setState({ queue: [], playing: null });
+    // Somebody can still play: nothing happens.
+    const before = useGame.getState().game;
+    useGame.getState().finish();
+    expect(useGame.getState().game).toBe(before);
+    const out = structuredClone(before!);
+    Object.assign(out.players[0], { bankrupt: true, cash: 0 });
+    out.current = 1;
+    useGame.setState({ game: out });
+    useGame.getState().finish();
+    const st = useGame.getState();
+    expect(st.game!.phase).toBe('gameOver');
+    expect(st.game!.players[st.game!.winner!].bot).toBeTruthy();
+    expect(st.queue.map((e) => e.t)).toEqual(['gameOver']);
+    expect(st.visual.cash).toEqual(st.game!.players.map((p) => p.cash));
+  });
+
   it('queues engine events and replays them before the token arrives', () => {
     useGame.getState().newGame(humans());
     useGame.getState().dispatch({ type: 'ROLL' });

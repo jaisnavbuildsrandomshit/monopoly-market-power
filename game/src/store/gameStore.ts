@@ -173,6 +173,9 @@ export function actorOf(g: GameState): number {
   return g.current;
 }
 
+/** Every person at the table is bankrupt and only computers play on. */
+export const everybodyOut = (g: GameState): boolean => g.phase !== 'gameOver' && g.players.some((p) => !p.bot) && g.players.every((p) => p.bot || p.bankrupt);
+
 export interface GameStore {
   screen: Screen;
   game: GameState | null;
@@ -203,6 +206,8 @@ export interface GameStore {
   quit(): void;
   goto(screen: Screen): void;
   dispatch(a: Action): string | null;
+  /** Nobody is left to decide anything: play the computers' last turns in one go and go straight to the winner. */
+  finish(): void;
   tick(now: number): void;
   select(space: number | null): void;
   openPanel(panel: Panel | null, focus?: string): void;
@@ -302,6 +307,22 @@ export const useGame = create<GameStore>()((set, get) => ({
     if (r.state.phase === 'gameOver') clearSave();
     else saveGame(r.state);
     return null;
+  },
+
+  finish() {
+    const table = get().game;
+    if (!table || !everybodyOut(table) || !netHooks.runsBots()) return;
+    let g: GameState = table;
+    let last: GameEvent[] = [];
+    for (let k = 0; g.phase !== 'gameOver'; k++) {
+      const next = botAction(g, actorOf(g));
+      const r = next && k < 25000 ? applyAction(g, next) : null;
+      if (!r || r.error) return; // the table stays as it is and they play on at their own pace
+      g = r.state;
+      last = r.events;
+    }
+    set({ game: g, queue: last.filter((e) => e.t === 'gameOver'), playing: null, visual: visualFrom(g), botAt: null, selected: null, rush: false });
+    clearSave();
   },
 
   tick(now) {
