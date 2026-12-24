@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { sfx } from '../audio/sfx';
 import { GROUPS, OWNABLE, SPACES } from '../engine/board';
 import { rentFor } from '../engine/engine';
-import { COLLECTION_MULT, frozenBy, frozenTargets, hasSkills, isFlying, prototypeCost, prototypeTargets, skillBlock, type SkillDef, skillOf, SKILLS, skillWait, SLEIGHT_CASH, sleightTakesCard, sleightTargets } from '../engine/skills';
+import { COLLECTION_MULT, frozenBy, frozenTargets, hasSkills, isFlying, prototypeCost, prototypeTargets, rechargeOf, skillBlock, type SkillDef, skillOf, SKILLS, skillWait, SLEIGHT_CASH, sleightTakesCard, sleightTargets } from '../engine/skills';
 import { handOf, TRICKS } from '../engine/tricks';
 import type { Action, GameEvent, GameState, SkillId } from '../engine/types';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
@@ -35,8 +35,8 @@ const ART: Record<SkillId, ReactNode> = {
 const RING = 2 * Math.PI * 21;
 
 /** The skill's own sign in a ring that fills up while it recharges. */
-export function SkillMedal({ def, wait = 0 }: { def: SkillDef; wait?: number }) {
-  const full = wait <= 0 ? 1 : Math.max(0, 1 - wait / def.recharge);
+export function SkillMedal({ def, wait = 0, recharge = def.recharge }: { def: SkillDef; wait?: number; recharge?: number }) {
+  const full = wait <= 0 ? 1 : Math.max(0, 1 - wait / recharge);
   return (
     <span className="skill-medal" aria-hidden>
       <svg className="skill-ring" viewBox="0 0 48 48">
@@ -108,7 +108,7 @@ export function SkillButton({ game }: { game: GameState }) {
   return (
     <>
       <button className={`skill-button ${ready ? 'ready' : ''} ${wait ? 'charging' : ''}`} aria-expanded={open} aria-label={`Your signature skill, ${def.name}: ${state}`} title={`${def.name} (${state}): ${def.text}`} onClick={() => setOpen(!open)}>
-        <SkillMedal def={def} wait={wait} />
+        <SkillMedal def={def} wait={wait} recharge={rechargeOf(game, seat)} />
         <span>{def.name}</span>
       </button>
       {open && !panel
@@ -157,7 +157,7 @@ function SkillSheet({ game, seat, def, wait, no, close, use }: { game: GameState
   const ask = { sleight: 'Whose sleeve?', frozen: 'Whose rents?', prototype: 'Which firm?', flight: '', collection: '', levy: '' }[def.id];
   return (
     <div className="trick-sheet skill-sheet" role="dialog" aria-label={def.name} ref={ref}>
-      <SkillMedal def={def} wait={wait} />
+      <SkillMedal def={def} wait={wait} recharge={rechargeOf(game, seat)} />
       <div className="trick-side">
         <h3 className="skill-title">{def.name}</h3>
         <p className="skill-text">{def.text}</p>
@@ -176,7 +176,7 @@ function SkillSheet({ game, seat, def, wait, no, close, use }: { game: GameState
           </div>
         ) : null}
         <p className="trick-idea">
-          {def.idea} Recharges in {inRounds(def.recharge)}.
+          {def.idea} Recharges in {inRounds(rechargeOf(game, seat))}.
         </p>
         <div className="trick-foot">
           {def.aim === 'nothing' && !no ? (

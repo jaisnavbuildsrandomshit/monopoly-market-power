@@ -206,7 +206,7 @@ export function HelpPanel() {
           <strong>Play your tricks.</strong> The cards above the buttons are yours, one a turn: cut a rival’s power, take over a firm, pick your next roll. Payday brings another, or two if you are last. A good lawyer stops the next trick aimed at whoever holds one, and nobody forgets who played what.
         </li>
         <li>
-          <strong>Use your signature skill.</strong> Every character has one big move, from round 2 on: the gold medal next to your cards. Zara flies twice, Ruby lifts a card, Brick triples his rents, Vik builds anywhere at half price, Odile takes half of a rival’s rents, and Lucien taxes everybody. Then it recharges for two to four rounds. Your rivals use theirs on you.
+          <strong>Use your signature skill.</strong> Every character has one big move, from round 2 on: the gold medal next to your cards. Zara flies twice, Ruby lifts a card, Brick triples his rents, Vik builds anywhere at half price, Odile takes half of a rival’s rents, and Lucien taxes everybody. Then it recharges for a few rounds. Your rivals use theirs on you.
         </li>
         <li>
           <strong>Market structure sets prices.</strong> While any firm in an industry is unowned, rent stays at the competitive price. Split an industry with rivals and you are an oligopoly: collude or compete. Own all of it and you are a monopoly.

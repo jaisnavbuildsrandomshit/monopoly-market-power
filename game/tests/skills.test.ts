@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { botAction } from '../src/engine/ai';
 import { GROUPS, SPACES } from '../src/engine/board';
 import { applyAction, canBuild, canMortgage, canSell, createGame, netWorth, plantCostFor, plantRefund, rentFor } from '../src/engine/engine';
-import { COLLECTION_MULT, FROZEN_SHARE, LEVY, prototypeCost, PROTOTYPE_DISCOUNT, skillBlock, SKILL_FIRST_ROUND, SKILLS, SLEIGHT_CASH } from '../src/engine/skills';
+import { COLLECTION_MULT, FROZEN_SHARE, LEVY, prototypeCost, PROTOTYPE_DISCOUNT, rechargeOf, skillBlock, SKILL_FIRST_ROUND, SKILLS, SLEIGHT_CASH } from '../src/engine/skills';
 import { HAND_MAX, handOf, takeoverTargets } from '../src/engine/tricks';
 import type { Action, GameConfig, GameEvent, GameState, TokenKind } from '../src/engine/types';
 import { PEER_PREFIX, seatMayAct } from '../src/net/protocol';
@@ -69,12 +69,28 @@ describe('signature skills: the rules they share', () => {
     expect(skillBlock(start, 0)).toBe('Recharging: ready in 1 round.');
     const s = table(['crown', 'bars']);
     const used = use(s).state;
-    expect(used.skills!.ready[0]).toBe(s.round + SKILLS.crown.recharge);
-    expect(skillBlock(used, 0)).toBe(`Recharging: ready in ${SKILLS.crown.recharge} rounds.`);
+    expect(used.skills!.ready[0]).toBe(s.round + SKILLS.crown.calm);
+    expect(skillBlock(used, 0)).toBe(`Recharging: ready in ${SKILLS.crown.calm} rounds.`);
     const later = edit(used, (x) => {
       x.round = used.skills!.ready[0];
     });
     expect(skillBlock(later, 0)).toBeNull();
+  });
+
+  it('recharge by their own count at a calm table: one without both table events and the opening deal', () => {
+    /** Rounds Vik and Odile wait after their skill at a table set up like this. */
+    const waits = (extra: Partial<GameConfig>) =>
+      (['gear', 'piggy'] as const).map((token) => {
+        const s = edit(empty(table([token, 'bars'], extra)), (x) => {
+          x.props[A] = { owner: 0, level: 0, mortgaged: false };
+          x.props[MARKET] = { owner: 1, level: 0, mortgaged: false };
+        });
+        const used = use(s, token === 'gear' ? { space: A } : { player: 1 }).state;
+        expect(used.skills!.ready[0]).toBe(s.round + rechargeOf(s, 0));
+        return used.skills!.ready[0] - s.round;
+      });
+    expect(waits({ dynamic: true, deal: true })).toEqual([3, 2]);
+    for (const calm of [{}, { dynamic: true }, { deal: true }]) expect(waits(calm)).toEqual([6, 1]);
   });
 
   it('are for your own turn, with nothing to decide, out of court and still in the game', () => {

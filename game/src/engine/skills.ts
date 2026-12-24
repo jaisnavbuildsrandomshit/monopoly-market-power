@@ -33,8 +33,10 @@ export interface SkillDef {
   aim: 'nothing' | 'rival' | 'firm';
   /** 'after': only once your roll is finished. */
   when: 'turn' | 'after';
-  /** Rounds until it can be used again. This is what keeps the six equally strong. */
+  /** Rounds until it can be used again at a fast table. This is what keeps the six equally strong. */
   recharge: number;
+  /** The same at a calm table, where money is scarcer and some skills bite harder. */
+  calm: number;
 }
 
 export const SKILLS: Record<TokenKind, SkillDef> = {
@@ -47,6 +49,7 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     aim: 'nothing',
     when: 'after',
     recharge: 3,
+    calm: 4,
   },
   diamond: {
     id: 'sleight',
@@ -57,6 +60,7 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     aim: 'rival',
     when: 'turn',
     recharge: 4,
+    calm: 3,
   },
   bars: {
     id: 'collection',
@@ -67,6 +71,7 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     aim: 'nothing',
     when: 'turn',
     recharge: 4,
+    calm: 2,
   },
   gear: {
     id: 'prototype',
@@ -77,6 +82,7 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     aim: 'firm',
     when: 'turn',
     recharge: 3,
+    calm: 6,
   },
   piggy: {
     id: 'frozen',
@@ -87,6 +93,7 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     aim: 'rival',
     when: 'turn',
     recharge: 2,
+    calm: 1,
   },
   crown: {
     id: 'levy',
@@ -97,11 +104,18 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     aim: 'nothing',
     when: 'turn',
     recharge: 3,
+    calm: 6,
   },
 };
 
 export const hasSkills = (s: GameState) => s.skills !== undefined;
 export const skillOf = (s: GameState, player: number): SkillDef => SKILLS[s.players[player].token];
+
+/** How long this player's skill recharges at this table. Fast is table events and the opening deal together, as for the faster economy. */
+export function rechargeOf(s: GameState, player: number): number {
+  const def = skillOf(s, player);
+  return s.dynamic && s.concepts.includes('endowment') ? def.recharge : def.calm;
+}
 
 /** Rounds until this player's skill can be used (0 when it is ready). */
 export const skillWait = (s: GameState, player: number) => Math.max(0, (s.skills?.ready[player] ?? 0) - s.round);

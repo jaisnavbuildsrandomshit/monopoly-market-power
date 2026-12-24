@@ -49,7 +49,7 @@ import {
   wheelWageMult,
 } from './wheel';
 import { dealFirms } from './deal';
-import { COLLECTION_MULT, collectionMult, FROZEN_SHARE, frozenBy, frozenTargets, isFlying, LEVY, levyTargets, prototypeCost, prototypeTargets, SKILL_FIRST_ROUND, skillBlock, skillOf, SLEIGHT_CASH, sleightTakesCard, sleightTargets } from './skills';
+import { COLLECTION_MULT, collectionMult, FROZEN_SHARE, frozenBy, frozenTargets, isFlying, LEVY, levyTargets, prototypeCost, prototypeTargets, SKILL_FIRST_ROUND, skillBlock, rechargeOf, skillOf, SLEIGHT_CASH, sleightTakesCard, sleightTargets } from './skills';
 import { ATTACKS, AUDIT_TAKE, auditTargets, blackoutTargets, diceFor, drawTrick, HAND_MAX, handOf, hasPlants, hasTricks, HYPE_MULT, hypeTargets, isClosed, OPENING_HAND, takeoverPrice, takeoverTargets, trickBlock, TRICKS } from './tricks';
 import { nextInt, nextRandom, shuffled } from './rng';
 import type {
@@ -1017,7 +1017,7 @@ function playSkill(ctx: Ctx, me: Player, a: Extract<Action, { type: 'SKILL' }>):
   if (skill === 'frozen' && (a.player === undefined || !frozenTargets(s, me.id).includes(a.player))) return 'Pick a rival with a firm.';
   if (skill === 'prototype' && (a.space === undefined || !prototypeTargets(s, me.id).includes(a.space))) return 'Pick one of your firms on offer.';
   const skills = s.skills!;
-  skills.ready[me.id] = s.round + def.recharge;
+  skills.ready[me.id] = s.round + rechargeOf(s, me.id);
   const head = { t: 'skill' as const, player: me.id, skill };
   const target = def.aim === 'rival' ? s.players[a.player!] : null;
   // Aimed at somebody, so they remember it, the same as a trick.

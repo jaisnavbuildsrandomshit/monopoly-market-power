@@ -82,19 +82,37 @@ The inked look is gone. The same six people play the same game, but everything y
 
 **Signature skills.** On top of their old advantage everybody has one big move (`engine/skills.ts`), ready from round two and then recharging:
 
-| who | skill | what it does | recharges in |
-|---|---|---|---|
-| Zara | Second flight | after her move: roll again and land rent-free | 3 rounds |
-| Ruby | Sleight of hand | takes a trick card from a rival, or $40 | 4 rounds |
-| Brick | Collection day | his rents are 3x until his next turn | 4 rounds |
-| Vik | Prototype | a plant on any firm of his for half price, set or no set | 3 rounds |
-| Odile | Frozen assets | half of every rent a rival collects, until her next turn | 2 rounds |
-| Lucien | Royal levy | every rival pays him $25 | 3 rounds |
+| who | skill | what it does | recharges at a fast table | at a calm table |
+|---|---|---|---|---|
+| Zara | Second flight | after her move: roll again and land rent-free | 3 rounds | 4 rounds |
+| Ruby | Sleight of hand | takes a trick card from a rival, or $40 | 4 rounds | 3 rounds |
+| Brick | Collection day | his rents are 3x until his next turn | 4 rounds | 2 rounds |
+| Vik | Prototype | a plant on any firm of his for half price, set or no set | 3 rounds | 6 rounds |
+| Odile | Frozen assets | half of every rent a rival collects, until her next turn | 2 rounds | 1 round |
+| Lucien | Royal levy | every rival pays him $25 | 3 rounds | 6 rounds |
 
-Computer rivals use theirs. Tuned over 2,880 computer games per length: with 12 rounds everybody wins between 23% and 27% of their games, with 25 rounds between 22% and 29% (an even share is 25%). Dice and decks stay as they were for a given seed until somebody uses a skill. 29 tests.
+A table is fast when it plays with both table events and the opening deal, which is also what speeds up its economy; every other table is calm. Money is scarcer there, and with the fast recharge times Vik's half-price plant and Lucien's levy were far too strong.
+
+Computer rivals use theirs. Measured over 2,880 computer games per run (an even share is 25%):
+
+| run | Zara | Ruby | Brick | Vik | Odile | Lucien |
+|---|---|---|---|---|---|---|
+| Quick: fast table, normal rules, 12 rounds | 23.4% | 26.6% | 26.3% | 25.8% | 25.6% | 22.2% |
+| Standard: calm table, full rules, 25 rounds | 28.7% | 24.6% | 23.2% | 23.0% | 26.6% | 23.9% |
+
+Those two are what the balance test holds between 20% and 30%. Other lengths and mixes of rules were tried over 1,200 to 1,800 games; most results stayed inside those limits, a few went as high as 32%. Dice and decks stay as they were for a given seed until somebody uses a skill. 30 tests.
 
 **Table, board and pieces.** Leather, walnut, brass, foil and enamel instead of flat colour; modelled props; banknotes, chips and cards that are printed rather than drawn.
 
 **Sound.** The background is a casino floor now: twenty people murmuring, machines chiming to either side, chips, a roulette ball. Made in code like every other sound.
 
-**The lowest setting** goes without varnish, nap and shimmer on every surface (`three/plain.ts`), gives hair one layer of grooves instead of three, and works out the film look as each point is drawn instead of filtering the finished page.
+**The lowest setting** goes without varnish, nap and shimmer on every surface (`three/plain.ts`), gives hair one layer of grooves instead of three, and works out the film look as each point is drawn instead of filtering the finished page. It and the setting above it also take the room's soft light from a few numbers and filter pictures more simply.
+
+**Speed.** Measured with software rendering at 640x360, milliseconds a frame, lower is better:
+
+| setting | before this work | this edition | the live comic edition |
+|---|---|---|---|
+| Low | 404 | 232 | 189 |
+| Medium | 439 | 251 | 217 |
+
+So both are still slower than the live page. The machine's noise is 10 to 20 percent. After these runs a small correction to Low's shadows went in; the one pair measured since (312 against 246 live) was taken while the machine was slow and settles nothing.
