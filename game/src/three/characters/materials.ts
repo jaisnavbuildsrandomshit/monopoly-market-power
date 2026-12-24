@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshPhysicalMaterial, type MeshPhysicalMaterialParameters, type Object3D, ShaderChunk, type Texture, Vector3, Vector4 } from 'three';
+import { Color, DoubleSide, MeshPhysicalMaterial, type MeshPhysicalMaterialParameters, type Object3D, ShaderChunk, type Texture, Vector2, Vector3, Vector4 } from 'three';
 import { PACKED_NORMAL, PACKED_ROUGH, type Scan, SCANS, wear } from '../bar/scan';
 
 // Surfaces for the people at the table: physically based, lit by the lamp over the table and by the room's own
@@ -32,6 +32,10 @@ export interface Shared {
   uHead: { value: Vector4 };
   /** The eyes from there (up, forward) and their distance apart. */
   uHead2: { value: Vector3 };
+  /** The eyeballs in the bind pose (centre, radius) and how far each is shut (left, right). */
+  uEyeL: { value: Vector4 };
+  uEyeR: { value: Vector4 };
+  uShut: { value: Vector2 };
 }
 
 export const newShared = (): Shared => ({
@@ -45,6 +49,9 @@ export const newShared = (): Shared => ({
   uRim: { value: new Vector4(1, 0.2, 0.5, 0) },
   uHead: { value: new Vector4(0, 0, 0, 1e6) },
   uHead2: { value: new Vector3(0, 0, 1) },
+  uEyeL: { value: new Vector4(1, 0, 0, 1) },
+  uEyeR: { value: new Vector4(-1, 0, 0, 1) },
+  uShut: { value: new Vector2(0, 0) },
 });
 
 /** Where a person's soft light stands, seen from their head: in front, a little to one side, just above the eyes. */
@@ -98,6 +105,8 @@ interface Patch {
   uniforms?: Record<string, { value: unknown }>;
   vertexPars?: string;
   vertex?: string;
+  /** Runs once the face shapes have moved the point (`transformed`), before the bones do. */
+  morphed?: string;
   pars?: string;
   /** Replaces how vertex colours (baked shade × tint) reach the surface colour. */
   color?: string;
@@ -124,7 +133,8 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
     Object.assign(s.uniforms, shared, p.uniforms ?? {});
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nuniform vec4 uUnpack;\nvarying vec3 vBind;\n${p.vertexPars ?? ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBind = position * uUnpack.w + uUnpack.xyz;\n${p.vertex ?? ''}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBind = position * uUnpack.w + uUnpack.xyz;\n${p.vertex ?? ''}`)
+      .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>\n${p.morphed ?? ''}`);
     let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}#include <common>\n${PARS}\n${p.pars ?? ''}`);
     f = f.replace('#include <alphahash_fragment>', FADE);
     // Shade is baked into the vertex colours together with a tint: its strongest channel is the shade alone.
@@ -161,6 +171,18 @@ export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
     key: 'skin',
     cover: true,
     packed: true,
+    vertexPars: 'uniform vec4 uEyeL, uEyeR;\nuniform vec2 uShut;',
+    // A lid that comes down unrolls from its fold: it faces wherever the eyeball under it does.
+    morphed: /* glsl */ `#if defined(USE_MORPHTARGETS) && defined(USE_SKINNING)
+    {
+      vec3 at = transformed * uUnpack.w + uUnpack.xyz;
+      bool left = at.x * uEyeL.x > 0.0;
+      vec4 eye = left ? uEyeL : uEyeR;
+      vec3 away = at - eye.xyz;
+      float lid = smoothstep(0.0, 0.6, left ? uShut.x : uShut.y) * smoothstep(0.08, 0.42, distance(at, vBind) / eye.w) * smoothstep(1.75, 1.40, length(away) / eye.w);
+      if (lid > 0.0) vNormal = normalize(mix(vNormal, normalize(normalMatrix * (skinMatrix * vec4(normalize(away * vec3(0.8, 0.8, 1.0)), 0.0)).xyz), lid));
+    }
+    #endif`,
     pars: 'vec3 mpSoftN;\n',
     // Blood shows in the creases: shade turns red before it turns dark.
     color: /* glsl */ `#ifdef USE_COLOR

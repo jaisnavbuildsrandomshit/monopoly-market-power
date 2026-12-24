@@ -127,10 +127,9 @@ class Body:
         sL = K.smoothstep(-0.10, 0.10, x)
         sR = 1 - sL
         m = {}
-        # Lids: MakeHuman's closure, pushed until this character's (larger) eye really shuts.
+        # Lids: MakeHuman's closure, fitted to this character's eye.
         for side, name in (('left', 'blinkL'), ('right', 'blinkR')):
-            d = unit(f'eye-{side}-closure')
-            m[name] = d * self._closure(side, d)
+            m[name] = self._closure(side, unit(f'eye-{side}-closure'))
         m['wide'] = (unit('eye-left-opened-up') + unit('eye-right-opened-up')) * 2.2
         m['squint'] = (unit('eye-left-slit') + unit('eye-right-slit')) * 1.1
         m['squint'][:, 1] += brush([0.36, 7.04, 1.40], [0.36, 0.16, 0.4]) * 0.045
@@ -198,13 +197,39 @@ class Body:
         return out
 
     def _closure(self, side, d):
-        """How much to scale the closing shape so the upper lid meets the lower one on this face."""
-        up, lo = H.lid_line(side[0], True)[0], H.lid_line(side[0], False)[0]
-        v = self.shaped
-        up = up[len(up) // 3: -len(up) // 4]
-        gap = v[up][:, 1] - np.interp(np.abs(v[up][:, 0]), np.abs(v[lo][:, 0]), v[lo][:, 1])
-        move = np.interp(np.abs(v[up][:, 0]), np.abs(v[lo][:, 0]), d[lo][:, 1]) - d[up][:, 1]
-        return float(np.clip((gap / np.maximum(move, 1e-3)).max(), 0.8, 2.4))
+        """The closing shape fitted to this face: along its whole length the upper lid comes down until it just meets
+        the lower one, and it lies on the eyeball instead of standing off it."""
+        v, s = self.shaped, side[0]
+        across = lambda i: np.abs(v[i][:, 0])
+        up, lo = [k[np.argsort(across(k))] for k in (np.asarray(H.lid_line(s, u)[0]) for u in (True, False))]
+        x = across(up)
+        # Shut eyes make a shallow curve: the lower lid comes up a little and the outer corner sinks.
+        raise_ = H.expression_delta(f'eye-{side}-slit')
+        raise_ = raise_ * (raise_[:, 1] > 0)[:, None]
+        mid = len(lo) // 2
+        opening = float(np.interp(x[len(x) // 2], x, v[up][:, 1]) - np.interp(x[len(x) // 2], across(lo), v[lo][:, 1]))
+        raise_ *= 0.24 * opening / max(raise_[lo[mid - 1:mid + 2], 1].mean(), 1e-3)
+        corner = self.neutral[up[-1]]
+        sink = np.zeros_like(v)
+        away = np.linalg.norm((self.neutral - corner) / [0.13, 0.12, 0.25], axis=1)
+        sink[:, 1] = -0.45 * max(v[up[-1], 1] - v[lo][:, 1].min(), 0) * (1 - K.smoothstep(0.15, 1.0, away))
+        add = raise_ + sink
+        v0, v = v, v + add
+        gap = v[up][:, 1] - np.interp(x, across(lo), v[lo][:, 1]) + 0.010
+        move = np.interp(x, across(lo), d[lo][:, 1]) - d[up][:, 1]
+        k = np.clip(gap / np.maximum(move, 0.012), 0.2, 2.0)
+        for _ in range(3):
+            k = np.convolve(np.pad(k, 1, 'edge'), [0.25, 0.5, 0.25], 'valid')
+        q = v + d * np.interp(np.abs(v[:, 0]), x, k)[:, None]
+        e = v[self.vg[f'helper-{s}-eye']]
+        r = np.ptp(e[:, 0]) / 2
+        c = np.array([(e[:, 0].min() + e[:, 0].max()) / 2, (e[:, 1].min() + e[:, 1].max()) / 2, e[:, 2].max() - r])
+        w = q - c
+        far = np.linalg.norm(w, axis=1)
+        size = np.linalg.norm(d, axis=1)
+        lid = K.smoothstep(0.10, 0.55, size / size.max())
+        near = np.where(far > 1.07 * r, 1.07 * r + (far - 1.07 * r) * 0.22, far)
+        return c + w * (1 + (near / np.maximum(far, 1e-6) - 1) * lid)[:, None] - v0
 
     # ---- The skin surface ----------------------------------------------------------------------------
 
@@ -390,6 +415,11 @@ def brows(body, rng):
     return p
 
 
+def _turn(v, axis, angle):
+    k = np.asarray(axis, float) / np.linalg.norm(axis)
+    return v * np.cos(angle) + np.cross(k, v) * np.sin(angle) + k * (v @ k)[:, None] * (1 - np.cos(angle))
+
+
 def lashes(body, rng):
     """Lashes hair by hair along both lids, fanned out and curled up; they close with the lid."""
     amt = body.spec.get('lashes', 0.5)
@@ -422,8 +452,10 @@ def lashes(body, rng):
                 v, f, uv = ribbon(pts, sd, r * (0.0085 + 0.0075 * amt) * (1.0 if upper else 0.65))
                 items.append((v, f, uv))
                 for key in deltas:
-                    m = at(body.morphs[key][root], t)
-                    deltas[key].append(np.repeat(m[None], len(v), 0))
+                    m = np.repeat(at(body.morphs[key][root], t)[None], len(v), 0)
+                    if upper and key == ('blinkL' if s == 'l' else 'blinkR'):  # they turn down with the lid
+                        m = m + _turn(v - p0, [1, 0, 0], -1.0) - (v - p0)
+                    deltas[key].append(m)
     p = _collect('lashes', items, 'lash')
     p.morphs = {k: np.concatenate(x) for k, x in deltas.items()}
     p.bone = 'head'

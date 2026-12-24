@@ -225,7 +225,7 @@ function boiled(model: Model, look: Look): MeshPart[] {
 // ---------------------------------------------------------------------------
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
-  zara: { main: { scan: 'leather', depth: 2.2, scale: 1.8, rough: 0.8, coat: 0.22, folds: 1.3 }, second: { scan: 'satin', rough: 0.85, sheen: 0.3, folds: 1 }, lapel: { scan: 'shearling', depth: 2, sheen: 0.5, folds: 0 }, accent: { scan: 'wool', depth: 1.4 }, trousers: { scan: 'cotton', depth: 1.2, folds: 0.6 }, glove: { scan: 'leather', depth: 1.6, scale: 1.5, rough: 0.72, coat: 0.2, folds: 0.4 } },
+  zara: { main: { scan: 'leather', depth: 1.1, scale: 1.0, rough: 0.8, coat: 0.22, folds: 1.3 }, second: { scan: 'satin', rough: 0.85, sheen: 0.3, folds: 1 }, lapel: { scan: 'shearling', depth: 2, sheen: 0.5, folds: 0 }, accent: { scan: 'wool', depth: 1.4 }, trousers: { scan: 'cotton', depth: 1.2, folds: 0.6 }, glove: { scan: 'leather', depth: 1, rough: 0.72, coat: 0.2, folds: 0.4 } },
   ruby: { main: { scan: 'damask', depth: 0.9, rough: 0.72, sheen: 0.45, folds: 0.5 }, glove: { scan: 'leather', depth: 0.6, rough: 0.55, coat: 0.35, folds: 0.5 } },
   brick: { main: { scan: 'herringbone', depth: 1.4, sheen: 0.25, folds: 0.3 }, second: { scan: 'linen', depth: 1.2, folds: 0.9 }, lapel: { scan: 'satin', rough: 0.8, folds: 0 }, trousers: { scan: 'wool' } },
   vik: { main: { scan: 'corduroy', depth: 1.4, sheen: 0.4, folds: 0.7 }, second: { scan: 'linen', depth: 0.8, folds: 0.6 }, lapel: { scan: 'velvet', sheen: 0.7, folds: 0.2 }, accent: { scan: 'satin', rough: 0.7, folds: 0.6 }, trousers: { scan: 'herringbone' } },
@@ -242,6 +242,27 @@ const CLOTH_ANY: Record<string, ClothSpec> = {
   glove: { scan: 'leather', rough: 0.75, coat: 0.2 },
 };
 const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5, glove: 6 } as const;
+
+/** What a part looks like from far away: one flat colour, still to be shaded by its vertices. */
+export function flatColor(token: TokenKind, look: Look, mat: string): Color {
+  const rig = RIGS[token];
+  const way = rig.ways[look.outfit] ?? rig.ways[0];
+  if (mat in WAY) return new Color(way[WAY[mat as keyof typeof WAY]]);
+  switch (mat) {
+    case 'hair':
+      return new Color(look.hair >= 0 ? HAIR_COLORS[look.hair] : rig.hair[0]);
+    case 'hair2':
+      return new Color(rig.hair[1]);
+    case 'brow':
+      return new Color(rig.brow);
+    case 'skin':
+      return new Color(look.skin >= 0 ? SKIN_TONES[look.skin] : rig.skin);
+    case 'eye':
+      return new Color('#2a1c16');
+    default:
+      return new Color('#ffffff');
+  }
+}
 
 function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Shared): Map<string, Material> {
   const rig = RIGS[model.token];
@@ -509,6 +530,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK, cu
 
   shared.uHip.value.set(0, J.pelvis.y + 2.2, J.pelvis.z - 4.5, Math.abs(J.calf_l.z - J.thigh_l.z) * 0.44);
   shared.uHead.value.set(J.head.x, J.head.y, J.head.z - 0.9, J.head.y - 3.2);
+  for (const [u, e] of [[shared.uEyeL, d.eyes.l], [shared.uEyeR, d.eyes.r]] as const) u.value.set(...e.c, e.r);
   shared.uHead2.value.set(J.eye_l.y - J.head.y - 0.3, J.eye_l.z - J.head.z, Math.abs(J.eye_l.x) * 2);
 
   let mats = materialsFor(model, parts, look, shared);
@@ -627,6 +649,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK, cu
       set(`ball_${k}`, shin);
     }
     for (const f of faces) for (const name in f.index) f.influences[f.index[name]] = pose.face[name as FaceShape] ?? 0;
+    shared.uShut.value.set(pose.face.blinkL, pose.face.blinkR);
     const f = pose.face;
     const parted = f.open > 0.03 || f.grin > 0.05 || f.wide > 0.4;
     for (const m of teeth) m.visible = parted && !rig.firstPerson;

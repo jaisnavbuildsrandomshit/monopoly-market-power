@@ -1,24 +1,28 @@
 import {
-  CapsuleGeometry,
   Color,
   CylinderGeometry,
   DoubleSide,
+  ExtrudeGeometry,
+  LatheGeometry,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   Object3D,
+  OctahedronGeometry,
+  Shape,
   SphereGeometry,
   TorusGeometry,
+  Vector2,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { TokenKind } from '../../engine/types';
 import { CAST, type CharId } from './cast';
+import { worn } from '../kit';
 import { Builder, type Rig } from './rig';
 
 // Things around the players: their chairs, what they keep on the table and what they pull out for a gag.
 
 const ball = (seg = 28) => new SphereGeometry(1, seg, Math.round(seg * 0.7));
-const capsule = (r: number, len: number, seg = 14) => new CapsuleGeometry(r, len, 4, seg);
 const cyl = (rt: number, rb: number, h: number, seg = 20, open = false) => new CylinderGeometry(rt, rb, h, seg, 1, open);
 const torus = (R: number, r: number, arc = Math.PI * 2, seg = 32) => new TorusGeometry(R, r, 10, seg, arc);
 const rbox = (w: number, h: number, d: number, r = 0.4) => new RoundedBoxGeometry(w, h, d, 2, r);
@@ -43,19 +47,19 @@ export function addProps(rig: Rig, id: CharId) {
     case 'zara': {
       // A pocket compass that has been through things: brass, a green dial, a cracked lid.
       const p = held('phone', -5.0, -1.8);
-      b.add(p, cyl(2.7, 2.7, 0.7, 28), metal, { r: [Math.PI / 2, 0, 0], c: '#e8ab3c' });
+      b.add(p, cyl(2.7, 2.7, 0.7, 28), metal, { r: [Math.PI / 2, 0, 0], c: '#a5803f' });
       b.add(p, cyl(2.25, 2.25, 0.1, 28), new MeshBasicMaterial({ color: new Color('#8effa8').multiplyScalar(1.1) }), { r: [Math.PI / 2, 0, 0], p: [0, 0, -0.38] });
-      b.add(p, rbox(0.34, 3.4, 0.1, 0.05), gloss, { r: [0, 0, 0.6], p: [0, 0, -0.5], c: '#d4152f' });
-      b.add(p, cyl(2.7, 2.7, 0.35, 28), metal, { r: [Math.PI / 2 - 0.5, 0, 0], p: [0, 4.6, 1.2], c: '#c98a2a' });
+      b.add(p, rbox(0.34, 3.4, 0.1, 0.05), gloss, { r: [0, 0, 0.6], p: [0, 0, -0.5], c: '#8e131c' });
+      b.add(p, cyl(2.7, 2.7, 0.35, 28), metal, { r: [Math.PI / 2 - 0.5, 0, 0], p: [0, 4.6, 1.2], c: '#8a6a34' });
       break;
     }
     case 'odile': {
       // Opera glasses on a long silver handle.
       const l = held('lorgnette', -3.6, -1.6);
-      b.add(l, cyl(0.13, 0.2, 6.4, 10), metal, { p: [0, -3.2, 0], c: '#cfdcf4' });
+      b.add(l, cyl(0.13, 0.2, 6.4, 10), metal, { p: [0, -3.2, 0], c: '#b4bac6' });
       for (const s of [-1, 1]) {
-        b.add(l, cyl(1.05, 0.85, 1.5, 22), gloss, { r: [Math.PI / 2, 0, 0], p: [s * 1.15, -7.3, 0], c: '#1b2a6b' });
-        b.add(l, torus(1.02, 0.16, Math.PI * 2, 24), metal, { p: [s * 1.15, -7.3, 0.75], c: '#cfdcf4' });
+        b.add(l, cyl(1.05, 0.85, 1.5, 22), gloss, { r: [Math.PI / 2, 0, 0], p: [s * 1.15, -7.3, 0], c: '#0f1636' });
+        b.add(l, torus(1.02, 0.16, Math.PI * 2, 24), metal, { p: [s * 1.15, -7.3, 0.75], c: '#b4bac6' });
         b.add(l, cyl(0.8, 0.8, 0.06, 20), new MeshBasicMaterial({ color: '#bfe6ff' }), { r: [Math.PI / 2, 0, 0], p: [s * 1.15, -7.3, -0.78] });
       }
       break;
@@ -63,17 +67,17 @@ export function addProps(rig: Rig, id: CharId) {
     case 'brick': {
       // A coin, to be tested with the gold tooth.
       const c = held('coin', -7.6, -1.5);
-      b.add(c, cyl(1.35, 1.35, 0.24, 28), metal, { r: [Math.PI / 2, 0, 0], c: '#ffc531' });
-      b.add(c, torus(1.0, 0.1, Math.PI * 2, 24), metal, { p: [0, 0, -0.12], c: '#d99a1e' });
+      b.add(c, cyl(1.35, 1.35, 0.24, 28), metal, { r: [Math.PI / 2, 0, 0], c: '#d0a050' });
+      b.add(c, torus(1.0, 0.1, Math.PI * 2, 24), metal, { p: [0, 0, -0.12], c: '#a87c34' });
       break;
     }
     case 'lucien': {
       // A hand mirror. All that was saved from the palace.
       const p = held('phone', -6.4, -1.7);
-      b.add(p, cyl(2.5, 2.5, 0.5, 30), metal, { r: [Math.PI / 2, 0, 0], s: [1, 1, 1.18], c: '#ffc531' });
+      b.add(p, cyl(2.5, 2.5, 0.5, 30), metal, { r: [Math.PI / 2, 0, 0], s: [1, 1, 1.18], c: '#d0a050' });
       b.add(p, cyl(2.05, 2.05, 0.1, 30), new MeshBasicMaterial({ color: '#cfe2ff' }), { r: [Math.PI / 2, 0, 0], p: [0, 0, -0.27], s: [1, 1, 1.18] });
-      b.add(p, rbox(0.7, 4.6, 0.5, 0.25), metal, { p: [0, 4.9, 0], c: '#d99a1e' });
-      b.add(p, ball(10), gloss, { p: [0, -3.2, 0], s: 0.5, c: '#5a2a96' });
+      b.add(p, rbox(0.7, 4.6, 0.5, 0.25), metal, { p: [0, 4.9, 0], c: '#a87c34' });
+      b.add(p, ball(10), gloss, { p: [0, -3.2, 0], s: 0.5, c: '#2a1638' });
       break;
     }
     default:
@@ -90,73 +94,97 @@ export function addProps(rig: Rig, id: CharId) {
 export function buildPlaceProp(token: TokenKind): Object3D {
   const b = new Builder();
   const root = b.bone('root', null);
-  // Glass without a transmission pass (that would render the whole scene again): clear, glossy, faint.
-  const glass = new MeshPhysicalMaterial({ color: '#e8f4ff', roughness: 0.02, transparent: true, opacity: 0.28, clearcoat: 1, envMapIntensity: 2.5, side: DoubleSide, depthWrite: false });
-  const gloss = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.2, clearcoat: 1 });
-  const metal = new MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.25 });
+  // Glass without a transmission pass (that would render the whole scene again): thin, clear, bright at its edges.
+  const glass = new MeshPhysicalMaterial({ color: '#dfe8ea', roughness: 0.03, transparent: true, opacity: 0.16, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, side: DoubleSide, depthWrite: false });
+  const gloss = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.08 });
+  const metal = worn(new MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.28 }), 1, 0.8);
+  const cloth = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.95, sheen: 0.8, sheenRoughness: 0.4 });
+  const turned = (pts: [number, number][], seg = 40) => new LatheGeometry(pts.map(([r, y]) => new Vector2(r, y)), seg);
   switch (CAST[token].id) {
     case 'ruby': {
       // A martini with a ruby in it where the olive should be.
-      b.add(root, cyl(0.1, 2.6, 3.2, 28, true), glass, { p: [0, 6.2, 0] });
-      b.add(root, cyl(2.2, 0.4, 1.9, 28), new MeshBasicMaterial({ color: '#ffd9c0', transparent: true, opacity: 0.55, depthWrite: false }), { p: [0, 6.2, 0] });
-      b.add(root, cyl(0.18, 0.18, 4.4, 10), glass, { p: [0, 2.4, 0] });
-      b.add(root, cyl(1.6, 1.6, 0.2, 24), glass, { p: [0, 0.2, 0] });
-      b.add(root, cyl(0.06, 0.06, 6.4, 6), metal, { r: [0, 0, 0.7], p: [0.4, 6.4, 0], c: '#f2b93c' });
-      b.add(root, cyl(0.2, 0.95, 0.9, 6), gloss, { r: [Math.PI, 0, 0.5], p: [-0.6, 5.9, 0], c: '#ff1f3d' });
-      b.add(root, cyl(0.95, 0.6, 0.35, 6), gloss, { r: [Math.PI, 0, 0.5], p: [-0.86, 6.4, 0], c: '#ff5a6a' });
+      b.add(root, turned([[0, 0.06], [1.45, 0.02], [1.5, 0.06], [1.1, 0.14], [0.2, 0.28], [0.09, 0.6], [0.08, 3.6], [0.12, 3.8], [2.35, 6.3], [2.32, 6.32], [0.1, 3.95]]), glass);
+      b.add(root, turned([[0, 3.95], [1.72, 5.72], [0, 5.72]]), new MeshPhysicalMaterial({ color: '#efe2c4', transparent: true, opacity: 0.35, roughness: 0.02, clearcoat: 1, depthWrite: false }));
+      b.add(root, cyl(0.035, 0.035, 5.2, 6), metal, { r: [0, 0, 0.82], p: [0.55, 5.6, 0], c: '#c9994c' });
+      b.add(root, new OctahedronGeometry(0.42, 0), new MeshPhysicalMaterial({ color: '#9a0818', roughness: 0.04, clearcoat: 1, envMapIntensity: 2.5, flatShading: true }), { r: [0.3, 0.4, 0.8], p: [-0.7, 4.75, 0] });
       break;
     }
     case 'brick': {
       // Three gold bars, stacked where everybody can see them.
-      for (const [x, y, turn] of [[-1.55, 0.7, 0.06], [1.55, 0.7, -0.05], [0, 2.1, 0.12]]) b.add(root, rbox(2.8, 1.35, 5.4, 0.3), metal, { p: [x, y, 0], r: [0, turn, 0], c: '#ffc531' });
+      const bar = () => {
+        const s = new Shape();
+        s.moveTo(-1.05, 0).lineTo(1.05, 0).lineTo(0.82, 0.95).lineTo(-0.82, 0.95).closePath();
+        return new ExtrudeGeometry(s, { depth: 4.0, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 2 }).translate(0, 0.08, -2);
+      };
+      for (const [x, y, turn] of [[-1.25, 0, 0.06], [1.2, 0, -0.05], [0, 1.1, 0.14]]) {
+        b.add(root, bar(), metal, { p: [x, y, 0], r: [0, turn, 0], c: '#d0a050' });
+        b.add(root, rbox(0.9, 0.04, 1.9, 0.02), metal, { p: [x, y + 1.12, 0], r: [0, turn, 0], c: '#a87c34' });
+      }
       break;
     }
     case 'vik': {
-      // A small machine. It has one lever, two lamps and no manual.
-      b.add(root, rbox(6, 3.2, 4.6, 0.5), metal, { p: [0, 1.6, 0], c: '#e8ab3c' });
-      b.add(root, rbox(4.6, 1.5, 0.3, 0.1), gloss, { p: [-0.3, 1.8, 2.3], c: '#20142c' });
-      for (const s of [-1, 1]) {
-        b.add(root, cyl(0.7, 0.8, 0.5, 14), metal, { p: [s * 1.6, 3.4, 0], c: '#a86a22' });
-        b.add(root, ball(14), new MeshBasicMaterial({ color: new Color(s < 0 ? '#ff4fa0' : '#7dffd8').multiplyScalar(1.5) }), { p: [s * 1.6, 4.3, 0], s: [0.8, 1.05, 0.8] });
+      // A small machine. It has one lever, two valves and no manual.
+      b.add(root, rbox(5.0, 0.5, 3.8, 0.12), gloss, { p: [0, 0.25, 0], c: '#2a1710' });
+      b.add(root, rbox(4.5, 1.9, 3.3, 0.1), metal, { p: [0, 1.45, 0], c: '#a5803f' });
+      for (const [x, r] of [[-1.3, 0.55], [0, 0.55], [1.3, 0.55]]) {
+        b.add(root, cyl(r, r, 0.08, 24), new MeshStandardMaterial({ color: '#e6dcc4', roughness: 0.6 }), { r: [Math.PI / 2, 0, 0], p: [x, 1.5, 1.67] });
+        b.add(root, torus(r, 0.06, Math.PI * 2, 28), metal, { p: [x, 1.5, 1.7], c: '#c9994c' });
+        b.add(root, rbox(0.05, 0.42, 0.03, 0.01), gloss, { p: [x, 1.6, 1.73], r: [0, 0, x * 0.6 + 0.4], c: '#6a0c12' });
       }
-      b.add(root, cyl(0.2, 0.2, 3.4, 8), metal, { r: [0, 0, -0.5], p: [4.1, 3.0, 0], c: '#a86a22' });
-      b.add(root, ball(12), gloss, { p: [4.95, 4.6, 0], s: 0.65, c: '#e0288c' });
+      for (const s of [-1, 1]) {
+        b.add(root, cyl(0.42, 0.46, 0.3, 20), metal, { p: [s * 1.3, 2.5, 0], c: '#7a4a24' });
+        b.add(root, turned([[0.38, 0], [0.5, 0.35], [0.5, 1.0], [0.34, 1.4], [0, 1.55]], 24), glass, { p: [s * 1.3, 2.62, 0] });
+        b.add(root, cyl(0.035, 0.035, 0.75, 6), new MeshBasicMaterial({ color: new Color('#ff9a4a').multiplyScalar(4) }), { p: [s * 1.3, 3.15, 0] });
+      }
+      b.add(root, cyl(0.09, 0.09, 2.2, 8), metal, { r: [0, 0, -0.5], p: [2.95, 2.3, 0], c: '#8b9298' });
+      b.add(root, ball(14), gloss, { p: [3.5, 3.3, 0], s: 0.34, c: '#6a0c12' });
       break;
     }
     case 'odile': {
       // An hourglass. She has never had to turn it.
-      for (const y of [0.3, 6.5]) b.add(root, cyl(1.9, 1.9, 0.6, 24), metal, { p: [0, y, 0], c: '#cfdcf4' });
-      for (const a of [0.5, 2.6, 4.7]) b.add(root, cyl(0.14, 0.14, 6, 8), metal, { p: [Math.sin(a) * 1.6, 3.4, Math.cos(a) * 1.6], c: '#9fb0d4' });
-      b.add(root, cyl(0.25, 1.35, 2.8, 20, true), glass, { p: [0, 2.0, 0] });
-      b.add(root, cyl(1.35, 0.25, 2.8, 20, true), glass, { p: [0, 4.8, 0] });
-      b.add(root, cyl(0.15, 1.15, 1.1, 18), gloss, { p: [0, 1.15, 0], c: '#6fa8ff' });
-      b.add(root, cyl(0.75, 0.2, 0.9, 18), gloss, { p: [0, 4.2, 0], c: '#6fa8ff' });
+      for (const y of [0.22, 6.0]) {
+        b.add(root, cyl(1.5, 1.5, 0.34, 36), gloss, { p: [0, y, 0], c: '#17100d' });
+        b.add(root, torus(1.42, 0.05, Math.PI * 2, 40), metal, { r: [Math.PI / 2, 0, 0], p: [0, y + (y < 1 ? 0.18 : -0.18), 0], c: '#b4bac6' });
+      }
+      for (const a of [0.5, 2.6, 4.7]) b.add(root, turned([[0.09, 0], [0.13, 0.4], [0.07, 1.4], [0.11, 2.75], [0.07, 4.1], [0.13, 5.1], [0.09, 5.45]], 12), gloss, { p: [Math.sin(a) * 1.25, 0.38, Math.cos(a) * 1.25], c: '#17100d' });
+      b.add(root, turned([[0, 0.42], [0.8, 0.46], [1.05, 0.9], [0.98, 1.6], [0.6, 2.4], [0.13, 3.0], [0.13, 3.15], [0.6, 3.75], [0.98, 4.55], [1.05, 5.2], [0.8, 5.68], [0, 5.72]]), glass);
+      b.add(root, turned([[0, 1.55], [0.28, 1.35], [0.72, 1.0], [0.98, 0.82], [0.76, 0.48], [0, 0.44]], 28), new MeshStandardMaterial({ color: '#cdbb96', roughness: 1 }));
+      b.add(root, turned([[0, 3.12], [0.55, 3.78], [0.78, 4.2], [0, 4.12]], 28), new MeshStandardMaterial({ color: '#cdbb96', roughness: 1 }));
       break;
     }
     case 'lucien': {
       // A very small crown on a very small cushion.
-      b.add(root, rbox(5.4, 1.4, 5.4, 0.7), gloss, { p: [0, 0.75, 0], c: '#8c1a3c' });
-      b.add(root, cyl(1.65, 1.5, 1.1, 24, true), metal, { p: [0, 2.0, 0], c: '#ffc531' });
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        b.add(root, cyl(0.02, 0.5, 1.2, 8), metal, { p: [Math.sin(a) * 1.55, 3.05, Math.cos(a) * 1.55], c: '#ffc531' });
-        b.add(root, ball(8), gloss, { p: [Math.sin(a) * 1.55, 3.8, Math.cos(a) * 1.55], s: 0.24, c: k % 2 ? '#c79bff' : '#ff3d5a' });
+      b.add(root, rbox(4.8, 1.3, 4.8, 0.62), cloth, { p: [0, 0.65, 0], c: '#3a0a14' });
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(root, ball(10), metal, { p: [x * 2.35, 0.62, z * 2.35], s: 0.22, c: '#c9994c' });
+      b.add(root, turned([[1.38, 0], [1.44, 0.05], [1.46, 0.45], [1.4, 0.5], [1.34, 0.46], [1.34, 0.05], [1.38, 0]], 48), metal, { p: [0, 1.28, 0], c: '#d0a050' });
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const at: [number, number, number] = [Math.sin(a) * 1.4, 0, Math.cos(a) * 1.4];
+        b.add(root, cyl(0.02, 0.26, k % 2 ? 0.55 : 0.85, 6), metal, { p: [at[0], 1.98 + (k % 2 ? 0 : 0.15), at[2]], c: '#d0a050' });
+        b.add(root, ball(10), gloss, { p: [at[0], 2.32 + (k % 2 ? 0 : 0.3), at[2]], s: 0.10, c: '#e6dcc8' });
+        b.add(root, new OctahedronGeometry(0.13, 0), gloss, { p: [at[0] * 1.05, 1.53, at[2] * 1.05], c: k % 2 ? '#2a1a6a' : '#8e0c1c' });
       }
       break;
     }
     case 'zara': {
-      // A model of her aeroplane. The real one is in a tree.
-      b.add(root, cyl(0.12, 0.9, 2.2, 10), metal, { p: [0, 1.1, 0], c: '#a86a22' });
-      b.add(root, capsule(0.75, 4.6, 12), gloss, { r: [Math.PI / 2, 0, 0], p: [0, 3.0, 0], c: '#ff6f2c' });
-      for (const y of [2.55, 4.25]) b.add(root, rbox(8.6, 0.22, 1.5, 0.1), gloss, { p: [0, y, -0.9], c: '#fff1d2' });
-      for (const x of [-3.2, 3.2]) b.add(root, cyl(0.07, 0.07, 1.7, 6), metal, { p: [x, 3.4, -0.9], c: '#5a3322' });
-      b.add(root, rbox(3.0, 0.2, 1.0, 0.08), gloss, { p: [0, 3.2, 2.9], c: '#fff1d2' });
-      b.add(root, rbox(0.2, 1.4, 1.0, 0.08), gloss, { p: [0, 3.9, 2.9], c: '#ff6f2c' });
-      b.add(root, rbox(0.3, 3.4, 0.14, 0.05), gloss, { r: [0, 0, 0.7], p: [0, 3.0, -3.3], c: '#5a3322' });
+      // A model of her aeroplane, wood and doped linen. The real one is in a tree.
+      b.add(root, cyl(1.0, 1.1, 0.22, 28), gloss, { p: [0, 0.11, 0], c: '#2a1710' });
+      b.add(root, cyl(0.05, 0.08, 1.7, 8), metal, { p: [0, 1.0, 0.2], c: '#c9994c' });
+      b.add(root, turned([[0, -2.6], [0.2, -2.5], [0.46, -1.0], [0.5, 0.4], [0.46, 1.1], [0.3, 1.32], [0, 1.4]], 20), gloss, { r: [-Math.PI / 2, 0, 0], p: [0, 2.35, 0], c: '#6e1a12' });
+      b.add(root, cyl(0.47, 0.42, 0.3, 20), metal, { r: [Math.PI / 2, 0, 0], p: [0, 2.35, -1.15], c: '#8b9298' });
+      for (const [y, z] of [[2.0, -0.45], [3.35, -0.65]]) b.add(root, rbox(6.4, 0.09, 1.05, 0.04), cloth, { p: [0, y, z], c: '#c9bc9a' });
+      for (const x of [-2.6, -1.4, 1.4, 2.6]) for (const z of [-0.85, -0.25]) b.add(root, cyl(0.028, 0.028, 1.34, 6), gloss, { p: [x, 2.68, z], r: [0.14, 0, 0], c: '#4a2a18' });
+      for (const s of [-1, 1]) b.add(root, cyl(0.010, 0.010, 1.8, 4), metal, { p: [s * 2.0, 2.68, -0.55], r: [0, 0, s * 0.73], c: '#8b9298' });
+      b.add(root, rbox(2.1, 0.07, 0.65, 0.03), cloth, { p: [0, 2.45, 2.35], c: '#c9bc9a' });
+      b.add(root, rbox(0.07, 0.95, 0.65, 0.03), cloth, { p: [0, 2.9, 2.4], c: '#6e1a12' });
+      b.add(root, rbox(0.20, 2.3, 0.05, 0.02), gloss, { r: [0, 0, 0.7], p: [0, 2.35, -1.48], c: '#4a2a18' });
+      for (const s of [-1, 1]) {
+        b.add(root, cyl(0.03, 0.03, 0.95, 6), metal, { r: [0, 0, s * 0.5], p: [s * 0.45, 1.6, -0.6], c: '#8b9298' });
+        b.add(root, torus(0.30, 0.07, Math.PI * 2, 20), gloss, { r: [0, Math.PI / 2, 0], p: [s * 0.70, 1.2, -0.6], c: '#17120f' });
+      }
       break;
     }
   }
   b.build();
   return root;
 }
-

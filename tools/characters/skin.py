@@ -313,6 +313,49 @@ def blur(x, s):
     return ndimage.gaussian_filter(x, (s, s, 0) if x.ndim == 3 else s)
 
 
+def spread(x, w, sizes=(4, 9, 20, 45)):
+    """Fills in x where the weight w is zero from what lies around it."""
+    out, left = np.zeros_like(x), np.ones(w.shape, np.float32)
+    for s in sizes:
+        d = ndimage.gaussian_filter(w, s)
+        k = np.clip(d / 0.12, 0, 1) * left
+        out += blur(x * w[..., None], s) / np.maximum(d, 1e-6)[..., None] * k[..., None]
+        left = left - k
+    return out
+
+
+def lids(T):
+    """The skin that folds away when an eye opens (1), and what is round it (0)."""
+    out = 0
+    for side in ('left', 'right'):
+        m = np.linalg.norm(T.at(H.expression_delta(f'eye-{side}-closure')), axis=-1)
+        out = np.maximum(out, smoothstep(0.08, 0.28, m / m.max()))
+    return out
+
+
+def clean_lids(T, col, amount=1.0):
+    """The photographs hold a dark fold there, painted for open eyes. A shut eye shows plain skin, a little thinner and redder."""
+    shut = kept(T.p, 'lids', lambda: lids(T))
+    n = np.cross(np.gradient(T.p, axis=1), np.gradient(T.p, axis=0))
+    front = n[..., 2] / np.maximum(np.linalg.norm(n, axis=-1), 1e-9)
+    for s in (1, -1):
+        i, j = np.where((shut > 0.02) & (T.p[..., 0] * s > 0) & T.cover)
+        box = np.s_[max(i.min() - 110, 0):i.max() + 110, max(j.min() - 110, 0):j.max() + 110]
+        m, x = shut[box], np.log(np.maximum(col[box], 1e-4))
+        # Learn from the lid above the fold and the skin round it, not from the inside of the lids.
+        near = (T.p[box][..., 0] * s > 0.10) & (front[box] > 0.45) & T.cover[box]
+        src = (1 - smoothstep(0.0, 0.10, m)) * near * (1 - np.clip(ndimage.gaussian_filter((~near & (m > 0)).astype(np.float32), 3) * 2, 0, 1))
+        k = (m * amount)[..., None]
+        fill = spread(x, src.astype(np.float32))
+        x = x * (1 - k) + (fill + np.log(np.array([1.18, 1.04, 1.01], np.float32))) * k
+        # The rims and the inside of both lids: thin, moist and pink.
+        d = ndimage.distance_transform_edt(~(m > 0.5))
+        rim = ((front[box] < 0.30) & T.cover[box] & (d < 48) & (np.abs(T.p[box][..., 0]) > 0.17) & (np.abs(T.p[box][..., 0]) < 0.52) & (T.p[box][..., 1] < 7.42) & (T.p[box][..., 1] > 7.10)).astype(np.float32)
+        rim = np.clip(ndimage.gaussian_filter(ndimage.median_filter(rim, 5), 1.6) * 1.1, 0, 1)[..., None] * (1 - k)
+        col[box] = np.exp(x * (1 - rim) + (fill + np.log(np.array([0.96, 0.72, 0.68], np.float32))) * rim)
+    return col
+
+
 def paint(T, c, face=None):
     """Colour (linear), roughness and height (decimetres) for a complexion. `face` is (log ratio, weight) from faces.py."""
     p, k = T.p, T.n / 1024
@@ -329,6 +372,7 @@ def paint(T, c, face=None):
         gain = want / np.median(col[body], 0)
         col = col * (1 + (1 - smoothstep(5.55, 6.25, p[..., 1]))[..., None] * (gain * 0.94 - 1))
     dark = float(want.mean()) < 0.16
+    col = clean_lids(T, col)
 
     def tint(mask, color, amount):
         nonlocal col

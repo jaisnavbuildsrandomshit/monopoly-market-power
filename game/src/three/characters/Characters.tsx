@@ -630,10 +630,10 @@ export function Characters() {
       // Portrait light: the pendants' warm glow on every face, and an edge in the colour of the neon behind.
       const lit = a.rig.model?.shared;
       if (lit) {
-        lightPerson(lit, a.rig.root, r.head, 0.55 + 0.45 * lightState.pendantPower);
+        lightPerson(lit, a.rig.root, r.head, 0.12 + 0.20 * lightState.pendantPower);
         lit.uKeyColor.value.copy(lightState.pendantColor).lerp(WHITE, 0.82);
         const n = RIM[sideOf(seat)];
-        lit.uRim.value.set(n.r, n.g, n.b, 0.9 * lightState.neonPower);
+        lit.uRim.value.set(n.r, n.g, n.b, 0.42 * lightState.neonPower);
       }
 
       r.worn?.show(!mine && shown > 0.5);

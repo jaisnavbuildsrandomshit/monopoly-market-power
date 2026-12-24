@@ -1,10 +1,16 @@
-// A workbench for the board's pieces (not part of the build): /pieces.html?view=firms|variants|landmarks|full
-// shows them on dark felt under a warm lamp. `&zoom=` and `&row=` look closer.
-import { ACESFilmicToneMapping, AgXToneMapping, Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+// A workbench for the board's pieces (not part of the build): /pieces.html?view=firms|variants|landmarks|full|props
+// shows them on felt, in the bar's own light. `&zoom=` and `&row=` look closer.
+import { AgXToneMapping, Box3, Color, type DirectionalLight, type Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
+import { DEFAULT_LOOK, type DiceId, type FinishId } from '../cosmetics/types';
 import { GROUP_IDS, GROUPS, SPACES } from '../engine/board';
+import type { TokenKind } from '../engine/types';
+import { surround } from './bar/surround';
+import { loadMini } from './characters/mini';
 import { makeSite } from './cityKit';
+import { makeDie } from './Dice';
 import { lotSpot, POSES } from './layout';
+import { THROWN } from './Pranks';
+import { makePiece } from './tokenModels';
 
 const params = new URLSearchParams(location.search);
 const view = params.get('view') ?? 'firms';
@@ -12,26 +18,22 @@ const W = window.innerWidth;
 const H = window.innerHeight;
 const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(W, H);
-renderer.toneMapping = params.get('tone') === 'aces' ? ACESFilmicToneMapping : AgXToneMapping;
+renderer.toneMapping = AgXToneMapping;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = PCFSoftShadowMap;
 document.body.append(renderer.domElement);
 
 const scene = new Scene();
 scene.background = new Color('#0b0807');
-scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.25;
-scene.add(new HemisphereLight('#3b2a46', '#150a0c', 0.4));
-const sun = new DirectionalLight('#ffc98a', 1.8);
-sun.position.set(-6, 14, 7);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 });
-scene.add(sun);
-const spot = new SpotLight('#ffcf8f', 500, 0, 0.9, 0.6, 2);
-spot.position.set(4, 14, 4);
-scene.add(spot);
-const felt = new Mesh(new PlaneGeometry(80, 80), new MeshStandardMaterial({ color: '#0b2a1e', roughness: 0.95 }));
+scene.environment = (await surround(renderer)).texture;
+const lamp = new SpotLight('#ffe8d0', Math.PI * 30 * 30 * 1.15, 0, 1.2, 0.35, 2);
+lamp.position.set(0, 30, 0);
+lamp.castShadow = true;
+lamp.shadow.mapSize.set(4096, 4096);
+lamp.shadow.bias = -0.0004;
+lamp.shadow.normalBias = 0.03;
+lamp.shadow.radius = 2.4;
+scene.add(lamp, lamp.target);
+const felt = new Mesh(new PlaneGeometry(80, 80), new MeshStandardMaterial({ color: '#0c3527', roughness: 1 }));
 felt.rotation.x = -Math.PI / 2;
 felt.receiveShadow = true;
 scene.add(felt);
@@ -64,6 +66,25 @@ if (view === 'firms') {
       place(sp, 0, null, (i - 1) * DX + 4.5, (row - 3) * DZ);
     });
   });
+} else if (view === 'props') {
+  // What people throw, the dice, the pieces in every finish and the little figures.
+  const put = (g: Group, x: number, z: number, y = 0, scale = 1) => {
+    g.position.set(x, y, z);
+    g.scale.multiplyScalar(scale);
+    scene.add(g);
+    return g;
+  };
+  const make = Object.values(THROWN);
+  make.forEach((f, k) => put(f(k), (k - (make.length - 1) / 2) * 3.4, -7, 1.3, 0.8).rotation.set(0.5, 0.5, 0.1));
+  (['ivory', 'casino', 'onyx', 'emerald', 'gold', 'galaxy', 'neon', 'wood'] as DiceId[]).forEach((d, k) => (put(makeDie(d), (k - 3.5) * 1.8, -3.4, 0.5, 1).rotation.y = 0.4 + k));
+  const kinds = ['rocket', 'diamond', 'bars', 'gear', 'piggy', 'crown'] as TokenKind[];
+  await Promise.all(kinds.map(loadMini));
+  kinds.forEach((t, k) => {
+    put(makePiece(t, OWNERS[k]), (k - 2.5) * 2.4, -0.6, 0, 1.42);
+    put(makePiece(t, OWNERS[k], 'classic', { ...DEFAULT_LOOK, piece: 'mini' }), (k - 2.5) * 2.4, 2.2, 0, 1.42).rotation.y = 0.4;
+  });
+  (['gold', 'chrome', 'jade', 'ruby', 'obsidian', 'neon', 'holo', 'candy', 'galaxy', 'lava', 'ice'] as FinishId[]).forEach((f, k) => put(makePiece(kinds[k % 6], OWNERS[k % 6], f), (k - 5) * 1.5, 4.8, 0, 1.2));
+  await new Promise((r) => setTimeout(r, 1500));
 } else if (view === 'full') {
   // Every space as built up as it gets, where it stands on the board: the worst case for triangles.
   SPACES.forEach((s) => {
@@ -81,7 +102,7 @@ if (view === 'firms') {
 
 const camera = new PerspectiveCamera(30, W / H, 0.5, 200);
 const box = new Box3();
-for (const c of scene.children) if (c !== felt && c.type !== 'SpotLight' && !(c as DirectionalLight).isLight) box.expandByObject(c);
+for (const c of scene.children) if (c !== felt && c !== lamp.target && !(c as DirectionalLight).isLight) box.expandByObject(c);
 const mid = box.getCenter(new Vector3());
 const size = box.getSize(new Vector3());
 const zoom = Number(params.get('zoom') ?? 1);

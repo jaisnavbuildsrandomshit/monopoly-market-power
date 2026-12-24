@@ -156,6 +156,22 @@ def read_exr(path):
     return a.reshape(h, w, 4)[..., :3]  # row 0 at the bottom
 
 
+def surface(T, body):
+    """Where every texel of the face lies on the finished, twice refined skin (the coarse one is a millimetre or two
+    off at the lids, enough to paint the eye onto them)."""
+    q = X.refine(X.refine(body.skin_part(lambda n, q: n[1] > 5.3 and abs(n[0]) < 1.2), body.names), body.names)
+    P = T.at(body.v).astype(np.float32)
+    f, fu = np.array([list(x) for x in q.f]), np.array([list(x) for x in q.fuv])
+    t = (np.arange(20) + 0.5) / 20
+    a, b = [x.ravel() for x in np.meshgrid(t, t)]
+    w = np.stack([(1 - a) * (1 - b), a * (1 - b), a * b, (1 - a) * b], 0)
+    for k in range(0, len(f), 4000):
+        at = np.einsum('qck,cs->qsk', q.uv[fu[k:k + 4000]], w).reshape(-1, 2) * T.n - 0.5
+        i, j = np.clip(np.rint(at[:, 1]).astype(int), 0, T.n - 1), np.clip(np.rint(at[:, 0]).astype(int), 0, T.n - 1)
+        P[i, j] = np.einsum('qck,cs->qsk', q.v[f[k:k + 4000]], w).reshape(-1, 3)
+    return P
+
+
 def carry(names, views):
     """What the picture model changed, as a ratio per texel: where it changed nothing, nothing happens, so there are
     no seams. The sides are pictured with the front already carried, and only add what the front did not see well."""
@@ -166,7 +182,7 @@ def carry(names, views):
     for name in names:
         out = os.path.join(WORK, name + '.npz')
         body = F.Body(C.CAST[name])
-        P = G.gb(T.at(body.v))
+        P = G.gb(surface(T, body)).astype(np.float32)
         n = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))
         n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
         cams = np.load(os.path.join(WORK, name + '_cams.npz'))
@@ -179,6 +195,8 @@ def carry(names, views):
         for sd in ('l', 'r'):
             for up in (True, False):
                 lids = np.maximum(lids, K.stroke(T.p, base[H.lid_line(sd, up)[0]], 0.012, False))
+        # The skin that folds away when an eye opens: no camera saw it, and the lashes were drawn across the rest of it.
+        shut = K.kept(T.p, 'lids', lambda: K.lids(T))
         near = K.smoothstep(0.10, -0.06, K.hairline(T.p, C.CAST[name]['skin'].get('hair_low', 0)))
         for view in views:
             p = os.path.join(WORK, f'{name}_{view}')
@@ -196,15 +214,18 @@ def carry(names, views):
             u = (d @ q['x']) / depth * q['lens'] * SIZE + SIZE / 2 - 0.5
             v = (d @ q['y']) / depth * q['lens'] * SIZE + SIZE / 2 - 0.5
             there = np.stack([ndimage.map_coordinates(at[..., k], [v, u], order=0, mode='constant', cval=1e6) for k in range(3)], -1)
-            seen = (np.linalg.norm(there - P, axis=-1) < 0.35).astype(np.float32)
+            seen = (np.linalg.norm(there - P, axis=-1) < 0.07).astype(np.float32)
             facing = np.abs((n * -d).sum(-1)) / np.linalg.norm(d, axis=-1)
-            w = ndimage.gaussian_filter(seen, 3) * seen * face_ * K.smoothstep(0.32, 0.72, facing) * near * (1 - np.clip(T.mask('inside-mouth') * 1.5, 0, 1)) * (1 - 0.85 * np.clip(lids, 0, 1))
+            w = ndimage.gaussian_filter(seen, 3) * seen * face_ * (1 if view == 'front' else 1 - shut) * K.smoothstep(0.32, 0.72, facing) * near * (1 - np.clip(T.mask('inside-mouth') * 1.5, 0, 1)) * (1 - 0.85 * np.clip(lids, 0, 1))
             if view != 'front':
                 w = w * (1 - have)
             got = np.stack([ndimage.map_coordinates(r[..., k], [v, u], order=1, mode='nearest') for k in range(3)], -1)
             layer += np.clip(got, -1.6, 1.2) * w[..., None]
             if view == 'front':
                 have = w.astype(np.float32)
+        if 'front' in views:
+            m = np.maximum(shut, 0)[..., None]
+            layer = layer * (1 - m) + K.spread(layer, have * (1 - shut) * (1 - np.clip(lids * 2, 0, 1))) * m
         np.savez_compressed(out, ratio=np.clip(layer, -1.8, 1.4).astype(np.float16), weight=have.astype(np.float16))
         print('carried', name, views, 'over', round(float((np.abs(layer).sum(-1) > 0.02).mean() * 100), 1), '% of the picture')
 

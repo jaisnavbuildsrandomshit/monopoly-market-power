@@ -178,6 +178,12 @@ def shade(parts, distance=9.0, samples=40):
             deg = np.maximum(np.bincount(e.ravel(), minlength=len(a)), 1)
             for _ in range(3):
                 a = 0.4 * a + 0.6 * (np.bincount(e[:, 0], a[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]], len(a))) / deg
+            # What is folded away behind an open eye comes out when it shuts: it must not carry the fold's shade along.
+            for k in ('blinkL', 'blinkR'):
+                if k in p.morphs:
+                    m = np.linalg.norm(p.morphs[k], axis=1)
+                    lid = soft(0.10, 0.45, m / max(m.max(), 1e-6))
+                    a = a + (np.maximum(a, 0.86) - a) * lid
         out.append(p.shade if hasattr(p, 'shade') else np.tile(a, getattr(p, 'shells', (1,))[0]))
     return out
 

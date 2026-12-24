@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Group, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { CircleGeometry, Group, Mesh, Quaternion, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sfx } from '../audio/sfx';
@@ -13,6 +13,7 @@ import { DEFAULT_LOOK, type DiceId } from '../cosmetics/types';
 import { diceMaterials } from './skins';
 import { diceHand } from './DiceHand';
 
+const PIP = 0.088;
 const PIPS: Record<number, [number, number][]> = {
   1: [[0, 0]],
   2: [[-1, -1], [1, 1]],
@@ -22,17 +23,26 @@ const PIPS: Record<number, [number, number][]> = {
   6: [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]],
 };
 
+/** Pips are drilled: a disc that lies on the face but takes the light like the hollow it stands for. */
 function pipGeometry() {
-  const parts: SphereGeometry[] = [];
+  const parts: CircleGeometry[] = [];
+  const zed = new Vector3(0, 0, 1);
   const s = DIE * 0.24;
   AXES.forEach((ax, k) => {
     const value = FACE_ON_AXIS[k];
     const u = Math.abs(ax.x) > 0 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
     const v = Math.abs(ax.y) > 0 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0);
     for (const [a, b] of PIPS[value]) {
-      const g = new SphereGeometry(0.085, 12, 6);
-      g.scale(Math.abs(ax.x) > 0 ? 0.35 : 1, Math.abs(ax.y) > 0 ? 0.35 : 1, Math.abs(ax.z) > 0 ? 0.35 : 1);
-      const c = ax.clone().multiplyScalar(DIE / 2 - 0.005).addScaledVector(u, a * s).addScaledVector(v, b * s);
+      const g = new CircleGeometry(PIP, 20);
+      const at = g.getAttribute('position');
+      const n = g.getAttribute('normal');
+      for (let i = 0; i < at.count; i++) {
+        const x = (-at.getX(i) / PIP) * 0.72;
+        const y = (-at.getY(i) / PIP) * 0.72;
+        n.setXYZ(i, x, y, Math.sqrt(1 - x * x - y * y));
+      }
+      g.applyQuaternion(new Quaternion().setFromUnitVectors(zed, ax));
+      const c = ax.clone().multiplyScalar(DIE / 2 + 0.004).addScaledVector(u, a * s).addScaledVector(v, b * s);
       g.translate(c.x, c.y, c.z);
       parts.push(g);
     }

@@ -105,23 +105,27 @@ function build(finish: FinishId, color: string): PieceMats {
     dark: new MeshStandardMaterial({ color: '#15181c', roughness: 0.35, metalness: 0.6 }),
     felt: new MeshStandardMaterial({ color: '#1d4a37', roughness: 1, metalness: 0 }),
   };
+  // A cut stone: what one sees in it is the room, bent on the way in, thrown about between the facets at the back and
+  // bent again on the way out, a little differently for each colour.
   const gem = (tint = 0.2) =>
-    phys({
-      color: mix(color, '#ffffff', tint),
-      roughness: 0.06,
-      metalness: 0.25,
-      transparent: true,
-      opacity: 0.9,
-      iridescence: 1,
-      iridescenceIOR: 1.6,
-      clearcoat: 1,
-      clearcoatRoughness: 0.12,
-      envMapIntensity: 2.4,
-      emissive: new Color(color),
-      emissiveIntensity: 0.12,
+    patch(phys({ color: '#020202', roughness: 0.02, metalness: 0, clearcoat: 0, ior: 2.2, envMapIntensity: 1.6, emissive: new Color(mix(color, '#ffffff', tint)), emissiveIntensity: 1 }), 'fin-gem', {
+      emissive: `
+        #ifdef ENVMAP_TYPE_PMREM
+        vec3 gn = skN, inside = vec3(0.0);
+        vec3 back = normalize(floor(normalize(vSP * vec3(1.0, 1.3, 1.0) - vec3(0.0, 0.8, 0.0) + 1e-4) * 3.0) + vec3(0.31, 0.77, 0.23));
+        for (int i = 0; i < 3; i++) {
+          vec3 d = refract(-skV, gn, 1.0 / (2.05 + 0.12 * float(i)));
+          d = transformDirectionByInverseViewMatrix(d, viewMatrix);
+          d = reflect(d, back);
+          d = reflect(d, normalize(vec3(back.z, 0.6, -back.x)));
+          inside[i] = textureLod(envMap, envMapRotation * d, roughnessToMip(0.06))[i];
+        }
+        totalEmissiveRadiance *= (inside * 2.2 + pow(inside, vec3(2.0)) * 3.0 + 0.015) * (1.0 - 0.7 * skF);
+        #endif`,
     });
+  // Satin rather than mirror: a mirror in a dark bar is black.
   const metal = (c: string, rough: number, extra: object = {}) =>
-    phys({ color: c, metalness: 1, roughness: rough, clearcoat: 0.6, clearcoatRoughness: 0.16, ...extra });
+    phys({ color: c, metalness: 1, roughness: Math.max(0.3, rough + 0.14), clearcoat: 0.35, clearcoatRoughness: 0.2, ...extra });
 
   switch (finish) {
     case 'gold':
@@ -359,8 +363,8 @@ function buildDice(id: DiceId): DiceMats {
       };
     case 'gold':
       return {
-        body: phys({ color: '#f0bd48', metalness: 1, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.14 }),
-        pip: pipOf('#2a1a08', { roughness: 0.35 }),
+        body: phys({ color: '#e3b45c', metalness: 1, roughness: 0.36, clearcoat: 0.3, clearcoatRoughness: 0.2 }),
+        pip: pipOf('#1a1006', { roughness: 0.5 }),
       };
     case 'galaxy':
       return {

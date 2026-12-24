@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Mesh, Color, MeshStandardMaterial, type Object3D, type SkinnedMesh, Vector3, Vector4 } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, Color, MeshStandardMaterial, type Object3D, type SkinnedMesh, Vector3, Vector4 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
@@ -7,7 +7,7 @@ import { registerMini } from '../tokenModels';
 import { CAST } from './cast';
 import { dress } from './dress';
 import { buildChair } from '../bar/chair';
-import { attachBody, buildControl, loadModel, readyModel, RIGS } from './model';
+import { attachBody, buildControl, flatColor, loadModel, readyModel } from './model';
 import { Actor } from './motion';
 
 // The player's character as a board piece: a small figure in their own armchair, wearing whatever they
@@ -93,15 +93,16 @@ function buildMini(token: TokenKind, color: string, look: Look): Object3D | null
     s.skeleton.update();
     const part = freeze(s);
     const mat = s.material as MeshStandardMaterial;
-    const tint = mat.color.clone();
-    if (mat.name === 'skin') tint.multiply(new Color(RIGS[token].skin));
-    if (mat.name === 'eye') tint.set('#372333');
+    const tint = flatColor(token, look, mat.name);
+    // Hair keeps its shade in one channel; the others say which strands a strip is made of.
+    const strands = mat.name === 'hair' || mat.name === 'hair2' || mat.name === 'brow';
     const count = part.attributes.position.count;
     const colors = new Float32Array(count * 3);
     const paint = part.attributes.color;
     for (let i = 0; i < count; i++) {
       colour.copy(tint);
-      if (paint && mat.vertexColors) {
+      if (paint && strands) colour.multiplyScalar(paint.getX(i));
+      else if (paint && mat.vertexColors) {
         colour.r *= paint.getX(i);
         colour.g *= paint.getY(i);
         colour.b *= paint.getZ(i);
@@ -115,7 +116,7 @@ function buildMini(token: TokenKind, color: string, look: Look): Object3D | null
   }
   if (parts.length) {
     const model = new Mesh(mergeGeometries(parts), statue ?? new MeshStandardMaterial({
-      vertexColors: true, roughness: 0.43, metalness: 0.08,
+      vertexColors: true, roughness: 0.5, metalness: 0.05, side: DoubleSide,
     }));
     model.castShadow = model.receiveShadow = true;
     rig.root.add(model);
