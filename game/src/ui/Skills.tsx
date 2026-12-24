@@ -72,7 +72,7 @@ function choicesFor(g: GameState, me: number, id: SkillId): Choice[] {
         return rival(p, sleightTakesCard(g, me, p) ? `one of ${n} card${n === 1 ? '' : 's'}` : `${money(Math.min(SLEIGHT_CASH, g.players[p].cash))} in cash`);
       });
   if (id === 'frozen') {
-    const rents = (p: number) => OWNABLE.filter((i) => g.props[i].owner === p).map((i) => rentFor(g, i, 7, null));
+    const rents = (p: number) => OWNABLE.filter((i) => g.props[i].owner === p && !g.props[i].mortgaged).map((i) => rentFor(g, i, 7, null));
     return frozenTargets(g, me)
       .sort((a, b) => rents(b).reduce((t, r) => t + r, 0) - rents(a).reduce((t, r) => t + r, 0))
       .map((p) => {
@@ -94,11 +94,13 @@ export function SkillButton({ game }: { game: GameState }) {
   const busy = useGame((s) => isBusy(s));
   const panel = useGame((s) => s.panel);
   const dispatch = useGame((s) => s.dispatch);
-  const [open, setOpen] = useState(false);
+  // Whose turn it was when the sheet was opened: it closes when the turn moves on or a decision comes up.
+  const [at, setAt] = useState<number | null>(null);
+  const open = at === game.current && !game.pending && !panel;
   const seat = handSeat(game);
   useEffect(() => {
-    if (panel) setOpen(false);
-  }, [panel]);
+    if (at !== null && !open) setAt(null);
+  }, [at, open]);
   if (seat === null || !hasSkills(game) || game.phase === 'gameOver') return null;
   const def = skillOf(game, seat);
   const wait = skillWait(game, seat);
@@ -107,11 +109,11 @@ export function SkillButton({ game }: { game: GameState }) {
   const state = wait ? `ready in ${inRounds(wait)}` : ready ? 'ready' : 'charged';
   return (
     <>
-      <button className={`skill-button ${ready ? 'ready' : ''} ${wait ? 'charging' : ''}`} aria-expanded={open} aria-label={`Your signature skill, ${def.name}: ${state}`} title={`${def.name} (${state}): ${def.text}`} onClick={() => setOpen(!open)}>
+      <button className={`skill-button ${ready ? 'ready' : ''} ${wait ? 'charging' : ''}`} aria-expanded={open} aria-label={`Your signature skill, ${def.name}: ${state}`} title={`${def.name} (${state}): ${def.text}`} onClick={() => setAt(open ? null : game.current)}>
         <SkillMedal def={def} wait={wait} recharge={rechargeOf(game, seat)} />
         <span>{def.name}</span>
       </button>
-      {open && !panel
+      {open
         ? createPortal(
             <SkillSheet
               game={game}
@@ -119,9 +121,9 @@ export function SkillButton({ game }: { game: GameState }) {
               def={def}
               wait={wait}
               no={no}
-              close={() => setOpen(false)}
+              close={() => setAt(null)}
               use={(a) => {
-                setOpen(false);
+                setAt(null);
                 dispatch(a);
               }}
             />,

@@ -1206,7 +1206,7 @@ export function plantCostFor(s: GameState, player: number, g: GroupId): number {
   return wheelPlantCost(s, s.perks ? perkPlantCost(s, player, GROUPS[g].plantCost) : GROUPS[g].plantCost);
 }
 
-/** What a sold plant brings back: half its list cost, but never more than it costs to build right now. */
+/** What a sold plant brings back: half its list cost, but never more than it costs to build right now (a prototype costs less, so selling one of Vik’s can bring back a few dollars more). */
 export function plantRefund(s: GameState, player: number, g: GroupId): number {
   return Math.min(GROUPS[g].plantCost / 2, plantCostFor(s, player, g));
 }

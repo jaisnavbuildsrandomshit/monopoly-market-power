@@ -161,7 +161,8 @@
 :root .side-panel,
 :root .tile-panel,
 :root .gl-notice {
-  background: var(--panel-solid);
+  /* Not fully opaque: behind an opaque scrolling box, Chromium takes the 3D canvas as covered and draws it black. */
+  background: rgba(20, 16, 14, 0.99);
 }
 :root .online-card {
   background: rgba(255, 236, 214, 0.03);

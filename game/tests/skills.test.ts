@@ -77,6 +77,10 @@ describe('signature skills: the rules they share', () => {
     expect(skillBlock(later, 0)).toBeNull();
   });
 
+  it('recharge after these many rounds, at a fast table and at a calm one', () => {
+    expect(Object.fromEntries(TOKENS.map((t) => [t, [SKILLS[t].recharge, SKILLS[t].calm]]))).toEqual({ rocket: [3, 4], diamond: [4, 3], bars: [4, 2], gear: [3, 6], piggy: [2, 1], crown: [3, 6] });
+  });
+
   it('recharge by their own count at a calm table: one without both table events and the opening deal', () => {
     /** Rounds Vik and Odile wait after their skill at a table set up like this. */
     const waits = (extra: Partial<GameConfig>) =>

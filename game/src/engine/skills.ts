@@ -31,8 +31,6 @@ export interface SkillDef {
   idea: string;
   /** What has to be chosen when using it. */
   aim: 'nothing' | 'rival' | 'firm';
-  /** 'after': only once your roll is finished. */
-  when: 'turn' | 'after';
   /** Rounds until it can be used again at a fast table. This is what keeps the six equally strong. */
   recharge: number;
   /** The same at a calm table, where money is scarcer and some skills bite harder. */
@@ -47,7 +45,6 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     text: 'After your move, fly again: roll once more and land rent-free.',
     idea: 'Productivity: doing twice the work in one turn gives you more chances to earn.',
     aim: 'nothing',
-    when: 'after',
     recharge: 3,
     calm: 4,
   },
@@ -58,7 +55,6 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     text: `Take a trick card from a rival, or $${SLEIGHT_CASH} if there is no card to take.`,
     idea: 'A transfer: what one side gains is exactly what the other side loses.',
     aim: 'rival',
-    when: 'turn',
     recharge: 4,
     calm: 3,
   },
@@ -69,7 +65,6 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     text: `Every rent you collect is ${COLLECTION_MULT}× until your next turn.`,
     idea: 'Market power: a seller who can name the price earns far more from the same firm.',
     aim: 'nothing',
-    when: 'turn',
     recharge: 4,
     calm: 2,
   },
@@ -80,7 +75,6 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     text: 'Build a plant on any firm you own for half price, even without the whole set.',
     idea: 'Research pays off: a new method cuts the cost of growing.',
     aim: 'firm',
-    when: 'turn',
     recharge: 3,
     calm: 6,
   },
@@ -91,7 +85,6 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     text: 'Pick a rival. Half of every rent they collect is yours until your next turn.',
     idea: 'The claim on an income can be worth as much as the firm that earns it.',
     aim: 'rival',
-    when: 'turn',
     recharge: 2,
     calm: 1,
   },
@@ -102,7 +95,6 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     text: `Every rival pays you $${LEVY}.`,
     idea: 'Rent-seeking: taking money without making anything new.',
     aim: 'nothing',
-    when: 'turn',
     recharge: 3,
     calm: 6,
   },
