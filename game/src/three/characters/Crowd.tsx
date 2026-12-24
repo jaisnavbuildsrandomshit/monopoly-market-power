@@ -12,6 +12,7 @@ import { addProps } from './furniture';
 import { attachBody, buildControl, loadModel } from './model';
 import { Actor } from './motion';
 import { STANDING } from './stances';
+import { addThings } from './things';
 
 // The rest of the gallery (the crowd on the gaming floor below is part of the traced room). Whoever is not in this game
 // keeps a bar stool warm and follows the action, a few regulars feed the machines, and somebody minds the counter. They use the smallest models, cast no
@@ -95,6 +96,7 @@ export function Crowd() {
         const spot = SPOTS.get(guest.spot)!;
         const rig = buildControl(guest.token);
         addProps(rig, CAST[guest.token].id);
+        addThings(rig, CAST[guest.token].id);
         const root = new Group();
         const stands = spot.kind === 'stand';
         root.position.set(spot.pos[0], spot.pos[1] + (stands ? STANDING : -SEAT_TOP), spot.pos[2]);

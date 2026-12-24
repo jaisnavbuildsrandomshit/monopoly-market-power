@@ -49,7 +49,7 @@ vec3 shell(vec2 p, vec4 s, vec3 hue) {
   if (s.z <= 0.0 || s.z > 3.4) return vec3(0.0);
   float age = s.z, size = 0.07 + 0.045 * h1(s.w);
   vec2 q = p - s.xy;
-  float glow = exp(-dot(q, q) / 0.012);
+  float glow = exp(-dot(q, q) / 0.007);
   q.y += 0.011 * age * age;
   float r = length(q), n = 22.0 + floor(h1(s.w + 2.0) * 12.0), a = (atan(q.y, q.x) / 6.2831853 + 0.5) * n + h1(s.w + 5.0);
   float id = floor(a), f = fract(a) - 0.5;
@@ -57,7 +57,7 @@ vec3 shell(vec2 p, vec4 s, vec3 hue) {
   float ray = exp(-pow(f * r * 6.2831853 / n / 0.0014, 2.0));
   float head = exp(-pow((r - len) / 0.0042, 2.0)), tail = smoothstep(len * 0.25, len, r) * step(r, len);
   float fade = exp(-1.25 * age) * smoothstep(3.4, 2.4, age) * (0.75 + 0.25 * sin(uTime * 40.0 + id * 9.0));
-  return (hue * ray * (head * 9.0 + tail * 2.0) + mix(hue, vec3(1.0), 0.5) * ray * head * 4.0) * fade + hue * glow * (0.10 * fade + 0.9 * exp(-9.0 * age));
+  return (hue * ray * (head * 9.0 + tail * 2.0) + mix(hue, vec3(1.0), 0.5) * ray * head * 4.0) * fade + hue * glow * (0.08 * fade + 0.45 * exp(-9.0 * age));
 }
 
 void main() {
@@ -108,7 +108,7 @@ void main() {
   c += vec3(0.42, 0.48, 0.78) * uFlash * (0.10 + 0.9 * smoothstep(0.03, 0.16, p.y) * cloud);
   float fall = smoothstep(0.90, 1.0, vn(vec2(p.x * 420.0 + p.y * 34.0, p.y * 9.0 + uTime * 11.0))) + 0.6 * smoothstep(0.92, 1.0, vn(vec2(p.x * 800.0 + p.y * 60.0, p.y * 14.0 + uTime * 15.0)));
   c += vec3(0.070, 0.074, 0.095) * fall * uRain * uRain * (1.0 - uCalm * 0.7);
-  for (int k = 0; k < ${SHELLS}; k++) c += shell(p, uShell[k], uHue[k]) * step(0.0, p.y + 0.02);
+  for (int k = 0; k < ${SHELLS}; k++) c += shell(p, uShell[k], uHue[k]) * smoothstep(-0.11, 0.01, p.y);
   // The hall, faintly, in the glass.
   vec3 room = traced(texture2D(uRoom, vec2(0.5 + atan(d.x, d.z) / 6.2831853, 0.5 + asin(d.y) / 3.1415927)).rgb);
   c += min(room, vec3(3.0)) * uLamps * (0.018 + 0.10 * pow(1.0 - abs(d.z), 3.0));

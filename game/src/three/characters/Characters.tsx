@@ -637,7 +637,7 @@ export function Characters() {
         // Whoever has just won stands in the light, and the others step back out of it.
         const won = t < rain.current.until && rain.current.seat >= 0 ? (rain.current.seat === seat ? 1 : -1) : 0;
         r.glory += (won - r.glory) * (1 - Math.exp(-dt * 3));
-        lightPerson(lit, a.rig.root, r.head, (0.12 + 0.20 * lightState.pendantPower) * (1 + (r.glory > 0 ? 2.2 : 0.45) * r.glory));
+        lightPerson(lit, a.rig.root, r.head, (0.12 + 0.20 * lightState.pendantPower) * (1 + (r.glory > 0 ? 1.1 : 0.45) * r.glory));
         lit.uKeyColor.value.copy(lightState.pendantColor).lerp(WHITE, 0.82);
         const n = RIM[sideOf(seat)];
         lit.uRim.value.set(n.r, n.g, n.b, 0.42 * lightState.neonPower);

@@ -15,7 +15,7 @@ export function Lamp() {
   const parts = useMemo(() => {
     const shade = new Object3D();
     const enamel = new MeshPhysicalMaterial({ color: '#0f2a22', roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.12, side: DoubleSide });
-    const inside = new MeshPhysicalMaterial({ color: '#e9dfc9', roughness: 0.6, side: DoubleSide, emissive: new Color('#ffb060'), emissiveIntensity: 1.6 });
+    const inside = new MeshPhysicalMaterial({ color: '#e9dfc9', roughness: 0.6, side: DoubleSide, emissive: new Color('#ffb060'), emissiveIntensity: 0.6 });
     const iron = new MeshPhysicalMaterial({ color: '#191512', metalness: 0.8, roughness: 0.5 });
     const line = (p: [number, number][]) => p.map(([r, y]) => new Vector2(r, y));
     const add = (g: LatheGeometry | CylinderGeometry | SphereGeometry, m: MeshPhysicalMaterial | MeshBasicMaterial) => {
@@ -72,7 +72,7 @@ export function Lamp() {
     const p = lightState.pendantPower;
     parts.bulb.color.copy(lightState.pendantColor).multiplyScalar(7 * p);
     parts.inside.emissive.copy(lightState.pendantColor);
-    parts.inside.emissiveIntensity = 1.6 * p;
+    parts.inside.emissiveIntensity = 0.6 * p;
     parts.beam.material.uniforms.uColor.value.copy(lightState.pendantColor).multiplyScalar(p);
     if (swing.current && !useGame.getState().settings.reduceMotion) {
       const t = state.clock.elapsedTime;

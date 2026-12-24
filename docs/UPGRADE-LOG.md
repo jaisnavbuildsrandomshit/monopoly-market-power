@@ -65,3 +65,23 @@ Everything you see is new: drawing style, people, room, board and interface. The
 **Checks.** 500 tests, a full Quick game with a rematch (`play.cjs`), an online game with a rematch (`online.cjs`).
 
 **Desktop.** The game is a browser game first. Windows builds run only when started by hand; the earlier download stays as it was.
+
+## The photoreal edition
+
+The inked look is gone. The same six people play the same game, with the same rules, online protocol and saved games, but everything you see is new again: this time it is meant to look like real life.
+
+**The casino.** The High Demand now fills the top floor of a tower. The card table stands on a gallery; in front of the first chair the gallery ends in a gold rail, and below lie roulette, blackjack and dice tables, rows of machines and a wall of glass with the strip behind it. The bar is on the left, more machines and the cashier are on the right, the way in is behind. `tools/bar/scene.py` builds all of it in Blender (about 2,000 objects; furniture, wood, marble and cloth are CC0 scans from Poly Haven, everything with a name on it is drawn by `prints.py`). `pano.py` path-traces what each of the four chairs sees, with lamps, neon and city light kept apart so that the game can mix them live, and `room.mjs` boils the hall down to 120,000 triangles (40,000 on Low) onto which the picture is thrown, so it moves like a room when you lean.
+
+**Its guests.** `people.mjs` asks the game itself for 32 posed copies of our six in other clothes and hair; the scene seats them at the tables and machines. They are part of the picture and cost nothing at run time. The people at the bar and at the gallery's machines still move.
+
+**The view.** A picture made with an image model on our own machine, enlarged and redrawn in overlapping squares (`view.py`), hangs at infinity behind the glass. On top of it, in code: cars along four avenues, light shows on both big wheels, blinking roofs, beams over the casinos, a plane now and then, rain and lightning when the market sours, and fireworks when somebody completes a set or wins.
+
+**Nobody moves like anybody else.** Each of the six has five or six ways of sitting (`stances.ts`), things of their own to drink and to fiddle with (`things.ts`, `habits.ts`), and their own version of all 27 reactions, 168 gestures in all (`acts.ts`). Hands are written as a whole: where they are, how they are turned and what each finger does. A test makes sure that no two people share a gesture or a pose.
+
+**People.** Skin from CC0 photographs with a fine-detail layer added on our own machine, eyes with a real cornea, strip hair cut into strands in the shader, scanned cloth. All invented, all grown adults, nobody's likeness.
+
+**Table, board and pieces.** Leather, walnut, brass, foil and enamel instead of flat colour; modelled props; banknotes, chips and cards that are printed rather than drawn.
+
+**Sound.** The background is a casino floor now: twenty people murmuring, machines chiming to either side, chips, a roulette ball. Made in code like every other sound.
+
+**The lowest setting** goes without varnish, nap and shimmer on every surface (`three/plain.ts`), draws hair with one layer of strands instead of three, and works out the film look as each point is drawn instead of filtering the finished page.
