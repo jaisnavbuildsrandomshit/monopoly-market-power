@@ -1,12 +1,11 @@
 import { useMemo } from 'react';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BufferGeometry, BoxGeometry, SphereGeometry, CircleGeometry, PlaneGeometry, LatheGeometry, MeshPhysicalMaterial, TorusGeometry, Vector2 } from 'three';
+import { type BufferGeometry, CircleGeometry, LatheGeometry, MeshStandardMaterial, PlaneGeometry, TorusGeometry, Vector2 } from 'three';
 import { PERSONALITIES } from '../engine/ai';
 import type { Player } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { canvasTex, useFontsReady } from './CenterProps';
 import { SEAT_ANGLE } from './CameraRig';
-import { surfaces } from './surfaces';
 import { TABLE_TOP } from './lighting';
 
 // Each player's place at the table: a folded name card and a cup of coffee, so in first person the
@@ -56,55 +55,17 @@ const lathe = (pts: [number, number][]) => new LatheGeometry(pts.map(([r, y]) =>
 
 function useCupKit() {
   return useMemo(() => {
-    const porcelain = new MeshPhysicalMaterial({
-      color: '#b4ac9c',
-      envMapIntensity: 0.45,
-      roughness: 0.22,
-      roughnessMap: surfaces.wear(1),
-      clearcoat: 1,
-      clearcoatRoughness: 0.14,
-      sheen: 0.3,
-      sheenRoughness: 0.6,
-      sheenColor: '#fff4e0',
-    });
-    const gold = new MeshPhysicalMaterial({ color: '#e4b65c', metalness: 1, roughness: 0.28 });
-    const crema = canvasTex(256, 256, (c) => {
-      const g = c.createRadialGradient(128, 128, 8, 128, 128, 128);
-      g.addColorStop(0, '#3b1d0c');
-      g.addColorStop(0.55, '#5e3417');
-      g.addColorStop(0.82, '#9a643a');
-      g.addColorStop(1, '#c08a58');
-      c.fillStyle = g;
-      c.fillRect(0, 0, 256, 256);
-      // Crema mottling: fine bubbles and swirls of lighter foam.
-      for (let k = 0; k < 260; k++) {
-        const a = k * 2.399;
-        const r = 30 + ((k * 37) % 90);
-        c.fillStyle = `rgba(214,168,118,${0.05 + ((k * 13) % 10) / 90})`;
-        c.beginPath();
-        c.arc(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 1.5 + ((k * 7) % 5), 0, Math.PI * 2);
-        c.fill();
-      }
-    });
-    // A liquid is smooth: a small, sharp sun glint over dark coffee, not a broad sheen.
-    const coffee = new MeshPhysicalMaterial({ map: crema, roughness: 0.1, envMapIntensity: 0.55 });
-    const handle = new TorusGeometry(0.42, 0.1, 8, 20, Math.PI * 1.25);
+    const porcelain = new MeshStandardMaterial({ color: '#fff6df', roughness: 0.6 });
+    const gold = new MeshStandardMaterial({ color: '#e0142f', roughness: 1 });
+    const coffee = new MeshStandardMaterial({ color: '#5a2d14', roughness: 1 });
+    const handle = new TorusGeometry(0.42, 0.13, 8, 18, Math.PI * 1.25);
     return {
-      porcelain, gold, coffee,
-      china: mergeGeometries([
-        lathe(CUP_PROFILE).translate(0,0.17,0), lathe(SAUCER_PROFILE),
-        handle.rotateZ(-Math.PI * 0.62).translate(1.22,1.39,0),
-      ]),
-      trim: mergeGeometries([
-        new TorusGeometry(2.33,0.018,6,48).rotateX(-Math.PI/2).translate(0,0.36,0),
-        new TorusGeometry(1.28,0.022,6,40).rotateX(-Math.PI/2).translate(0,2.17,0),
-      ]),
-      spoon: mergeGeometries([
-        new SphereGeometry(1,12,8).scale(0.18,0.05,0.26).translate(0,0,0.35),
-        new BoxGeometry(0.07,0.025,1).rotateX(0.08).translate(0,0.02,-0.25),
-      ]).rotateY(0.35).translate(0,0.3,1.5),
-      sugar: new BoxGeometry(0.32,0.28,0.32).rotateY(0.5).translate(-1.35,0.42,0.9),
-      liquid: new CircleGeometry(1.15,32).rotateX(-Math.PI/2).translate(0,1.79,0),
+      porcelain,
+      gold,
+      coffee,
+      china: mergeGeometries([lathe(CUP_PROFILE).translate(0, 0.17, 0), lathe(SAUCER_PROFILE), handle.rotateZ(-Math.PI * 0.62).translate(1.22, 1.39, 0)]),
+      trim: mergeGeometries([new TorusGeometry(2.2, 0.06, 6, 40).rotateX(-Math.PI / 2).translate(0, 0.34, 0), new TorusGeometry(1.26, 0.05, 6, 32).rotateX(-Math.PI / 2).translate(0, 2.17, 0)]),
+      liquid: new CircleGeometry(1.15, 28).rotateX(-Math.PI / 2).translate(0, 1.79, 0),
     };
   }, []);
 }
@@ -116,14 +77,11 @@ function Cups({count}: {count: number}) {
     const repeat = (part: BufferGeometry) => mergeGeometries(Array.from({length:count}, (_, id) =>
       part.clone().scale(CUP_SIZE,CUP_SIZE,CUP_SIZE).rotateY(0.4+id*1.3)
         .translate(CUP_AT[0],TABLE_TOP,CUP_AT[1]).rotateY(SEAT_ANGLE[id%4])));
-    return {china:repeat(kit.china), trim:repeat(kit.trim), spoon:repeat(kit.spoon),
-      sugar:repeat(kit.sugar), liquid:repeat(kit.liquid)};
+    return {china:repeat(kit.china), trim:repeat(kit.trim), liquid:repeat(kit.liquid)};
   }, [kit,count]);
   return <>
     <mesh geometry={geo.china} material={kit.porcelain} castShadow receiveShadow />
     <mesh geometry={geo.trim} material={kit.gold} />
-    <mesh geometry={geo.spoon}><meshStandardMaterial color="#d7dbe0" metalness={1} roughness={0.22} /></mesh>
-    <mesh geometry={geo.sugar}><meshStandardMaterial color="#bab3a5" roughness={0.95} /></mesh>
     <mesh geometry={geo.liquid} material={kit.coffee} />
   </>;
 }
@@ -133,37 +91,45 @@ function PlaceCard({ p, ready }: { p: Player; ready: boolean }) {
     () =>
       ready
         ? canvasTex(1024, 480, (c) => {
-            c.fillStyle = '#f5efe2';
+            const INK = '#150c1e';
+            c.fillStyle = '#fff6df';
             c.fillRect(0, 0, 1024, 480);
-            // A fine printed border in the player's colour.
-            c.strokeStyle = p.color;
-            c.lineWidth = 6;
-            c.strokeRect(34, 34, 956, 412);
-            c.lineWidth = 1.5;
-            c.strokeRect(52, 52, 920, 376);
+            // A slash of the player's colour, dots, and the name across it.
+            c.fillStyle = p.color;
+            c.beginPath();
+            c.moveTo(0, 90);
+            c.lineTo(1024, 40);
+            c.lineTo(1024, 330);
+            c.lineTo(0, 380);
+            c.fill();
             c.textAlign = 'center';
             c.textBaseline = 'middle';
-            c.fillStyle = '#2b2219';
-            let size = 150;
-            c.font = `700 ${size}px "Bricolage Grotesque", system-ui, sans-serif`;
-            while (c.measureText(p.name).width > 820 && size > 60) {
-              size -= 6;
-              c.font = `700 ${size}px "Bricolage Grotesque", system-ui, sans-serif`;
-            }
-            c.fillText(p.name, 512, 212);
-            c.font = '600 48px "Inter Variable", system-ui, sans-serif';
-            c.fillStyle = '#7a6550';
-            const sub = (p.bot ? PERSONALITIES[p.bot].title : 'Player').toUpperCase();
-            c.fillText(sub.split('').join('\u2009'), 512, 340);
+            c.lineJoin = 'round';
+            let size = 230;
+            const text = p.name.toUpperCase();
+            c.font = `400 ${size}px "Anton", sans-serif`;
+            while (c.measureText(text).width > 880 && size > 60) c.font = `400 ${(size -= 6)}px "Anton", sans-serif`;
+            c.save();
+            c.translate(512, 214);
+            c.rotate(-0.05);
+            c.strokeStyle = INK;
+            c.lineWidth = 34;
+            c.strokeText(text, 0, 0);
+            c.strokeText(text, 8, 12);
+            c.fillStyle = '#ffffff';
+            c.fillText(text, 0, 0);
+            c.restore();
+            c.font = '400 56px "Anton", sans-serif';
+            c.fillStyle = INK;
+            c.fillText((p.bot ? PERSONALITIES[p.bot].title : 'Player').toUpperCase(), 512, 424);
+            c.strokeStyle = INK;
+            c.lineWidth = 36;
+            c.strokeRect(0, 0, 1024, 480);
           })
         : null,
     [ready, p.name, p.color, p.bot],
   );
-  const mats = useMemo(() => {
-    const linen = surfaces.linen(1.2);
-    const front = new MeshPhysicalMaterial({ map: face, roughness: 0.72, normalMap: linen, normalScale: new Vector2(0.3, 0.3), sheen: 0.4, sheenRoughness: 0.8, sheenColor: '#ffffff' });
-    return front;
-  }, [face]);
+  const mats = useMemo(() => new MeshStandardMaterial({ map: face, roughness: 1, emissive: '#ffffff', emissiveMap: face, emissiveIntensity: 0.2 }), [face]);
   const geo = useMemo(() => new PlaneGeometry(CARD_W, CARD_H), []);
   const y = TABLE_TOP + (CARD_H / 2) * Math.cos(CARD_TILT);
   const dz = (CARD_H / 2) * Math.sin(CARD_TILT);

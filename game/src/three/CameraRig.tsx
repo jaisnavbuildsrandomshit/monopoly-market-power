@@ -148,7 +148,7 @@ function seatedPose(aspect: number, top: boolean) {
   return { fov, pitch, t: t * BOARD_SCALE, R: R * BOARD_SCALE, side: top && aspect > 1.3 ? -3 * BOARD_SCALE : 0 };
 }
 /** The chair of a wide screen: eye height and distance from the table's middle, pitch and lens. (Yaw is for visual checks.) */
-const SEATED = { fov: 58, pitch: 0.45, eyeY: 31, eyeZ: 47.5, yaw: 0 };
+const SEATED = { fov: 60, pitch: 0.425, eyeY: 31, eyeZ: 47.5, yaw: 0 };
 if (typeof window !== 'undefined') Object.assign(window, { __mpSeated: SEATED, __mpGaze: { gaze: gazeWorld, heads: headWorld } });
 
 const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);

@@ -2,30 +2,17 @@ import { CanvasTexture, LinearMipmapLinearFilter, SRGBColorSpace } from 'three';
 import { SPACES } from '../engine/board';
 import type { GroupId } from '../engine/types';
 
-// One 2048² canvas holds the face of every tile: enamel in the colour of its industry, laid between gold
-// lines, with a bold icon, the name and the price. Cells are drawn with "up" toward the board centre.
+// One 2048² canvas holds the face of every space, printed like the cover of a comic: flat colour, rays, dots,
+// a fat sticker of what the firm sells, its name shouted across it and the price on a ticket. Cells are drawn
+// with "up" toward the board centre.
 
 export const ATLAS = 2048;
 const CW = 256; // regular cell width (tile along-edge)
 const CH = 363; // regular cell height (tile depth), 2.4 : 3.4
 const CC = 363; // corner cell
-const IVORY = '#fff3d6';
-const GOLD = '#e3b65a';
-const NIGHT = '#170f14';
-
-/**
- * A second canvas carries roughness (green) and metalness (blue) for the same cells: the gold lines are
- * real metal under the lamps, the enamel has a glassy sheen and the price plates a softer one.
- */
-let orm: Ctx | null = null;
-const ORM_ENAMEL = 'rgb(0,128,0)';
-const ORM_PLATE = 'rgb(0,165,0)';
-const ORM_GOLD = 'rgb(0,72,235)';
-const ormRect = (fill: string, x: number, y: number, w: number, h: number) => {
-  if (!orm) return;
-  orm.fillStyle = fill;
-  orm.fillRect(x, y, w, h);
-};
+const CREAM = '#fff3d6';
+const INK = '#150c1e';
+const SUN = '#ffd23f';
 
 export interface Cell {
   x: number;
@@ -42,67 +29,30 @@ export function cellOf(i: number): Cell {
 
 type Ctx = CanvasRenderingContext2D;
 
-const FONT = '"Inter Variable", "Inter", system-ui, sans-serif';
-const DISPLAY = '"Bricolage Grotesque", "Inter Variable", system-ui, sans-serif';
+const FONT = '"Anton", "Inter Variable", "Inter", system-ui, sans-serif';
+const DISPLAY = FONT;
 
-/** How a tile is enamelled: the field, its shadowed end under the building, the lettering and the price plate. */
-interface Enamel {
+/** The four inks a space is printed in: the field, the rays in it, the dark end under the building, the sticker. */
+interface Inks {
   base: string;
+  light: string;
   deep: string;
-  ink: string;
-  plate: string;
-  plateInk: string;
+  sticker: string;
 }
-const enamel = (base: string, deep: string, ink = IVORY, plate = IVORY, plateInk = NIGHT): Enamel => ({ base, deep, ink, plate, plateInk });
+const inks = (base: string, light: string, deep: string, sticker = CREAM): Inks => ({ base, light, deep, sticker });
 
-/** Deeper than the printed industry colours, and further apart: warm lamps pull oranges, browns and golds together. */
-export const GROUP_ENAMEL: Record<GroupId, Enamel> = {
-  street: enamel('#e2571a', '#8a2a0a'),
-  coffee: enamel('#7b4526', '#3a1c0f'),
-  fresh: enamel('#4c9f2c', '#1d5214'),
-  health: enamel('#109a9a', '#074a50'),
-  fun: enamel('#d42c86', '#74104a'),
-  tech: enamel('#2b5cec', '#122a7c'),
-  luxury: enamel('#221c2a', '#0d0a12', '#ffd672', '#e9bd5c', '#1a1010'),
+const GROUP_INKS: Record<GroupId, Inks> = {
+  street: inks('#ff6a1f', '#ff8a3d', '#a8350c'),
+  coffee: inks('#a8612e', '#c07a42', '#5a2d14'),
+  fresh: inks('#4fae2c', '#6cc647', '#1f6a1c'),
+  health: inks('#0fa8a2', '#35c4bc', '#07595e'),
+  fun: inks('#f5358c', '#ff62a9', '#8a1258'),
+  tech: inks('#2f62f0', '#5684ff', '#142f96'),
+  luxury: inks('#33244a', '#463363', '#170e24', '#ffd25a'),
 };
-const STEEL = enamel('#3a4657', '#171e28', '#eef4ff', '#d5deea', '#141a22');
-const RED = enamel('#c01a30', '#5e0816');
-const PAPER = enamel('#ead9b4', '#8d7647', '#1d2c63', '#1d2c63', '#fff3d6');
-
-const line = (c: Ctx, x: number, y: number, w: number, h: number, width: number) => {
-  c.strokeStyle = GOLD;
-  c.lineWidth = width;
-  c.strokeRect(x, y, w, h);
-  if (!orm) return;
-  orm.strokeStyle = ORM_GOLD;
-  orm.lineWidth = width + 0.6;
-  orm.strokeRect(x, y, w, h);
-};
-const bar = (c: Ctx, x: number, y: number, w: number, h: number) => {
-  c.fillStyle = GOLD;
-  c.fillRect(x, y, w, h);
-  ormRect(ORM_GOLD, x, y, w, h);
-};
-
-/** Rays fanning out from a point, clipped to the cell: the engraving under the enamel. */
-function rays(c: Ctx, r: Cell, cx: number, cy: number, n: number, color: string) {
-  c.save();
-  c.beginPath();
-  c.rect(r.x, r.y, r.w, r.h);
-  c.clip();
-  c.fillStyle = color;
-  const R = r.h * 1.4;
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2;
-    const b = a + Math.PI / n;
-    c.beginPath();
-    c.moveTo(cx, cy);
-    c.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
-    c.lineTo(cx + Math.cos(b) * R, cy + Math.sin(b) * R);
-    c.fill();
-  }
-  c.restore();
-}
+const STEEL = inks('#5b6b86', '#7888a4', '#2a3448');
+const RED = inks('#e0142f', '#ff3d4f', '#7a0820', SUN);
+const PAPER = inks('#f7e6bd', '#fff4d8', '#b89a5c', '#2447b0');
 
 function wrap(c: Ctx, text: string, maxW: number): string[] {
   const words = text.split(' ');
@@ -119,24 +69,37 @@ function wrap(c: Ctx, text: string, maxW: number): string[] {
   return lines;
 }
 
-/** The name as large as it will go on at most two lines, centred on (x, y). */
-function lettering(c: Ctx, text: string, x: number, y: number, maxW: number, maxH: number, size: number, color: string, shadow: string) {
+/** The name as large as it will go on at most two lines, outlined in ink, centred on (x, y). */
+function shout(c: Ctx, text: string, x: number, y: number, maxW: number, maxH: number, size: number, color: string) {
   let lines: string[];
   for (; ; size -= 1) {
-    c.font = `800 ${size}px ${DISPLAY}`;
+    c.font = `400 ${size}px ${FONT}`;
     lines = wrap(c, text, maxW);
-    const fits = lines.length <= 2 && lines.length * size * 0.98 <= maxH && lines.every((l) => c.measureText(l).width <= maxW);
+    const fits = lines.length <= 2 && lines.length * size * 1.12 <= maxH && lines.every((l) => c.measureText(l).width <= maxW);
     if (fits || size < 16) break;
   }
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  lines.forEach((l, k) => {
-    const at = y + (k - (lines.length - 1) / 2) * size * 0.98;
-    c.fillStyle = shadow;
-    c.fillText(l, x, at + 3);
-    c.fillStyle = color;
-    c.fillText(l, x, at);
-  });
+  c.lineJoin = 'round';
+  const at = (k: number) => y + (k - (lines.length - 1) / 2) * size * 1.12;
+  c.strokeStyle = INK;
+  c.fillStyle = INK;
+  c.lineWidth = 11;
+  lines.forEach((l, k) => c.strokeText(l, x, at(k)));
+  lines.forEach((l, k) => c.strokeText(l, x + 3, at(k) + 5));
+  c.fillStyle = color;
+  lines.forEach((l, k) => c.fillText(l, x, at(k)));
+}
+
+/** An icon as a sticker: a fat ink edge, a hard shadow, then the picture. */
+function sticker(c: Ctx, name: string, x: number, y: number, s: number, color: string, cut: string, edge = 7) {
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    drawIcon(c, name, x + Math.cos(a) * edge, y + Math.sin(a) * edge, s, INK, INK);
+  }
+  drawIcon(c, name, x + 5, y + 9, s, INK, INK);
+  drawIcon(c, name, x + 8, y + 12, s, INK, INK);
+  drawIcon(c, name, x, y, s, color, cut);
 }
 
 // ---------------------------------------------------------------------------
@@ -370,7 +333,7 @@ const ICONS: Record<string, Icon> = {
       c.closePath();
     });
     c.fillStyle = cut;
-    c.font = `800 ${30 * s}px ${FONT}`;
+    c.font = `400 ${32 * s}px ${FONT}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText('%', x - 6 * s, y + 2 * s);
@@ -501,7 +464,7 @@ const ICONS: Record<string, Icon> = {
     }
     fillPath(c, cut, () => c.arc(x - 5 * s, y + 7 * s, 12 * s, 0, Math.PI * 2));
     c.fillStyle = col;
-    c.font = `800 ${20 * s}px ${FONT}`;
+    c.font = `400 ${22 * s}px ${FONT}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText('$', x - 5 * s, y + 8 * s);
@@ -806,7 +769,7 @@ const ICONS: Record<string, Icon> = {
   },
   seven(c, x, y, s, col) {
     c.fillStyle = col;
-    c.font = `800 ${88 * s}px ${DISPLAY}`;
+    c.font = `400 ${84 * s}px ${DISPLAY}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText('7', x, y + 5 * s);
@@ -851,96 +814,149 @@ export function drawIcon(c: Ctx, name: string, x: number, y: number, s: number, 
 }
 
 /** What stands printed on a space. */
-function faceOf(i: number): { paint: Enamel; icon: string; name: string; note: string; tint?: string } {
+function faceOf(i: number): { paint: Inks; icon: string; name: string; note: string; tint?: string; loud?: boolean } {
   const sp = SPACES[i];
   const price = `$${sp.price}`;
   switch (sp.kind) {
     case 'property':
-      return { paint: GROUP_ENAMEL[sp.group!], icon: FIRM_ICON[sp.name] ?? GROUP_ICON[sp.group!], name: sp.name, note: price };
+      return { paint: GROUP_INKS[sp.group!], icon: FIRM_ICON[sp.name] ?? GROUP_ICON[sp.group!], name: sp.name, note: price };
     case 'network':
       return { paint: STEEL, icon: { 'Freight Rail': 'train', 'Fiber Network': 'fiber', 'Cargo Port': 'ship', 'Air Hub': 'plane' }[sp.name] ?? 'train', name: sp.name, note: price };
     case 'utility':
-      return sp.name === 'Power Grid' ? { paint: STEEL, icon: 'bolt', name: sp.name, note: price, tint: '#ffd23f' } : { paint: STEEL, icon: 'drop', name: sp.name, note: price, tint: '#63c5ff' };
+      return sp.name === 'Power Grid' ? { paint: STEEL, icon: 'bolt', name: sp.name, note: price, tint: SUN } : { paint: STEEL, icon: 'drop', name: sp.name, note: price, tint: '#7fd4ff' };
     case 'shock':
-      return { paint: RED, icon: 'chart', name: 'Market Shock', note: 'Draw a card' };
+      return { paint: RED, icon: 'bolt', name: 'Market Shock', note: 'DRAW A CARD', loud: true };
     case 'policy':
-      return { paint: PAPER, icon: 'columns', name: 'Policy Desk', note: 'Draw a card' };
+      return { paint: PAPER, icon: 'columns', name: 'Policy Desk', note: 'DRAW A CARD', loud: true };
     case 'salesTax':
-      return { paint: PAPER, icon: 'tag', name: 'Sales Tax', note: 'Pay $100', tint: '#b3162c' };
+      return { paint: PAPER, icon: 'tag', name: 'Sales Tax', note: 'PAY $100', tint: '#e0142f', loud: true };
     case 'carbonTax':
-      return { paint: PAPER, icon: 'factory', name: 'Carbon Tax', note: '$50 + $10 a plant', tint: '#b3162c' };
+      return { paint: PAPER, icon: 'factory', name: 'Carbon Tax', note: '$50 + $10 A PLANT', tint: '#e0142f', loud: true };
     case 'start':
-      return { paint: enamel('#e8aa2a', '#8a5410', '#2a1408', '#2a1408', '#ffe7a8'), icon: 'bell', name: 'Opening Bell', note: 'Collect your $200 wage' };
+      return { paint: inks('#ffbe2e', '#ffd766', '#b8720c', '#fff6df'), icon: 'bell', name: 'Opening Bell', note: 'COLLECT YOUR $200 WAGE' };
     case 'court':
-      return { paint: enamel('#4a2f8f', '#1d1140'), icon: 'scales', name: 'Antitrust Court', note: 'Just visiting' };
+      return { paint: inks('#6a3fd0', '#8660e4', '#2f1670'), icon: 'scales', name: 'Antitrust Court', note: 'JUST VISITING' };
     case 'park':
-      return { paint: enamel('#2f8a3a', '#0f3f1c'), icon: 'tree', name: 'Public Park', note: 'Collect the Public Fund' };
+      return { paint: inks('#35a64a', '#55c268', '#12602a'), icon: 'tree', name: 'Public Park', note: 'COLLECT THE PUBLIC FUND' };
     default:
-      return { paint: RED, icon: 'siren', name: 'Regulator Raid', note: 'Go to court' };
+      return { paint: RED, icon: 'siren', name: 'Regulator Raid', note: 'GO TO COURT' };
   }
 }
 
+/** The paint down the sides of a space. */
+export const flankOf = (i: number) => faceOf(i).paint.deep;
+
 /**
- * From the board centre outward: the shadowed plot where the building stands, the open middle where the
- * tokens stop (with the icon), the name, and the price on its plate.
+ * From the board centre outward: the dark plot where the building stands, the sticker where the pieces stop,
+ * the name, and the price on its ticket along the outer edge.
  */
 function drawTile(c: Ctx, i: number) {
   const r = cellOf(i);
   const corner = i % 9 === 0;
-  const { paint, icon, name, note, tint } = faceOf(i);
-  const mid = r.x + r.w / 2;
-  const plotH = corner ? 158 : 118;
-  const plateH = corner ? 44 : 50;
-  const iconY = r.y + (corner ? 196 : 166);
-
-  const g = c.createLinearGradient(0, r.y, 0, r.y + r.h);
-  g.addColorStop(0, paint.deep);
-  g.addColorStop(plotH / r.h, paint.deep);
-  g.addColorStop(Math.min(1, plotH / r.h + 0.16), paint.base);
-  g.addColorStop(1, paint.base);
-  c.fillStyle = g;
-  c.fillRect(r.x, r.y, r.w, r.h);
-  ormRect(ORM_ENAMEL, r.x, r.y, r.w, r.h);
-  // The engraving under the enamel, and a glow behind the icon.
-  rays(c, r, mid, iconY, corner ? 28 : 20, 'rgba(255,255,255,0.055)');
-  const halo = c.createRadialGradient(mid, iconY, 6, mid, iconY, corner ? 130 : 105);
-  halo.addColorStop(0, 'rgba(255,255,255,0.2)');
-  halo.addColorStop(1, 'rgba(255,255,255,0)');
-  c.fillStyle = halo;
-  c.fillRect(r.x, r.y, r.w, r.h);
-
-  // Gold lines: a double frame, and the kerb of the plot.
-  line(c, r.x + 8, r.y + 8, r.w - 16, r.h - 16, 5);
-  line(c, r.x + 16, r.y + 16, r.w - 32, r.h - 32, 1.6);
-  bar(c, r.x + 16, r.y + plotH, r.w - 32, 3.5);
-
-  // The icon, with a drop shadow so it lifts off the enamel.
-  const s = corner ? 1.05 : 1.16;
+  const { paint, icon, name, note, tint, loud } = faceOf(i);
+  const W = r.w;
+  const H = r.h;
+  const mid = W / 2;
+  const plotH = corner ? 124 : 104;
+  const iconY = corner ? 182 : 158;
   c.save();
-  c.shadowColor = 'rgba(0,0,0,0.45)';
-  c.shadowBlur = 8;
-  c.shadowOffsetY = 4;
-  drawIcon(c, icon, mid, iconY, s, tint ?? paint.ink, paint.base);
+  c.translate(r.x, r.y);
+  c.beginPath();
+  c.rect(0, 0, W, H);
+  c.clip();
+
+  // The field, with rays bursting from behind the sticker.
+  c.fillStyle = paint.base;
+  c.fillRect(0, 0, W, H);
+  c.fillStyle = paint.light;
+  const n = corner ? 13 : 11;
+  for (let k = 0; k < n; k++) {
+    const a = ((k + 0.25) / n) * Math.PI * 2;
+    const b = a + Math.PI / n;
+    c.beginPath();
+    c.moveTo(mid, iconY);
+    c.lineTo(mid + Math.cos(a) * H, iconY + Math.sin(a) * H);
+    c.lineTo(mid + Math.cos(b) * H, iconY + Math.sin(b) * H);
+    c.fill();
+  }
+  // Printer's dots climb out of the bottom corners.
+  c.fillStyle = paint.deep;
+  for (let row = 0; row < 14; row++)
+    for (let k = -1; k < W / 13 + 1; k++) {
+      const x = k * 13 + (row % 2) * 6.5;
+      const y = H - row * 11;
+      const side = Math.abs(x - mid) / mid;
+      const size = 6.4 * (1 - row / 13) * (0.35 + 0.75 * side);
+      if (size < 0.8) continue;
+      c.beginPath();
+      c.arc(x, y, size, 0, Math.PI * 2);
+      c.fill();
+    }
+  // The plot, hatched like a shadow.
+  c.fillStyle = paint.deep;
+  c.fillRect(0, 0, W, plotH);
+  c.strokeStyle = INK;
+  c.globalAlpha = 0.45;
+  c.lineWidth = 4;
+  for (let x = -plotH; x < W; x += 17) {
+    c.beginPath();
+    c.moveTo(x, plotH);
+    c.lineTo(x + plotH, 0);
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+  c.fillStyle = INK;
+  c.fillRect(0, plotH, W, 8);
+
+  sticker(c, icon, mid, iconY, corner ? 1.02 : 1.05, tint ?? paint.sticker, paint.deep);
+
+  // The ticket.
+  const plateH = corner ? 48 : 56;
+  const plateY = H - plateH - 11;
+  const inset = 15;
+  const notch = 9;
+  const ticket = () => {
+    c.beginPath();
+    c.moveTo(inset, plateY);
+    c.lineTo(W - inset, plateY);
+    c.lineTo(W - inset, plateY + plateH / 2 - notch);
+    c.arc(W - inset, plateY + plateH / 2, notch, -Math.PI / 2, Math.PI / 2, true);
+    c.lineTo(W - inset, plateY + plateH);
+    c.lineTo(inset, plateY + plateH);
+    c.lineTo(inset, plateY + plateH / 2 + notch);
+    c.arc(inset, plateY + plateH / 2, notch, Math.PI / 2, -Math.PI / 2, true);
+    c.closePath();
+  };
+  c.fillStyle = INK;
+  c.save();
+  c.translate(3, 5);
+  ticket();
+  c.fill();
   c.restore();
-
-  // The name.
-  const top = iconY + (corner ? 46 : 47);
-  const plateY = r.y + r.h - 20 - plateH;
-  const dark = paint.ink !== IVORY && paint !== STEEL && paint !== GROUP_ENAMEL.luxury;
-  lettering(c, name, mid, (top + plateY) / 2 - 3, r.w - 38, plateY - top - 5, corner ? 48 : 47, paint.ink, dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.55)');
-
-  // The price plate.
-  c.fillStyle = paint.plate;
-  c.fillRect(r.x + 18, plateY, r.w - 36, plateH);
-  ormRect(ORM_PLATE, r.x + 18, plateY, r.w - 36, plateH);
-  bar(c, r.x + 18, plateY - 3, r.w - 36, 3);
-  c.fillStyle = paint.plateInk;
+  ticket();
+  c.fillStyle = loud ? '#ffffff' : SUN;
+  c.fill();
+  c.strokeStyle = INK;
+  c.lineWidth = 6;
+  c.lineJoin = 'round';
+  c.stroke();
+  c.fillStyle = loud ? '#c00f28' : INK;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  let size = note.startsWith('$') && note.length < 6 ? 45 : 33;
-  c.font = `800 ${size}px ${FONT}`;
-  while (c.measureText(note).width > r.w - 52 && size > 14) c.font = `800 ${--size}px ${FONT}`;
-  c.fillText(note, mid, plateY + plateH / 2 + 2);
+  let size = note.length < 6 ? 50 : 36;
+  c.font = `400 ${size}px ${FONT}`;
+  while (c.measureText(note).width > W - 60 && size > 14) c.font = `400 ${--size}px ${FONT}`;
+  c.fillText(note, mid, plateY + plateH / 2 + 3);
+
+  // The name between them.
+  const top = iconY + (corner ? 48 : 47);
+  shout(c, name.toUpperCase(), mid, (top + plateY) / 2 + 1, W - 30, plateY - top - 2, corner ? 48 : 46, '#ffffff');
+
+  // A heavy panel border.
+  c.strokeStyle = INK;
+  c.lineWidth = 16;
+  c.strokeRect(0, 0, W, H);
+  c.restore();
 }
 
 /** The printed board as a picture, for showing a title deed in the interface (see DeedCard). */
@@ -965,25 +981,13 @@ export function buildAtlas(scale = 1): CanvasTexture {
   canvas.height = ATLAS * scale;
   const c = canvas.getContext('2d')!;
   c.scale(scale, scale);
-  c.fillStyle = NIGHT;
+  c.fillStyle = INK;
   c.fillRect(0, 0, ATLAS, ATLAS);
-  // The roughness and metalness canvas, at half the resolution (sheen does not need the fine print).
-  const ormCanvas = document.createElement('canvas');
-  ormCanvas.width = ATLAS * scale * 0.5;
-  ormCanvas.height = ATLAS * scale * 0.5;
-  orm = ormCanvas.getContext('2d')!;
-  orm.scale(scale * 0.5, scale * 0.5);
-  orm.fillStyle = ORM_ENAMEL;
-  orm.fillRect(0, 0, ATLAS, ATLAS);
   for (let i = 0; i < 36; i++) drawTile(c, i);
-  orm = null;
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = 8;
   tex.minFilter = LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
-  const ormTex = new CanvasTexture(ormCanvas);
-  ormTex.anisotropy = 8;
-  tex.userData.orm = ormTex;
   return tex;
 }

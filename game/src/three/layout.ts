@@ -123,4 +123,9 @@ export function plantSpot(i: number, k: number): Vector3 {
 }
 
 export const BANK_SPOT = new Vector3(7.9, 0.9, 7.7);
+/** The two decks of cards (x, z): Market Shock and Policy Desk. */
+export const DECK_AT: [number, number][] = [
+  [-7.75, -7.6],
+  [7.75, -7.6],
+];
 export const FUND_SPOT = new Vector3(-7.9, 0.4, 7.7);

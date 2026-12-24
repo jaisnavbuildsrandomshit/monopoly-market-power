@@ -25,7 +25,7 @@ export function Effects() {
     <ToneMapping key="tone" mode={ToneMappingMode.NEUTRAL} />,
     <HueSaturation key="sat" saturation={0.08} />,
     <BrightnessContrast key="contrast" brightness={0} contrast={0.06} />,
-    <Vignette key="vig" offset={0.28} darkness={0.5} />,
+    <Vignette key="vig" offset={0.22} darkness={0.42} />,
     <SMAA key="smaa" />,
   ];
   const only = (typeof localStorage !== 'undefined' && localStorage.getItem('mp-fx')) || '';

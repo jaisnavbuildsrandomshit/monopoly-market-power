@@ -4,6 +4,7 @@ import { Color, type Group, type Mesh, type MeshBasicMaterial, type MeshStandard
 import type { TokenKind } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { tokenWorld } from './CameraRig';
+import { pressKey } from './keys';
 import { POSES, tokenSpot, toWorld } from './layout';
 import { DEFAULT_LOOK, type FinishId, type Look } from '../cosmetics/types';
 import { loadMini, miniReady } from './characters/mini';
@@ -100,7 +101,10 @@ function Token({ id, kind, color, look }: { id: number; kind: TokenKind; color: 
         const k = Math.floor(f);
         const t = f - k;
         if (k !== lastHop.current) {
-          if (lastHop.current >= 0) landedAt.current = state.clock.elapsedTime;
+          if (lastHop.current >= 0) {
+            landedAt.current = state.clock.elapsedTime;
+            pressKey(moving.path[k - 1], 0.8);
+          }
           lastHop.current = k;
         }
         a.copy(k === 0 ? rest : tokenSpot(moving.path[k - 1], 0));
@@ -114,6 +118,7 @@ function Token({ id, kind, color, look }: { id: number; kind: TokenKind; color: 
     } else {
       if (lastHop.current >= 0) {
         landedAt.current = state.clock.elapsedTime;
+        pressKey(at, 1.5);
         lastHop.current = -1;
       }
       pos.current.lerp(rest, 1 - Math.exp(-dt * 9));

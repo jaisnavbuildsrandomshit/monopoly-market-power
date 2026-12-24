@@ -38,7 +38,22 @@ vec3 mpGlint(vec3 s) {
 #endif
 `;
 
-function swap(chunk: 'lights_physical_pars_fragment', from: string, to: string) {
+/** Gold the way a comic prints it: its own colour, a dark band underneath and a white one where the light sits. */
+const METAL = /* glsl */ `
+#ifdef STANDARD
+if ( metalnessFactor > 0.4 ) {
+  vec3 mpN = inverseTransformDirection( normal, viewMatrix );
+  vec3 mpV = inverseTransformDirection( normalize( vViewPosition ), viewMatrix );
+  float mpY = reflect( - mpV, mpN ).y;
+  float mpLo = 1.0 - smoothstep( -0.30, -0.24, mpY );
+  float mpHi = smoothstep( 0.62, 0.68, mpY ) * ( 1.0 - smoothstep( 0.86, 0.92, mpY ) );
+  reflectedLight.directDiffuse *= mix( vec3( 1.0 ), vec3( 0.55, 0.42, 0.46 ), mpLo );
+  reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, vec3( 0.9, 0.86, 0.72 ), mpHi * 0.6 );
+}
+#endif
+`;
+
+function swap(chunk: 'lights_physical_pars_fragment' | 'lights_physical_fragment', from: string, to: string) {
   const src = ShaderChunk[chunk];
   if (!src.includes(from)) throw new Error('three.js changed its lighting model: update ink/cel.ts');
   ShaderChunk[chunk] = src.replace(from, to);
@@ -48,5 +63,8 @@ if (!ShaderChunk.lights_physical_pars_fragment.includes('MP_CEL')) {
   swap('lights_physical_pars_fragment', 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = mpCel( dot( geometryNormal, directLight.direction ) );');
   swap('lights_physical_pars_fragment', 'clearcoatSpecularDirect += ccIrradiance * BRDF_GGX_Clearcoat( directLight.direction, geometryViewDir, geometryClearcoatNormal, material );', 'clearcoatSpecularDirect += ccIrradiance * mpGlint( BRDF_GGX_Clearcoat( directLight.direction, geometryViewDir, geometryClearcoatNormal, material ) );');
   swap('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;', 'reflectedLight.directSpecular += irradiance * mpGlint( specularBRDF );');
+  // There is nothing round the table for metal to mirror, so it keeps its paint.
+  swap('lights_physical_fragment', 'material.diffuseContribution = diffuseColor.rgb * ( 1.0 - metalnessFactor );', 'material.diffuseContribution = diffuseColor.rgb;');
+  ShaderChunk.lights_fragment_end += METAL;
   ShaderChunk.lights_physical_pars_fragment = CEL + ShaderChunk.lights_physical_pars_fragment;
 }

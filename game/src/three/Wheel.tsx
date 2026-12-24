@@ -12,9 +12,7 @@ import {
   LatheGeometry,
   Mesh,
   MeshBasicMaterial,
-  MeshPhysicalMaterial,
   MeshStandardMaterial,
-  PointLight,
   ShadowMaterial,
   SphereGeometry,
   SRGBColorSpace,
@@ -79,120 +77,129 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 // The painted face.
 // ---------------------------------------------------------------------------
 
-function facePaint(): { map: CanvasTexture; orm: CanvasTexture } {
+function facePaint(): CanvasTexture {
   const S = 2048;
   const k = S / (ROTOR * 2);
   const canvas = document.createElement('canvas');
-  const rough = document.createElement('canvas');
   canvas.width = canvas.height = S;
-  rough.width = rough.height = S / 2;
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 16;
-  const orm = new CanvasTexture(rough);
-  orm.anisotropy = 8;
+  const INK = '#150c1e';
 
   const draw = () => {
     const c = canvas.getContext('2d')!;
-    const o = rough.getContext('2d')!;
-    o.setTransform(0.5, 0, 0, 0.5, 0, 0);
     const mid = S / 2;
-    c.fillStyle = '#0c080d';
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = INK;
     c.fillRect(0, 0, S, S);
-    o.fillStyle = 'rgb(0,80,0)';
-    o.fillRect(0, 0, S, S);
-    const wedge = (g: CanvasRenderingContext2D, i: number, r0: number, r1: number) => {
+    const wedge = (i: number, r0: number, r1: number) => {
       const a = i * STEP - Math.PI / 2;
-      g.beginPath();
-      g.arc(mid, mid, r1 * k, a - STEP / 2, a + STEP / 2);
-      g.arc(mid, mid, r0 * k, a + STEP / 2, a - STEP / 2, true);
-      g.closePath();
+      c.beginPath();
+      c.arc(mid, mid, r1 * k, a - STEP / 2, a + STEP / 2);
+      c.arc(mid, mid, r0 * k, a + STEP / 2, a - STEP / 2, true);
+      c.closePath();
     };
-    const gold = (width: number, path: (g: CanvasRenderingContext2D) => void) => {
-      for (const [g, col] of [
-        [c, '#e3b65a'],
-        [o, 'rgb(0,72,235)'],
-      ] as const) {
-        g.strokeStyle = col;
-        g.lineWidth = width;
-        g.beginPath();
-        path(g);
-        g.stroke();
-      }
-    };
-
     WHEEL_SLOTS.forEach((id, i) => {
       const base = new Color(WHEEL_INFO[id].color);
-      const deep = `#${base.clone().multiplyScalar(0.32).getHexString()}`;
-      const g = c.createRadialGradient(mid, mid, HUB * k, mid, mid, ART * k);
-      g.addColorStop(0, deep);
-      g.addColorStop(0.55, `#${base.getHexString()}`);
-      g.addColorStop(1, `#${base.getHexString()}`);
-      c.fillStyle = g;
-      wedge(c, i, HUB, ART);
-      c.fill();
-      c.fillStyle = deep;
-      wedge(c, i, ART, ROTOR);
-      c.fill();
-
+      const hsl = { h: 0, s: 0, l: 0 };
+      base.getHSL(hsl);
+      const tone = (l: number, s = 1.15) => `#${new Color().setHSL(hsl.h, Math.min(1, hsl.s * s), Math.min(0.9, hsl.l * l)).getHexString()}`;
       c.save();
+      wedge(i, HUB, ART);
+      c.fillStyle = tone(1);
+      c.fill();
+      c.clip();
       c.translate(mid, mid);
-      // "Up" is toward the middle, like the tiles: the pocket nearest you is the one you read.
+      // "Up" is toward the middle, like the spaces: the pocket nearest you is the one you read.
       c.rotate(i * STEP + Math.PI);
-      // Rays in the enamel.
-      c.fillStyle = 'rgba(255,255,255,0.05)';
-      for (const a of [-0.12, 0, 0.12]) {
+      // Rays from the hub, and dots that thicken toward it.
+      c.fillStyle = tone(1.28);
+      for (const a of [-0.14, 0, 0.14]) {
         c.beginPath();
-        c.moveTo(Math.sin(a - 0.03) * HUB * k, Math.cos(a - 0.03) * HUB * k);
-        c.lineTo(Math.sin(a - 0.03) * ART * k, Math.cos(a - 0.03) * ART * k);
-        c.lineTo(Math.sin(a + 0.03) * ART * k, Math.cos(a + 0.03) * ART * k);
-        c.lineTo(Math.sin(a + 0.03) * HUB * k, Math.cos(a + 0.03) * HUB * k);
+        c.moveTo(0, 0);
+        c.lineTo(Math.sin(a - 0.035) * ART * k * 1.1, Math.cos(a - 0.035) * ART * k * 1.1);
+        c.lineTo(Math.sin(a + 0.035) * ART * k * 1.1, Math.cos(a + 0.035) * ART * k * 1.1);
         c.fill();
       }
+      c.fillStyle = tone(0.42);
+      for (let row = 0; row < 9; row++)
+        for (let q = -9; q <= 9; q++) {
+          const r = 13 * (1 - row / 9);
+          if (r < 1.5) continue;
+          c.beginPath();
+          c.arc(q * 25 + (row % 2) * 12.5, HUB * k + 8 + row * 22, r, 0, Math.PI * 2);
+          c.fill();
+        }
+      c.restore();
+      // The ball pockets.
+      wedge(i, ART, ROTOR);
+      c.fillStyle = i % 2 ? '#8c1a3c' : '#2a1438';
+      c.fill();
+      c.save();
+      c.translate(mid, mid);
+      c.rotate(i * STEP + Math.PI);
       const { text, icon } = LABEL[id];
-      const ink = '#fff3d6';
-      c.shadowColor = 'rgba(0,0,0,0.5)';
-      c.shadowBlur = 12;
-      c.shadowOffsetY = 5;
-      drawIcon(c, icon, 0, 3.98 * k, icon === 'note' ? 1.95 : 2.1, ink, `#${base.getHexString()}`);
-      let size = 118;
-      do c.font = `800 ${--size}px "Bricolage Grotesque", "Inter Variable", system-ui, sans-serif`;
-      while (c.measureText(text).width > 1.72 * k);
+      const s = icon === 'note' ? 1.85 : 2.0;
+      for (let q = 0; q < 16; q++) {
+        const a = (q / 16) * Math.PI * 2;
+        drawIcon(c, icon, Math.cos(a) * 11, 4.02 * k + Math.sin(a) * 11, s, INK, INK);
+      }
+      drawIcon(c, icon, 9, 4.02 * k + 15, s, INK, INK);
+      drawIcon(c, icon, 0, 4.02 * k, s, '#fff6df', tone(0.42));
+      let size = 126;
+      do c.font = `400 ${--size}px "Anton", sans-serif`;
+      while (c.measureText(text).width > 1.62 * k);
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillStyle = ink;
+      c.lineJoin = 'round';
+      c.strokeStyle = INK;
+      c.lineWidth = 24;
+      c.strokeText(text, 0, 5.2 * k);
+      c.strokeText(text, 5, 5.2 * k + 9);
+      c.fillStyle = '#ffd23f';
       c.fillText(text, 0, 5.2 * k);
       c.restore();
     });
-
-    // Gold between the pockets, and the deco sunburst of the hub.
+    // Ink between the pockets, and a sun on the hub.
+    c.strokeStyle = INK;
+    c.lineWidth = 20;
     for (let i = 0; i < N; i++) {
       const a = (i + 0.5) * STEP;
-      gold(9, (g) => {
-        g.moveTo(mid + Math.sin(a) * HUB * k, mid - Math.cos(a) * HUB * k);
-        g.lineTo(mid + Math.sin(a) * ROTOR * k, mid - Math.cos(a) * ROTOR * k);
-      });
+      c.beginPath();
+      c.moveTo(mid + Math.sin(a) * HUB * k, mid - Math.cos(a) * HUB * k);
+      c.lineTo(mid + Math.sin(a) * ROTOR * k, mid - Math.cos(a) * ROTOR * k);
+      c.stroke();
     }
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * Math.PI * 2;
-      const r1 = i % 3 ? 2.35 : 2.8;
-      gold(i % 3 ? 5 : 9, (g) => {
-        g.moveTo(mid + Math.sin(a) * 1.35 * k, mid - Math.cos(a) * 1.35 * k);
-        g.lineTo(mid + Math.sin(a) * r1 * k, mid - Math.cos(a) * r1 * k);
-      });
+    const disc = (r: number, col: string) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.arc(mid, mid, r * k, 0, Math.PI * 2);
+      c.fill();
+    };
+    disc(HUB + 0.1, INK);
+    disc(HUB - 0.06, '#e0142f');
+    c.fillStyle = '#ffd23f';
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const b = Math.PI / 16;
+      c.beginPath();
+      c.moveTo(mid + Math.cos(a - b) * 1.5 * k, mid + Math.sin(a - b) * 1.5 * k);
+      c.lineTo(mid + Math.cos(a) * 2.78 * k, mid + Math.sin(a) * 2.78 * k);
+      c.lineTo(mid + Math.cos(a + b) * 1.5 * k, mid + Math.sin(a + b) * 1.5 * k);
+      c.fill();
     }
-    for (const [r, w] of [
-      [1.35, 9],
-      [2.9, 5],
-      [ART, 8],
-    ])
-      gold(w, (g) => g.arc(mid, mid, r * k, 0, Math.PI * 2));
+    disc(1.62, INK);
+    disc(1.5, '#ffd23f');
+    c.lineWidth = 20;
+    c.beginPath();
+    c.arc(mid, mid, ART * k, 0, Math.PI * 2);
+    c.stroke();
     map.needsUpdate = true;
-    orm.needsUpdate = true;
   };
   draw();
-  FONTS_READY.then(draw);
-  return { map, orm };
+  void FONTS_READY.then(draw);
+  return map;
 }
 
 /** A turned shape with the canvas laid on it from above. */
@@ -240,11 +247,11 @@ function rotorGold() {
   d.ring('metal', C.gold, 5.76, 0.045, 0, -0.55, 0, flat, Math.PI * 2, 96);
   d.ring('metal', C.gold, HUB, 0.055, 0, -0.39, 0, flat, Math.PI * 2, 72);
   // The turret: a low dome with four arms (nothing here may reach the glass).
-  d.lathe('metal', C.gold, [[1.15, 0], [1.0, 0.05], [0.62, 0.09], [0.42, 0.2], [0.24, 0.3], [0, 0.33]], 0, -0.34, 0, 40);
+  d.lathe('metal', C.gold, [[1.2, 0], [1.05, 0.07], [0.66, 0.12], [0.44, 0.22], [0.26, 0.31], [0, 0.34]], 0, -0.34, 0, 32);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    d.rod('metal', C.gold, 0.055, [Math.sin(a) * 0.2, -0.14, Math.cos(a) * 0.2], [Math.sin(a) * 1.3, -0.14, Math.cos(a) * 1.3], 10);
-    d.ball('enamel', C.red, 0.13, Math.sin(a) * 1.38, -0.14, Math.cos(a) * 1.38, 1, 1, 1, 16);
+    d.rod('metal', C.gold, 0.08, [Math.sin(a) * 0.2, -0.15, Math.cos(a) * 0.2], [Math.sin(a) * 1.3, -0.15, Math.cos(a) * 1.3], 8);
+    d.ball('enamel', C.red, 0.17, Math.sin(a) * 1.38, -0.14, Math.cos(a) * 1.38, 1, 1, 1, 16);
   }
   return d.build();
 }
@@ -287,32 +294,28 @@ const GOLD_LIGHT = new Color('#ffcf80');
 export function Wheel() {
   const paint = useMemo(facePaint, []);
   const parts = useMemo(() => {
-    const face = new Mesh(turned(FACE, ROTOR), new MeshStandardMaterial({ map: paint.map, roughness: 1, metalness: 1, roughnessMap: paint.orm, metalnessMap: paint.orm, emissive: '#ffffff', emissiveMap: paint.map, emissiveIntensity: 0.16, envMapIntensity: 1.1 }));
+    const face = new Mesh(turned(FACE, ROTOR), new MeshStandardMaterial({ map: paint, roughness: 1, emissive: '#ffffff', emissiveMap: paint, emissiveIntensity: 0.22 }));
     face.receiveShadow = true;
     const bowl = new Mesh(
       turned([[WHEEL_R, 0.05], [7.13, 0.01], [7.09, -0.12], [7.02, -0.3], [6.92, -0.37], [6.6, -0.37], [6.5, -0.43], [6.45, -0.72], [6.2, -0.74]], WHEEL_R),
-      new MeshPhysicalMaterial({ color: '#2b0d0c', roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, side: DoubleSide }),
+      new MeshStandardMaterial({ color: '#8c1a3c', roughness: 1, side: DoubleSide }),
     );
     bowl.receiveShadow = true;
     // Lit from under the rim, in the colour of what the wheel has brought.
-    const ring = new Mesh(new TorusGeometry(7.06, 0.035, 8, 128).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: GOLD_LIGHT, toneMapped: false }));
+    const ring = new Mesh(new TorusGeometry(7.06, 0.06, 8, 96).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: GOLD_LIGHT }));
     ring.position.y = -0.07;
-    const glow = new Mesh(pocketGlow(), new MeshBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }));
-    const ball = new Mesh(new SphereGeometry(BALL, 18, 12), new MeshPhysicalMaterial({ color: '#fff8e8', roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.14, emissive: '#fff1d0', emissiveIntensity: 0.12 }));
+    const glow = new Mesh(pocketGlow(), new MeshBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
+    const ball = new Mesh(new SphereGeometry(BALL, 16, 12), new MeshStandardMaterial({ color: '#ffffff', roughness: 0.4, emissive: '#fff1d0', emissiveIntensity: 0.25 }));
     ball.castShadow = true;
-    // The glass: only its reflections, and the shadows that fall on it.
-    const disc = new CircleGeometry(WHEEL_R - 0.03, 96).rotateX(-Math.PI / 2);
-    const glass = new Mesh(disc, new MeshPhysicalMaterial({ color: '#000000', roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, blending: AdditiveBlending, depthWrite: false, envMapIntensity: 0.55 }));
-    glass.position.y = SURFACE_Y - 0.012;
-    glass.renderOrder = 1;
+    // The dice land on a sheet of glass nobody sees: all there is of it is the shadows that fall on it.
+    const disc = new CircleGeometry(WHEEL_R - 0.03, 64).rotateX(-Math.PI / 2);
     const shade = new Mesh(disc, new ShadowMaterial({ opacity: 0.42, depthWrite: false }));
     shade.position.y = SURFACE_Y - 0.006;
     shade.receiveShadow = true;
     shade.renderOrder = 2;
-    return { face, bowl, ring, glow, ball, glass, shade, gold: rotorGold(), trim: bowlGold() };
+    return { face, bowl, ring, glow, ball, shade, gold: rotorGold(), trim: bowlGold() };
   }, [paint]);
   const rotor = useRef<Group>(null);
-  const light = useRef<PointLight>(null);
   const spin = useRef<Spin | null>(null);
   /** 1 right after a result, fading out. */
   const flash = useRef(0);
@@ -321,12 +324,11 @@ export function Wheel() {
     () => () => {
       disposeModel(parts.gold);
       disposeModel(parts.trim);
-      for (const m of [parts.face, parts.bowl, parts.ring, parts.glow, parts.ball, parts.glass, parts.shade]) {
+      for (const m of [parts.face, parts.bowl, parts.ring, parts.glow, parts.ball, parts.shade]) {
         m.geometry.dispose();
         (m.material as MeshBasicMaterial).dispose();
       }
-      paint.map.dispose();
-      paint.orm.dispose();
+      paint.dispose();
     },
     [parts, paint],
   );
@@ -423,11 +425,6 @@ export function Wheel() {
     tint.set(live ? WHEEL_INFO[live.event].color : '#ffb648');
     if (live) tint.lerp(GOLD_LIGHT, 0.12);
     (ring.material as MeshBasicMaterial).color.copy(tint).multiplyScalar(live ? 2.1 + 0.5 * beat + flash.current * 2 : 1.3 + wheelView.spin * 0.8 * (calm ? 1 : 0.7 + 0.3 * Math.sin(t * 17)));
-    const l = light.current;
-    if (l) {
-      l.color.copy(tint);
-      l.intensity = wheelView.spin > 0 ? 40 * Math.min(1, (1 - wheelView.spin) * 6) : live ? 26 + 300 * flash.current ** 2 : 0;
-    }
   });
 
   return (
@@ -441,9 +438,7 @@ export function Wheel() {
         <primitive object={parts.glow} />
         <primitive object={parts.ball} />
       </group>
-      <primitive object={parts.glass} />
       <primitive object={parts.shade} />
-      <pointLight ref={light} position={[0, 8, 0]} intensity={0} decay={2} />
     </group>
   );
 }

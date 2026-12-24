@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BufferGeometry, type CanvasTexture, ExtrudeGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion, Shape, ShapeGeometry, Vector3 } from 'three';
+import { BufferGeometry, type CanvasTexture, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Shape, ShapeGeometry, Vector3 } from 'three';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { camSeat, SEAT_ANGLE } from './CameraRig';
 import { stackSpot } from './Money';
@@ -58,7 +58,7 @@ class Card {
   readonly group = new Group();
   readonly front: Mesh;
   busy = false;
-  constructor(face: MeshStandardMaterial, gold: MeshPhysicalMaterial, back: MeshPhysicalMaterial, rim: BufferGeometry, rear: BufferGeometry) {
+  constructor(face: MeshStandardMaterial, gold: MeshStandardMaterial, back: MeshStandardMaterial, rim: BufferGeometry, rear: BufferGeometry) {
     this.front = new Mesh(new BufferGeometry(), face);
     this.front.position.z = 0.072;
     const edge = new Mesh(rim, gold);
@@ -86,8 +86,8 @@ export function Deeds({ atlas }: { atlas: CanvasTexture }) {
   const faces = useRef(new Map<number, BufferGeometry>());
   const { root, cards, dispose } = useMemo(() => {
     const face = new MeshStandardMaterial({ map: atlas, emissiveMap: atlas, emissive: '#ffffff', emissiveIntensity: 0.42, roughness: 0.42 });
-    const gold = new MeshPhysicalMaterial({ color: '#d9a94f', metalness: 1, roughness: 0.28, clearcoat: 0.6, emissive: '#6b4310', emissiveIntensity: 0.5 });
-    const back = new MeshPhysicalMaterial({ color: '#0f4a37', roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2, emissive: '#0f4a37', emissiveIntensity: 0.35 });
+    const gold = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.4 });
+    const back = new MeshStandardMaterial({ color: '#8c1a3c', roughness: 1, emissive: '#8c1a3c', emissiveIntensity: 0.4 });
     const rim = new ExtrudeGeometry(rounded(W + 0.22, D + 0.22, 0.24), { depth: 0.1, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -0.05);
     const rear = new ShapeGeometry(rounded(W, D, 0.16), 4);
     const root = new Group();

@@ -5,6 +5,7 @@ import type { Party } from '../engine/types';
 import { FONTS_READY } from '../fonts';
 import { eventDuration, paceOf } from '../store/director';
 import { onGameEvent, useGame } from '../store/gameStore';
+import { inked } from './ink/inked';
 import { TABLE_TOP } from './lighting';
 import { FUND_SPOT, BANK_SPOT, toWorld } from './layout';
 
@@ -19,45 +20,51 @@ export function banknoteCanvas(value = 100): HTMLCanvasElement {
   c.width = 512;
   c.height = 232;
   const g = c.getContext('2d')!;
-  const grad = g.createLinearGradient(0, 0, 512, 232);
-  grad.addColorStop(0, '#1d5e4d');
-  grad.addColorStop(0.55, '#2c7d64');
-  grad.addColorStop(1, '#1a5546');
-  g.fillStyle = grad;
+  const INK = '#150c1e';
+  g.fillStyle = '#58c46a';
   g.fillRect(0, 0, 512, 232);
-  // Guilloche: overlapping sine bands, the classic anti-forgery engraving.
-  g.lineWidth = 1;
-  for (let k = 0; k < 26; k++) {
-    g.strokeStyle = `rgba(214, 240, 222, ${0.08 + (k % 3) * 0.03})`;
+  g.fillStyle = '#7fdc8a';
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
     g.beginPath();
-    for (let x = 0; x <= 512; x += 4) {
-      const y = 116 + Math.sin(x * 0.035 + k * 0.5) * (40 + k * 1.6) * Math.cos(x * 0.006 + k);
-      if (x === 0) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    }
-    g.stroke();
+    g.moveTo(256, 116);
+    g.lineTo(256 + Math.cos(a) * 400, 116 + Math.sin(a) * 400);
+    g.lineTo(256 + Math.cos(a + Math.PI / 16) * 400, 116 + Math.sin(a + Math.PI / 16) * 400);
+    g.fill();
   }
-  g.strokeStyle = '#e8dcb5';
-  g.lineWidth = 6;
-  g.strokeRect(10, 10, 492, 212);
-  g.lineWidth = 1.5;
-  g.strokeRect(22, 22, 468, 188);
-  // Seal.
-  g.fillStyle = 'rgba(232, 220, 181, 0.92)';
+  // An airship where the president would be.
+  g.fillStyle = INK;
   g.beginPath();
-  g.arc(398, 116, 62, 0, Math.PI * 2);
+  g.ellipse(256, 116, 92, 92, 0, 0, Math.PI * 2);
   g.fill();
-  g.fillStyle = '#1d5e4d';
-  g.font = '800 46px "Bricolage Grotesque", system-ui, sans-serif';
+  g.fillStyle = '#fff6df';
+  g.beginPath();
+  g.ellipse(256, 116, 80, 80, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = INK;
+  g.beginPath();
+  g.ellipse(256, 104, 66, 30, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillRect(196, 78, 18, 52);
+  g.fillStyle = '#e0142f';
+  g.beginPath();
+  g.ellipse(258, 104, 56, 21, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = INK;
+  g.fillRect(236, 134, 44, 16);
+  g.font = '400 84px "Anton", sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('MP', 398, 118);
-  g.fillStyle = '#f4ecd2';
-  g.font = '800 74px "Bricolage Grotesque", system-ui, sans-serif';
-  g.textAlign = 'left';
-  g.fillText(`$${value}`, 44, 104);
-  g.font = '700 22px "Inter Variable", system-ui, sans-serif';
-  g.fillText('MARKET POWER RESERVE NOTE', 46, 176);
+  g.lineJoin = 'round';
+  g.strokeStyle = INK;
+  g.lineWidth = 16;
+  for (const x of [86, 426]) {
+    g.strokeText(`$${value}`, x, 122);
+    g.fillStyle = '#ffffff';
+    g.fillText(`$${value}`, x, 122);
+  }
+  g.lineWidth = 22;
+  g.strokeRect(0, 0, 512, 232);
   return c;
 }
 
@@ -83,7 +90,7 @@ export function Money() {
   const players = useGame((s) => s.game?.players);
   const cash = useGame((s) => s.visual.cash);
   const mat = useMemo(() => new MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, metalness: 0, side: DoubleSide }), []);
-  const edge = useMemo(() => new MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }), []);
+  const edge = useMemo(() => inked(new MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), 0.55), []);
   useEffect(() => {
     let live = true;
     getNoteTexture().then((t) => {
@@ -141,7 +148,7 @@ function Stack({ seat, cash, color, top, side }: { seat: number; cash: number; c
       o.rotation.set(0, Math.sin(b * 1.9 + seat * 2) * 0.09 + (rnd() - 0.5) * 0.04, 0);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
-      m.setColorAt(i, c.set('#e3dcc2').offsetHSL(0, 0, (rnd() - 0.5) * 0.06));
+      m.setColorAt(i, c.set(i % 4 === 3 ? '#3f9a50' : '#d9f0c8').offsetHSL(0, 0, (rnd() - 0.5) * 0.05));
     }
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;

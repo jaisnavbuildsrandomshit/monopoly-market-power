@@ -1,90 +1,191 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import {
-  MeshPhysicalMaterial,
-  MeshStandardMaterial,
-  SRGBColorSpace,
-  CanvasTexture,
-  BufferAttribute,
   BufferGeometry,
+  CanvasTexture,
   Color,
   DoubleSide,
   ExtrudeGeometry,
   Float32BufferAttribute,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  type Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   Object3D,
   Path,
+  PlaneGeometry,
   Shape,
+  SRGBColorSpace,
   Vector3,
-  type Mesh,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GROUPS, OWNABLE, SPACES } from '../engine/board';
 import { priceOf } from '../engine/wheel';
 import { FONTS_READY } from '../fonts';
-import { useGame } from '../store/gameStore';
-import { BOARD, INNER, onTile, POSES, SURFACE_Y, WHEEL_R } from './layout';
+import { onGameEvent, useGame } from '../store/gameStore';
 import { AskLight } from './AskLight';
+import { inked } from './ink/inked';
+import { keyAt, keySpeed, pressKey, ripple, rippleKeys } from './keys';
+import { BOARD, INNER, onTile, POSES, SURFACE_Y, WHEEL_R } from './layout';
 import { Marquee } from './Marquee';
-import { wheelView } from './Wheel';
-import { surfaces } from './surfaces';
 import { Park } from './Park';
-import { ATLAS, buildAtlas, cellOf } from './tileAtlas';
+import { Ticker } from './Ticker';
+import { ATLAS, buildAtlas, cellOf, flankOf } from './tileAtlas';
+import { wheelView } from './Wheel';
 
 const GAP = 0.06;
+/** How tall a key is, and how far the bed they sit in lies below their faces. */
+const KEY_H = 0.42;
+const BED = -0.2;
 
-/** One quad per tile face, UV-mapped into the atlas, all in a single geometry. */
-function tileFaces(): BufferGeometry {
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const idx: number[] = [];
-  POSES.forEach((p, i) => {
-    const hw = p.w / 2 - GAP;
-    const hd = p.d / 2 - GAP;
-    const cell = cellOf(i);
-    const u0 = cell.x / ATLAS;
-    const u1 = (cell.x + cell.w) / ATLAS;
-    const vTop = 1 - cell.y / ATLAS;
-    const vBot = 1 - (cell.y + cell.h) / ATLAS;
-    // Local corners: (u along texture x, n toward the centre = texture up).
-    const corners: [number, number, number, number][] = [
-      [-hw, -hd, u0, vBot],
-      [hw, -hd, u1, vBot],
-      [hw, hd, u1, vTop],
-      [-hw, hd, u0, vTop],
-    ];
-    const base = pos.length / 3;
-    const cos = Math.cos(p.rotY);
-    const sin = Math.sin(p.rotY);
-    for (const [lx, ly, tu, tv] of corners) {
-      // Plane lies flat: local x → world x, texture up → local −z; then rotate about Y.
-      const x0 = lx;
-      const z0 = -ly;
-      pos.push(p.x + x0 * cos + z0 * sin, SURFACE_Y, p.z - x0 * sin + z0 * cos);
-      uv.push(tu, tv);
-    }
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
+/** A key: a rounded block with the print laid on it from above. */
+function keyGeometry(w: number, d: number): BufferGeometry {
+  const g = new RoundedBoxGeometry(w, KEY_H, d, 2, 0.06);
+  const p = g.getAttribute('position');
+  const n = g.getAttribute('normal');
+  const uv = g.getAttribute('uv');
+  const side = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    uv.setXY(i, p.getX(i) / w + 0.5, 0.5 - p.getZ(i) / d);
+    side[i] = n.getY(i) < 0.45 ? 1 : 0;
+  }
+  g.setAttribute('side', new Float32BufferAttribute(side, 1));
   return g;
 }
 
-/** Thin enamel slabs under each tile face so the gaps show the lacquer below. */
-function tileBodies(): BufferGeometry {
-  const parts = POSES.map((p) => {
-    const g = new RoundedBoxGeometry(p.w - GAP * 1.6, 0.08, p.d - GAP * 1.6, 1, 0.03);
-    g.rotateY(p.rotY);
-    g.translate(p.x, SURFACE_Y - 0.045, p.z);
-    return g;
+/** The print on a key's face, a darker paint down its sides. A little light of its own keeps the names readable. */
+function keyMaterial(map: CanvasTexture): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ map, roughness: 1 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 cell;\nattribute vec3 flank;\nattribute float side;\nvarying vec3 vFlank;\nvarying float vSide;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = cell.xy + clamp(vMapUv, 0.004, 0.996) * cell.zw;\nvFlank = flank;\nvSide = side;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFlank;\nvarying float vSide;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vFlank, step(0.5, vSide));')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.24;');
+  };
+  m.customProgramCacheKey = () => 'board-keys';
+  return m;
+}
+
+const REGULAR = POSES.map((_, i) => i).filter((i) => !POSES[i].corner);
+const CORNERS = POSES.map((_, i) => i).filter((i) => POSES[i].corner);
+
+/** All 36 spaces in two draws. Each rides on a spring: it dips when a piece lands and jumps when it is sold. */
+function Keys({ map }: { map: CanvasTexture }) {
+  const parts = useMemo(() => {
+    const mat = keyMaterial(map);
+    const make = (list: number[]) => {
+      const { w, d } = POSES[list[0]];
+      const g = keyGeometry(w - GAP * 1.6, d - GAP * 1.6);
+      const cells = new Float32Array(list.length * 4);
+      const flanks = new Float32Array(list.length * 3);
+      const c = new Color();
+      list.forEach((i, k) => {
+        const r = cellOf(i);
+        cells.set([r.x / ATLAS, 1 - (r.y + r.h) / ATLAS, r.w / ATLAS, r.h / ATLAS], k * 4);
+        c.set(flankOf(i));
+        flanks.set([c.r, c.g, c.b], k * 3);
+      });
+      g.setAttribute('cell', new InstancedBufferAttribute(cells, 4));
+      g.setAttribute('flank', new InstancedBufferAttribute(flanks, 3));
+      const mesh = new InstancedMesh(g, mat, list.length);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      return { list, mesh };
+    };
+    const sets = [make(REGULAR), make(CORNERS)];
+    return { mat, sets };
+  }, [map]);
+  const place = (only: boolean) => {
+    for (const { list, mesh } of parts.sets) {
+      let moved = false;
+      list.forEach((i, k) => {
+        if (only && !keyAt[i] && !keySpeed[i]) return;
+        const p = POSES[i];
+        dummy.position.set(p.x, SURFACE_Y - KEY_H / 2 + keyAt[i], p.z);
+        dummy.quaternion.setFromAxisAngle(UP, p.rotY);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(k, dummy.matrix);
+        moved = true;
+      });
+      if (moved) mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
+  useLayoutEffect(() => {
+    place(false);
+    return () => {
+      for (const { mesh } of parts.sets) {
+        mesh.geometry.dispose();
+        mesh.dispose();
+      }
+      parts.mat.dispose();
+    };
+  }, [parts]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () =>
+      onGameEvent((e, when) => {
+        if (when !== 'start') return;
+        if (e.t === 'buy') pressKey(e.space, -1.1);
+        else if (e.t === 'build') pressKey(e.space, 1.3);
+        else if (e.t === 'monopoly') GROUPS[e.group].members.forEach((m) => rippleKeys(m, 1));
+        else if (e.t === 'finale' || e.t === 'gameOver') rippleKeys(useGame.getState().game?.current ?? 0, 1.4);
+      }),
+    [],
+  );
+  useFrame((_, raw) => {
+    const dt = Math.min(0.033, raw);
+    if (useGame.getState().settings.reduceMotion) {
+      keyAt.fill(0);
+      keySpeed.fill(0);
+      return;
+    }
+    if (ripple.t < 1.2) {
+      const before = ripple.t * 26;
+      ripple.t += dt;
+      const now = ripple.t * 26;
+      for (let i = 0; i < 36; i++) {
+        const gap = Math.abs(i - ripple.from);
+        const far = Math.min(gap, 36 - gap);
+        if (far >= before && far < now) pressKey(i, -0.7 * ripple.force);
+      }
+    }
+    let any = false;
+    for (let i = 0; i < 36; i++) {
+      if (!keyAt[i] && !keySpeed[i]) continue;
+      any = true;
+    }
+    if (!any) return;
+    place(true);
+    for (let i = 0; i < 36; i++) {
+      if (!keyAt[i] && !keySpeed[i]) continue;
+      keySpeed[i] += (-260 * keyAt[i] - 13 * keySpeed[i]) * dt;
+      keyAt[i] = Math.max(-0.16, Math.min(0.3, keyAt[i] + keySpeed[i] * dt));
+      if (Math.abs(keyAt[i]) < 0.002 && Math.abs(keySpeed[i]) < 0.03) {
+        keyAt[i] = 0;
+        keySpeed[i] = 0;
+        const p = POSES[i];
+        const set = p.corner ? parts.sets[1] : parts.sets[0];
+        dummy.position.set(p.x, SURFACE_Y - KEY_H / 2, p.z);
+        dummy.quaternion.setFromAxisAngle(UP, p.rotY);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        set.mesh.setMatrixAt(set.list.indexOf(i), dummy.matrix);
+        set.mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
   });
-  return mergeGeometries(parts)!;
+  return (
+    <>
+      <primitive object={parts.sets[0].mesh} />
+      <primitive object={parts.sets[1].mesh} />
+    </>
+  );
 }
 
 /** The base: a rounded block with a round opening for the wheel. */
@@ -108,104 +209,84 @@ function slabGeometry(size: number, depth: number, bevel: number): ExtrudeGeomet
 const dummy = new Object3D();
 const UP = new Vector3(0, 1, 0);
 
-/** Oiled walnut for the base frame. */
-function walnutTexture(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 256;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#5a3b26';
-  g.fillRect(0, 0, 1024, 256);
-  let seed = 3;
-  const rnd = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-  for (let k = 0; k < 140; k++) {
-    const y = rnd() * 256;
-    g.strokeStyle = rnd() < 0.55 ? `rgba(30,16,8,${0.12 + rnd() * 0.18})` : `rgba(140,96,60,${0.08 + rnd() * 0.12})`;
-    g.lineWidth = 0.8 + rnd() * 2.4;
-    g.beginPath();
-    for (let x = 0; x <= 1024; x += 16) {
-      const yy = y + Math.sin(x * (0.004 + rnd() * 0.0004) + k) * (2 + rnd() * 3);
-      if (x === 0) g.moveTo(x, yy);
-      else g.lineTo(x, yy);
-    }
-    g.stroke();
-  }
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
 export function Board({ atlas }: { atlas?: CanvasTexture }) {
   const texture = useMemo(() => atlas ?? buildAtlas(), [atlas]);
-  const faces = useMemo(tileFaces, []);
-  const bodies = useMemo(tileBodies, []);
-  const slab = useMemo(() => slabGeometry(BOARD + 1.4, 1.1, 0.24), []);
-  const rim = useMemo(() => new RoundedBoxGeometry(BOARD + 2.2, 0.5, BOARD + 2.2, 4, 0.22), []);
-  const inlay = useMemo(() => {
-    const t = 0.22;
+  const slab = useMemo(() => slabGeometry(BOARD + 1.4, 1.1, 0.2), []);
+  const rim = useMemo(() => new RoundedBoxGeometry(BOARD + 2.4, 0.5, BOARD + 2.4, 3, 0.2), []);
+  const kerb = useMemo(() => {
+    const t = 0.24;
     const L = INNER * 2 + t;
-    const parts = [
-      new RoundedBoxGeometry(L, 0.16, t, 1, 0.03).translate(0, 0.08, INNER - t / 2),
-      new RoundedBoxGeometry(L, 0.16, t, 1, 0.03).translate(0, 0.08, -INNER + t / 2),
-      new RoundedBoxGeometry(t, 0.16, L, 1, 0.03).translate(INNER - t / 2, 0.08, 0),
-      new RoundedBoxGeometry(t, 0.16, L, 1, 0.03).translate(-INNER + t / 2, 0.08, 0),
-    ];
-    return mergeGeometries(parts)!;
+    const h = 0.34;
+    return mergeGeometries([
+      new RoundedBoxGeometry(L, h, t, 1, 0.04).translate(0, 0, INNER - t / 2),
+      new RoundedBoxGeometry(L, h, t, 1, 0.04).translate(0, 0, -INNER + t / 2),
+      new RoundedBoxGeometry(t, h, L, 1, 0.04).translate(INNER - t / 2, 0, 0),
+      new RoundedBoxGeometry(t, h, L, 1, 0.04).translate(-INNER + t / 2, 0, 0),
+    ])!;
   }, []);
-
-  // A casino edition: black on top, gold sides on a lacquer plinth, gold kerbs round the square.
-  const maps = useMemo(() => ({ walnut: walnutTexture(), rough: surfaces.smudge(3), wear: surfaces.wear(2) }), []);
-  const slabMats = useMemo(() => {
-    const lacquer = new MeshPhysicalMaterial({ color: '#120b0e', roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.3 });
-    const top = new MeshStandardMaterial({ color: '#1a1215', roughness: 0.5 });
-    // An extruded shape: its flat faces, then its sides.
-    const gold = new MeshStandardMaterial({ color: '#80591f', metalness: 1, roughness: 0.55, envMapIntensity: 0.8 });
-    return { slab: [top, gold], plinth: lacquer };
-  }, [maps]);
-  const brass = useMemo(() => new MeshStandardMaterial({ color: '#c9a04e', metalness: 1, roughness: 0.26 }), []);
-  const faceMat = useMemo(() => {
-    const ormTex = texture.userData.orm as CanvasTexture | undefined;
-    // A little light of its own: enamel looks lit from within, and the names stay readable at the dim edges.
-    return new MeshStandardMaterial({
-      map: texture,
-      roughness: 1,
-      metalness: ormTex ? 1 : 0,
-      roughnessMap: ormTex ?? maps.rough,
-      metalnessMap: ormTex ?? null,
-      envMapIntensity: 1,
-      emissive: '#ffffff',
-      emissiveMap: texture,
-      emissiveIntensity: 0.34,
-    });
-  }, [texture, maps]);
-
+  // A dark bed for the keys in a wine-red frame, brass round the foot and round the square.
+  const mats = useMemo(
+    () => ({
+      slab: [new MeshStandardMaterial({ color: '#2a1438', roughness: 1 }), new MeshStandardMaterial({ color: '#a01c40', roughness: 1 })],
+      brass: new MeshStandardMaterial({ color: '#f2b33a', metalness: 1, roughness: 0.7 }),
+    }),
+    [],
+  );
   useEffect(() => () => texture.dispose(), [texture]);
 
   return (
     <group>
-      <mesh geometry={slab} material={slabMats.slab} position={[0, -0.55, 0]} receiveShadow castShadow />
-      {/* A lacquer plinth under the frame. */}
-      <mesh geometry={rim} position={[0, -1.05, 0]} material={slabMats.plinth} receiveShadow castShadow />
-      {/* Gold kerb around the square. */}
-      <mesh geometry={inlay} material={brass} receiveShadow castShadow />
-      <mesh geometry={bodies} receiveShadow castShadow>
-        <meshPhysicalMaterial color="#1c1316" roughness={0.3} clearcoat={0.8} clearcoatRoughness={0.15} />
-      </mesh>
-      <mesh geometry={faces} material={faceMat} receiveShadow />
+      <mesh geometry={slab} material={mats.slab} position={[0, BED - 0.55, 0]} receiveShadow castShadow />
+      <mesh geometry={rim} position={[0, -1.12, 0]} material={mats.brass} receiveShadow castShadow />
+      <mesh geometry={kerb} material={mats.brass} receiveShadow castShadow />
+      <Keys map={texture} />
       <Park />
+      <Ticker />
+      <NamePlates />
       <OwnerStrips />
       <SaleSigns />
-      <Marquee />
+      <group position-y={BED}>
+        <Marquee />
+      </group>
       <MortgageVeils />
       <PowerCuts />
       <HoverTargets />
       <AskLight />
     </group>
   );
+}
+
+/** The game's name on the four sides of the frame. */
+function NamePlates() {
+  const { mat, geo } = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 128;
+    const tex = new CanvasTexture(c);
+    tex.colorSpace = SRGBColorSpace;
+    tex.anisotropy = 8;
+    const draw = () => {
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#a01c40';
+      g.fillRect(0, 0, 1024, 128);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '400 100px "Anton", sans-serif';
+      g.lineJoin = 'round';
+      g.strokeStyle = '#150c1e';
+      g.lineWidth = 16;
+      g.strokeText('MARKET POWER', 512, 70);
+      g.fillStyle = '#ffd23f';
+      g.fillText('MARKET POWER', 512, 70);
+      tex.needsUpdate = true;
+    };
+    draw();
+    void FONTS_READY.then(draw);
+    const d = BOARD / 2 + 0.71;
+    const geo = mergeGeometries([0, -Math.PI / 2, Math.PI, Math.PI / 2].map((ry) => new PlaneGeometry(5.4, 0.675).rotateY(ry).translate(Math.sin(ry) * d, BED - 0.55, Math.cos(ry) * d)))!;
+    return { mat: new MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.25, roughness: 1 }), geo };
+  }, []);
+  return <mesh geometry={geo} material={mat} />;
 }
 
 /** The industry of each ownable space, or null (networks and utilities). */
@@ -222,8 +303,8 @@ function OwnerStrips() {
   const owner = useGame((s) => s.visual.owner);
   const players = useGame((s) => s.game?.players);
   const levels = useRef(new Float32Array(OWNABLE.length * BARS).fill(-1));
-  const geo = useMemo(() => new RoundedBoxGeometry(1, 0.07, 1, 2, 0.03), []);
-  const mat = useMemo(() => new MeshBasicMaterial({ toneMapped: false }), []);
+  const geo = useMemo(() => new RoundedBoxGeometry(1, 0.13, 1, 2, 0.03), []);
+  const mat = useMemo(() => inked(new MeshBasicMaterial(), 0.8), []);
   useEffect(
     () => () => {
       geo.dispose();
@@ -255,7 +336,7 @@ function OwnerStrips() {
       const { color, all } = state[k];
       if (color) last.current[k] = color;
       const p = POSES[i];
-      const pulse = all && !calm ? 1.75 + 0.45 * Math.sin(t * 2.4 - (p.x + p.z) * 0.35) : 1.6;
+      const pulse = all && !calm ? 1.35 + 0.35 * Math.sin(t * 2.4 - (p.x + p.z) * 0.35) : 1.1;
       for (let b = 0; b < BARS; b++) {
         const at = k * BARS + b;
         const want = color && (b === 0 || all) ? 1 : 0;
@@ -266,7 +347,7 @@ function OwnerStrips() {
           moved = true;
           const wide = p.w - GAP * 2;
           const deep = p.d - GAP * 2;
-          const size = b === 0 ? 0.17 : 0.09;
+          const size = b === 0 ? 0.24 : 0.12;
           const n = b === 0 ? -deep / 2 + size / 2 : b === 1 ? deep / 2 - size / 2 : 0;
           const u = b < 2 ? 0 : (b === 2 ? -1 : 1) * (wide / 2 - size / 2);
           dummy.position.copy(onTile(i, u, n, SURFACE_Y + 0.02));
@@ -352,16 +433,16 @@ function SaleSigns() {
       for (const k of list) {
         const x = (k % 4) * 256;
         const y = Math.floor(k / 4) * 128;
-        c.fillStyle = '#d3122b';
+        c.fillStyle = '#e0142f';
         c.fillRect(x, y, 256, 128);
-        c.strokeStyle = '#ffd98a';
-        c.lineWidth = 8;
+        c.strokeStyle = '#150c1e';
+        c.lineWidth = 12;
         c.strokeRect(x + 6, y + 6, 244, 116);
         c.fillStyle = '#ffffff';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.font = '800 84px "Inter Variable", system-ui, sans-serif';
-        c.fillText(`$${priceOf(game, OWNABLE[k])}`, x + 128, y + 69);
+        c.font = '400 92px "Anton", sans-serif';
+        c.fillText(`$${priceOf(game, OWNABLE[k])}`, x + 128, y + 72);
       }
       tex.needsUpdate = true;
     };
@@ -420,7 +501,7 @@ function PowerCuts() {
     g.fillRect(-150, -44, 300, 88);
     g.fillStyle = '#17131c';
     for (let x = -170; x < 170; x += 36) for (const y of [-44, 32]) g.fill(new Path2D(`M${x} ${y + 12}l12 -12h16l-12 12z`));
-    g.font = '800 40px "Bricolage Grotesque", sans-serif';
+    g.font = '400 46px "Anton", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('NO POWER', 0, 2);

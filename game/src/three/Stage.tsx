@@ -21,9 +21,7 @@ import { Seats } from './Seats';
 import { Characters } from './characters/Characters';
 import { Crowd } from './characters/Crowd';
 import { Pranks } from './Pranks';
-import { Street } from './Street';
 import { Wheel } from './Wheel';
-import { Life } from './Life';
 import { Effects } from './Effects';
 import { buildAtlas } from './tileAtlas';
 import { Tokens } from './Tokens';
@@ -119,8 +117,6 @@ export function Stage() {
           <Wheel />
           <CenterProps />
           <Buildings />
-          {!small && <Street />}
-          {!small && <Life />}
           <Tokens />
           <Dice />
           <Coins />
