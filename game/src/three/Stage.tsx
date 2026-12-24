@@ -20,6 +20,7 @@ import { DiceHand } from './DiceHand';
 import { Seats } from './Seats';
 import { Characters } from './characters/Characters';
 import { Crowd } from './characters/Crowd';
+import { Bangs } from './Bangs';
 import { Pranks } from './Pranks';
 import { Wheel } from './Wheel';
 import { Effects } from './Effects';
@@ -129,6 +130,7 @@ export function Stage() {
         <Characters />
         <Crowd />
         <Pranks />
+        <Bangs />
         <Effects />
       </Suspense>
       <CameraRig />

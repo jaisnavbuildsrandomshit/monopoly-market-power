@@ -86,40 +86,25 @@ export function addProps(rig: Rig, id: CharId) {
 // The chair and the table props for each character.
 // ---------------------------------------------------------------------------
 
-export function buildChair(accent: string, compact = false): Object3D {
+export function buildChair(accent: string): Object3D {
   const b = new Builder();
   const root = b.bone('root', null);
-  if (compact) {
-    const enamel = new MeshStandardMaterial({ vertexColors: true, roughness: 0.37 });
-    b.add(root, new RoundedBoxGeometry(28, 8, 23, 1, 2), enamel, { p: [0, 19, 0], c: '#551a26' });
-    b.add(root, new RoundedBoxGeometry(28, 32, 5, 1, 2), enamel, { p: [0, 38, 11.5], r: [-0.12,0,0], c: accent });
-    for (const side of [-1, 1]) {
-      b.add(root, new RoundedBoxGeometry(5, 8, 22, 1, 2), enamel, { p: [side * 13, 25, 0], c: '#551a26' });
-      b.add(root, cyl(2, 1.5, 17, 6), enamel, { p: [side * 10, 8.5, -9], c: '#af803c' });
-    }
-    b.build();
-    return root;
-  }
-  const leather = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.47, clearcoat: 0.32, clearcoatRoughness: 0.3, sheen: 0.4, sheenColor: new Color('#a05040') });
-  const brass = new MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.3 });
-  const wood = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.35, clearcoat: 0.8 });
-  // Seat cushion, tufted backrest, rolled arms, four legs and brass studs.
-  b.add(root, rbox(26, 6, 24, 2.5), leather, { p: [0, 20, 0], c: '#551a26' });
-  b.add(root, rbox(26, 30, 5, 2.4), leather, { p: [0, 38, 11.5], r: [-0.12, 0, 0], c: '#551a26' });
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) b.add(root, ball(8), brass, { s: 0.55, p: [-8.4 + c * 5.6, 30 + r * 8, 8.6 + r * 1], c: '#d4ab55' });
+  const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  const gold = new MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.7 });
+  const WINE = '#8c1a3c';
+  const frame = '#5a1030';
+  // A tub chair: a fat seat, a round back in its owner's colour, rolled arms and brass everywhere it can go.
+  b.add(root, rbox(28, 8, 25, 2.4), paint, { p: [0, 19, 0], c: WINE });
+  b.add(root, rbox(27, 33, 5.5, 2.4), paint, { p: [0, 38, 11.6], r: [-0.12, 0, 0], c: frame });
+  b.add(root, rbox(22, 26, 3, 1.4), paint, { p: [0, 39, 9.3], r: [-0.12, 0, 0], c: accent });
+  b.add(root, cyl(11.5, 11.5, 5.2, 28), paint, { p: [0, 54, 13.6], r: [Math.PI / 2 - 0.12, 0, 0], c: frame });
+  for (const [x, y] of [[-6, 34], [0, 34], [6, 34], [-6, 43], [0, 43], [6, 43]]) b.add(root, ball(8), gold, { s: 0.75, p: [x, y, 8.0 + (y - 34) * 0.12], c: '#ffc531' });
   for (const side of [-1, 1]) {
-    b.add(root, capsule(2.6, 20, 12), leather, { r: [Math.PI / 2, 0, 0], p: [side * 13.5, 27, 0.5], c: '#4a0d14' });
-    b.add(root, rbox(2.5, 8, 2.5, 0.6), wood, { p: [side * 13.5, 21.5, -8], c: '#3a1a10' });
+    b.add(root, capsule(3.1, 19, 12), paint, { r: [Math.PI / 2, 0, 0], p: [side * 14.2, 27, 0.5], c: WINE });
+    b.add(root, cyl(3.3, 3.3, 0.9, 18), gold, { r: [Math.PI / 2, 0, 0], p: [side * 14.2, 27, -11.6], c: '#ffc531' });
+    b.add(root, rbox(3, 9, 20, 1), paint, { p: [side * 14.2, 21.5, 0], c: frame });
+    for (const z of [-9, 9]) b.add(root, cyl(1.5, 1, 15, 8), gold, { p: [side * 11, 7.5, z], c: '#e8ab3c' });
   }
-  for (const [x, z] of [
-    [-11, -10],
-    [11, -10],
-    [-11, 10],
-    [11, 10],
-  ])
-    b.add(root, cyl(1.1, 0.8, 17, 10), wood, { p: [x, 8.5, z], c: '#3a1a10' });
-  // A brass plate with the player's colour on the back.
-  b.add(root, rbox(6, 2.4, 0.6, 0.3), brass, { p: [0, 47, 14.6], c: accent });
   b.build();
   return root;
 }

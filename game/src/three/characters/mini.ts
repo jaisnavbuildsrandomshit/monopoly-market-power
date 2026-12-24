@@ -122,7 +122,7 @@ function buildMini(token: TokenKind, color: string, look: Look): Object3D | null
   }
   body.removeFromParent();
   shared.uUnpack.value.set(0, 0, 0, 1);
-  rig.root.add(buildChair(color, true));
+  rig.root.add(buildChair(color));
   // Seated height, chair included, comes to about the height of the other pieces.
   rig.root.scale.setScalar(HEIGHT / 68);
   rig.root.rotation.y = Math.PI;

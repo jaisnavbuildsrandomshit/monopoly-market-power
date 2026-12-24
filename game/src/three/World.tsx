@@ -17,7 +17,7 @@ const LAST = new Color('#ffa06a');
 /** Where the table's own light hangs: a little to one side, so that things throw shadows you can see. */
 const KEY = { x: -17, y: 66, z: -11 };
 /** Enough candela to print a white thing white from there. */
-const KEY_CD = Math.PI * (KEY.x ** 2 + KEY.z ** 2 + (KEY.y - TABLE_TOP) ** 2) * 0.86;
+const KEY_CD = Math.PI * (KEY.x ** 2 + KEY.z ** 2 + (KEY.y - TABLE_TOP) ** 2) * 0.98;
 
 // ---------------------------------------------------------------------------
 // Quality tiers.
@@ -103,7 +103,7 @@ export function World() {
   return (
     <>
       {/* What the shade is made of: violet from above, wine from below. */}
-      <hemisphereLight args={['#a89cf0', '#6b2a52', 1.0]} />
+      <hemisphereLight args={['#b4a8f6', '#7a3560', 1.25]} />
       <primitive object={key} />
       <primitive object={key.target} />
       <Ship />

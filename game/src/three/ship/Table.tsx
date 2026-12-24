@@ -61,10 +61,10 @@ function cloth(scale: number): CanvasTexture {
     const g = c.getContext('2d')!;
     const u = N / (CLOTH * 2);
     g.setTransform(1, 0, 0, 1, N / 2, N / 2);
-    g.fillStyle = '#0d6662';
+    g.fillStyle = '#12807a';
     g.fillRect(-N / 2, -N / 2, N, N);
     // Rays from the middle, a shade lighter, stopping at the border.
-    g.fillStyle = '#0f726c';
+    g.fillStyle = '#158e87';
     for (let k = 0; k < 48; k++) {
       const a = (k / 48) * Math.PI * 2;
       const b = a + Math.PI / 48;
@@ -79,7 +79,7 @@ function cloth(scale: number): CanvasTexture {
       g.lineWidth = w * u;
       g.strokeRect(-h * u, -h * u, h * 2 * u, h * 2 * u);
     };
-    g.fillStyle = '#0a4f50';
+    g.fillStyle = '#0c5f5e';
     for (const [x, y, w, h] of [[-CLOTH, -CLOTH, CLOTH * 2, 3], [-CLOTH, CLOTH - 3, CLOTH * 2, 3], [-CLOTH, -CLOTH, 3, CLOTH * 2], [CLOTH - 3, -CLOTH, 3, CLOTH * 2]]) g.fillRect(x * u, y * u, w * u, h * u);
     square(FRAME_WORLD + 0.7, 0.26, '#e8ab3c');
     square(CLOTH - 3, 0.2, '#e8ab3c');

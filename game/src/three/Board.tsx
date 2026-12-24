@@ -66,7 +66,7 @@ function keyMaterial(map: CanvasTexture): MeshStandardMaterial {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFlank;\nvarying float vSide;')
       .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vFlank, step(0.5, vSide));')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.24;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.28;');
   };
   m.customProgramCacheKey = () => 'board-keys';
   return m;
@@ -347,13 +347,13 @@ function OwnerStrips() {
           moved = true;
           const wide = p.w - GAP * 2;
           const deep = p.d - GAP * 2;
-          const size = b === 0 ? 0.24 : 0.12;
+          const size = b === 0 ? 0.13 : 0.1;
           const n = b === 0 ? -deep / 2 + size / 2 : b === 1 ? deep / 2 - size / 2 : 0;
           const u = b < 2 ? 0 : (b === 2 ? -1 : 1) * (wide / 2 - size / 2);
-          dummy.position.copy(onTile(i, u, n, SURFACE_Y + 0.02));
+          dummy.position.copy(onTile(i, u, b === 0 ? n - 0.05 : n, b === 0 ? SURFACE_Y - 0.06 : SURFACE_Y + 0.01));
           dummy.quaternion.setFromAxisAngle(UP, p.rotY);
           const len = Math.max(0.0001, now);
-          if (b < 2) dummy.scale.set(wide * len, 1, size);
+          if (b < 2) dummy.scale.set(wide * len, b === 0 ? 2.4 : 1, size);
           else dummy.scale.set(size, 1, deep * len);
           if (now === 0) dummy.scale.setScalar(0.0001);
           dummy.updateMatrix();

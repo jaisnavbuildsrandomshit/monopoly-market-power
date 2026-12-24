@@ -22,7 +22,7 @@ function useWidth<T extends HTMLElement>(fallback = 360): [React.RefObject<T | n
 }
 
 const C = {
-  surface: '#170c11',
+  surface: '#1a0e2a',
   demand: '#f0e4cf',
   mr: '#338ced',
   mc: '#00a888',

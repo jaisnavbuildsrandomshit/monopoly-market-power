@@ -5,6 +5,7 @@ import { useGame } from './store/gameStore';
 import { useOnline } from './net/online';
 import './styles/app.css';
 import './styles/portraits.css';
+import './styles/comic.css';
 
 declare global {
   interface Window {

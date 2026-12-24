@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BoxGeometry, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, type Camera, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, SpotLight, TorusGeometry, Vector3 } from 'three';
 import { sfx } from '../../audio/sfx';
 import { GROUPS, SPACES } from '../../engine/board';
 import type { GameEvent, Player, TokenKind } from '../../engine/types';
@@ -34,10 +34,17 @@ import { lineFor, type Moment } from './lines';
 /** Distance of a character's chair from the table centre, in the seat frame (the table edge is at 29). */
 export const SEAT_Z = 41;
 /** Where someone's signature prop stands on the felt, in the seat frame. */
-const PROP_AT: [number, number] = [-13.4, 22.4];
+const PROP_AT: [number, number] = [-15.6, 22.6];
 /** The middle of a player's hands on the table: what stays put when the lens squeezes them. */
 const HANDS_AT = 26;
 const WHITE = new Color('#ffffff');
+const bubbleAt = new Vector3();
+/** Where a balloon goes: over the head it belongs to, but never off the page or under the top bar. */
+const onPage = (text: string) => (el: Object3D, cam: Camera, size: { width: number; height: number }) => {
+  bubbleAt.setFromMatrixPosition(el.matrixWorld).project(cam);
+  const half = Math.min(size.width / 2 - 8, text.length * 4.4 + 26);
+  return [Math.min(size.width - half - 8, Math.max(half + 8, (bubbleAt.x * 0.5 + 0.5) * size.width)), Math.max(82, (0.5 - bubbleAt.y * 0.5) * size.height)];
+};
 const UP = new Vector3(0, 1, 0);
 /** Each seat's turn, and back. */
 const SEAT_TURN = SEAT_ANGLE.map((a) => new Matrix4().makeRotationY(a));
@@ -195,6 +202,7 @@ export function Characters() {
         if (!compact) {
           const prop = buildPlaceProp(info.token);
           prop.position.set(PROP_AT[0], TABLE_TOP, PROP_AT[1]);
+          prop.scale.setScalar(0.72);
           group.add(prop);
         }
       }
@@ -683,7 +691,7 @@ export function Characters() {
           }}
         >
           {bubbles[seat] ? (
-            <Html center zIndexRange={[15, 0]} style={{ pointerEvents: 'none' }}>
+            <Html center zIndexRange={[15, 0]} style={{ pointerEvents: 'none' }} calculatePosition={onPage(bubbles[seat]!.text)}>
               <div key={bubbles[seat]!.key} className="speech">
                 {bubbles[seat]!.text}
               </div>
