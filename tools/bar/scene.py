@@ -819,7 +819,7 @@ def guests():
     for who in json.load(open(f'{d}/crowd.json')):
         M = Matrix.Translation((who['x'], who['y'], PZ + who['up'])) @ Matrix.Rotation(rad(who['rot']), 4, 'Z')
         for q in who['parts']:
-            if q['mat'] in ('teeth', 'brow'):
+            if q['mat'] == 'teeth':
                 continue
             g = lambda k, t: np.fromfile(f"{d}/{q[k]}", t)
             v, f, vc, uv = g('pos', np.float32).reshape(-1, 3), g('idx', np.uint32), g('vc', np.float32).reshape(-1, 3), g('uv', np.float32).reshape(-1, 2)
@@ -836,7 +836,7 @@ def guests():
             me.polygons.foreach_set('use_smooth', np.ones(n, bool))
             me.uv_layers.new(name='UVMap').data.foreach_set('uv', np.stack([uv[f, 0], 1 - uv[f, 1]], 1).astype(np.float32).ravel())
             c = me.color_attributes.new('shade', 'FLOAT_COLOR', 'POINT')
-            if q['mat'] in ('hair', 'hair2'):  # hair keeps its shade in the first channel, other things in the others
+            if q['mat'] in ('hair', 'hair2', 'brow'):  # hair keeps its shade in the first channel, other things in the others
                 vc = np.repeat(vc[:, :1], 3, 1)
             c.data.foreach_set('color', np.concatenate([vc, np.ones((len(vc), 1), np.float32)], 1).astype(np.float32).ravel())
             me.update(calc_edges=True)
