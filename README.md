@@ -14,9 +14,10 @@ You sit in your own chair at the high rollers' table of **the High Demand**, a c
 - **The opening deal**: everybody starts with two firms on the house. The cards fly across the table and land on the board, so there is rent to pay from the very first roll.
 - **Every round the wheel spins** and changes the rules for everybody: double rents in one industry, a sale, a price freeze, cash for all, half-price building, a grant for whoever is last, a windfall tax on the richest or double wages.
 - **Meet the players first**: pick who you are and who you face from all six on a turning stage.
+- **Six characters, six ways to play**: each has an advantage and a **signature skill** that recharges. Zara flies twice, Ruby lifts a card, Brick triples his rents, Vik builds anywhere at half price, Odile takes half of a rival's rents, Lucien taxes the whole table.
 - **Everybody has tricks up their sleeve**: a power cut for a rival's firm, a hostile takeover, a tax audit, a private jet that picks your roll, a free lunch, an ad campaign, and a good lawyer who stops the next trick aimed at you. Rivals remember who did it. Run away with the lead and the table puts a **bounty** on you.
 - **The last round is a finale**: every rent is doubled, the light turns red, the music speeds up, and one landing can still turn the game.
-- **Throw the dice yourself** (hold to shake, flick to throw), use your character's perk, and send emotes and pranks: roses, tomatoes, paper planes, champagne corks.
+- **Throw the dice yourself** (hold to shake, flick to throw), and send emotes and pranks: roses, tomatoes, paper planes, champagne corks.
 - **The dressing room**: outfits, hair and skin colours, hats, eyewear, neckwear, animal heads, auras, skins for your piece on the board and for your dice. Everything is earned by playing; nothing is for sale.
 - **Nobody moves like anybody else**: each of the six has their own ways of sitting, their own drink and something to fiddle with (sunglasses, a ruby, a gold coin, a pencil, a pocket watch, a chess king), and their own version of every reaction, more than 160 gestures in all. They throw the dice in their own style, get caged for court and drop through a trapdoor when they go bankrupt. Online, a character's head follows where that player is really looking.
 

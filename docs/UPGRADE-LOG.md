@@ -66,9 +66,9 @@ Everything you see is new: drawing style, people, room, board and interface. The
 
 **Desktop.** The game is a browser game first. Windows builds run only when started by hand; the earlier download stays as it was.
 
-## The photoreal edition
+## The casino edition
 
-The inked look is gone. The same six people play the same game, with the same rules, online protocol and saved games, but everything you see is new again: this time it is meant to look like real life.
+The inked look is gone. The same six people play the same game, but everything you see is new again. It is lit and textured like the real world and shaped like an animated film: smooth, clean, a little larger than life. New to the rules are the signature skills, so rooms use a new prefix; saved games still load and get their skills in the next round.
 
 **The casino.** The High Demand now fills the top floor of a tower. The card table stands on a gallery; in front of the first chair the gallery ends in a gold rail, and below lie roulette, blackjack and dice tables, rows of machines and a wall of glass with the strip behind it. The bar is on the left, more machines and the cashier are on the right, the way in is behind. `tools/bar/scene.py` builds all of it in Blender (about 2,000 objects; furniture, wood, marble and cloth are CC0 scans from Poly Haven, everything with a name on it is drawn by `prints.py`). `pano.py` path-traces what each of the four chairs sees, with lamps, neon and city light kept apart so that the game can mix them live, and `room.mjs` boils the hall down to 120,000 triangles (40,000 on Low) onto which the picture is thrown, so it moves like a room when you lean.
 
@@ -78,10 +78,23 @@ The inked look is gone. The same six people play the same game, with the same ru
 
 **Nobody moves like anybody else.** Each of the six has five or six ways of sitting (`stances.ts`), things of their own to drink and to fiddle with (`things.ts`, `habits.ts`), and their own version of all 27 reactions, 168 gestures in all (`acts.ts`). Hands are written as a whole: where they are, how they are turned and what each finger does. A test makes sure that no two people share a gesture or a pose.
 
-**People.** Skin from CC0 photographs with a fine-detail layer added on our own machine, eyes with a real cornea, strip hair cut into strands in the shader, scanned cloth. All invented, all grown adults, nobody's likeness.
+**People.** Bigger heads and hands, large clear eyes, one shape and one colour for each of them. The skin is painted by `skin.py` the way a portrait is (a golden forehead, a warm middle, a cool jaw), without photographs, which also brings a person's textures down to about 50 KB. Hair is sculpted lock by lock (`hair.py`) and gets its grooves and its gloss in the shader; brows and lashes are solid shapes. Cloth keeps only a hint of its scan. Every eye carries a glint from its owner's own soft light. Gestures were written for heads of natural size: each rig says how much bigger its head is, and a hand that touches the face moves out with it. All invented, all grown adults, nobody's likeness.
+
+**Signature skills.** On top of their old advantage everybody has one big move (`engine/skills.ts`), ready from round two and then recharging:
+
+| who | skill | what it does | recharges in |
+|---|---|---|---|
+| Zara | Second flight | after her move: roll again and land rent-free | 3 rounds |
+| Ruby | Sleight of hand | takes a trick card from a rival, or $40 | 4 rounds |
+| Brick | Collection day | his rents are 3x until his next turn | 4 rounds |
+| Vik | Prototype | a plant on any firm of his for half price, set or no set | 3 rounds |
+| Odile | Frozen assets | half of every rent a rival collects, until her next turn | 2 rounds |
+| Lucien | Royal levy | every rival pays him $25 | 3 rounds |
+
+Computer rivals use theirs. Tuned over 2,880 computer games per length: with 12 rounds everybody wins between 23% and 27% of their games, with 25 rounds between 22% and 29% (an even share is 25%). Dice and decks stay as they were for a given seed until somebody uses a skill. 29 tests.
 
 **Table, board and pieces.** Leather, walnut, brass, foil and enamel instead of flat colour; modelled props; banknotes, chips and cards that are printed rather than drawn.
 
 **Sound.** The background is a casino floor now: twenty people murmuring, machines chiming to either side, chips, a roulette ball. Made in code like every other sound.
 
-**The lowest setting** goes without varnish, nap and shimmer on every surface (`three/plain.ts`), draws hair with one layer of strands instead of three, and works out the film look as each point is drawn instead of filtering the finished page.
+**The lowest setting** goes without varnish, nap and shimmer on every surface (`three/plain.ts`), gives hair one layer of grooves instead of three, and works out the film look as each point is drawn instead of filtering the finished page.
