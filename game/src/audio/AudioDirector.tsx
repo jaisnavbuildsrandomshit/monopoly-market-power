@@ -120,6 +120,14 @@ export function AudioDirector() {
             if (e.blocked) sfx.play('gavel', 0.6);
             else sfx.play(e.target === undefined ? 'stingGood' : 'stingBad', 0.25);
             break;
+          case 'skill':
+            // Bigger than a trick: a flourish first, then what it means for the others.
+            sfx.play('card');
+            sfx.play('fanfare', 0.1);
+            if (e.skill === 'levy' || e.skill === 'collection') sfx.play('chaching', 0.7);
+            else if (e.skill === 'frozen' || e.skill === 'sleight') sfx.play('stingBad', 0.7);
+            else sfx.play('stingGood', 0.7);
+            break;
           case 'draw':
             if (st.game && !st.game.players[e.player]?.bot) sfx.play('card', 0.2);
             break;

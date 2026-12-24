@@ -7,6 +7,7 @@ import { useWardrobeNav } from '../cosmetics/nav';
 import { TOKENS, useProfile } from '../cosmetics/profile';
 import { AURAS, DICE, EYEWEAR, FINISHES, HAIR_COLORS, HATS, HEADS, NECKWEAR, OUTFITS, PIECES, SKIN_TONES, type Look } from '../cosmetics/types';
 import { PERKS } from '../engine/perks';
+import { SKILLS } from '../engine/skills';
 import type { TokenKind } from '../engine/types';
 import { useOnline } from '../net/online';
 import { useGame } from '../store/gameStore';
@@ -249,6 +250,7 @@ export function Wardrobe() {
               <span className="wd-char-name">{CAST[t].name}</span>
               <span className="wd-char-title">{CAST[t].title}</span>
               <span className="wd-char-perk">{PERKS[t].name}: {PERKS[t].text}</span>
+              <span className="wd-char-perk">{SKILLS[t].name}: {SKILLS[t].text}</span>
             </button>
           ))}
         </div>

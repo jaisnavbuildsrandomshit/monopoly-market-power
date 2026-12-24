@@ -66,6 +66,11 @@ function focusOfEvent(e: GameEvent): Focus | null {
       if (e.space !== undefined && !e.blocked) return { p: tile(e.space), tau: 0.3 };
       if (e.player !== camSeat.seat) return { p: headWorld[e.player % 4], tau: 0.25 };
       return e.target !== undefined ? { p: headWorld[e.target % 4], tau: 0.25 } : null;
+    case 'skill':
+      // Whoever did it has the stage; when it was you, look at who or what it hit.
+      if (e.player !== camSeat.seat) return { p: headWorld[e.player % 4], tau: 0.22, lean: 0.25 };
+      if (e.space !== undefined) return { p: tile(e.space), tau: 0.3 };
+      return e.target !== undefined ? { p: headWorld[e.target % 4], tau: 0.25 } : null;
     case 'bounty':
       return e.player === camSeat.seat ? null : { p: headWorld[e.player % 4], tau: 0.3 };
     case 'move':

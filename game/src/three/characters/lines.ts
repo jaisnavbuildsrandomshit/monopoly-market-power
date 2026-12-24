@@ -6,7 +6,7 @@ export type Moment =
   | 'buy' | 'pay' | 'collect' | 'card' | 'court' | 'monopoly' | 'payday' | 'bankrupt' | 'win' | 'dice' | 'jealous'
   | 'lucky' | 'unlucky' | 'hunted' | 'finale'
   | 'offer' | 'owed' | 'snub'
-  | 'trick' | 'tricked' | 'blocked';
+  | 'trick' | 'tricked' | 'blocked' | 'skill';
 
 export const LINES: Record<CharId, Record<Moment, string[]>> = {
   zara: {
@@ -29,6 +29,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     offer: ['Fair trade. Shake on it?', 'We both land safely.'],
     owed: ['Meter’s running, friend.', 'Pay up or parachute.'],
     trick: ['Barrel roll!', 'Didn’t see me on the radar?'],
+    skill: ['Round two! Engine’s still warm.', 'Nobody clears me to land. I just do.', 'Same sky, second helping!'],
     tricked: ['Hey! My blind spot!', 'Oh, it’s a dogfight now.'],
     blocked: ['Evasive manoeuvres!', 'Missed me by a mile.'],
   },
@@ -52,6 +53,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     offer: ['A trade. No alarms, no police.', 'You keep that, I keep quiet.'],
     owed: ['I know where you keep it.', 'Pay me, or I help myself.'],
     trick: ['Oops. Sticky fingers.', 'Was that yours?'],
+    skill: ['What card? Check your other sleeve.', 'I was never here, darling.', 'You won’t miss it. Much.'],
     tricked: ['Oh, you’re good.', 'Nobody robs me twice.'],
     blocked: ['Laser grid, darling.', 'I wrote that trick.'],
   },
@@ -75,6 +77,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     offer: ['Good deal. Look at this face.', 'Shake. Gently.'],
     owed: ['You owe me. I counted. Twice.', 'I’m asking softly.'],
     trick: ['Rope-a-dope!', 'Didn’t see that left coming!'],
+    skill: ['Collection day! Line up!', 'Pay the man. I’m the man.', 'Triple rent. House rules. My house.'],
     tricked: ['Behind the ref’s back?!', 'Ow. Clever. Ow.'],
     blocked: ['Blocked it. With my face.', 'Is that all you’ve got?'],
   },
@@ -98,6 +101,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     offer: ['We both gain! I drew a diagram!', 'It’s elegant! Look at it!'],
     owed: ['You owe me a transformer.', 'Tick, tick, tick. It’s not a bomb.'],
     trick: ['BZZT!', 'I wired your chair!'],
+    skill: ['Stand back! It’s only slightly on fire!', 'Version one! It hums!', 'No permit? No problem!'],
     tricked: ['Who touched my things?!', 'Oh! Oh, that’s brilliant. Rude!'],
     blocked: ['Rubber gloves!', 'Grounded! In both senses!'],
   },
@@ -121,6 +125,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     offer: ['Terms. I suggest you like them.', 'This is me being warm.'],
     owed: ['It doubles while you think.', 'I am very good at waiting.'],
     trick: ['Mind the ice.', 'Oh. Did that hurt?'],
+    skill: ['Your accounts feel a little cold.', 'Half of that is mine now. Smile.', 'I do so enjoy winter.'],
     tricked: ['How brave.', 'I will remember you. Forever.'],
     blocked: ['No.', 'Clause nine. You didn’t read it.'],
   },
@@ -144,6 +149,7 @@ export const LINES: Record<CharId, Record<Moment, string[]>> = {
     offer: ['A treaty, between equals. Almost.', 'I offer peace. And a small fee.'],
     owed: ['You owe the crown!', 'Do not make me write a poem.'],
     trick: ['A palace intrigue!', 'Forgive me! It was dramatic!'],
+    skill: ['The crown requires a small contribution.', 'Taxes! How wonderfully nostalgic.', 'Kneel, or pay. Paying is quicker.'],
     tricked: ['Betrayed! And by candlelight!', 'Et tu? I barely know you!'],
     blocked: ['Diplomatic immunity!', 'The royal guard sends regrets.'],
   },

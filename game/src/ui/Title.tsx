@@ -282,7 +282,7 @@ export function Setup() {
           </label>
           <label className="toggle">
             <input id="setup-perks" type="checkbox" checked={perks} onChange={(e) => setPerks(e.target.checked)} />
-            <span>Character perks. Each high roller has one economic edge.</span>
+            <span>Character skills. Everybody has an advantage and a signature skill of their own.</span>
           </label>
           <label className="toggle">
             <input id="setup-dynamic" type="checkbox" checked={dynamic} onChange={(e) => setDynamic(e.target.checked)} />

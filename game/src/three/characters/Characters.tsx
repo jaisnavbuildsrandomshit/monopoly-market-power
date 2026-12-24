@@ -443,6 +443,26 @@ export function Characters() {
           }
           break;
         }
+        case 'skill': {
+          // Their big moment: everybody it costs something takes it personally.
+          const a = actorOf(e.player);
+          if (a && e.target !== undefined) headOf(e.target, a.actorLook);
+          a?.react('skill');
+          a?.feel('smug', 5);
+          speak(e.player, 'skill');
+          const hit = e.skill === 'levy' ? (g?.players.filter((p) => p.id !== e.player && !p.bankrupt).map((p) => p.id) ?? []) : e.target !== undefined ? [e.target] : [];
+          hit.forEach((id, i) => {
+            const b = actorOf(id);
+            if (!b) return;
+            headOf(e.player, b.actorLook);
+            after(0.5 + i * 0.09, () => {
+              b.react('ouch');
+              b.feel('glare', 6);
+              if (i === 0) speak(id, 'tricked');
+            });
+          });
+          break;
+        }
         case 'lunch':
           actorOf(e.player)?.react('clap');
           actorOf(e.player)?.feel('delight', 3);

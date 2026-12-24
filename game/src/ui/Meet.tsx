@@ -6,6 +6,7 @@ import { useProfile } from '../cosmetics/profile';
 import { PLAYER_COLORS, rivalLook, suggestedRivals, tableFor } from '../cosmetics/seats';
 import type { Look } from '../cosmetics/types';
 import { PERKS } from '../engine/perks';
+import { SKILLS } from '../engine/skills';
 import { TOKEN_KINDS } from '../engine/tokens';
 import type { TokenKind } from '../engine/types';
 import { useGame } from '../store/gameStore';
@@ -164,6 +165,7 @@ export function Meet({ webgl }: { webgl: boolean }) {
 
   const bio = BIOS[front];
   const perk = PERKS[front];
+  const skill = SKILLS[front];
   return (
     <main
       className={`meet step-${step}`}
@@ -216,8 +218,16 @@ export function Meet({ webgl }: { webgl: boolean }) {
           <p className="meet-about">{bio.about}</p>
           <dl>
             <div>
-              <dt>{perk.name}</dt>
+              <dt>
+                <small>Advantage</small> {perk.name}
+              </dt>
               <dd>{step === 0 ? perk.text : bio.edge}</dd>
+            </div>
+            <div>
+              <dt>
+                <small>Signature skill</small> {skill.name}
+              </dt>
+              <dd>{skill.text}</dd>
             </div>
             {step === 1 ? (
               <div>

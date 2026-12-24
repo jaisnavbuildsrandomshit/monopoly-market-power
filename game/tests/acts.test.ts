@@ -7,7 +7,7 @@ import { STANCES } from '../src/three/characters/stances';
 
 const WHO = Object.values(CAST).map((c) => c.id);
 /** Everything the table can ask of somebody (Characters.tsx, Pranks.tsx). */
-const ASKED = ['throw', 'buy', 'pay', 'collect', 'take', 'scheme', 'victory', 'jawdrop', 'payday', 'handshake', 'ouch', 'yelp', 'clap', 'brow', 'laugh', 'slam', 'win', 'slowclap', 'offer', 'owed', 'dare', 'bow', ...EMOTES.map((e) => e.clip)];
+const ASKED = ['skill', 'throw', 'buy', 'pay', 'collect', 'take', 'scheme', 'victory', 'jawdrop', 'payday', 'handshake', 'ouch', 'yelp', 'clap', 'brow', 'laugh', 'slam', 'win', 'slowclap', 'offer', 'owed', 'dare', 'bow', ...EMOTES.map((e) => e.clip)];
 const has = (name: string, who: string) => name in ACTS || `${name}_${who}` in ACTS;
 
 describe('nobody moves like anybody else', () => {

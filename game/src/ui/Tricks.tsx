@@ -39,7 +39,7 @@ export function TrickCard({ id, small = false }: { id: TrickId; small?: boolean 
 }
 
 /** Whose hand to show on this device: the person deciding, or the only person here. */
-function handSeat(g: GameState): number | null {
+export function handSeat(g: GameState): number | null {
   const people = g.players.filter((p) => !p.bot && !p.bankrupt && controlsSeat(g, p.id));
   return people.length === 1 ? people[0].id : (people.find((p) => p.id === g.current)?.id ?? null);
 }

@@ -1,0 +1,226 @@
+/* Signature skills: the medal, its sheet, the moment everybody sees, and the marks on the players' cards. */
+.skill-medal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #3a2c20, var(--panel-solid) 72%);
+  box-shadow: 0 10px 22px -10px #000;
+}
+.skill-medal > svg {
+  grid-area: 1 / 1;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.skill-ring {
+  width: 100%;
+  height: 100%;
+}
+.skill-ring circle {
+  stroke: var(--line-strong);
+  stroke-width: 3;
+}
+.skill-ring .fill {
+  stroke: var(--brass-2);
+  transition: stroke-dasharray 0.5s ease-out;
+}
+.skill-art {
+  width: 56%;
+  height: 56%;
+  stroke: var(--brass-2);
+  stroke-width: 2.6;
+}
+.skill-medal b {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 4px;
+  border-radius: 11px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-solid);
+  color: var(--ink-2);
+  font: 700 13px/19px var(--ui);
+  text-align: center;
+}
+
+/* The button: above the right end of the action bar, clear of the cards in the middle. */
+.skill-button {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.skill-button > span:last-child {
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font: 600 12.5px/1.25 var(--ui);
+  white-space: nowrap;
+}
+.skill-button.charging .skill-art {
+  opacity: 0.45;
+}
+.skill-button.ready {
+  color: var(--ink);
+}
+.skill-button.ready .skill-medal {
+  background: radial-gradient(circle at 34% 26%, #f0cf86, #a87428 74%);
+  box-shadow: 0 0 0 2px var(--panel-solid), 0 0 22px 2px rgba(240, 190, 96, 0.5);
+}
+.skill-button.ready .skill-art {
+  stroke: #2a190a;
+}
+.skill-button:hover .skill-medal,
+.skill-button:focus-visible .skill-medal {
+  transform: translateY(-2px);
+}
+.skill-button .skill-medal {
+  transition: transform 0.16s ease-out, box-shadow 0.3s, background 0.3s;
+}
+
+/* The sheet shares its frame with the tricks' one. */
+.skill-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 10px;
+  width: 150px;
+  padding: 16px 10px;
+  text-align: center;
+}
+.skill-card .skill-medal {
+  width: 88px;
+  height: 88px;
+}
+.skill-card strong {
+  font: 700 20px/1.1 var(--display);
+  letter-spacing: 0.03em;
+}
+.skill-card > span:last-child {
+  color: var(--ink-2);
+  font: 500 13.5px/1.35 var(--ui);
+}
+.skill-sheet .skill-title,
+.skill-sheet .skill-text {
+  display: none;
+}
+.skill-text {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* Everybody sees it. */
+.te-skill {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 14px 28px 16px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  border-bottom: 3px solid var(--pc);
+  background: var(--panel-solid);
+  box-shadow: 0 26px 60px -26px #000;
+  text-align: center;
+  animation: skill-in 0.42s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.te-skill > strong {
+  font: 700 32px/1.05 var(--display);
+  letter-spacing: 0.03em;
+  color: var(--ink);
+}
+.te-skill > p {
+  margin: 0;
+  color: var(--ink-2);
+  font: 500 17px/1.35 var(--ui);
+}
+.te-skill-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.te-skill-who .portrait {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--panel-2);
+  border: 2px solid var(--pc);
+}
+.te-skill-who .portrait:last-child:not(:first-child) {
+  width: 54px;
+  height: 54px;
+  border-color: var(--line-strong);
+}
+.te-skill-who .portrait img {
+  width: 100%;
+  height: 100%;
+}
+@keyframes skill-in {
+  from { transform: translateY(-18px) scale(0.86); opacity: 0; }
+}
+
+/* On the players' cards. */
+.skill-mark {
+  position: absolute;
+  left: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #f0cf86, #a87428 74%);
+  box-shadow: 0 0 0 2px var(--panel-solid);
+}
+.skill-mark svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: #2a190a;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 859px) {
+  .skill-button { right: 4px; bottom: calc(100% + 6px); }
+  .skill-button .skill-medal { width: 50px; height: 50px; }
+  .skill-button > span:last-child { display: none; }
+  .skill-card { display: none; }
+  .skill-sheet .skill-title, .skill-sheet .skill-text { display: block; }
+  .te-skill { padding: 10px 18px 12px; }
+  .te-skill > strong { font-size: 25px; }
+  .te-skill > p { font-size: 15px; }
+  .te-skill-who .portrait { width: 52px; height: 52px; }
+  .te-skill-who .skill-medal { width: 46px; height: 46px; }
+  .te-skill-who .portrait:last-child:not(:first-child) { width: 44px; height: 44px; }
+}
+@media (max-height: 520px) {
+  .skill-button .skill-medal { width: 46px; height: 46px; }
+  .skill-button > span:last-child { display: none; }
+  .te-skill { grid-template-columns: auto auto; column-gap: 16px; padding: 8px 16px; text-align: left; justify-items: start; }
+  .te-skill-who { grid-row: 1 / span 3; }
+  .te-skill > .te-kicker { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .te-skill { animation: none; }
+  .skill-button .skill-medal, .skill-ring .fill { transition: none; }
+}
