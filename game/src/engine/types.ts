@@ -126,6 +126,16 @@ export interface TrickState {
   playedTurn: number;
 }
 
+/** Signature skills (skills.ts), one per character. */
+export type SkillId = 'flight' | 'sleight' | 'collection' | 'prototype' | 'frozen' | 'levy';
+
+export interface SkillState {
+  /** The first round in which each player may use their skill. */
+  ready: number[];
+  /** Effects still running; each ends when its owner's next turn begins. */
+  active: { player: number; skill: SkillId; target?: number }[];
+}
+
 export interface TradeSide {
   spaces: number[];
   cash: number;
@@ -212,6 +222,8 @@ export interface GameState {
   bounty?: BountyState | null;
   /** Tricks up everybody's sleeve (only at tables that play with them). */
   tricks?: TrickState;
+  /** Signature skills (only at tables that play with perks). */
+  skills?: SkillState;
   /** Test hook: forced dice, consumed in order. */
   forcedDice: [number, number][];
 }
@@ -259,6 +271,8 @@ export type Action =
   | { type: 'EXPAND' }
   /** Play a trick. What it is aimed at depends on the card: a space, a player, an industry or a dice total. */
   | { type: 'TRICK'; trick: TrickId; space?: number; player?: number; group?: GroupId; total?: number }
+  /** Use your signature skill. `player` is the rival aimed at, `space` the firm. */
+  | { type: 'SKILL'; player?: number; space?: number }
   | { type: 'END_TURN' };
 
 export type Party = number | 'bank' | 'fund';
@@ -302,6 +316,8 @@ export type GameEvent =
   | { t: 'effect'; text: string }
   /** Somebody plays a trick. `blocked`: the target's lawyer stopped it. */
   | { t: 'trick'; player: number; trick: TrickId; target?: number; space?: number; group?: GroupId; blocked?: boolean }
+  /** Somebody uses their signature skill. `trick` is the card lifted, `amount` the money that moves. */
+  | { t: 'skill'; player: number; skill: SkillId; target?: number; space?: number; trick?: TrickId; amount?: number }
   /** Cards drawn, or a free lunch used up. */
   | { t: 'draw'; player: number; tricks: TrickId[] }
   | { t: 'lunch'; player: number; space: number; saved: number }

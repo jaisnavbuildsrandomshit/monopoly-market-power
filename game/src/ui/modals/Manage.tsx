@@ -17,6 +17,7 @@ import {
   strategyOf,
   structureOf,
 } from '../../engine/engine';
+import { hasPlants } from '../../engine/tricks';
 import type { GameState, GroupId, TradeOffer } from '../../engine/types';
 import { tradeDelta } from '../../engine/valuation';
 import { controlsSeat } from '../../net/online';
@@ -122,19 +123,20 @@ export function ManagePanel() {
                       </div>
                       <div className="firm-buttons">
                         {mono ? (
-                          <>
-                            <button
-                              className="btn small"
-                              disabled={!turnPhase || !!canBuild(game, me.id, m)}
-                              title={canBuild(game, me.id, m) ?? `Next plant adds about ${money(nextRent)} rent per visit`}
-                              onClick={() => dispatch({ type: 'BUILD', space: m })}
+                          <button
+                            className="btn small"
+                            disabled={!turnPhase || !!canBuild(game, me.id, m)}
+                            title={canBuild(game, me.id, m) ?? `Next plant adds about ${money(nextRent)} rent per visit`}
+                            onClick={() => dispatch({ type: 'BUILD', space: m })}
                             >
-                              Build {money(plantCostFor(game, me.id, def.id))}
-                            </button>
-                            <button className="btn small ghost" disabled={!!canSell(game, me.id, m)} onClick={() => dispatch({ type: 'SELL', space: m })}>
-                              Sell {signed(plantRefund(game, me.id, def.id))}
-                            </button>
-                          </>
+                            Build {money(plantCostFor(game, me.id, def.id))}
+                          </button>
+                        ) : null}
+                        {/* A prototype can stand in a set you do not own, so it must be sellable there too. */}
+                        {mono || pr.level > 0 ? (
+                          <button className="btn small ghost" disabled={!!canSell(game, me.id, m)} onClick={() => dispatch({ type: 'SELL', space: m })}>
+                            Sell {signed(plantRefund(game, me.id, def.id))}
+                          </button>
                         ) : null}
                         {loanButton(m)}
                       </div>
@@ -264,7 +266,7 @@ const tradeable = (g: GameState, player: number) =>
   OWNABLE.filter((i) => {
     if (g.props[i].owner !== player) return false;
     const grp = SPACES[i].group;
-    return !grp || GROUPS[grp].members.every((m) => g.props[m].level === 0);
+    return !grp || !hasPlants(g, player, grp);
   });
 
 export function TradePanel() {

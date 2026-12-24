@@ -119,10 +119,15 @@ export const hypeTargets = (s: GameState, me: number): GroupId[] =>
   GROUP_IDS.filter((g) => GROUPS[g].members.some((i) => s.props[i].owner === me && !s.props[i].mortgaged) && !s.effects.some((e) => e.card === 'trick-hype' && e.kind === 'mult' && e.target === g));
 export const auditTargets = (s: GameState, me: number) => s.players.filter((p) => p.id !== me && !p.bankrupt && p.cash > 0).map((p) => p.id);
 
-/** A firm whose industry has plants anywhere is a going concern: not for sale. */
+/**
+ * Whether this player has plants anywhere in the industry. That makes their firms there a going concern, which
+ * cannot be traded, taken over or borrowed against. A rival's plants in the same industry change nothing.
+ */
+export const hasPlants = (s: GameState, player: number, g: GroupId) => GROUPS[g].members.some((m) => s.props[m].owner === player && s.props[m].level > 0);
+
 function groupBuilt(s: GameState, i: number): boolean {
   const g = SPACES[i].group;
-  return !!g && GROUPS[g].members.some((m) => s.props[m].level > 0);
+  return !!g && hasPlants(s, s.props[i].owner!, g);
 }
 
 /** Two dice that add up to a total, without a double unless there is no other way. */

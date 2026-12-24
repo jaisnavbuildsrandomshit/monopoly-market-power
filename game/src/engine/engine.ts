@@ -49,7 +49,8 @@ import {
   wheelWageMult,
 } from './wheel';
 import { dealFirms } from './deal';
-import { ATTACKS, AUDIT_TAKE, auditTargets, blackoutTargets, diceFor, drawTrick, HAND_MAX, handOf, hasTricks, HYPE_MULT, hypeTargets, isClosed, OPENING_HAND, takeoverPrice, takeoverTargets, trickBlock, TRICKS } from './tricks';
+import { COLLECTION_MULT, collectionMult, frozenBy, frozenTargets, LEVY, levyTargets, prototypeCost, prototypeTargets, SKILL_FIRST_ROUND, SKILL_RECHARGE, skillBlock, skillOf, SLEIGHT_CASH, sleightTakesCard, sleightTargets } from './skills';
+import { ATTACKS, AUDIT_TAKE, auditTargets, blackoutTargets, diceFor, drawTrick, HAND_MAX, handOf, hasPlants, hasTricks, HYPE_MULT, hypeTargets, isClosed, OPENING_HAND, takeoverPrice, takeoverTargets, trickBlock, TRICKS } from './tricks';
 import { nextInt, nextRandom, shuffled } from './rng';
 import type {
   TrickId,
@@ -152,6 +153,7 @@ export function createGame(cfg: GameConfig): GameState {
     bounty: null,
     forcedDice: cfg.dice ? cfg.dice.map((d) => [d[0], d[1]] as [number, number]) : [],
   };
+  if (s.perks) s.skills = { ready: players.map(() => SKILL_FIRST_ROUND), active: [] };
   for (const d of ['shock', 'policy'] as const) {
     const ids = deckIds(d).filter((id) => !(s.simple && SIMPLE_SKIPS.has(id)));
     [s.decks[d].order, s.rng] = shuffled(s.rng, ids);
@@ -196,6 +198,8 @@ function handle(ctx: Ctx, a: Action): string | void {
     }
     case 'TRICK':
       return playTrick(ctx, me, a);
+    case 'SKILL':
+      return playSkill(ctx, me, a);
     case 'ROLL':
       if (s.phase !== 'preRoll' || s.pending) return 'You cannot roll right now.';
       return me.inCourt ? rollInCourt(ctx) : rollAndMove(ctx);
@@ -381,6 +385,12 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
     return;
   }
   if (pr.owner === me.id) return;
+  // Frozen assets: the rent goes to whoever froze the owner, and they pay nothing there themselves.
+  const freezer = frozenBy(s, pr.owner);
+  if (freezer === me.id) {
+    log(s, me.id, `${s.players[pr.owner].name}’s assets are frozen, so ${me.name} pays no rent at ${SPACES[i].name}.`);
+    return;
+  }
   if (pr.mortgaged) {
     log(s, me.id, `${SPACES[i].name} is mortgaged, so ${me.name} pays no rent.`);
     return;
@@ -398,11 +408,13 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
     return;
   }
   const perkTags = s.perks ? rentPerk(s, pr.owner, me.id).tags : [];
+  if (collectionMult(s, pr.owner) !== 1) perkTags.push('collection day');
   const kind = SPACES[i].kind;
   if (kind === 'network') learn(ctx, 'network-effects');
   else if (kind === 'utility') learn(ctx, 'natural-monopoly');
   else learn(ctx, structureOf(s, SPACES[i].group!) === 'open' ? 'supply-demand' : 'monopoly');
-  const owner = s.players[pr.owner];
+  const owner = s.players[freezer ?? pr.owner];
+  if (freezer !== null) perkTags.push(`frozen by ${owner.name}`);
   log(s, me.id, `${me.name} owes ${owner.name} $${rent} at ${SPACES[i].name}.`);
   charge(ctx, me, owner.id, rent, rentReason(i, perkTags));
 }
@@ -417,8 +429,8 @@ export function rentFor(s: GameState, i: number, diceTotal: number, payer: numbe
   const pr = s.props[i];
   if (pr.owner === null || isClosed(s, i)) return 0;
   const perk = s.perks ? rentPerk(s, pr.owner, payer).mult : 1;
-  // A price freeze caps the final rent, perks included.
-  return Math.min(wheelRentCap(s), roundMoney(baseRent(s, i, diceTotal) * perk) * (isFinale(s) ? FINALE_MULT : 1));
+  // A price freeze caps the final rent, perks and collection day included.
+  return Math.min(wheelRentCap(s), roundMoney(baseRent(s, i, diceTotal) * perk * collectionMult(s, pr.owner)) * (isFinale(s) ? FINALE_MULT : 1));
 }
 
 function baseRent(s: GameState, i: number, diceTotal: number): number {
@@ -810,6 +822,8 @@ function claimBounty(ctx: Ctx, payer: Player, collector: number) {
 function startTurn(ctx: Ctx) {
   const { s } = ctx;
   const me = s.players[s.current];
+  // What a skill set running lasts until its owner is up again.
+  if (s.skills) s.skills.active = s.skills.active.filter((a) => a.player !== me.id);
   if (me.decree > 0) me.decree -= 1;
   if (s.simple) return; // no regulator in simple rules
   const gain = heatGain(s, me.id);
@@ -983,6 +997,85 @@ function playTrick(ctx: Ctx, me: Player, a: Extract<Action, { type: 'TRICK' }>):
 }
 
 // ---------------------------------------------------------------------------
+// Signature skills
+// ---------------------------------------------------------------------------
+
+function playSkill(ctx: Ctx, me: Player, a: Extract<Action, { type: 'SKILL' }>): string | void {
+  const { s } = ctx;
+  const no = skillBlock(s, me.id);
+  if (no) return no;
+  const def = skillOf(s, me.id);
+  const skill = def.id;
+  // Check the aim before anything changes hands.
+  if (skill === 'sleight' && (a.player === undefined || !sleightTargets(s, me.id).includes(a.player))) return 'Pick a rival with a card or some cash.';
+  if (skill === 'frozen' && (a.player === undefined || !frozenTargets(s, me.id).includes(a.player))) return 'Pick a rival with a firm.';
+  if (skill === 'prototype' && (a.space === undefined || !prototypeTargets(s, me.id).includes(a.space))) return 'Pick one of your firms on offer.';
+  const skills = s.skills!;
+  skills.ready[me.id] = s.round + SKILL_RECHARGE;
+  const head = { t: 'skill' as const, player: me.id, skill };
+  const target = def.aim === 'rival' ? s.players[a.player!] : null;
+  // Aimed at somebody, so they remember it, the same as a trick.
+  if (target) target.memory[`snub:${me.id}`] = String(s.round + 2);
+  switch (skill) {
+    case 'flight':
+      ctx.ev.push(head);
+      s.phase = 'preRoll';
+      s.doublesInRow = 0;
+      s.extraRoll = false;
+      log(s, me.id, `${me.name} takes off again for a second flight.`);
+      return;
+    case 'sleight': {
+      if (sleightTakesCard(s, me.id, target!.id)) {
+        const t = s.tricks!;
+        const theirs = t.hands[target!.id];
+        let r: number;
+        [r, t.rng] = nextRandom(t.rng);
+        const [card] = theirs.splice(Math.floor(r * theirs.length), 1);
+        t.hands[me.id].push(card);
+        ctx.ev.push({ ...head, target: target!.id, trick: card });
+        log(s, me.id, `${me.name} lifts a trick card from ${target!.name}.`);
+        return;
+      }
+      const take = Math.min(SLEIGHT_CASH, target!.cash);
+      ctx.ev.push({ ...head, target: target!.id, amount: take });
+      transfer(ctx, target!.id, me.id, take, def.name);
+      log(s, me.id, `${me.name} picks ${target!.name}’s pocket and takes $${take}.`);
+      return;
+    }
+    case 'collection':
+      ctx.ev.push(head);
+      skills.active.push({ player: me.id, skill });
+      learn(ctx, 'monopoly');
+      log(s, me.id, `Collection day: rents paid to ${me.name} are ${COLLECTION_MULT}× until ${me.name}’s next turn.`);
+      return;
+    case 'prototype': {
+      const i = a.space!;
+      const cost = prototypeCost(s, me.id, i);
+      ctx.ev.push({ ...head, space: i, amount: cost });
+      transfer(ctx, me.id, 'bank', cost, `Prototype at ${SPACES[i].name}`, i);
+      s.props[i].level += 1;
+      ctx.ev.push({ t: 'build', player: me.id, space: i, level: s.props[i].level });
+      learn(ctx, 'marginal');
+      log(s, me.id, `${me.name} builds a prototype plant at ${SPACES[i].name} for $${cost}.`);
+      return;
+    }
+    case 'frozen':
+      ctx.ev.push({ ...head, target: target!.id });
+      skills.active.push({ player: me.id, skill, target: target!.id });
+      log(s, me.id, `${me.name} freezes ${target!.name}’s assets: their rents go to ${me.name}.`);
+      return;
+    case 'levy': {
+      const payers = levyTargets(s, me.id);
+      const total = payers.reduce((n, p) => n + Math.min(LEVY, s.players[p].cash), 0);
+      ctx.ev.push({ ...head, amount: total });
+      for (const p of payers) transfer(ctx, p, me.id, Math.min(LEVY, s.players[p].cash), def.name);
+      log(s, me.id, `${me.name} raises a royal levy and collects $${total}.`);
+      return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Buying and the Vickrey auction
 // ---------------------------------------------------------------------------
 
@@ -1143,7 +1236,8 @@ export function canSell(s: GameState, player: number, i: number): string | null 
   const g = SPACES[i].group;
   const pr = s.props[i];
   if (!g || pr?.owner !== player || pr.level === 0) return 'No plant to sell here.';
-  const max = Math.max(...GROUPS[g].members.map((m) => s.props[m].level));
+  // Evenly across your own firms there: a prototype can stand in a set you do not own.
+  const max = Math.max(...GROUPS[g].members.filter((m) => s.props[m].owner === player).map((m) => s.props[m].level));
   if (pr.level < max) return 'Sell evenly across the group.';
   return null;
 }
@@ -1168,7 +1262,7 @@ export function canMortgage(s: GameState, player: number, i: number): string | n
   if (pr?.owner !== player) return 'Not yours to mortgage.';
   if (pr.mortgaged) return 'Already mortgaged.';
   const g = SPACES[i].group;
-  if (g && GROUPS[g].members.some((m) => s.props[m].level > 0)) return 'Sell the plants in this group first.';
+  if (g && hasPlants(s, player, g)) return 'Sell the plants in this group first.';
   return null;
 }
 
@@ -1246,6 +1340,7 @@ export function bankrupt(ctx: Ctx, me: Player) {
   }
   for (const g of GROUP_IDS) delete s.groups[g].strategy[me.id];
   me.bankrupt = true;
+  if (s.skills) s.skills.active = s.skills.active.filter((a) => a.player !== me.id && a.target !== me.id);
   if (s.bounty?.player === me.id) s.bounty = null;
   me.inCourt = false;
   s.pending = null;
@@ -1530,7 +1625,7 @@ function tradeProblem(s: GameState, offer: TradeOffer): string | null {
     for (const i of side.spaces) {
       if (s.props[i]?.owner !== who) return `${SPACES[i]?.name ?? 'That space'} is not theirs to trade.`;
       const g = SPACES[i].group;
-      if (g && GROUPS[g].members.some((m) => s.props[m].level > 0)) return `Sell the plants in ${GROUPS[g].name} before trading it.`;
+      if (g && hasPlants(s, who, g)) return `Sell the plants in ${GROUPS[g].name} before trading it.`;
     }
   }
   const empty = (x: TradeOffer['give']) => !x.spaces.length && !x.cash && !x.legal;

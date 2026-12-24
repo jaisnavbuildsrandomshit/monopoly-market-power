@@ -47,6 +47,8 @@ export function loadGame(storage: StorageLike | null = defaultStorage()): GameSt
       old.phase = 'debt';
       old.pending = { kind: 'debt', to: invoice.owner, amount: invoice.rent, reason: 'Rent at saved firm' };
     }
+    // Saved before signature skills: everybody's is ready next round, nothing running.
+    if (parsed.perks && !parsed.skills) parsed.skills = { ready: parsed.players.map(() => parsed.round + 1), active: [] };
     return parsed;
   } catch {
     return null;
