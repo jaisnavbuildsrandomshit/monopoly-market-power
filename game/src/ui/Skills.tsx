@@ -7,6 +7,8 @@ import { COLLECTION_MULT, frozenBy, frozenTargets, hasSkills, isFlying, prototyp
 import { handOf, TRICKS } from '../engine/tricks';
 import type { Action, GameEvent, GameState, SkillId } from '../engine/types';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
+import { CAST } from '../three/characters/cast';
+import { LINES } from '../three/characters/lines';
 import { money } from './format';
 import { Portrait } from './Portrait';
 import { handSeat, TrickHand } from './Tricks';
@@ -155,11 +157,7 @@ function SkillSheet({ game, seat, def, wait, no, close, use }: { game: GameState
   const ask = { sleight: 'Whose sleeve?', frozen: 'Whose rents?', prototype: 'Which firm?', flight: '', collection: '', levy: '' }[def.id];
   return (
     <div className="trick-sheet skill-sheet" role="dialog" aria-label={def.name} ref={ref}>
-      <div className="skill-card">
-        <SkillMedal def={def} wait={wait} />
-        <strong>{def.name}</strong>
-        <span>{def.text}</span>
-      </div>
+      <SkillMedal def={def} wait={wait} />
       <div className="trick-side">
         <h3 className="skill-title">{def.name}</h3>
         <p className="skill-text">{def.text}</p>
@@ -226,6 +224,7 @@ export function SkillBanner({ game, e, name }: { game: GameState; e: Extract<Gam
   const p = game.players[e.player];
   const def = SKILLS[p.token];
   const them = e.target !== undefined ? game.players[e.target] : null;
+  const words = LINES[CAST[p.token].id].skill;
   return (
     <div className="te-skill" style={{ ['--pc' as string]: p.color }}>
       <div className="te-skill-who">
@@ -236,6 +235,7 @@ export function SkillBanner({ game, e, name }: { game: GameState; e: Extract<Gam
       <span className="te-kicker">Signature skill</span>
       <strong>{def.name}</strong>
       <p>{skillLine(e, name)}</p>
+      <q>{words[(e.player + game.round) % words.length]}</q>
     </div>
   );
 }

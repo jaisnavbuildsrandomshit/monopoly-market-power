@@ -91,37 +91,35 @@
   transition: transform 0.16s ease-out, box-shadow 0.3s, background 0.3s;
 }
 
-/* The sheet shares its frame with the tricks' one. */
-.skill-card {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 10px;
-  width: 150px;
-  padding: 16px 10px;
-  text-align: center;
+/* The sheet shares its frame with the tricks' one: the medal, and beside it all there is to know. */
+.skill-sheet {
+  align-items: start;
+  gap: 22px;
+  padding: 20px 22px;
 }
-.skill-card .skill-medal {
-  width: 88px;
-  height: 88px;
+.skill-sheet > .skill-medal {
+  width: 104px;
+  height: 104px;
 }
-.skill-card strong {
-  font: 700 20px/1.1 var(--display);
+.skill-sheet > .skill-medal b {
+  min-width: 30px;
+  height: 30px;
+  border-radius: 15px;
+  font-size: 18px;
+  line-height: 28px;
+}
+.skill-sheet .skill-title {
+  margin: 0;
+  font: 700 28px/1.05 var(--display);
   letter-spacing: 0.03em;
 }
-.skill-card > span:last-child {
-  color: var(--ink-2);
-  font: 500 13.5px/1.35 var(--ui);
-}
-.skill-sheet .skill-title,
-.skill-sheet .skill-text {
-  display: none;
+.skill-sheet h3:not(.skill-title) {
+  font-size: 18px;
 }
 .skill-text {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 14px;
-  line-height: 1.35;
+  margin: -4px 0 2px;
+  color: var(--ink);
+  font: 500 16px/1.4 var(--ui);
 }
 
 /* Everybody sees it. */
@@ -150,6 +148,12 @@
   margin: 0;
   color: var(--ink-2);
   font: 500 17px/1.35 var(--ui);
+}
+.te-skill > q {
+  margin-top: 3px;
+  color: var(--brass-2);
+  font: italic 600 16px/1.3 var(--ui);
+  quotes: '“' '”';
 }
 .te-skill-who {
   display: flex;
@@ -204,11 +208,16 @@
   .skill-button { right: 4px; bottom: calc(100% + 6px); }
   .skill-button .skill-medal { width: 50px; height: 50px; }
   .skill-button > span:last-child { display: none; }
-  .skill-card { display: none; }
-  .skill-sheet .skill-title, .skill-sheet .skill-text { display: block; }
+  .skill-sheet { grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 14px; }
+  .skill-sheet > .skill-medal { width: 58px; height: 58px; }
+  .skill-sheet .skill-title { font-size: 23px; }
+  .skill-text { font-size: 14.5px; }
   .te-skill { padding: 10px 18px 12px; }
   .te-skill > strong { font-size: 25px; }
   .te-skill > p { font-size: 15px; }
+  .te-skill > q { font-size: 14px; }
+  .skill-mark { left: -4px; bottom: -4px; width: 16px; height: 16px; box-shadow: 0 0 0 1.5px var(--panel-solid); }
+  .skill-mark svg { width: 11px; height: 11px; }
   .te-skill-who .portrait { width: 52px; height: 52px; }
   .te-skill-who .skill-medal { width: 46px; height: 46px; }
   .te-skill-who .portrait:last-child:not(:first-child) { width: 44px; height: 44px; }
@@ -217,7 +226,10 @@
   .skill-button .skill-medal { width: 46px; height: 46px; }
   .skill-button > span:last-child { display: none; }
   .te-skill { grid-template-columns: auto auto; column-gap: 16px; padding: 8px 16px; text-align: left; justify-items: start; }
-  .te-skill-who { grid-row: 1 / span 3; }
+  .te-skill-who { grid-row: 1 / span 4; }
+  .te-skill > q { margin-top: 0; font-size: 13.5px; }
+  .skill-mark { left: -4px; bottom: -4px; width: 16px; height: 16px; box-shadow: 0 0 0 1.5px var(--panel-solid); }
+  .skill-mark svg { width: 11px; height: 11px; }
   .te-skill > .te-kicker { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

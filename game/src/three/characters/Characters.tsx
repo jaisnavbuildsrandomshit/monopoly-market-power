@@ -449,7 +449,6 @@ export function Characters() {
           if (a && e.target !== undefined) headOf(e.target, a.actorLook);
           a?.react('skill');
           a?.feel('smug', 5);
-          speak(e.player, 'skill');
           const hit = e.skill === 'levy' ? (g?.players.filter((p) => p.id !== e.player && !p.bankrupt).map((p) => p.id) ?? []) : e.target !== undefined ? [e.target] : [];
           hit.forEach((id, i) => {
             const b = actorOf(id);
@@ -458,9 +457,10 @@ export function Characters() {
             after(0.5 + i * 0.09, () => {
               b.react('ouch');
               b.feel('glare', 6);
-              if (i === 0) speak(id, 'tricked');
             });
           });
+          // The banner has the words for now; whoever it hit has their say once it is gone.
+          if (e.target !== undefined) window.setTimeout(() => speak(e.target!, 'tricked'), 3700);
           break;
         }
         case 'lunch':
