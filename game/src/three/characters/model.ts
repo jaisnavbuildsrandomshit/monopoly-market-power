@@ -232,7 +232,7 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
   ruby: { main: { scan: 'satin', depth: 0.25, rough: 0.70, sheen: 0.35, folds: 0.3 }, glove: { scan: 'satin', depth: 0.2, rough: 0.62, coat: 0.22, folds: 0.3 } },
   brick: { main: { scan: 'wool', depth: 0.45, sheen: 0.35, folds: 0.2 }, second: { scan: 'linen', depth: 0.35, folds: 0.6 }, lapel: { scan: 'satin', depth: 0.3, rough: 0.8, folds: 0 }, trousers: { scan: 'wool', depth: 0.4 } },
   vik: { main: { scan: 'wool', depth: 0.45, sheen: 0.45, folds: 0.5 }, second: { scan: 'linen', depth: 0.3, folds: 0.4 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.7, folds: 0.1 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.4 }, trousers: { scan: 'wool', depth: 0.4 } },
-  odile: { main: { scan: 'velvet', depth: 0.4, sheen: 1, sheenTint: '#6f8ee0', stars: { gap: 2.3, color: '#eaf2ff' }, folds: 0.3 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.9, sheenTint: '#86a4ee', folds: 0 }, glove: { scan: 'satin', depth: 0.25, rough: 0.66, sheen: 0.3, folds: 0.4 } },
+  odile: { main: { scan: 'velvet', depth: 0.4, sheen: 1, sheenTint: '#6f8ee0', stars: { gap: 1.7, color: '#eaf2ff' }, folds: 0.3 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.9, sheenTint: '#86a4ee', folds: 0 }, glove: { scan: 'satin', depth: 0.25, rough: 0.66, sheen: 0.3, folds: 0.4 } },
   lucien: { main: { scan: 'wool', depth: 0.4, sheen: 0.6, folds: 0.3 }, second: { scan: 'satin', depth: 0.3, rough: 0.7 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.8, folds: 0 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.3 }, trousers: { scan: 'wool', depth: 0.4, sheen: 0.3 } },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {

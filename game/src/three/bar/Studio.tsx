@@ -71,7 +71,7 @@ export function Studio({ sign, from = [-34, 118, 96], at = [0, 46, 0], power = 1
 
 /** The lens for the small stages. */
 export function Lens() {
-  const film = useMemo(() => new FilmEffect({ vignette: 0.62, grain: 0.028 }), []);
+  const film = useMemo(() => new FilmEffect({ vignette: 0.55 }), []);
   useEffect(() => () => film.dispose(), [film]);
   return (
     <EffectComposer multisampling={4}>

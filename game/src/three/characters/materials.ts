@@ -381,8 +381,9 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
       // Sequins: discs where the cloth passes close to points scattered through space, so they never stretch.
       vec3 p = vBind * uStar.w, cell = floor(p);
       vec3 r = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(419.2, 371.9, 155.3)))) * 43758.5453);
-      float d = length(fract(p) - (0.24 + 0.52 * r)) / (0.13 + 0.09 * r.y), aa = fwidth(d);
-      mpGem = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+      float size = 0.055 + 0.055 * r.y, d = length(fract(p) - (0.24 + 0.52 * r)) / size;
+      float aa = length(fwidth(vBind)) * uStar.w * 0.6 / size; // from the cloth, not from d: that jumps where one cell ends
+      mpGem = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, d)) / max(1.0, aa);
       mpCut = (r.xy - 0.5) * 0.9;
       diffuseColor.rgb = mix(diffuseColor.rgb, uStar.rgb * 0.8, mpGem);
     }`
@@ -419,7 +420,7 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
 
 /** Tinted spectacles: they reflect the room more than they colour it. */
 export function glassMaterial(color: Color, shared: Shared) {
-  const m = surface({ color, transparent: true, opacity: 0.30, roughness: 0.04, metalness: 0, envMapIntensity: 1.3, specularIntensity: 1, depthWrite: false });
+  const m = surface({ color, transparent: true, opacity: 0.14, roughness: 0.04, metalness: 0, envMapIntensity: 1.0, specularIntensity: 1, depthWrite: false });
   const p = patch(m, shared, { key: 'glass' });
   const base = p.onBeforeCompile;
   p.onBeforeCompile = (s, r) => {
