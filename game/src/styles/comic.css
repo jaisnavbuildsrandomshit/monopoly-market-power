@@ -985,3 +985,34 @@
   color: #6a1b8c;
   font-weight: 700;
 }
+
+/* ---------- A phone held sideways: everything low and slim, so the board shows ---------- */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root .actionbar.turn {
+    padding: 6px 8px;
+  }
+  :root .actionbar.turn:has(.charter) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  :root .actionbar.turn:has(.charter) .bar-note {
+    display: none;
+  }
+  :root .actionbar.turn .btn {
+    padding: 8px 12px;
+    white-space: nowrap;
+  }
+  :root .actionbar.turn .charter {
+    order: -1;
+    max-width: 270px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :root .hud .players {
+    bottom: 72px;
+  }
+  :root .modal-backdrop.sheet .econ-cell p {
+    display: none;
+  }
+}

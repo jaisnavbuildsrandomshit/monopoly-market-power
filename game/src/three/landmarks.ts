@@ -1,4 +1,4 @@
-import { Color, type Object3D } from 'three';
+import { type Object3D } from 'three';
 import { SPACES } from '../engine/board';
 import { C, Deco, jewel, lit } from './kit';
 
@@ -217,4 +217,3 @@ export function landmark(space: number, owner: string | null): Object3D {
   return d.build();
 }
 
-export const tintOf = (color: string) => new Color(color);

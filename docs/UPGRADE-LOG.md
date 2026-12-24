@@ -41,3 +41,25 @@ Measured with `tools/checks` in software rendering: 186 draw calls and 396,000 t
 `/casino/` now forwards to `/play/`, so a release no longer stores the same build twice.
 
 **Tailoring.** The jackets of Jet, Lou and Percival were rebuilt from the Blender scripts (`outfits.py`, `pressed`). Sleeves keep the clean cut and only a trace of the simulated drape, so the lumps, the tears at the elbow and the round shoulders are gone, and the run-time shoulder taper in `detail.mjs` is no longer needed. Cuffs clear the hands. Ida keeps more triangles in her hair (113,000 in all at full detail, 32,000 lite) because fewer turned her curls into shards. All six portraits are new pictures of these models. Known and left: small creases on the chest of Jet's jacket.
+
+## The graphic novel edition
+
+Everything you see is new: drawing style, people, room, board and interface. The rules, prices, tricks and online protocol are the ones from the edition above, so rooms and saved games carry over.
+
+**Drawing style.** `game/src/three/ink`. One change to three.js's own light shaders gives every surface two flat tones with a dotted border between them; metals get hard dark and white bands. On Medium and up a pass over the depth buffer draws the ink lines, with a strength per material. Low keeps the tones and dots and leaves the lines out.
+
+**People.** Six new ones, each built and inked by `tools/characters`: Captain Zara Quill, Ruby Kwan, Brick Hollister, Dr. Vik Ohm, Odile Frost and Prince Lucien Vale. They sit in the old players' places in the code (same piece, same perk), with new lines, poses, throws, props and outfits. They are drawn rather than lit: each carries its own lamp, a coloured edge from the signs behind and pen strokes on face and clothes. All are grown adults of about 28 to 50. No likeness of a real person.
+
+**Room.** `game/src/three/ship`: the salon of an airship over a neon city, made in code. The sky follows the market: moon and stars in a boom, rain, lightning and thunder in a slump, fireworks for a monopoly. A band of three robots plays in the corner.
+
+**Board.** 36 sprung keys that dip when a piece lands and ripple when a firm is sold, new art for every square, buildings that grow by storey with the owner's awning, and a news ticker round the wheel that reports what just happened.
+
+**Interface.** `styles/comic.css`, Anton and Bangers (both SIL Open Font License), sound words that slam down where things happen. Chart colours passed the palette checks on the new surface.
+
+**Seats and screens.** Two players now sit face to face (`three/seating.ts`); before, the only rival sat at the side and a phone showed an empty chair. Tall screens frame the face across the table, the whole board and one row of buttons. If the 3D scene fails, the flat board takes over.
+
+**Cost.** With the table quiet: about 160 draws and 312,000 triangles on Low (was 191 and 405,000), 188 plus 79 for shadows and 333,000 on Medium (was 257 and 560,000). The modelled hall and its baked light are gone from the download. Measured in software rendering; no real graphics card or phone has been measured.
+
+**Checks.** 499 tests, a full Quick game with a rematch (`play.cjs`), an online game with a rematch (`online.cjs`).
+
+**Desktop.** The game is a browser game first. Windows builds run only when started by hand; the earlier download stays as it was.

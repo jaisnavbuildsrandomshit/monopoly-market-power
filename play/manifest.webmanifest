@@ -1,0 +1,13 @@
+{
+  "name": "Market Power",
+  "short_name": "Market Power",
+  "description": "A comic-book property game aboard a casino airship, where every rule is a microeconomics lesson.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#1d0f2e",
+  "theme_color": "#1d0f2e",
+  "categories": ["games", "education"],
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
