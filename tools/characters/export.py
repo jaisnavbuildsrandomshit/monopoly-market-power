@@ -27,13 +27,13 @@ from parts import Part
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.join(HERE, '..', '..', 'game', 'src', 'assets', 'characters')
 WORK = os.path.join(K.CACHE, 'export')
-TOKEN = dict(vivienne='diamond', jet='rocket', lou='bars', ida='gear', agatha='piggy', percival='crown')
+TOKEN = dict(zara='rocket', ruby='diamond', brick='bars', vik='gear', odile='piggy', lucien='crown')
 
 # Materials that never change colour are merged: their colour goes into the vertices.
 MERGED = {
-    'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#c80f30'), 'emerald': ('gem', '#0fa066'), 'amethyst': ('gem', '#8a48cc'),
+    'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#e0142f'), 'emerald': ('gem', '#0fa066'), 'amethyst': ('gem', '#8a48cc'),
     'shoe': ('gloss', '#0d0a0a'), 'sole': ('gloss', '#1a1512'), 'button': ('gloss', '#17120f'), 'enamel': ('gloss', '#0c0d12'), 'pencil': ('gloss', '#e0a020'), 'lens': ('gloss', '#2f6a58'),
-    'teeth': ('teeth', '#f3ecdf'), 'gum': ('teeth', '#a84a50'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'),
+    'teeth': ('teeth', '#f3ecdf'), 'gum': ('teeth', '#a84a50'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'), 'glass': ('glass', '#ffb52e'),
 }
 HARD = {'gold': 0.75, 'brass': 0.75, 'trim': 0.9, 'shoe': 0.9, 'sole': 0.7, 'button': 0.7, 'enamel': 0.7, 'pencil': 0.8, 'lens': 0.6}
 
@@ -86,25 +86,19 @@ def hair_rig(name, body, parts, names):
         S[key] = dict(parent=parent, points=[c + R * np.array(pivot), c + R * np.array(tip)], stiff=stiff, damp=damp, gain=gain, limit=limit)
         names.append(key)
 
-    if name == 'vivienne':
-        spring('hair_l', (-0.95, -0.1, 0.1), (-1.0, -2.4, 0), 62, 6.5, 1.5, 0.30)
-        spring('hair_r', (0.95, -0.1, 0.1), (1.0, -2.4, 0), 58, 6.5, 1.5, 0.30)
-        spring('hair_b', (0, -0.1, 0.95), (0, -2.4, 1.1), 50, 6, 1.4, 0.26)
-    elif name == 'ida':
-        spring('hair_l', (-0.6, 0.35, 0), (-1.5, 0.2, 0), 92, 6.5, 1.5, 0.22)
-        spring('hair_r', (0.6, 0.35, 0), (1.5, 0.2, 0), 86, 6.5, 1.5, 0.22)
-        spring('hair_t', (0, 0.6, 0), (0, 1.7, 0.1), 80, 6, 1.5, 0.18)
-    elif name == 'agatha':
-        tail = [p for p in parts if p.name == 'hair_tail']
-        q = np.concatenate([p.v for p in tail])
-        top = q[np.argsort(-q[:, 1])[:200]].mean(0)
-        cuff = np.concatenate([p.v for p in parts if p.name == 'cuff']).mean(0)
-        mid = (cuff + q[np.argsort(q[:, 1])[:300]].mean(0)) / 2 + [0, 0, R * 0.45]
-        S['hair_t'] = dict(parent='head', points=[cuff, top], stiff=70, damp=5.0, gain=1.5, limit=0.32)
-        S['hair_t2'] = dict(parent='hair_t', points=[mid, mid - [0, R * 1.6, 0]], stiff=52, damp=4.5, gain=1.7, limit=0.45)
-        names += ['hair_t', 'hair_t2']
+    long = name in ('ruby', 'lucien')
+    if long:
+        tip = -2.0 if name == 'ruby' else -2.6
+        spring('hair_l', (-1.0, -0.2, 0.0), (-1.1, tip, 0), 84 if name == 'ruby' else 58, 7.0, 1.4, 0.22 if name == 'ruby' else 0.30)
+        spring('hair_r', (1.0, -0.2, 0.0), (1.1, tip, 0), 80 if name == 'ruby' else 54, 7.0, 1.4, 0.22 if name == 'ruby' else 0.30)
+        spring('hair_b', (0, -0.2, 0.95), (0, tip, 1.2), 74 if name == 'ruby' else 48, 6.5, 1.3, 0.18 if name == 'ruby' else 0.26)
+    elif name == 'brick':
+        q = np.concatenate([p.v for p in parts])
+        chin = np.array([0, float(body.anchor(0.0, 6.36)[2][1]), float(body.anchor(0.0, 6.36)[2][2])])
+        S['beard'] = dict(parent='head', points=[chin, np.array([chin[0], q[:, 1].min(), chin[2]])], stiff=64, damp=5.5, gain=1.6, limit=0.34)
+        names.append('beard')
     else:
-        spring('hair_t', (0, 0.75, -0.35), (0, 1.5, -0.5), 130, 8.5, 1.3 if name == 'jet' else 0.8, 0.16 if name == 'jet' else 0.09)
+        spring('hair_t', (0, 0.75, -0.2), (0, 1.8, -0.3), dict(zara=105, vik=70, odile=260)[name], dict(zara=7.5, vik=5.0, odile=16)[name], dict(zara=1.3, vik=1.8, odile=0.2)[name], dict(zara=0.16, vik=0.26, odile=0.02)[name])
     out = []
     for p in parts:
         w = np.zeros((len(p.v), len(names)))
@@ -112,38 +106,22 @@ def hair_rig(name, body, parts, names):
         h = (p.v - c) / R
         if p.bone and p.bone != 'head':
             w[:, at(p.bone)] = 1
-        elif p.name == 'cuff':
-            w[:, at('head')] = 1
-        elif name == 'vivienne':
-            s = 0.85 * soft(-0.15, -1.9, h[:, 1])
-            rest = 0.45 * soft(-1.15, -2.3, h[:, 1])  # lies on the shoulders
+        elif long:
+            s = 0.85 * soft(-0.3, -1.8, h[:, 1])
+            rest = 0.40 * soft(-1.9, -2.6, h[:, 1]) * (name == 'lucien')  # lies on the shoulders
             a = np.stack([soft(-0.15, -0.8, h[:, 0]), soft(0.15, 0.8, h[:, 0]), soft(-0.1, 0.8, h[:, 2]) + 1e-3], 1)
             a /= a.sum(1, keepdims=True)
             for k, key in enumerate(('hair_l', 'hair_r', 'hair_b')):
                 w[:, at(key)] = s * a[:, k] * (1 - rest)
             w[:, at('spine_03')] = rest
             w[:, at('head')] = 1 - w.sum(1)
-        elif name == 'ida':
-            r = np.linalg.norm(h, axis=1)
-            s = 0.85 * soft(1.02, 1.65, r)
-            a = np.stack([soft(0.1, -0.7, h[:, 0]), soft(-0.1, 0.7, h[:, 0]), soft(0.5, 1.2, h[:, 1]) + 1e-3], 1)
-            a /= a.sum(1, keepdims=True)
-            for k, key in enumerate(('hair_l', 'hair_r', 'hair_t')):
-                w[:, at(key)] = s * a[:, k]
-            w[:, at('head')] = 1 - w.sum(1)
-        elif name == 'agatha' and p.name == 'hair_tail':
-            d = np.linalg.norm(p.v - S['hair_t']['points'][0], axis=1) / R
-            a = soft(0.02, 0.5, d)
-            b = soft(0.5, 1.6, d) * (h[:, 2] > 0.3)
-            w[:, at('hair_t2')] = b
-            w[:, at('hair_t')] = a * (1 - b)
-            w[:, at('head')] = 1 - w.sum(1)
-        elif 'hair_t' in names and name != 'agatha':
-            s = 0.8 * soft(0.85, 1.45, h[:, 1]) * soft(0.6, -0.3, h[:, 2])
-            w[:, at('hair_t')] = s
-            w[:, at('head')] = 1 - s
+        elif name == 'brick':
+            w[:, at('beard')] = 0.95 * soft(chin[1] + 0.2 * R, chin[1] - 0.9 * R, p.v[:, 1])
+            w[:, at('head')] = 1 - w[:, at('beard')]
         else:
-            w[:, at('head')] = 1
+            r = np.linalg.norm(h, axis=1) if name == 'vik' else h[:, 1]
+            w[:, at('hair_t')] = 0.85 * (soft(1.25, 2.3, r) if name == 'vik' else soft(0.95, 1.6, r))
+            w[:, at('head')] = 1 - w[:, at('hair_t')]
         q = p.copy(w=w, bone=None)
         q.bones = names
         out.append(q)
@@ -243,7 +221,7 @@ def outward(p):
 
 
 # How far each head of hair is shaded as one smooth mass (curls and twists keep their own shape).
-COMB = dict(vivienne=0.84, agatha=0.80, ida=0.45, lou=0.58, percival=0.58, jet=0.35)
+COMB = dict(zara=0.40, ruby=0.62, brick=0.25, vik=0.30, odile=0.30, lucien=0.45)
 
 
 def combed(p, t, head, much):
@@ -255,17 +233,11 @@ def combed(p, t, head, much):
     first[inv] = np.arange(len(inv))
     own = GL.vertex_normals(p.v[first], inv[t])[inv]
     c, r = head
-    if p.name == 'hair_tail':
-        y = p.v[:, 1]
-        o = np.argsort(y)
-        k = max(50, len(y) // 24)
-        mid = np.stack([np.interp(y, y[o][k // 2::k], [p.v[o][i:i + k, a].mean() for i in range(0, len(y) - k // 2, k)][:len(y[o][k // 2::k])]) for a in range(3)], 1)
-        out = (p.v - mid) * [1, 0.25, 1]
-        m = 0.6
-    else:
-        h = (p.v - c) / r
-        out = np.stack([h[:, 0], np.clip(h[:, 1], 0, None), h[:, 2]], 1)
-        m = much * (1 - 0.45 * soft(-0.5, -1.6, h[:, 1]))
+    if p.name in ('beard', 'goatee'):
+        return own
+    h = (p.v - c) / r
+    out = np.stack([h[:, 0], np.clip(h[:, 1], 0, None), h[:, 2]], 1)
+    m = much * (1 - 0.45 * soft(-0.5, -1.6, h[:, 1]))
     out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
     n = own * (1 - m)[:, None] if np.ndim(m) else own * (1 - m)
     n = n + out * (m[:, None] if np.ndim(m) else m)
@@ -287,7 +259,7 @@ def flatten(parts, ao, joints, brow, skull, much):
                     w[:, idx[k]] += np.asarray(p.w)[:, a]
             w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
         arm = w[:, [i for k, i in idx.items() if k.startswith(ARM)]].sum(1)
-        head = w[:, [i for k, i in idx.items() if k == 'head' or k.startswith(('eye_', 'hair', 'ear_'))]].sum(1)
+        head = w[:, [i for k, i in idx.items() if k == 'head' or k.startswith(('eye_', 'hair', 'ear_', 'beard'))]].sum(1)
         t, tu = GL.triangulate(p.f, p.v, p.fuv)
         hair = p.mat in ('hair', 'hair2')
         nc = combed(p, t, skull, much)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
@@ -389,7 +361,7 @@ def export(name, T, repaint):
     clothes, keep = OF.build(name, body, rng)
     hair = hair_rig(name, body, HR.build(name, body, rng), body.names)
     t2 = time.time()
-    parts = [refine(body.skin_part(keep), body.names), F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body)] + clothes + hair
+    parts = [refine(body.skin_part(keep), body.names), F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
     for p in parts:
         if not hasattr(p, 'bones'):
             p.bones = body.names

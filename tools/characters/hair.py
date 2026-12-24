@@ -1,5 +1,5 @@
-"""Hair as sculpted locks: each is a tapered, curved ribbon with body, grown from a root on the scalp
-along a flow that defines the style and kept clear of the skull."""
+"""Hair the way a comic draws it: a few big, clean locks, each a curved ribbon with body, laid by hand in order like
+shingles and kept clear of the skull. Beards are made of the same locks and move with the jaw."""
 import numpy as np
 
 import human as H
@@ -182,33 +182,6 @@ def collect(name, locks, mat='hair', bone='head'):
     return Part(name, np.concatenate(v), f, mat, np.concatenate(uv), bone=bone, color=np.concatenate(col))
 
 
-def tidy(hd, items, slack=0.09, low=-0.9):
-    """Drops the locks that stick out of the shape the others make. `items` are (path, lock) pairs."""
-    P = np.concatenate([p for p, _ in items])
-    owner = np.repeat(np.arange(len(items)), [len(p) for p, _ in items])
-    h = hd.h(P)
-    k = h[:, 1] > low
-    P, owner, h = P[k], owner[k], h[k]
-    off = np.zeros(len(P), np.float32)
-    for i, x in enumerate(P):
-        hit, n, _, _ = hd.b.surface.find_nearest(tuple(x))
-        off[i] = (x - np.array(hit)) @ np.array(n) / hd.r
-    u = (h / np.linalg.norm(h, axis=1, keepdims=True)).astype(np.float32)
-    out = set()
-    for i in range(len(P)):
-        near = (u @ u[i] > 0.985) & (owner != owner[i])
-        if near.sum() > 5 and off[i] > np.quantile(off[near], 0.95) + slack:
-            out.add(int(owner[i]))
-    return [x for i, (_, x) in enumerate(items) if i not in out]
-
-
-def kinked(path, least=0.45):
-    """True when a lock doubles back on itself: it would stand up as a spike."""
-    d = np.diff(path, axis=0)
-    d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
-    return bool((np.sum(d[1:] * d[:-1], axis=1) < least).any())
-
-
 def unit(v):
     return np.asarray(v, float) / max(np.linalg.norm(v), 1e-9)
 
@@ -217,344 +190,259 @@ def unit(v):
 # Styles. In head space: +x is the character's right, +y up, −z forward, 1 = head radius.
 # ---------------------------------------------------------------------------
 
-def vivienne(hd):
-    """Long glossy layers from a soft off-centre part, curtain bangs, and warm lights round the face."""
-    rng, R = hd.rng, hd.r
-    part = 0.16
-    base, front = [], []
+def lay(hd, pts, wid, thick=0.34, taper=3.0, lift=0.08, shade=(0.62, 1.0), seg=22, sides=6, root=0.7, jitter=0.0, center=None, **kw):
+    """One lock through control points in head units, `wid` head radii to either side of its middle."""
+    P = guide(hd, pts, jitter, lift=lift, seg=seg, **kw)
+    o = (P - (hd.c if center is None else center)) * [1, 0.25, 1]
+    return lock(P, hd.r * wid, thick, sides, taper, o, root=root, seg=seg, rng=hd.rng, shade=shade)
 
-    def long(n, where, lo, hi, wid, lift, shade):
-        p0, q, nn = hd.roots(n, where)
-        for a, p, m in zip(p0, q, nn):
-            h = hd.h(p)
-            s = 1.0 if h[0] > part else -1.0
-            back = np.clip((h[2] + 0.35) * 1.0, 0, 1)
-            L = R * rng.uniform(lo, hi)
-            jit = rng.normal(0, 0.05)
 
-            def field(x, t):
-                over = np.clip((x[1] - 0.0) * 1.3, 0, 1)
-                top = np.array([s * 1.2, 0.10, 0.55 * back + 0.10 + 0.2 * np.clip(x[2], 0, 1)])
-                y = x[1]
-                wave = np.cos(2 * np.pi * (y / 1.25 + 0.05)) * 0.80 * np.clip(-0.35 - y, 0, 1)
-                pull = -np.clip(abs(x[0]) - 1.10, 0, 1) * np.sign(x[0]) * 1.6
-                down = np.array([s * wave * 0.9 + pull + jit, -1.0, 0.30 * np.clip(-0.35 - x[2], 0, 1) - 0.30 * wave * (1 - back) - 0.20 * back * np.clip(-1.2 - y, 0, 1)])
-                return top * over + down * (1 - over)
+def zara(hd):
+    """A platinum crest swept across from one side, over clippered hair (the sides are painted on the scalp)."""
+    out = []
+    # Three rows of locks, each lapping over the next, so the crest is full all the way down to the scalp.
+    for row, (x0, x1, up, wid, n) in enumerate(((0.10, -1.12, 0.06, 0.235, 10), (0.40, -1.24, 0.20, 0.235, 11), (0.68, -1.36, 0.36, 0.225, 12))):
+        for i in range(n):
+            u = min(1.0, (i + 0.5 * (row % 2)) / (n - 1))
+            z = -1.02 + 1.90 * u  # front to back
+            tall = 1 - 0.72 * u  # highest over the brow
+            lean = 0.36 * (1 - u) ** 1.5  # and leaning out over it
+            y0 = np.interp(z, [-1.1, -0.8, -0.3, 0.4, 1.0], [0.62, 0.84, 0.99, 0.97, 0.72])
+            fall = 0.62 * max(0.0, 1 - 2.0 * u) * (0.6 + 0.2 * row)
+            pts = [(x0, y0 - 0.05 - 0.16 * x0, z), (x0 * 0.62 + 0.02, y0 + 0.10 + up * tall, z - 0.10 - lean * 0.7), (x0 * 0.25 + x1 * 0.30, y0 + 0.13 + up * tall * 1.15, z - 0.14 - lean), (x1 * 0.72, y0 - 0.02 + up * tall * 0.9, z - 0.12 - lean),
+                   (x1 * 0.98, y0 - 0.36 + up * tall * 0.5, z - 0.06 - lean * 0.9), (x1 * 1.06, y0 - 0.78 - fall * 0.5, z - lean * 0.8), (x1 * 0.99, y0 - 1.02 - fall, z + 0.02 - lean * 0.9)]
+            if u > 0.75:
+                pts = pts[:6]
+            out.append(lay(hd, pts, wid * hd.rng.uniform(0.94, 1.08), 0.52, 2.8, 0.07 + 0.05 * row, (0.50 + 0.17 * row, 0.80 + 0.10 * row), jitter=0.012, seg=24))
+    return [collect('hair', out)]
 
-            path = hd.grow(p, unit(m * 0.9 + np.array([s * 0.8, 0.35, 0.15 + 0.5 * back])), field, L, 20, lift[0] * R, 0.35, lift[1] * R, hug=0.55, hug_to=0.55, within=1.22 + 0.36 * rng.random() + 0.10 * back)
-            if (hd.h(path)[:, 1] > 1.42).any() or kinked(path):
-                continue
-            o = path - hd.c
-            o[:, 1] *= 0.2
-            base.append((path, lock(path, wid * R * rng.uniform(0.8, 1.25), 0.24, 4, 6.0, o, seg=26, rng=rng, shade=shade)))
 
-    behind = lambda p: p[:, 2] < 0.80
-    long(120, lambda p: (p[:, 1] > 6.5) & behind(p), 4.1, 4.7, 0.270, (0.13, 0.26), (0.50, 0.75))
-    long(210, lambda p: (p[:, 1] > 6.9) & behind(p), 4.0, 4.8, 0.200, (0.25, 0.46), (0.70, 1.0))
-    long(60, lambda p: (p[:, 1] > 7.4) & behind(p), 3.8, 4.6, 0.080, (0.33, 0.54), (0.75, 1.0))
-    base = tidy(hd, base)
-    # A smooth layer over the front of the scalp, from the hairline back, under everything else.
-    p0, q, nn = hd.roots(330, lambda p: (p[:, 2] > 0.62) & (p[:, 1] > 7.45) & (K.hairline(p, hd.low) > 0.05) & ((p[:, 2] < 1.08) | (np.abs(p[:, 0]) > 0.46)))
-    for a, p, m in zip(p0, q, nn):
-        s = 1.0 if hd.h(p)[0] > part * 0.8 else -1.0
-        jit = rng.normal(0, 0.05)
-
-        def field(x, t):
-            over = np.clip(x[1] * 1.6 + 0.35, 0, 1)
-            return np.array([s * 1.1, 0.06, 0.62 + jit]) * over + np.array([s * 0.15, -1.0, 0.45]) * (1 - over)
-
-        path = hd.grow(p, unit(np.array([s, 0.25, 0.35])), field, R * rng.uniform(1.2, 1.9), 12, 0.050 * R, 0.3, 0.12 * R, hug=0.8)
-        base.append(lock(path, R * rng.uniform(0.055, 0.095), 0.26, 4, 4.0, path - hd.c, root=0.25, seg=13, rng=rng, shade=(0.72, 0.90)))
-    # A soft hairline: hundreds of fine strands, each starting a little higher or lower than the next, lying
-    # the way the hair is parted and slipping under the bangs.
-    p0, q, nn = hd.roots(620, lambda p: (p[:, 2] > 0.98) & (np.abs(p[:, 0]) < 0.56) & (K.hairline(p, hd.low) < 0.05 + 0.24 * hash_(p)))
-    for a, p, m in zip(p0, q, nn):
-        x0 = hd.h(p)[0] - part
-        s = np.sign(x0) * np.clip(abs(x0) * 3.5, 0.25, 1)
-        jit = rng.normal(0, 0.12)
-        path = hd.grow(p, unit(np.array([s * 0.8 + jit, 1.0, 0.35])), lambda x, t: np.array([s * (0.9 + 0.9 * t) + jit, 0.9 - 0.8 * t, 0.8]), R * rng.uniform(0.42, 0.70), 7, 0.008 * R, 0.35, 0.040 * R, hug=0.95)
-        path[0] = path[0] - m * 0.012 * R
-        base.append(lock(path, R * rng.uniform(0.010, 0.019), 0.45, 3, 3.0, path - hd.c, root=0.25, seg=8, rng=rng, shade=(0.55, 0.85)))
-    # The lengths in front of the shoulders and the bangs are laid by hand, in order, each lock lapping the
-    # next like a shingle: big clean shapes instead of a tangle.
+def ruby(hd):
+    """A bob cut with a ruler: jaw length, longer toward the chin, a straight fringe, one red streak."""
+    main, streak = [], []
     for s in (1, -1):
-        for layer, (n, wid, off) in enumerate(((15, 0.235, 0.0), (13, 0.165, 0.055))):
+        for layer, (n, wid, off) in enumerate(((13, 0.250, 0.0), (12, 0.225, 0.075))):
             for i in range(n):
-                u = (i + 0.5) / n
-                z0 = -0.80 + 0.95 * u
-                y0 = np.interp(z0, [-0.9, -0.6, 0.0, 0.3], [0.80, 0.95, 1.02, 1.0])
-                w = 1.0 + off
-                zf = -0.58 + 0.62 * u
-                e = rng.random()
-                pts = [(part, y0 - 0.05, z0), (part + s * 0.26, y0 + 0.17 + off, z0 - 0.02), (s * 0.90 * w, 0.72 + off, zf - 0.02), (s * 1.26 * w, 0.02, zf + 0.10), (s * 1.36 * w, -0.80, zf + 0.12), (s * 1.20 * w, -1.55, zf + 0.02),
-                       (s * (0.94 + 0.10 * u) * w, -2.45, zf - 0.12), (s * (0.90 + 0.08 * u), -3.05 - 0.45 * e, zf - 0.18)]
-                P_ = guide(hd, pts, 0.02, 0.135, 2.3, 0.6 + 0.4 * s + 0.25 * u + 0.4 * layer, 0.36, 0.10 + off, 34)
-                front.append(lock(P_, R * wid * rng.uniform(0.92, 1.08), 0.30, 6, 5.0, (P_ - hd.c) * [1, 0.2, 1], seg=34, rng=rng, shade=(0.62 + 0.13 * layer, 0.90 + 0.10 * layer)))
-        for i in range(11):  # combed flat from the part to the side, from the hairline back to the bangs
-            u = i / 10
-            x0, y0, z0 = part - s * 0.015, 0.47 + 0.36 * u, -1.27 + 0.27 * u
-            pts = [(x0, y0 - 0.03, z0 + 0.03), (part + s * 0.10, y0 + 0.005, z0 - 0.02), (part * 0.7 + s * 0.42, y0 - 0.02, z0 + 0.04), (s * 0.76, y0 - 0.13, z0 + 0.20), (s * 1.02, y0 - 0.36, z0 + 0.46), (s * 1.14, y0 - 0.72, z0 + 0.66)]
-            P_ = guide(hd, pts, 0.006, lift=0.022 + 0.022 * u, seg=18)
-            front.append(lock(P_, R * 0.085, 0.26, 6, 5.0, P_ - hd.c, root=0.95, seg=18, rng=rng, shade=(0.66, 0.86)))
-        for layer, (n, wid, off) in enumerate(((13, 0.150, 0.0), (11, 0.105, 0.045))):  # curtain bangs
-            for i in range(n):  # from the shortest, by the eye, to the longest, over the temple
-                d = (i + 0.5) / n
-                z0 = -1.03 + 0.40 * d
-                y0 = np.interp(z0, [-1.05, -0.9, -0.6], [0.74, 0.86, 0.98])
-                pts = [(part, y0 - 0.08, z0 + 0.03), (part + s * 0.07, y0 + 0.11 + off, z0 - 0.08), (part * 0.6 + s * (0.34 + 0.14 * d), 0.72 + 0.12 * d + off, -1.42 + 0.30 * d), (s * (0.76 + 0.17 * d), 0.24 + 0.20 * d, -1.44 + 0.26 * d - off),
-                       (s * (1.08 + 0.12 * d), -0.28 + 0.18 * d, -1.21 + 0.27 * d), (s * (1.25 + 0.10 * d), -0.86 + 0.06 * d, -1.02 + 0.24 * d), (s * (1.38 + 0.07 * d), -1.32 - 0.25 * d, -0.86 + 0.16 * d), (s * (1.29 + 0.07 * d), -1.72 - 0.75 * d, -0.82 + 0.14 * d)]
-                P_ = guide(hd, pts, 0.012, 0.035, 1.2, 0.5, 0.5, 0.06 + off, 30)
-                front.append(lock(P_, R * wid * rng.uniform(0.92, 1.08), 0.32, 6, 3.4, P_ - hd.c, root=0.45, seg=30, rng=rng, shade=(0.72 + 0.10 * layer, 0.92 + 0.08 * layer)))
-    return [collect('hair', base), collect('hair_front', front, 'hair2')]
+                u = (i + 0.5 * layer) / (n - 1)  # 0 at the face, 1 at the nape
+                if u > 1.03:
+                    continue
+                a = np.radians(50 + 130 * u)
+                x, z = s * np.sin(a) * (1.36 + off), -np.cos(a) * (1.66 + off) + 0.04
+                end = np.interp(u, [0, 0.12, 0.45, 1.0], [-2.16, -2.04, -1.80, -1.60]) + 0.05 * layer
+                z0 = np.interp(u, [0, 1], [-0.86, 0.62])
+                y0 = 1.03 - 0.16 * abs(z0) ** 2
+                pts = [(s * 0.01, y0, z0), (x * 0.40, 1.14 + off - 0.10 * abs(z0), z0 * 0.70 + z * 0.35), (x * 0.86, 0.70 + off, z * 0.90), (x * 1.02, 0.02, z), (x * 1.06, -0.75, z * 1.02), (x * 1.05, end * 0.72 - 0.10, z * 1.01), (x * 0.93, end, z * 0.95 - 0.10 * (1 - u))]
+                item = lay(hd, pts, wid, 0.26, 60.0, 0.09 + off, (0.55 + 0.20 * layer, 0.88 + 0.12 * layer), seg=26, root=0.55)
+                (streak if s < 0 and layer == 1 and i in (0, 1) else main).append(item)
+    for layer, (n, wid, off) in enumerate(((9, 0.150, 0.0), (8, 0.145, 0.045))):  # the fringe
+        for i in range(n):
+            x = -0.98 + 1.96 * (i + 0.5 * layer) / (n - 1) * (1 if not layer else (n - 1) / (n - 0.0))
+            pts = [(x * 0.30, 0.98 + off, -0.62), (x * 0.66, 0.94 + off, -1.12), (x * 0.93, 0.52, -1.52 + 0.30 * x * x - off), (x * 1.03, 0.08, -1.66 + 0.36 * x * x - off), (x * 1.05, -0.33, -1.68 + 0.38 * x * x - off)]
+            main.append(lay(hd, pts, wid, 0.26, 60.0, 0.10 + off, (0.70 + 0.12 * layer, 0.90 + 0.10 * layer), seg=20, root=0.6))
+    return [collect('hair', main), collect('hair_streak', streak, 'hair2')]
 
 
-def jet(hd):
-    """Short bleached twists over a tight fade (the fade is painted on the scalp)."""
+def vik(hd):
+    """Every experiment has gone off in his face: big spikes, straight out, and a white bolt from the brow."""
     rng, R = hd.rng, hd.r
-    tips, roots = [], []
-    p0, q, nn = hd.roots(150, lambda p: (p[:, 1] > 7.90) & (np.abs(p[:, 0]) < 0.62))
-    for a, p, m in zip(p0, q, nn):
-        h = hd.h(p)
-        L = R * rng.uniform(0.42, 0.60) * (1.12 if h[2] < -0.2 else 0.95)
-        lean = unit(np.array([h[0] * 0.7 + rng.normal(0, 0.22), 1.0, -0.32 + rng.normal(0, 0.2)]))
-        n = 19
-        t = np.linspace(0, 1, n)
-        ax = p + (m * 0.35 + lean * 0.75) * (t * L)[:, None] + np.array([0, -1, 0]) * (t**2 * L * 0.10)[:, None]
-        side = unit(np.cross(lean, [0.3, 0.1, 1]))
-        up = np.cross(side, lean)
-        ph = rng.uniform(0, 6.28)
-        rad = R * 0.042
-        turns = rng.uniform(2.6, 3.6)
-        for k in range(2):
-            a_ = ph + k * np.pi + t * turns * 2 * np.pi
-            path = ax + (np.cos(a_)[:, None] * side + np.sin(a_)[:, None] * up) * rad
-            cut = 8
-            for lst, s in ((roots, slice(0, cut)), (tips, slice(cut - 1, n))):
-                P_ = path[s]
-                w = np.full(len(P_), R * 0.050)
-                if lst is tips:
-                    w *= np.clip((np.linspace(1, 0, len(P_))) * 5, 0.25, 1)
-                v, f, uv = tube(P_, w, 5)
-                lst.append((v, f, uv, np.full(len(v), rng.uniform(0.78, 1.0))))
-    return [collect('hair_roots', roots, 'hair2'), collect('hair', tips)]
-
-
-def hash_(p):
-    """A steady random number in 0..1 for every point."""
-    return np.abs(np.sin(p @ np.array([127.1, 311.7, 74.7])) * 43758.5453) % 1
-
-
-def _swept(hd, n, where, flow, lengths, wid, lift, segs=12, taper=2.6, shade=(0.6, 1.0), thick=0.22, start=0.7, front=0.0, stiff=0.4, hug=0.7, keep=None):
-    """Combed hair. `front` lifts locks rooted at the hairline over the ones behind them; `keep` drops unwanted locks by their path."""
-    rng, R = hd.rng, hd.r
-    out = []
-    p0, q, nn = hd.roots(n, where)
-    for a, p, m in zip(p0, q, nn):
-        h = hd.h(p)
-        L = R * rng.uniform(*lengths)
-        k = 1 + front * np.clip(-h[2] * 1.1 + 0.1, 0, 1)
-        jit = rng.normal(0, 0.06, 3)
-        path = hd.grow(p, unit(m * start + np.asarray(flow(h, 0.0))), lambda x, t: np.asarray(flow(x, t)) + jit, L, segs, lift[0] * R * k, stiff, lift[1] * R, hug=hug)
-        if keep and not keep(hd.h(path)):
-            continue
-        path[0] = path[0] - m * 0.06 * R  # rooted under the skin
-        edge = K.hairline(a[None], hd.low)[0] < 0.16  # the front line grows out of the skin in points, not stumps
-        out.append(lock(path, wid * R * rng.uniform(0.6, 1.3), thick, 4, taper, path - hd.c, root=0.12 if edge else 0.85, seg=segs + 4, rng=rng, shade=shade))
-    return out
-
-
-def lou(hd):
-    """Combed straight back with height at the front, silver at the temples."""
-
-    def flow(x, t):
-        front = np.clip(-x[2] * 1.3, 0, 1)
-        return np.array([x[0] * 0.10, 0.9 * front * (1 - 1.6 * t) - 0.9 * np.clip(x[2] - 0.1, 0, 1), 1.0])
-
-    side = lambda x, t: np.array([x[0] * 0.02, -0.25 - 0.9 * np.clip(x[2] - 0.1, 0, 1), 1.0])
-    def temple(p):
-        # Silver just over the ears, thinning out strand by strand into the black above and behind.
-        mix = hash_(p)
-        return (p[:, 1] < 7.52 + 0.34 * mix) & (p[:, 1] > 7.0) & (p[:, 2] > 0.0) & (p[:, 2] < 0.55 + 0.6 * mix)
-
-    brow = lambda p: p[:, 2] > 1.0  # the front line, wherever it sits
-    a = _swept(hd, 90, lambda p: p[:, 1] > 7.7, flow, (1.6, 2.1), 0.150, (0.07, 0.07), 14, shade=(0.4, 0.75))
-    a += _swept(hd, 260, lambda p: (p[:, 1] > 7.80) | brow(p), flow, (1.7, 2.4), 0.085, (0.13, 0.08), 16, front=1.3)
-    a += _swept(hd, 90, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.6), flow, (1.6, 2.2), 0.045, (0.17, 0.11), 16, front=1.2)
-    above = lambda p: (p[:, 1] < 7.88) & (p[:, 1] > 7.0) & (p[:, 2] > 0.0) & (p[:, 2] < 1.15)
-    neat = lambda h: not (((np.abs(h[:, 0]) > 1.23) & (h[:, 1] < 0.10)) | ((np.abs(h[:, 0]) > 1.00) & (h[:, 1] < -0.28) & (h[:, 2] > 0.02) & (h[:, 2] < 0.60))).any()  # nothing rides over the ears or into them
-    a += _swept(hd, 460, lambda p: above(p) & ~temple(p), side, (0.42, 0.66), 0.036, (0.030, 0.026), 9, taper=3.2, shade=(0.6, 1.0), hug=0.9, keep=neat)
-    a += _swept(hd, 230, lambda p: (p[:, 1] <= 7.90) & ~above(p) & ~brow(p), side, (0.42, 0.62), 0.095, (0.04, 0.03), 8, taper=5.0, keep=neat)
-    c = _swept(hd, 500, temple, side, (0.42, 0.66), 0.036, (0.030, 0.026), 9, taper=3.2, shade=(0.8, 1.0), hug=0.9, keep=neat)
-    return [collect('hair', a), collect('hair_temples', c, 'hair2')]
-
-
-def percival(hd):
-    """Platinum, swept over from a side part and long enough to brush his collar."""
-
-    def flow(x, t):
-        # Up and forward off the brow first, then over and back: a proper quiff.
-        front = np.clip(-x[2] * 1.3, 0, 1)
-        return np.array([0.60 * front * (1 - t) + 0.10 * x[0] + 0.10 * np.sin(5 * x[2]), 1.25 * front * (1 - 1.8 * t) - 0.9 * np.clip(x[2], 0, 1) - 0.2 * t, 0.95 - 1.15 * front * np.clip(1 - 3.2 * t, 0, 1)])
-
-    def fallen(x, t):  # the few strands that never stay up
-        return np.array([0.75 - 0.3 * t, 0.9 - 2.6 * t, -0.75 + 1.1 * t])
-
-    def side(x, t):
-        return np.array([0.02 * np.sign(x[0]) * np.sin(7 * x[1]), -0.34 - 1.2 * np.clip(x[2] + 0.05, 0, 1), 1.0 - 0.9 * np.clip(x[2] - 0.35, 0, 1) + 0.08 * np.sin(6 * x[1])])
-
-    a = _swept(hd, 100, lambda p: p[:, 1] > 7.62, flow, (1.5, 2.0), 0.150, (0.07, 0.07), 14, shade=(0.45, 0.8))
-    a += _swept(hd, 250, lambda p: p[:, 1] > 7.80, flow, (2.0, 2.8), 0.080, (0.14, 0.10), 18, front=1.7)
-    a += _swept(hd, 110, lambda p: (p[:, 1] > 7.85) & (p[:, 2] > 0.55), flow, (1.9, 2.6), 0.042, (0.18, 0.14), 18, front=1.6)
-    a += _swept(hd, 430, lambda p: p[:, 1] <= 7.90, side, (0.85, 1.25), 0.058, (0.045, 0.055), 13, taper=3.2, hug=0.8, keep=lambda h: not ((h[:, 1] < -0.30) & ((h[:, 2] < 0.60) | (np.abs(h[:, 0]) > 0.95))).any())
-    a += _swept(hd, 9, lambda p: (K.hairline(p, hd.low) < 0.16) & (p[:, 2] > 0.6) & (p[:, 0] > -0.30) & (p[:, 0] < 0.28), fallen, (0.95, 1.35), 0.050, (0.10, 0.10), 14, taper=2.2, hug=0.35)
-    return [collect('hair', a)]
-
-
-def over_lens(hp, side):
-    """True when a curl (points in head units) crosses the front of one goggle lens; see outfits.goggles."""
-    d = unit([side * 0.22, 0.60, -0.80])
-    r = hp - np.array([side * 0.47, 1.06, -1.22])
-    along = r @ d
-    return bool(((along > 0.12) & (along < 1.2) & (np.linalg.norm(r - along[:, None] * d, axis=1) < 0.40)).any())
-
-
-def ida(hd):
-    """A cloud of copper ringlets framing her face, half pushed back by her goggles."""
-    rng, R = hd.rng, hd.r
-    out = []
-
-    def add(n, where, lens, rad, w, lift, fwd=0.0, shade=(0.45, 1.0)):
-        p0, q, nn = hd.roots(n, where)
+    dark, white = [], []
+    for n, wid, lens, shade in ((78, 0.235, (0.80, 1.10), (0.42, 0.85)), (74, 0.185, (1.10, 1.62), (0.55, 1.0))):
+        p0, q, nn = hd.roots(n, lambda p: (p[:, 1] > 6.75) & ((p[:, 1] > 7.3) | (p[:, 2] < 0.55)))
         for a, p, m in zip(p0, q, nn):
             h = hd.h(p)
-            L = R * rng.uniform(*lens)
-            s = np.sign(h[0]) if abs(h[0]) > 0.05 else rng.choice([-1, 1])
-            jit = rng.normal(0, 0.22, 3)
-
-            def field(x, t):
-                o = unit([x[0] + s * 0.15, 0.0, x[2] * 0.8 + 0.05])
-                rise = 0.75 * (1 - t * 2.2)
-                return np.array([o[0] * (1.0 - 0.8 * t), rise - 0.35 * t, o[2] * (0.7 - 0.4 * t) - fwd * (1 - t) * 0.6]) + jit * (1 - 0.6 * t)
-
-            core = hd.grow(p, unit(m + np.array([s * 0.3, 0.45, -fwd * 0.5])), field, L, 10, lift * R, 0.55, lift * R * 1.7, hug=0.35)
-            core = spline(core, 40)
-            tan, S, U = frames(core)
-            t = np.linspace(0, 1, 40)
-            turns = L / (R * rng.uniform(0.44, 0.60))
-            rr = R * rad * rng.uniform(0.75, 1.3) * np.clip(t * 5, 0.05, 1) * (1 - 0.25 * t)
-            a_ = rng.uniform(0, 6.28) + t * turns * 2 * np.pi * rng.choice([-1, 1])
-            path = core + (np.cos(a_)[:, None] * S + np.sin(a_)[:, None] * U) * rr[:, None]
-            hp = (path - hd.c) / R
-            if ((np.abs(hp[:, 0]) < 0.90) & (hp[:, 1] < 0.42) & (hp[:, 2] < -0.52)).any() or np.hypot(hp[-1, 0], hp[-1, 1] * 0.95).max() > 2.05:
+            low = np.clip((0.35 - h[1]) / 1.2, 0, 1)
+            d = unit([h[0] * 1.05, 0.62 + 0.55 * h[1], h[2] * 0.75 + 0.06])
+            d = unit(d + rng.normal(0, 0.13, 3))
+            L = R * rng.uniform(*lens) * (1.0 - 0.45 * low) * (1.12 if h[1] > 0.5 else 1.0)
+            t = np.linspace(0, 1, 9)[:, None]
+            bend = np.array([0.0, 0.30, 0.0]) + rng.normal(0, 0.16, 3)
+            path = p - m * 0.05 * R + (m * 0.30 + d * 0.80) * t * L + bend * t**2 * L * 0.5
+            hp = hd.h(path)
+            if ((hp[:, 2] < -1.25) & (hp[:, 1] < 0.42)).any():  # nothing hangs in his eyes
                 continue
-            if any(over_lens(hp, e) for e in (1, -1)):
+            side = np.cross(d, rng.normal(0, 1, 3))
+            item = lock(path, wid * R * rng.uniform(0.85, 1.15), 0.62, 5, 1.5, np.cross(side, d), root=0.95, seg=9, rng=rng, shade=shade)
+            (white if 0.10 < h[0] < 0.62 and h[2] < 0.10 and h[1] > 0.35 else dark).append(item)
+    return [collect('hair', dark), collect('hair_bolt', white, 'hair2')]
+
+
+def odile(hd):
+    """Silver finger waves, combed from a side part and set like icing, rolled at the nape."""
+    out, part = [], 0.46
+    R = hd.r
+    for layer, (n, wid, off) in enumerate(((10, 0.300, 0.0), (9, 0.215, 0.07))):
+        for i in range(n):
+            u = (i + 0.5 * layer) / (n - 1)
+            z0 = -0.92 + 1.85 * u
+            y0 = 0.98 - 0.22 * abs(z0) ** 2
+            # Over the top and down the far side, each lock waving in step with its neighbour.
+            e = 0.10 * np.sin(u * np.pi)
+            far = [(part, y0, z0), (-0.02, 1.10 - 0.18 * z0 * z0, z0 - 0.02), (-0.72, 0.92 - 0.12 * z0 * z0, z0 * 1.12), (-1.18, 0.38, z0 * 1.22), (-1.38, -0.30, z0 * 1.22 + 0.06), (-1.36, -0.86, z0 * 1.12 + 0.18), (-1.22, -1.22 + e, z0 * 1.0 + 0.34)]
+            near = [(part + 0.02, y0, z0), (0.86, 0.78 - 0.10 * z0 * z0, z0 * 1.10), (1.20, 0.30, z0 * 1.20), (1.38, -0.32, z0 * 1.20 + 0.06), (1.36, -0.86, z0 * 1.10 + 0.18), (1.22, -1.22 + e, z0 * 1.0 + 0.34)]
+            for pts, turns, phase in ((far, 2.6, 0.0), (near, 1.7, 1.2)):
+                if u < 0.05:
+                    continue
+                out.append(lay(hd, pts, wid, 0.46, 9.0, 0.085 + off, (0.52 + 0.20 * layer, 0.84 + 0.16 * layer), seg=34, wave=0.215, turns=turns, phase=phase, start=0.02))
+    for layer, (n, wid, off) in enumerate(((9, 0.27, 0.0), (8, 0.20, 0.07))):  # the back, in the same rhythm
+        for i in range(n):
+            x = -1.16 + 2.32 * (i + 0.5 * layer) / (n - 1)
+            if x > 1.2:
                 continue
-            out.append((np.abs(hp[:, 0]).max(), lock(path, w * R * rng.uniform(0.8, 1.2), 0.42, 4, 6.0, None, seg=40, rng=rng, shade=shade)))
+            c = np.sqrt(max(0.0, 1 - (x / 1.36) ** 2))
+            pts = [(part * 0.6 + x * 0.40, 0.98, 0.50), (x * 0.85, 0.72, 0.62 + 0.75 * c), (x, 0.16, 0.45 + 1.22 * c), (x * 1.04, -0.42, 0.40 + 1.24 * c), (x * 0.98, -0.96, 0.42 + 1.10 * c), (x * 0.86, -1.36, 0.50 + 0.92 * c)]
+            out.append(lay(hd, pts, wid, 0.46, 9.0, 0.09 + off, (0.52 + 0.20 * layer, 0.84 + 0.16 * layer), seg=30, wave=0.19, turns=2.0, phase=0.6, start=0.05))
+    for k in range(6):  # the dip over the brow
+        d = k / 5
+        pts = [(part + 0.02, 0.62 + 0.22 * d, -1.10 + 0.22 * d), (0.10, 0.44 + 0.36 * d, -1.50 + 0.14 * d), (-0.38, 0.12 + 0.40 * d, -1.70 + 0.16 * d), (-0.86, 0.04 + 0.34 * d, -1.52 + 0.14 * d), (-1.18, 0.10 + 0.14 * d, -1.18 + 0.12 * d), (-1.36, -0.32 + 0.10 * d, -0.96 + 0.12 * d), (-1.36, -0.80, -0.62 + 0.10 * d)]
+        out.append(lay(hd, pts, 0.135, 0.46, 7.0, 0.10 + 0.05 * d, (0.72, 1.0), seg=28))
+        pts = [(part + 0.02, 0.62 + 0.22 * d, -1.10 + 0.22 * d), (0.76, 0.42 + 0.26 * d, -1.34 + 0.16 * d), (1.08, 0.12 + 0.18 * d, -1.14 + 0.14 * d), (1.32, -0.32 + 0.10 * d, -0.92 + 0.12 * d), (1.36, -0.80, -0.60 + 0.10 * d)]
+        out.append(lay(hd, pts, 0.120, 0.46, 7.0, 0.10 + 0.05 * d, (0.72, 1.0), seg=24))
+    for s in (1, -1):  # a kiss curl on each cheek
+        t = np.linspace(0, 1, 34)
+        a = 0.4 + t * 2.15 * np.pi * 1.35
+        r = 0.27 * (1 - 0.80 * t)
+        P = np.stack([s * (1.30 - 0.02 * t), -1.02 + np.cos(a) * r, -0.70 - np.sin(a) * r], 1)
+        out.append(lay(hd, P, 0.075, 0.55, 5.0, 0.06, (0.8, 1.0), seg=34))
+    for k in range(5):  # the roll
+        y = -1.42 - 0.02 * k
+        a = 2 * np.pi * k / 5
+        dy, dz = 0.17 * np.cos(a), 0.17 * np.sin(a)
+        pts = [(-1.16, y + 0.25 + dy * 0.4, 0.72 + dz * 0.4), (-0.70, y + dy, 1.42 + dz), (0, y - 0.05 + dy, 1.68 + dz), (0.70, y + dy, 1.42 + dz), (1.16, y + 0.25 + dy * 0.4, 0.72 + dz * 0.4)]
+        out.append(lay(hd, pts, 0.17, 0.7, 14.0, 0.10, (0.6, 0.95), seg=22, center=hd.c + np.array([0, y, 1.3]) * R))
+    # A star of ice over the ear.
+    from parts import ellipsoid
+    c = hd.c + np.array([1.36, 0.02, -0.62]) * R
+    pin = []
+    for k in range(8):
+        a = k * np.pi / 4
+        L = 0.34 if k % 2 == 0 else 0.20
+        v, f, uv = ellipsoid((0, 0, 0), (0.045 * R, L * R * 0.5, 0.045 * R), 6, 4)
+        v = v + [0, L * R * 0.5, 0]
+        v = np.stack([v[:, 0], v[:, 1] * np.cos(a) - v[:, 2] * np.sin(a), v[:, 1] * np.sin(a) + v[:, 2] * np.cos(a)], 1)
+        pin.append((v + c, f, uv, np.ones(len(v))))
+    return [collect('hair', out), collect('pin', pin, 'gem')]
 
-    add(170, lambda p: p[:, 1] > 6.6, (2.4, 3.3), 0.105, 0.100, 0.18)
-    add(120, lambda p: p[:, 1] > 7.4, (1.9, 2.8), 0.100, 0.085, 0.32)
-    add(40, lambda p: (K.hairline(p, hd.low) < 0.30) & (p[:, 2] > 0.35) & (np.abs(p[:, 0]) > 0.34), (1.0, 1.9), 0.080, 0.070, 0.14, fwd=0.10)
-    # No single curl sticks out of the cloud.
-    wide = np.quantile([x for x, _ in out], 0.96) + 0.03
-    out = [c for x, c in out if x <= wide]
-    under = _swept(hd, 130, lambda p: p[:, 1] > 6.5, lambda x, t: np.array([x[0] * 0.3, 0.3 - 0.8 * t, 0.7]), (0.6, 0.9), 0.15, (0.06, 0.10), 8, shade=(0.3, 0.5))
-    return [collect('hair', under + out)]
 
-
-def agatha(hd):
-    """Lilac hair pulled up into a high, bouncy ponytail, two long strands left loose by the face."""
-    rng, R = hd.rng, hd.r
-    tie = np.array([0.0, 1.08, 0.62])
-    cap, tail, loose = [], [], []
-    for cnt, wid, lift, shade in ((300, 0.130, 0.045, (0.62, 0.85)), (300, 0.080, 0.080, (0.85, 1.0)), (110, 0.035, 0.105, (0.92, 1.0))):
-        p0, q, nn = hd.roots(cnt)
-        for a, p, m in zip(p0, q, nn):
-            h = hd.h(p)
-            L = np.linalg.norm(h - tie) * R * 1.22
-
-            def field(x, t):
-                d = tie + np.array([0, 0.02, 0]) - x
-                return d / max(np.linalg.norm(d), 1e-6)
-
-            path = hd.grow(p, unit(m * 0.35 + unit(tie - h)), field, L, 11, lift * R, 0.25, (lift + 0.05) * R, hug=0.75)
-            path[-1] = hd.c + tie * R + rng.normal(0, 0.05, 3) * R
-            path[0] = path[0] - m * 0.10 * R  # rooted under the skin, so no comb of bare points at the hairline
-            cap.append(lock(path, wid * R * rng.uniform(0.8, 1.2), 0.24, 4, 9.0, path - hd.c, root=0.9, seg=12, rng=rng, shade=shade))
-    for k in range(150):
-        a = 2 * np.pi * rng.random()
-        r = 0.10 * np.sqrt(rng.random())
-        o = np.array([np.cos(a) * r, np.sin(a) * r * 0.6, np.sin(a) * r * 0.8])
-        f = 0.16 + 0.24 * rng.random()
-        e = np.array([np.cos(a), 0, np.sin(a)]) * f
-        L = rng.uniform(0.85, 1.1)
-        pts = [tie + o, tie + o * 1.5 + [e[0] * 0.3, 0.32, 0.22], tie + [e[0] * 0.9, 0.36 + 0.10 * np.sin(a), 0.62 + e[2] * 0.4], tie + [e[0] * 1.2, -0.25, 1.02 + e[2] * 0.8], tie + [e[0] * 1.5, -1.15 * L, 1.05 + e[2]], tie + [e[0] * 1.4, -2.05 * L, 0.90 + e[2]], tie + [e[0] * 0.8, -2.85 * L, 0.98 + e[2] * 0.6]]
-        P_ = guide(hd, pts, 0.03, 0.10, 2.2, 0.4 * rng.normal(), 0.30, 0.08, 30)
-        tail.append(lock(P_, R * rng.uniform(0.08, 0.15), 0.26, 4, 3.0, P_ - (hd.c + (tie + [0, 0, 0.9]) * R) * [1, 0, 1] - P_ * [0, 1, 0], seg=30, rng=rng, shade=(0.7, 1.0)))
-    for k in range(46):  # the fringe: fine, airy, parted a little to one side
-        x0 = -0.62 + 1.24 * (k + rng.random()) / 46
-        d = rng.random()
-        side = np.sign(x0 - 0.10)
-        fall = 0.10 + 0.20 * abs(x0 - 0.10)
-        pts = [(x0 * 0.9, 0.66, -1.02), (x0 * 0.95, 0.80, -1.26), (x0 + side * fall * 0.4, 0.42, -1.58), (x0 + side * fall * 0.9, 0.02, -1.66), (x0 + side * fall * 1.3, -0.16 - 0.16 * d - 0.10 * abs(x0), -1.62)]
-        P_ = guide(hd, pts, 0.02, 0, lift=0.07, seg=18)
-        loose.append(lock(P_, R * rng.uniform(0.022, 0.046), 0.30, 4, 2.6, P_ - hd.c, seg=18, rng=rng, shade=(0.85, 1.0)))
+def lucien(hd):
+    """Black waves to the shoulder, thrown back from the brow, and one strand that will not be told."""
+    out = []
     for s in (1, -1):
-        for k in range(20):
-            d, e = rng.random(2)
-            pts = [(s * 0.58, 0.52, -1.00), (s * 0.70, 0.62, -1.22), (s * (0.98 + 0.08 * d), 0.05, -1.32 + 0.06 * d), (s * (1.20 + 0.06 * d), -0.50, -1.08 + 0.05 * d), (s * (1.30 + 0.08 * d), -1.05, -0.92), (s * (1.22 + 0.10 * d), -1.60 - 0.1 * e, -0.92), (s * (1.10 + 0.12 * d), -2.05 - 0.55 * e, -1.02)]
-            P_ = guide(hd, pts, 0.03, 0.06, 1.7, 0.3 + 0.3 * e, 0.4, 0.07, 28)
-            loose.append(lock(P_, R * rng.uniform(0.035, 0.075), 0.28, 4, 3.0, P_ - hd.c, seg=28, rng=rng, shade=(0.8, 1.0)))
-    # A gold cuff hides the tie.
-    t = np.linspace(0, 2 * np.pi, 33)
-    ax = unit([0, 0.62, 0.45])
-    sx = np.array([1.0, 0, 0])
-    sy = np.cross(ax, sx)
-    rings = []
-    for k, (off, rad) in enumerate([(-0.09, 0.155), (-0.075, 0.185), (0.075, 0.185), (0.09, 0.155)]):
-        rings.append(hd.c + R * (tie + ax * (off + 0.04) + (np.cos(t[:-1])[:, None] * sx + np.sin(t[:-1])[:, None] * sy) * rad))
+        for layer, (n, wid, off) in enumerate(((10, 0.330, 0.0), (9, 0.255, 0.10))):
+            for i in range(n):
+                u = (i + 0.5 * layer) / (n - 1)
+                if u > 1.02:
+                    continue
+                a = np.radians(46 + 134 * u)
+                x, z = s * np.sin(a) * (1.42 + off), -np.cos(a) * (1.62 + off) + 0.10
+                front = (1 - u) ** 2
+                z0 = np.interp(u, [0, 1], [-1.08, 0.70])
+                y0 = 1.0 - 0.34 * abs(z0) ** 2
+                end = np.interp(u, [0, 0.3, 1], [-2.55, -2.85, -2.70]) + 0.14 * np.sin(i * 2.1)
+                pts = [(0.12 + s * 0.02, y0, z0), (0.12 + s * 0.24, y0 + 0.32 * front + 0.16 + off, z0 - 0.26 * front), (x * 0.74, 0.92 + 0.22 * front + off, z * 0.86 - 0.08 * front), (x * 1.04, 0.22, z * 1.0 + 0.10), (x * 1.08, -0.70, z * 0.98 + 0.20), (x * 1.00, -1.55, z * 0.90 + 0.28), (x * 0.94, end * 0.85, z * 0.86 + 0.24), (x * 1.02, end, z * 0.90 + 0.16)]
+                out.append(lay(hd, pts, wid * hd.rng.uniform(0.92, 1.08), 0.40, 3.0, 0.10 + off, (0.50 + 0.20 * layer, 0.84 + 0.16 * layer), seg=40, wave=0.205, turns=2.2, phase=0.5 + 0.5 * s + 0.30 * u, start=0.26))
+    pts = [(0.16, 0.60, -1.14), (-0.06, 0.98, -1.52), (-0.46, 0.72, -1.78), (-0.72, 0.10, -1.74), (-0.78, -0.55, -1.62), (-0.66, -1.10, -1.62)]
+    out.append(lay(hd, pts, 0.060, 0.5, 2.2, 0.12, (0.85, 1.0), seg=24))
+    b = hd.b
+    tuft = []
+    for k in range(7):  # the point of the beard
+        x = -0.090 + 0.030 * k
+        c = 1 - abs(x) / 0.12
+        a = hd.h(hd.b.anchor(x, 6.33)[2])
+        tuft.append(whisker(hd, [(x, 6.38), (x * 0.95, 6.33)], (-a[0] * 0.92, -0.30 - 0.34 * c, -0.10 - 0.06 * c), 0.085, 0.05, taper=1.5, seg=12))
+    return [collect('hair', out), bearded(hd, 'goatee', tuft)]
+
+
+# ---------------------------------------------------------------------------
+# Beards: locks rooted on the face, which move with the skin they grow from.
+# ---------------------------------------------------------------------------
+
+def whisker(hd, on, drop, wid, lift=0.05, bend=(0, 0, 0), taper=2.2, thick=0.5, seg=12, shade=(0.62, 1.0), side=0):
+    """A lock that lies along neutral-face points `on` and then hangs by `drop` (head units). Returns the lock and
+    the skin each of its rings is glued to."""
+    R = hd.r
+    P, ids, ws, N = [], [], [], []
+    for k, (x, y) in enumerate(on):
+        a = hd.b.anchor(x, y, from_dir=(-np.sign(x) * side, 0.25 * side, -1.0)) if side else hd.b.anchor(x, y)
+        P.append(a[2] + a[3] * R * lift * (0.0 if k == 0 else 1.0))
+        N.append(a[3])
+        ids.append(a[0])
+        ws.append(a[1])
+    drop = np.asarray(drop, float) * R
+    if np.abs(drop).max() > 0:
+        p = P[-1]
+        for t in (0.35, 0.70, 1.0):
+            P.append(p + drop * t + np.asarray(bend, float) * R * np.sin(np.pi * t))
+            ids.append(ids[len(on) - 1])
+            ws.append(ws[len(on) - 1])
+            N.append(N[len(on) - 1])
+    path = spline(P, seg)
+    out = np.stack([np.interp(np.linspace(0, 1, seg), np.linspace(0, 1, len(N)), np.array(N)[:, k]) for k in range(3)], 1)
+    item = lock(path, wid * R, thick, 6, taper, out, root=0.9, seg=seg, rng=hd.rng, shade=shade)
+    ring = len(item[0]) // seg
+    near = np.repeat(np.minimum(np.round(np.linspace(0, len(P) - 1, seg)).astype(int), len(P) - 1), ring)
+    return item, np.array(ids)[near], np.array(ws)[near]
+
+
+def bearded(hd, name, whiskers, mat='hair'):
+    p = collect(name, [w[0] for w in whiskers], mat)
+    p.morphs = hd.b.follow(np.concatenate([w[1] for w in whiskers]), np.concatenate([w[2] for w in whiskers]))
+    return p
+
+
+def brick(hd):
+    """Not a hair on his head; all of it moved to the beard, which he keeps in a gold ring."""
     from parts import grid
+    rng, R = hd.rng, hd.r
+    chin = hd.b.anchor(0.0, 6.36)[2]
+    ring_at = (hd.h(chin) + np.array([0, -1.02, -0.10]))
+    hairs = []
+
+    def toward(x, y, end, side=0):
+        a = hd.b.anchor(x, y, from_dir=(-np.sign(x) * side, 0.25 * side, -1.0)) if side else hd.b.anchor(x, y)
+        return np.asarray(end) - hd.h(a[2])
+
+    # From the ears along the jaw, row over row, everything sweeping down to the ring.
+    for s in (1, -1):
+        for k in range(7):
+            q = k / 6
+            on = [(s * (0.79 - 0.03 * q), 7.10 - 0.30 * q), (s * (0.755 - 0.07 * q), 6.84 - 0.20 * q), (s * (0.66 - 0.14 * q), 6.60 - 0.13 * q)]
+            sd = 1.3 - 0.5 * q
+            for lift, w, depth, shade_ in ((0.07, 0.250, 0.0, (0.52, 0.86)), (0.17, 0.200, 0.14, (0.66, 1.0))):
+                a = hd.h(hd.b.anchor(*on[-1], from_dir=(-s * sd, 0.25 * sd, -1.0))[2])
+                end = ring_at + np.array([s * (0.62 - 0.30 * q) * (1 - depth), 0.70 - 0.42 * q - depth, 0.34 - 0.24 * q])
+                hairs.append(whisker(hd, on, end - a, w, lift, (s * (0.30 - 0.12 * q), -0.14, -0.16), 2.6, 0.55, 20, shade_, sd))
+        for k in range(6):
+            x = 0.46 - 0.085 * k
+            for y, lift, w in ((6.52 - 0.012 * k, 0.07, 0.24), (6.38, 0.17, 0.20)):
+                end = ring_at + np.array([s * x * 0.34, 0.14 - 0.10 * (y < 6.4), 0.02])
+                hairs.append(whisker(hd, [(s * x, y)], toward(s * x, y, end), w, lift, (s * x * 0.55, 0.02, -0.34 - 0.12 * (y < 6.4)), 5.0, 0.55, 16, (0.62, 1.0)))
+    hairs.append(whisker(hd, [(0.0, 6.40)], toward(0.0, 6.40, ring_at + np.array([0, 0.05, -0.02])), 0.19, 0.14, (0, 0.02, -0.34), 6.0, 0.55, 16))
+    for k in range(7):  # the brush below the ring
+        a = 2 * np.pi * k / 7
+        e = ring_at + np.array([0.13 * np.cos(a), -0.52 - 0.06 * (k % 2), 0.13 * np.sin(a) - 0.05])
+        w = whisker(hd, [(0.0, 6.36)], (0, -0.1, 0), 0.10, 0.0, seg=10)
+        P = spline(np.array([ring_at, ring_at + np.array([0.12 * np.cos(a), -0.20, 0.12 * np.sin(a)]), e]) * R + hd.c, 10)
+        item = lock(P, 0.10 * R, 0.6, 6, 2.0, P - (hd.c + ring_at * R) * [1, 0, 1] - P * [0, 1, 0], root=0.8, seg=10, rng=rng, shade=(0.6, 1.0))
+        hairs.append((item, w[1], w[2]))
+    # The moustache rides over all of it and turns up at the ends.
+    for s in (1, -1):
+        for k in range(5):
+            d = k * 0.026
+            on = [(s * 0.012, 6.800 - d * 0.6), (s * 0.12, 6.795 - d), (s * 0.25, 6.735 - d * 1.2), (s * 0.375, 6.625 - d * 1.2), (s * 0.480, 6.560 - d), (s * 0.575, 6.600 - d * 0.6)]
+            hairs.append(whisker(hd, on, (0, 0, 0), 0.105 - 0.008 * k, 0.17 - 0.012 * k, thick=0.75, taper=2.4, seg=18, shade=(0.8, 1.0)))
+    beard = bearded(hd, 'beard', hairs)
+    t = np.linspace(0, 2 * np.pi, 25)[:-1]
+    c = hd.c + ring_at * R
+    rings = [c + np.stack([np.cos(t) * r, np.full(24, y), np.sin(t) * r], 1) * R for y, r in ((0.13, 0.155), (0.15, 0.205), (0.05, 0.225), (-0.08, 0.225), (-0.17, 0.200), (-0.15, 0.150))]
     v, f, uv = grid(np.array(rings), close_u=True)
-    cuff = Part('cuff', v, f, 'gold', uv, bone='head')
-    return [collect('hair', cap + loose), collect('hair_tail', tail), cuff]
+    a = hd.b.anchor(0.0, 6.36)
+    ring = Part('beard_ring', v, f, 'gold', uv, bone='head', morphs=hd.b.follow(np.repeat(np.array(a[0])[None], len(v), 0), np.repeat(np.array(a[1])[None], len(v), 0)))
+    return [beard, ring]
 
 
-STYLES = dict(vivienne=vivienne, jet=jet, lou=lou, percival=percival, ida=ida, agatha=agatha)
-COLORS = dict(vivienne=('#21150f', '#2c1a13'), jet=('#e8cf8a', '#2a1a12'), lou=('#2a1d17', '#7d7874'), percival=('#efe6d2', '#cfc6b4'), ida=('#b84a1a', '#8a3412'), agatha=('#b7a0e2', '#a48dd0'))
+STYLES = dict(zara=zara, ruby=ruby, brick=brick, vik=vik, odile=odile, lucien=lucien)
+COLORS = dict(zara=('#f6ecd0', '#d9c79a'), ruby=('#17131f', '#e0142f'), brick=('#c2541a', '#8a3410'), vik=('#241a30', '#f4f0ff'), odile=('#c9d4ea', '#9fb0d4'), lucien=('#1a1426', '#3a2a52'))
 
 
 def build(name, body, rng):
     return STYLES[name](Head(body, rng))
-
-
-def strand_textures(path, n=512):
-    """Streaks along v: a brightness map and a normal map shared by every hairstyle."""
-    from PIL import Image
-    from scipy import ndimage
-    rng = np.random.default_rng(3)
-    h = np.zeros((n, n), np.float32)
-    for f, a in ((24, 0.5), (60, 0.35), (140, 0.25)):
-        row = ndimage.zoom(rng.random(f), n / f, order=1, mode='wrap')[:n]
-        drift = np.cumsum(rng.normal(0, 0.25, n))
-        drift -= np.linspace(0, drift[-1], n)
-        for y in range(n):
-            h[y] += a * np.roll(row, int(round(drift[y] * 1.5)))
-    h = (h - h.min()) / np.ptp(h)
-    c = 0.62 + 0.38 * h
-    Image.fromarray((np.repeat(c[..., None], 3, 2) * 255).astype(np.uint8)).save(path + '_color.png')
-    nrm = K.normal_map(ndimage.gaussian_filter(h, (3, 0.7)), 1 / 5.0, 1 / 5.0)
-    Image.fromarray(((nrm[::-1] * 0.5 + 0.5) * 255).astype(np.uint8)).save(path + '_normal.png')
-
-
-def materials(spec):
-    import os
-
-    import rigged as G
-    base = os.path.join(K.CACHE, 'strand')
-    if not os.path.exists(base + '_color.png'):
-        os.makedirs(K.CACHE, exist_ok=True)
-        strand_textures(base)
-    name = next(k for k, v in __import__('cast').CAST.items() if v is spec)
-    out = {}
-    for key, c in zip(('hair', 'hair2'), COLORS[name]):
-        out[key] = G.ao_multiply(G.image_material(key, base + '_color.png', base + '_normal.png', 0.34, tint=c, normal_strength=0.8, **{'Anisotropic': 0.7, 'Specular IOR Level': 0.6}))
-    return out

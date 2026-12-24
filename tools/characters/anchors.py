@@ -48,7 +48,7 @@ def measure(name):
 if __name__ == '__main__':
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     names = sys.argv[1:] or list(C.CAST)
-    TOKEN = dict(vivienne='diamond', jet='rocket', lou='bars', ida='gear', agatha='piggy', percival='crown')
+    TOKEN = dict(zara='rocket', ruby='diamond', brick='bars', vik='gear', odile='piggy', lucien='crown')
     data = {TOKEN[k]: measure(k) for k in names}
     json.dump(data, open(OUT, 'w'), indent=1)
     print(json.dumps(data['diamond']) if 'diamond' in data else 'ok')

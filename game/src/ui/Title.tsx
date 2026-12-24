@@ -28,7 +28,7 @@ export function Title() {
     <main className="title-screen">
       <div className="company" aria-hidden="true">
         {(['gear', 'crown', 'piggy', 'bars', 'rocket', 'diamond'] as const).map(t => (
-          <div className="cast-frame" key={t}><Portrait kind={t} /><span>{t === 'diamond' ? 'Vivienne' : CAST[t].name.split(' ').slice(0,2).join(' ')}</span></div>
+          <div className="cast-frame" key={t}><Portrait kind={t} /><span>{BIOS[t].short}</span></div>
         ))}
       </div>
       <div className="title-card">

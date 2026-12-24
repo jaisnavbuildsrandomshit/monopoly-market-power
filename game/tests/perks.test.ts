@@ -43,7 +43,7 @@ describe('perks: off by default', () => {
 });
 
 describe('perks: rent', () => {
-  it('Charm: Vivienne pays 20% less, and the pay event and reason show it', () => {
+  it('Light fingers: Ruby pays 20% less, and the pay event and reason show it', () => {
     const s = rentSetup('diamond', 'rocket', true);
     expect(rentFor(s, 12, 12, 0)).toBe(72);
     const r = act(s, { type: 'ROLL' });
@@ -55,7 +55,7 @@ describe('perks: rent', () => {
     expect(r.state.log.at(-1)?.text ?? '').toBeTruthy();
   });
 
-  it('Muscle: Big Lou collects 10% more', () => {
+  it('Muscle: Brick collects 10% more', () => {
     const s = rentSetup('rocket', 'bars', true);
     expect(rentFor(s, 12, 12)).toBe(99);
     const r = act(s, { type: 'ROLL' });
@@ -94,7 +94,7 @@ describe('perks: building', () => {
       for (const m of GROUPS.fresh.members) s.props[m] = { owner: 0, level: 0, mortgaged: false };
     });
 
-  it('Tinkerer: plants cost Ida 20% less', () => {
+  it('Tinkerer: plants cost Vik 20% less', () => {
     const s = owning('gear', true);
     expect(plantCostFor(s, 0, 'fresh')).toBe(80);
     const r = act(s, { type: 'BUILD', space: GROUPS.fresh.members[0] });
@@ -123,7 +123,7 @@ describe('perks: payday', () => {
       s.players[0].cash = cash;
     });
 
-  it('Compound interest: Agatha earns 5% of her cash at payday', () => {
+  it('Compound interest: Odile earns 5% of her cash at payday', () => {
     const s = passing(['piggy', 'rocket'], true, 1000);
     expect(paydayFor(s, 0).items).toEqual([{ label: 'Compound interest', amount: 50 }]);
     const r = act(s, { type: 'ROLL' });
@@ -141,7 +141,7 @@ describe('perks: payday', () => {
     expect(paydayFor(passing(['piggy', 'rocket'], false, 1000), 0).items).toEqual([]);
   });
 
-  it('Volatile income: Jet gets a wage from $120 to $360 in steps of $20, and it varies', () => {
+  it('Danger pay: Zara gets a wage from $120 to $360 in steps of $20, and it varies', () => {
     const seen = new Set<number>();
     for (let seed = 1; seed <= 60; seed++) {
       const r = act(passing(['rocket', 'diamond'], true, 1000, seed), { type: 'ROLL' });
@@ -166,7 +166,7 @@ describe('perks: payday', () => {
 });
 
 describe('perks: old money', () => {
-  it('starts Lord Percival with $100 extra', () => {
+  it('starts Prince Lucien with $100 extra', () => {
     const s = withTokens(['crown', 'rocket'], true);
     expect(s.players[0].cash).toBe(1500 + OLD_MONEY_CASH);
     expect(s.players[1].cash).toBe(1500);

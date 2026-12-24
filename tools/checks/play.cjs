@@ -12,10 +12,10 @@ const { chromium } = require('playwright');
   await p.goto(process.env.URL ?? 'http://localhost:4173/');
   const press = (name) => p.getByRole('button', { name, exact: true }).first().evaluate((e) => e.click());
   await press('Play');
-  await p.locator('.meet-strip button', { hasText: 'Ida' }).evaluate((e) => e.click());
-  await press('Play as Ida');
-  await p.locator('.meet-strip button', { hasText: 'Percival' }).evaluate((e) => e.click());
-  await press('Swap Percival in');
+  await p.locator('.meet-strip button', { hasText: 'Vik' }).evaluate((e) => e.click());
+  await press('Play as Vik');
+  await p.locator('.meet-strip button', { hasText: 'Lucien' }).evaluate((e) => e.click());
+  await press('Swap Lucien in');
   await press('Take your seat');
   say('seated:', await p.evaluate(() => window.marketPower.store.getState().game.players.map((x) => `${x.name}/${x.token}/${x.bot}`).join(' ')));
   await p.evaluate(() => {

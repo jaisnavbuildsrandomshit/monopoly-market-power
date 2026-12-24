@@ -179,7 +179,7 @@ describe('bots and quick game', () => {
   it('seats you first and the rivals you chose under their own names', () => {
     const table = tableFor({ name: 'Me', token: 'diamond', look: DEFAULT_LOOK }, ['gear', 'crown'], 9);
     expect(table.map((s) => s.token)).toEqual(['diamond', 'gear', 'crown']);
-    expect(table.map((s) => s.name)).toEqual(['Me', 'Ida', 'Percival']);
+    expect(table.map((s) => s.name)).toEqual(['Me', 'Vik', 'Lucien']);
     expect(table[0].bot).toBe(null);
     expect(table.slice(1).every((s) => s.bot && s.look)).toBe(true);
     expect(new Set(table.map((s) => s.color)).size).toBe(3);

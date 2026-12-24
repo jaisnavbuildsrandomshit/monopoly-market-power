@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshBasicMaterial, type MeshBasicMaterialParameters, type Texture, Vector3, Vector4 } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, type MeshBasicMaterialParameters, type Object3D, type Texture, Vector3, Vector4 } from 'three';
 import { CEL } from '../ink/cel';
 import { INKED, inkOut } from '../ink/inked';
 
@@ -43,6 +43,15 @@ export const newShared = (): Shared => ({
   uHead: { value: new Vector4(0, 0, 0, 1e6) },
   uHead2: { value: new Vector3(0, 0, 1) },
 });
+
+/** Where a person's lamp stands, seen from their head: over the right shoulder of whoever sits opposite. */
+const KEY_FROM = new Vector3(-17, 21, -27);
+const lampAt = new Vector3();
+/** Lights one person. `root` is what they sit in (they face its −z), `head` where their head is. */
+export function lightPerson(shared: Shared, root: Object3D, head: Vector3, strength = 1) {
+  lampAt.copy(KEY_FROM).transformDirection(root.matrixWorld).multiplyScalar(KEY_FROM.length()).add(head);
+  shared.uKeyAt.value.set(lampAt.x, lampAt.y, lampAt.z, strength);
+}
 
 const VARYINGS = /* glsl */ `
 varying vec3 vBind;
@@ -148,14 +157,8 @@ function patch(m: MeshBasicMaterial, shared: Shared, p: Patch): MeshBasicMateria
 
 const basic = (p: MeshBasicMaterialParameters) => new MeshBasicMaterial({ vertexColors: true, ...p });
 
-export interface SkinMaps {
-  color: Texture;
-  normal: Texture;
-  rough: Texture;
-}
-
-export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared, _lite: boolean) {
-  return patch(basic({ map: maps.color, color: tint }), shared, {
+export function skinMaterial(map: Texture, tint: Color, shared: Shared) {
+  return patch(basic({ map, color: tint }), shared, {
     key: 'skin',
     cover: true,
     round: 0.5,
@@ -175,7 +178,7 @@ export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared, _lite:
   });
 }
 
-export function eyeMaterial(map: Texture, shared: Shared, _lite: boolean) {
+export function eyeMaterial(map: Texture, shared: Shared) {
   return patch(basic({ map }), shared, {
     key: 'eye',
     cover: true,
@@ -195,7 +198,7 @@ export function eyeMaterial(map: Texture, shared: Shared, _lite: boolean) {
   });
 }
 
-export function hairMaterial(maps: { color: Texture; normal: Texture }, color: Color, shared: Shared, _lite: boolean) {
+export function hairMaterial(color: Color, shared: Shared) {
   const light = color.r * 0.3 + color.g * 0.6 + color.b * 0.1;
   return patch(basic({ color }), shared, {
     key: 'hair',
@@ -203,8 +206,8 @@ export function hairMaterial(maps: { color: Texture; normal: Texture }, color: C
     round: 0.55,
     strands: true,
     ink: 0.7,
-    uniforms: { uStrand: { value: maps.color }, uShine: { value: light < 0.06 ? new Color('#8fa4dc') : color.clone().lerp(new Color('#fff6e0'), 0.55) }, uDark: { value: light < 0.06 ? 0.30 : 0.42 } },
-    pars: 'uniform sampler2D uStrand;\nuniform vec3 uShine;\nuniform float uDark;\n',
+    uniforms: { uShine: { value: light < 0.06 ? new Color('#8fa4dc') : color.clone().lerp(new Color('#fff6e0'), 0.55) }, uDark: { value: light < 0.06 ? 0.30 : 0.42 } },
+    pars: 'uniform vec3 uShine;\nuniform float uDark;\n',
     shade: /* glsl */ `
     float lock = ao;
     paint /= max(vec3(ao), vec3(0.02));
@@ -215,7 +218,7 @@ export function hairMaterial(maps: { color: Texture; normal: Texture }, color: C
     vec3 T = normalize(vStrand + vec3(1e-4));
     vec3 H = normalize(L * 0.55 + V + up * 0.25);
     float along = dot(T, H);
-    float comb = (fract(lock * 37.0) - 0.5) * 0.16;
+    float comb = (fract(lock * 37.0) - 0.5) * 0.09;
     float ring = 1.0 - smoothstep(0.075, 0.095, abs(along + 0.06 + comb));
     outgoingLight = mix(outgoingLight, uShine, ring * light * 0.62 * smoothstep(0.45, 0.62, lock));
     outgoingLight *= lamp;
@@ -235,10 +238,12 @@ export interface ClothSpec {
   stripes?: { gap: number; width: number; color: string };
   /** Overlapping scales that catch the light one by one (sequins, dragon scales, mail). */
   scales?: { size: number; color: string };
+  /** Small four-pointed stars scattered over the cloth: spacing and colour. */
+  stars?: { gap: number; color: string };
   double?: boolean;
 }
 
-export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, _lite: boolean, cover = false) {
+export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover = false) {
   const m = basic({ color, ...(c.double ? { side: DoubleSide } : {}) });
   const uniforms: Record<string, { value: unknown }> = {
     uShade: { value: new Color(c.shadow ?? '#8b78b4') },
@@ -248,13 +253,14 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, _lite:
   if (c.stripes) uniforms.uStripe = { value: new Vector4(...new Color(c.stripes.color).toArray(), c.stripes.width / c.stripes.gap) };
   if (c.stripes) uniforms.uStripeGap = { value: c.stripes.gap };
   if (c.scales) uniforms.uScale = { value: new Vector4(...new Color(c.scales.color).toArray(), 1 / c.scales.size) };
+  if (c.stars) uniforms.uStar = { value: new Vector4(...new Color(c.stars.color).toArray(), 1 / c.stars.gap) };
   return patch(m, shared, {
-    key: `cloth${c.stripes ? '-s' : ''}${c.scales ? '-q' : ''}`,
+    key: `cloth${c.stripes ? '-s' : ''}${c.scales ? '-q' : ''}${c.stars ? '-t' : ''}`,
     cover,
-    uv: !!(c.stripes || c.scales),
+    uv: !!(c.stripes || c.scales || c.stars),
     ink: 1,
     uniforms,
-    pars: `uniform vec3 uShade;\nuniform float uGloss;\nuniform float uVelvet;\n${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.scales ? 'uniform vec4 uScale;\n' : ''}`,
+    pars: `uniform vec3 uShade;\nuniform float uGloss;\nuniform float uVelvet;\n${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.scales ? 'uniform vec4 uScale;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}`,
     shade: /* glsl */ `
     paint /= max(vec3(ao), vec3(0.02));
     ${
@@ -263,6 +269,18 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, _lite:
       float u = vInkUv.x / uStripeGap, aa = fwidth(u);
       float line = 1.0 - smoothstep(uStripe.w * 0.5 - aa * 0.5, uStripe.w * 0.5 + aa, abs(fract(u) - 0.5));
       paint = mix(paint, uStripe.rgb, line);
+    }`
+        : ''
+    }
+    ${
+      c.stars
+        ? /* glsl */ `{
+      vec2 p = vInkUv * uStar.w;
+      vec2 cell = floor(p);
+      float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453), g = fract(h * 57.31);
+      vec2 q = abs(fract(p) - vec2(0.3 + 0.4 * h, 0.3 + 0.4 * g));
+      float star = 1.0 - smoothstep(0.0, 0.012 + 0.5 * fwidth(p.x), q.x * q.y * 6.0 + max(q.x, q.y) * 0.075 - 0.011 * (0.5 + g));
+      paint = mix(paint, uStar.rgb, star * step(0.35, h));
     }`
         : ''
     }
@@ -286,10 +304,10 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, _lite:
     }`
         : ''
     }
-    float h = pow(clamp(dot(N, normalize(L + V)), 0.0, 1.0), 26.0);
+    float h = pow(clamp(dot(N, normalize(L + V)), 0.0, 1.0), 150.0);
     outgoingLight = mix(outgoingLight, mix(paint, vec3(1.0), 0.75), uGloss * smoothstep(0.50, 0.58, h) * light);
     // A second, broken gleam from the window side makes satin and leather read as wet ink.
-    float w = pow(clamp(dot(N, normalize(back + V * 0.6)), 0.0, 1.0), 14.0);
+    float w = pow(clamp(dot(N, normalize(back + V * 0.6)), 0.0, 1.0), 60.0);
     outgoingLight = mix(outgoingLight, mix(paint, uRim.rgb, 0.6), uGloss * 0.55 * smoothstep(0.62, 0.70, w));
     outgoingLight = mix(outgoingLight, mix(paint, vec3(1.0), 0.28), uVelvet * mpTone(1.0 - facing, 0.62, 0.22) * light);
     outgoingLight *= lamp;
@@ -299,7 +317,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, _lite:
 }
 
 /** Jewellery, buttons, teeth: the colour is in the vertices. */
-export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz', shared: Shared, _lite: boolean) {
+export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz', shared: Shared) {
   const m = basic(kind === 'fuzz' ? { side: DoubleSide } : {});
   const SHADE: Record<typeof kind, string> = {
     // The bands a comic gives to gold.
@@ -336,7 +354,19 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
   return patch(m, shared, { key: `trinket-${kind}`, cover: kind === 'teeth' || kind === 'fuzz', ink: { metal: 0.9, gem: 0.6, gloss: 0.9, pearl: 0.9, teeth: 0, fuzz: 0 }[kind], shade: SHADE[kind] });
 }
 
-/** Fur and feathers: cut in tufts by the modeller, painted like velvet here. */
-export function furMaterial(color: Color, shared: Shared, lite: boolean) {
-  return clothMaterial(color, { velvet: 0.8 }, shared, lite);
+/** Spectacles: a wash of colour with two strokes of light across it. */
+export function glassMaterial(color: Color, shared: Shared) {
+  const m = basic({ color, transparent: true, depthWrite: false, vertexColors: false });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uFade: shared.uFade });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vInkUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInkUv = uv;');
+    s.fragmentShader = `uniform float uFade;\nvarying vec2 vInkUv;\n${s.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float slant = vInkUv.x + vInkUv.y * 0.55;
+      float gleam = max(smoothstep(0.40, 0.42, slant) * (1.0 - smoothstep(0.56, 0.58, slant)), smoothstep(0.63, 0.65, slant) * (1.0 - smoothstep(0.69, 0.71, slant)));
+      gl_FragColor = vec4(mix(outgoingLight, vec3(1.0, 0.97, 0.86), gleam), mix(0.42, 0.62, gleam) * uFade);`,
+    )}`;
+  };
+  m.customProgramCacheKey = () => 'ink-glass';
+  return m;
 }

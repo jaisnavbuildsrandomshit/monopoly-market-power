@@ -1,7 +1,7 @@
+import '../ink/cel';
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Group, MathUtils, PMREMGenerator, Vector3 } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Group, MathUtils, NeutralToneMapping, Vector3 } from 'three';
 import type { DiceId, Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
@@ -10,13 +10,16 @@ import { dress, type Dressed } from '../characters/dress';
 import { addProps, buildChair } from '../characters/furniture';
 import { attachBody, buildControl, type Detail, loadModel } from '../characters/model';
 import { Actor, setFade } from '../characters/motion';
+import { lightPerson } from '../characters/materials';
 import { makeDie } from '../Dice';
+import { Burst, PAGE } from '../ink/Burst';
+import { Print } from '../ink/Print';
 import { SKIN_TIME } from '../skins';
 import { useMini } from '../Tokens';
 import { makePiece } from '../tokenModels';
 
-// The dressing-room stage: a velvet platform under theatre lights. The character sits in their own chair and
-// wears every choice at once; the camera moves to whatever is being changed.
+// The dressing room: a low platform on a page in the character's colour. They sit in their own chair and wear
+// every choice at once; the camera moves to whatever is being changed.
 
 export interface WardrobeStageProps {
   token: TokenKind;
@@ -44,23 +47,6 @@ function dicePair(skin: DiceId) {
   return g;
 }
 
-/** Soft studio reflections: jewellery, satin and eyes need something to mirror. */
-function Reflections() {
-  const { gl, scene } = useThree();
-  useEffect(() => {
-    const p = new PMREMGenerator(gl);
-    const t = p.fromScene(new RoomEnvironment(), 0.03).texture;
-    scene.environment = t;
-    scene.environmentIntensity = 0.4;
-    return () => {
-      scene.environment = null;
-      t.dispose();
-      p.dispose();
-    };
-  }, [gl, scene]);
-  return null;
-}
-
 function Scene({ token, color, look, focus }: WardrobeStageProps) {
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
@@ -76,7 +62,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
     const actor = new Actor(rig, CAST[token], 0);
     actor.lap = true;
     actor.idleLook = { kind: 'viewer', point: new Vector3() }; // no board here: they look at you
-    const chair = buildChair('#d9b45c');
+    const chair = buildChair(PAGE[token]);
     return { rig, actor, chair, head: new Vector3(), born: -1 };
   }, [token]);
   const latest = useRef(look);
@@ -151,6 +137,13 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
     };
   }, [canvas]);
 
+  const still = useMemo(() => {
+    const g = new Group();
+    g.rotation.y = Math.PI;
+    g.updateMatrixWorld();
+    return g;
+  }, []);
+  const plain = useGame((s) => s.settings.quality === 'low');
   const aim = useMemo(() => new Vector3(), []);
   const eye = useMemo(() => new Vector3(0, 0, 0), []);
   const person = focus === 'body' || focus === 'face';
@@ -174,6 +167,12 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
       setFade(seat.actor.rig, shown);
       worn.current?.show(shown > 0.5);
       seat.rig.bones.head.getWorldPosition(seat.head);
+      const lamp = seat.rig.model?.shared;
+      if (lamp) {
+        // The lamp stays by the camera while they turn.
+        lightPerson(lamp, still, seat.head);
+        lamp.uRim.value.set(1, 0.86, 0.6, 1);
+      }
     }
     const y = seat.head.y || 62;
     const want = focus === 'face' ? [0, y + 2, 74, y + 1.5] : focus === 'body' ? [0, 57, 166, 37.5] : focus === 'piece' ? [0, 20, 48, 8] : [0, 22, 40, 4];
@@ -185,19 +184,16 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
 
   return (
     <>
-      <color attach="background" args={['#14080c']} />
-      <Reflections />
-      <hemisphereLight args={['#ffe3cf', '#2a0f18', 0.7]} />
-      <spotLight position={[42, 116, 88]} angle={0.42} penumbra={0.7} intensity={38000} color="#ffe2bd" castShadow shadow-mapSize={[2048, 2048]} shadow-normalBias={0.06} shadow-bias={-0.0004} shadow-camera-near={40} shadow-camera-far={260} />
-      <pointLight position={[-58, 62, -40]} intensity={5200} color="#ff4fa8" />
-      <pointLight position={[60, 70, -46]} intensity={4600} color="#55d8ff" />
-      <mesh position={[0, -1.2, 0]} receiveShadow>
-        <cylinderGeometry args={[37, 39, 2.4, 96]} />
-        <meshStandardMaterial color="#5d1029" roughness={0.92} />
+      <Burst color={PAGE[token]} at={[0.5, 0.58]} />
+      <hemisphereLight args={['#c9a8ff', '#6b2a52', 1.1]} />
+      <directionalLight position={[-60, 130, 150]} intensity={2.2} color="#fff1dc" />
+      <mesh position={[0, -1.2, 0]}>
+        <cylinderGeometry args={[37, 39, 2.4, 72]} />
+        <meshStandardMaterial color="#6b1531" roughness={1} />
       </mesh>
-      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[34.6, 36.2, 96]} />
-        <meshStandardMaterial color="#dcb460" metalness={1} roughness={0.3} />
+      <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[33.6, 36, 72]} />
+        <meshStandardMaterial color="#e8ab3c" roughness={0.8} />
       </mesh>
       <group ref={turn}>
         {person ? (
@@ -209,13 +205,15 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
           <primitive object={focus === 'piece' ? piece : dice} />
         )}
       </group>
+      {!plain && <Print heavy={1.15} />}
     </>
   );
 }
 
 export function WardrobeStage(props: WardrobeStageProps) {
+  const plain = useGame((s) => s.settings.quality === 'low');
   return (
-    <Canvas className="wd-canvas" shadows dpr={[1, 1.75]} camera={{ fov: 26, near: 1, far: 600, position: [0, 58, 176] }} gl={{ antialias: true }}>
+    <Canvas key={plain ? 'plain' : 'press'} className="wd-canvas" flat={!plain} dpr={[1, 1.75]} camera={{ fov: 26, near: 1, far: 600, position: [0, 58, 176] }} gl={{ antialias: plain }} onCreated={({ gl }) => plain && (gl.toneMapping = NeutralToneMapping)}>
       <Scene {...props} />
     </Canvas>
   );

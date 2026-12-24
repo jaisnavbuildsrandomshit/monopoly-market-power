@@ -1,13 +1,15 @@
 // Development only: renders the characters with the game's own runtime, as a contact sheet.
-//   /people.html?who=vivienne,jet&clip=kiss@0.6,wink@0.5&yaw=0,40&w=360&h=400&zoom=1&look={"hair":3}
+//   /people.html?who=ruby,zara&clip=wink@0.6,victory@0.5&yaw=0,40&w=360&h=400&zoom=1&look={"hair":3}
 //   aim=head centres the head (cy is then an offset from it), bg=none leaves the background clear: portraits for the interface
-import { ACESFilmicToneMapping, CylinderGeometry, Group, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, PointLight, RectAreaLight, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import '../ink/cel';
+import { Color, CylinderGeometry, Group, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SpotLight, Vector3, WebGLRenderer } from 'three';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { CAST } from './cast';
 import { addProps, buildChair } from './furniture';
+import { INKED } from '../ink/inked';
+import { press } from '../ink/press';
+import { lightPerson } from './materials';
 import { attachBody, buildControl, type Detail, loadModel } from './model';
 import { Actor, CLIPS, setFirstPerson } from './motion';
 import type { Rig } from './rig';
@@ -29,49 +31,32 @@ const detail = (q.get('detail') ?? 'full') as Detail;
 const tokens = Object.fromEntries(Object.values(CAST).map((c) => [c.id, c.token])) as Record<string, TokenKind>;
 const jobs: { who: string; clip: string; at: number; yaw: number; stance: number; mood: string }[] = [];
 const mode = q.get('mode') ?? 'table';
-for (const who of list('who', 'vivienne,jet,lou,ida,agatha,percival')) for (const c of list('clip', 'none@0')) for (const stance of list('stance', '0').map(Number)) for (const mood of list('mood', '')) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0], at: Number(c.split('@')[1] ?? 0.5), yaw, stance, mood });
+for (const who of list('who', 'zara,ruby,brick,vik,odile,lucien')) for (const c of list('clip', 'none@0')) for (const stance of list('stance', '0').map(Number)) for (const mood of list('mood', '')) for (const yaw of yaws) jobs.push({ who, clip: c.split('@')[0], at: Number(c.split('@')[1] ?? 0.5), yaw, stance, mood });
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const n = cols || Math.min(jobs.length, Math.floor(1800 / W));
 const rows = Math.ceil(jobs.length / n);
-const clear = q.get('bg') === 'none' ? 0 : 1;
-const gl = new WebGLRenderer({ canvas, antialias: true, alpha: clear === 0, preserveDrawingBuffer: true });
+const clear = q.get('bg') === 'none';
+canvas.width = n * W;
+canvas.height = rows * H;
+const page = canvas.getContext('2d', { willReadFrequently: true })!;
+// Every picture goes through the same press as the game, one at a time.
+const gl = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
 gl.setPixelRatio(1);
-gl.setSize(n * W, rows * H);
-gl.toneMapping = ACESFilmicToneMapping;
-gl.toneMappingExposure = 1.05;
+gl.setSize(W, H);
 gl.shadowMap.enabled = true;
-gl.autoClear = false;
-gl.setScissorTest(true);
-RectAreaLightUniformsLib.init();
-const env = new PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.03).texture;
+INKED.value = 1;
 
 function stage() {
   const s = new Scene();
-  s.environment = env;
-  s.environmentIntensity = 0.32;
-  s.add(new HemisphereLight('#5a4766', '#2a1512', 0.6));
-  const key = new SpotLight('#ffd9a6', 30000, 0, 0.6, 0.6, 2);
-  key.position.set(38, 108, -78);
+  s.add(new HemisphereLight('#a89cf0', '#6b2a52', 1));
+  const key = new SpotLight('#fff1dc', 30000, 0, 0.6, 0.6, 2);
+  key.position.set(-38, 108, -78);
   key.target.position.set(0, 46, 0);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  key.shadow.camera.near = 30;
-  key.shadow.camera.far = 220;
-  key.shadow.normalBias = 0.06;
-  key.shadow.bias = -0.0005;
-  const rim = new PointLight('#ff3d9a', 5200, 0, 2);
-  rim.position.set(-52, 66, 40);
-  const rim2 = new PointLight('#3fe0ff', 4200, 0, 2);
-  rim2.position.set(56, 60, 34);
-  const felt = new RectAreaLight('#ffdcae', 2.2, 46, 46);
-  felt.position.set(0, 39, -41);
-  felt.rotation.x = Math.PI / 2;
-  s.add(key, key.target, rim, rim2, felt);
+  s.add(key, key.target);
   if (q.get('table') !== '0' && (q.get('mode') ?? 'table') === 'table') {
-    const table = new Mesh(new CylinderGeometry(30, 30, 2, 48), new MeshStandardMaterial({ color: '#0f4a34', roughness: 0.95 }));
+    const table = new Mesh(new CylinderGeometry(30, 30, 2, 48), new MeshStandardMaterial({ color: '#0d6662', roughness: 1 }));
     table.position.set(0, 37.7, -41);
-    table.receiveShadow = true;
     s.add(table);
   }
   return s;
@@ -79,6 +64,8 @@ function stage() {
 
 const labels = document.getElementById('labels')!;
 const camera = new PerspectiveCamera(24, W / H, 1, 900);
+const paper = press(gl, new Scene(), camera, Number(q.get('ink') ?? 1));
+paper.composer.setSize(W, H);
 let errors = 0;
 const figures = new Map<string, { scene: Scene; rig: Rig; seat: Group; home: { L: Vector3; R: Vector3 } }>();
 const t0 = performance.now();
@@ -138,11 +125,30 @@ for (let i = 0; i < jobs.length; i++) {
     (window as unknown as { __probe: unknown }).__probe = { eye: rig.bones.eyeL.rotation.toArray(), neck: rig.bones.neck.rotation.toArray(), head: rig.bones.head.rotation.toArray(), face: { ...rig.pose.face }, eyeAt: rig.bones.eyeL.getWorldPosition(new Vector3()).toArray(), headAt: rig.bones.head.getWorldPosition(new Vector3()).toArray() };
     const x = (i % n) * W;
     const y = Math.floor(i / n) * H;
-    gl.setViewport(x, (rows - 1) * H - y, W, H);
-    gl.setScissor(x, (rows - 1) * H - y, W, H);
-    gl.setClearColor('#241820', clear);
-    gl.clear();
-    gl.render(scene, camera);
+    const shared = rig.model?.shared;
+    if (shared) {
+      rig.root.updateWorldMatrix(true, true);
+      lightPerson(shared, rig.root, rig.bones.head.getWorldPosition(new Vector3()), 1);
+      shared.uRim.value.set(...((q.get('rim') ?? '0.49,0.36,1').split(',').map(Number) as [number, number, number]), 0.9);
+    }
+    paper.aim(scene);
+    const shot = (color: string) => {
+      scene.background = new Color(color);
+      paper.composer.render(0.016);
+      page.drawImage(gl.domElement, x, y);
+      return page.getImageData(x, y, W, H);
+    };
+    if (clear) {
+      // Drawn once on black and once on white: the difference is what can be seen through.
+      const k = shot('#000000');
+      const w = shot('#ffffff');
+      for (let p = 0; p < k.data.length; p += 4) {
+        const a = 255 - Math.max(0, Math.min(255, w.data[p + 1] - k.data[p + 1]));
+        k.data[p + 3] = a;
+        for (let c = 0; c < 3; c++) k.data[p + c] = a ? Math.min(255, (k.data[p + c] * 255) / a) : 0;
+      }
+      page.putImageData(k, x, y);
+    } else shot(q.get('back') ?? '#c9a7ff');
     const l = document.createElement('span');
     l.style.left = `${x}px`;
     l.style.top = `${y}px`;

@@ -70,8 +70,8 @@ const hang = (side: 1 | -1, x = 10.6, z = -1.5): Hand => ({ at: [x * side, 44.6,
 const onHip = (side: 1 | -1): Hand => ({ at: [9.6 * side, 53.5, 1.2], f: [-0.45 * side, -0.62, -0.6], p: [-0.9 * side, 0, 0.35], grip: 0.4, elbow: [26 * side, 60, 8] });
 
 export const STANCES: Record<CharId, StanceSet> = {
-  // The queen of the card room: chin on her hand, fingertips at her temple. Never in a hurry.
-  vivienne: {
+  // The jewel thief: chin on her hand, fingertips at her temple. Never in a hurry.
+  ruby: {
     table: [
       { R: flat(8.2, -16.8, 0.5), L: flat(-7, -15.4, 0.75, 0.3), chest: [-0.07, 0.06, 0], head: [0, 0, 0.05] },
       {
@@ -96,8 +96,8 @@ export const STANCES: Record<CharId, StanceSet> = {
       { R: { at: [5, -4.4, 2], face: true, f: [-0.45, 0.88, 0.1], p: [-0.9, -0.3, 0.3], grip: 0.6, elbow: [14, 58, -8] }, L: { at: [3.4, 57, -8.4], f: [0.95, 0.1, 0.25], p: [0, -0.4, 0.9], grip: 0.5, elbow: [-14, 56, -4] }, chest: [0.04, -0.08, -0.04], head: [0, 0, -0.08], hips: [-0.9, 0, 0], feet: [3, -1, -3.4, -2.6] },
     ],
   },
-  // The crypto hotshot: leans in to a deal, leans back when he is up.
-  jet: {
+  // The stunt pilot: leans in to a risk, leans back when it has paid off.
+  zara: {
     table: [
       { R: { at: [2.7, 41.3, -17.2], f: [-0.75, 0.05, -0.66], p: [-0.45, -0.88, 0], grip: 0.8, elbow: [14, 38, -8] }, L: { at: [-2.7, 41, -16.8], f: [0.75, 0.05, -0.66], p: [0.45, -0.88, 0], grip: 0.8, elbow: [-14, 38, -8] }, chest: [-0.15, 0, 0] },
       { R: armrest(1, -6), L: flat(-9.5, -14, 0.25, 0.5), chest: [0.16, -0.12, 0.05], head: [-0.06, 0, -0.07] },
@@ -117,8 +117,8 @@ export const STANCES: Record<CharId, StanceSet> = {
       { R: { at: [-6.2, 64.5, -7.4], f: [-0.75, 0.25, 0.55], p: [0.3, 0, 0.95], grip: 0.7, elbow: [15, 56, -10] }, L: { at: [6.4, 62, -8.6], f: [0.8, -0.1, 0.5], p: [-0.2, 0, 0.95], grip: 0.7, elbow: [-15, 54, -10] }, chest: [0.08, -0.06, 0], head: [0.02, 0, 0.05], feet: [4.8, 0, -4.8, -1.6] },
     ],
   },
-  // The gold magnate: takes up the whole side of the table.
-  lou: {
+  // The bullion baron: takes up the whole side of the table.
+  brick: {
     table: [
       { R: flat(15.4, -13.6, -0.18, 0.3), L: flat(-15.4, -13.6, -0.18, 0.3), chest: [-0.11, 0, 0], head: [0.03, 0, 0] },
       { R: { at: [9.6, 51.5, -14.5], f: [-0.25, 0.94, -0.2], p: [-0.75, 0.05, 0.65], grip: 0.95, elbow: [15, 37, -15] }, L: flat(-14.5, -13.6, 0, 0.4), chest: [-0.02, -0.08, -0.03], head: [0, 0, -0.05] },
@@ -133,8 +133,8 @@ export const STANCES: Record<CharId, StanceSet> = {
       { R: { at: [-6.6, 66, -8.4], f: [-0.82, 0.16, 0.5], p: [0.25, 0, 0.95], grip: 0.7, elbow: [18, 58, -10] }, L: { at: [6.6, 63.5, -9.8], f: [0.86, -0.08, 0.45], p: [-0.2, 0, 0.95], grip: 0.7, elbow: [-18, 57, -10] }, chest: [0.08, 0, 0], head: [-0.02, 0, 0], feet: [5.4, 0, -5.4, 0] },
     ],
   },
-  // The maverick inventor: always half out of her chair.
-  ida: {
+  // The inventor: always half out of his chair.
+  vik: {
     table: [
       { R: { at: [-3.6, 41.5, -16.8], f: [-1, 0, -0.16], p: DOWN, grip: 0.4, elbow: [14, 38, -9] }, L: { at: [3.6, 40.3, -14.8], f: [1, 0, -0.16], p: DOWN, grip: 0.4, elbow: [-14, 38, -9] }, chest: [-0.24, 0, 0], head: [0.06, 0, 0] },
       {
@@ -154,8 +154,8 @@ export const STANCES: Record<CharId, StanceSet> = {
       { R: hang(1, 11), L: { at: [-3.4, 62, -9], f: [0.6, 0.75, 0.1], p: [0.4, 0, 0.9], grip: 0.9, elbow: [-16, 52, -6] }, chest: [0.02, -0.08, 0], head: [0.02, 0.05, -0.08], feet: [3.4, -2.8, -4, 0.4] },
     ],
   },
-  // The thrifty heiress: folded hands, pearls, and a careful eye on every cent.
-  agatha: {
+  // The countess: folded hands, a straight back, and all the time in the world.
+  odile: {
     table: [
       { R: { at: [2.7, 41.7, -16.4], f: [-0.8, 0, -0.6], p: [-0.12, -0.98, 0], grip: 0.4, elbow: [14, 38, -7] }, L: { at: [-2.9, 40.4, -15.8], f: [0.8, 0, -0.6], p: DOWN, grip: 0.4, elbow: [-14, 38, -7] }, chest: [-0.05, 0, 0], head: [0.03, 0, 0.05] },
       {
@@ -175,8 +175,8 @@ export const STANCES: Record<CharId, StanceSet> = {
       { R: { at: [4.4, 65.4, -9.2], f: [-0.6, 0.78, 0.18], p: [-0.3, -0.05, 0.95], grip: 0.55, elbow: [15, 53, -4] }, L: onHip(-1), chest: [0.04, -0.06, 0], head: [0.05, 0.03, 0.07], hips: [-0.7, 0, 0], feet: [2.8, 0.2, -3, -2.4] },
     ],
   },
-  // The vain dandy: steepled fingers and a permanent sigh.
-  percival: {
+  // The prince: steepled fingers, a hand at the lapel, a permanent sigh.
+  lucien: {
     table: [
       { R: { at: [5, 45.6, -16.4], f: [-0.4, 0.91, -0.1], p: [-0.91, -0.4, 0], grip: 0.02, elbow: [15, 36, -13] }, L: { at: [-5, 45.6, -16.4], f: [0.4, 0.91, -0.1], p: [0.91, -0.4, 0], grip: 0.02, elbow: [-15, 36, -13] }, chest: [-0.09, 0, 0], head: [0.07, 0, 0] },
       { R: { at: [6.9, -5.8, 3.4], face: true, f: [-0.1, 0.98, 0.14], p: [-0.98, -0.1, 0.02], grip: 0.5, elbow: [17, 36, -12] }, L: { at: [-0.8, 40.4, -15.2], f: [1, 0, -0.15], p: DOWN, grip: 0.35, elbow: [-15, 38, -8] }, chest: [-0.1, -0.1, -0.05], head: [0.05, 0.03, -0.13] },

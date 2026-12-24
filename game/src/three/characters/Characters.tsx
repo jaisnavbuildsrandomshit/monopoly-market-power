@@ -19,6 +19,7 @@ import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
 import { addProps, buildChair, buildPlaceProp } from './furniture';
+import { lightPerson } from './materials';
 import { attachBody, buildControl, type Detail, loadModel } from './model';
 import { CartoonFx, spawn } from './fx';
 import { Actor, setFade, setFirstPerson } from './motion';
@@ -32,8 +33,6 @@ import { lineFor, type Moment } from './lines';
 
 /** Distance of a character's chair from the table centre, in the seat frame (the table edge is at 29). */
 export const SEAT_Z = 41;
-/** Where the lamp that draws each person stands, from their head in the seat frame: up, in front and to one side. */
-const KEY_FROM = new Vector3(-17, 21, -27);
 /** Where someone's signature prop stands on the felt, in the seat frame. */
 const PROP_AT: [number, number] = [-13.4, 22.4];
 /** The middle of a player's hands on the table: what stays put when the lens squeezes them. */
@@ -465,7 +464,7 @@ export function Characters() {
           const ready = actors.filter((a) => !!a && !a.gone && a.seat !== viewerSeat) as Actor[];
           ready.forEach((a, i) =>
             window.setTimeout(() => {
-              a.react(a.member.id === 'lou' ? 'slam' : i % 2 ? 'clap' : 'scheme');
+              a.react(a.member.id === 'brick' ? 'slam' : i % 2 ? 'clap' : 'scheme');
               a.feel('scheme', 7);
               if (i < 2 || Math.random() < 0.4) speak(a.seat, 'finale');
             }, 250 + i * 650),
@@ -635,8 +634,7 @@ export function Characters() {
       // Portrait light: the pendants' warm glow on every face, and an edge in the colour of the neon behind.
       const lit = a.rig.model?.shared;
       if (lit) {
-        tmp.a.copy(KEY_FROM).applyAxisAngle(UP, SEAT_ANGLE[seat]).add(r.head);
-        lit.uKeyAt.value.set(tmp.a.x, tmp.a.y, tmp.a.z, 0.55 + 0.45 * lightState.pendantPower);
+        lightPerson(lit, a.rig.root, r.head, 0.55 + 0.45 * lightState.pendantPower);
         lit.uKeyColor.value.copy(lightState.pendantColor).lerp(WHITE, 0.82);
         const n = RIM[seat % 4];
         lit.uRim.value.set(n.r, n.g, n.b, 0.9 * lightState.neonPower);

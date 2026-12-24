@@ -3,7 +3,7 @@ import type { TokenKind } from '../../engine/types';
 // The six high rollers: who they are, how they sound and what they do when nobody is looking. Their bodies
 // are sculpted by tools/characters and loaded by model.ts.
 
-export type CharId = 'jet' | 'vivienne' | 'lou' | 'ida' | 'agatha' | 'percival';
+export type CharId = 'zara' | 'ruby' | 'brick' | 'vik' | 'odile' | 'lucien';
 
 export interface VoiceSpec {
   /** Base pitch (Hz), the oscillator, how fast they talk (syllables per second) and how much they wobble. */
@@ -28,12 +28,12 @@ export interface CastMember {
 }
 
 export const CAST: Record<TokenKind, CastMember> = {
-  rocket: { id: 'jet', token: 'rocket', name: 'Jet Moonshot', title: 'the crypto hotshot', voice: { f0: 235, wave: 'square', rate: 9.5, vibrato: 0.02, bright: 1.15 }, gags: ['phone', 'watch', 'legs'], lean: 0.16 },
-  diamond: { id: 'vivienne', token: 'diamond', name: 'Vivienne Von Carat', title: 'the queen of the card room', voice: { f0: 255, wave: 'triangle', rate: 5, vibrato: 0.06, bright: 1.05 }, gags: ['olive', 'wink', 'kiss', 'hairflip', 'fan'], lean: 0.04 },
-  bars: { id: 'lou', token: 'bars', name: 'Big Lou Bullion', title: 'the gold magnate', voice: { f0: 92, wave: 'sawtooth', rate: 6.5, vibrato: 0.03, bright: 0.8 }, gags: ['cuffs', 'laugh', 'slam'], lean: 0.1 },
-  gear: { id: 'ida', token: 'gear', name: 'Professor Ida Sprocket', title: 'the maverick inventor', voice: { f0: 265, wave: 'sawtooth', rate: 10, vibrato: 0.03, bright: 1.25 }, gags: ['calculate', 'scribble', 'goggles'], lean: 0.2 },
-  piggy: { id: 'agatha', token: 'piggy', name: 'Dame Agatha Pennywhistle', title: 'the thrifty heiress', voice: { f0: 345, wave: 'triangle', rate: 7, vibrato: 0.09, bright: 1.05 }, gags: ['lorgnette', 'bite', 'drum'], lean: 0.12 },
-  crown: { id: 'percival', token: 'crown', name: 'Lord Percival Swank', title: 'the vain dandy', voice: { f0: 150, wave: 'sawtooth', rate: 5.5, vibrato: 0.04, bright: 1.35 }, gags: ['perfume', 'brow', 'cuffs'], lean: -0.02 },
+  rocket: { id: 'zara', token: 'rocket', name: 'Captain Zara Quill', title: 'the stunt pilot', voice: { f0: 212, wave: 'triangle', rate: 8, vibrato: 0.02, bright: 1.1 }, gags: ['phone', 'watch', 'legs', 'wink'], lean: 0.16 },
+  diamond: { id: 'ruby', token: 'diamond', name: 'Ruby Kwan', title: 'the jewel thief, retired', voice: { f0: 248, wave: 'triangle', rate: 5.2, vibrato: 0.05, bright: 1.05 }, gags: ['olive', 'wink', 'fan', 'hairflip'], lean: 0.04 },
+  bars: { id: 'brick', token: 'bars', name: 'Brick Hollister', title: 'the bullion baron', voice: { f0: 80, wave: 'sawtooth', rate: 5.6, vibrato: 0.03, bright: 0.74 }, gags: ['bite', 'laugh', 'slam'], lean: 0.1 },
+  gear: { id: 'vik', token: 'gear', name: 'Dr. Vik Ohm', title: 'the live-wire inventor', voice: { f0: 176, wave: 'square', rate: 11, vibrato: 0.04, bright: 1.28 }, gags: ['calculate', 'scribble', 'goggles'], lean: 0.2 },
+  piggy: { id: 'odile', token: 'piggy', name: 'Odile Frost', title: 'the countess of compound interest', voice: { f0: 290, wave: 'sine', rate: 4.6, vibrato: 0.03, bright: 1 }, gags: ['lorgnette', 'brow', 'drum'], lean: 0.06 },
+  crown: { id: 'lucien', token: 'crown', name: 'Prince Lucien Vale', title: 'the prince without a country', voice: { f0: 128, wave: 'sawtooth', rate: 5.6, vibrato: 0.07, bright: 1.12 }, gags: ['phone', 'brow', 'cuffs'], lean: -0.02 },
 };
 
 /** Who sits at the table before a game starts. */

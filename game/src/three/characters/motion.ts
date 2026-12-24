@@ -168,7 +168,7 @@ export const CLIPS: Record<string, Clip> = {
     cues: [[0.5, { say: 'cheer' }]],
     look: 'dice',
   },
-  throw_lou: {
+  throw_brick: {
     dur: 1.3,
     handR: [[0, R], [0.3, [7, 66, -6], 'o'], [0.52, [5, 41, -24], 'i'], [0.62, [5, 40.5, -24]], [1.3, R]],
     gripR: [[0, 0.35], [0.2, 1.7], [0.5, 1.7], [0.54, 0.1], [1.3, 0.35]],
@@ -177,7 +177,7 @@ export const CLIPS: Record<string, Clip> = {
     cues: [[0.53, { slam: true }], [0.55, { say: 'laugh' }]],
     look: 'dice',
   },
-  throw_jet: {
+  throw_zara: {
     dur: 1.6,
     handR: [[0, R], [0.25, [3, 52.6, -12], 'o'], [0.75, [3, 52.6, -12]], [0.92, [5, 45, -27], 'o'], [1.2, [6, 42, -22]], [1.6, R]],
     gripR: [[0, 0.35], [0.2, 1.7], [0.88, 1.7], [0.94, 0.05], [1.6, 0.35]],
@@ -185,7 +185,7 @@ export const CLIPS: Record<string, Clip> = {
     cues: [[0.4, { fx: 'puff', at: 'mouth', count: 3, up: 2 }], [0.9, { say: 'cheer' }]],
     look: 'hand',
   },
-  throw_agatha: {
+  throw_odile: {
     dur: 1.6,
     handR: [[0, R], [0.4, [4, 50, -22], 'o'], [0.9, [4, 50, -22]], [1.0, [4, 49, -22]], [1.6, R]],
     gripR: [[0, 0.35], [0.3, 1.5], [0.9, 1.5], [0.95, 0.1], [1.6, 0.35]],
@@ -194,7 +194,7 @@ export const CLIPS: Record<string, Clip> = {
     cues: [[0.95, { say: 'ooh' }]],
     look: 'hand',
   },
-  throw_percival: {
+  throw_lucien: {
     dur: 1.2,
     handR: [[0, R], [0.3, [5, 44, -20], 'o'], [0.5, [6, 45, -24], 'o'], [1.2, R]],
     gripR: [[0, 0.35], [0.25, 1.4], [0.48, 1.4], [0.52, 0.1], [1.2, 0.35]],
@@ -423,7 +423,7 @@ export const CLIPS: Record<string, Clip> = {
     look: 'actor',
   },
 
-  // Vivienne's flirting.
+  // Charm.
   wink: {
     dur: 1.7,
     wink: [[0, 0], [0.25, 1, 'o'], [0.75, 1], [1.0, 0]],
@@ -610,9 +610,10 @@ export const CLIPS: Record<string, Clip> = {
 
 /** How some characters play a common reaction their own way. */
 const STYLE: Partial<Record<string, Record<string, string>>> = {
-  vivienne: { collect: 'kiss', buy: 'wink', payday: 'shimmy', scheme: 'hairflip' },
-  lou: { owed: 'slam' },
-  agatha: { owed: 'lorgnette' },
+  ruby: { buy: 'wink', scheme: 'hairflip' },
+  zara: { payday: 'shimmy' },
+  brick: { owed: 'slam', payday: 'bite' },
+  odile: { owed: 'lorgnette', collect: 'brow' },
 };
 
 // ---------------------------------------------------------------------------
@@ -776,7 +777,7 @@ export class Actor {
     this.rig = rig;
     this.member = member;
     this.seat = seat;
-    if (member.id === 'vivienne') this.baseExpr = 'poise';
+    if (member.id === 'ruby' || member.id === 'odile') this.baseExpr = 'poise';
   }
 
   get busy() {
@@ -956,7 +957,7 @@ export class Actor {
       thigh.rotation.z = Math.atan2(out, l2 + up + this.standing);
       shin.rotation.x = Math.atan2(x - l1 * Math.sin(bend), y - l1 * Math.cos(bend)) - bend;
     }
-    if (this.member.id === 'jet' && !stand && !this.standing) b.thighR.rotation.x += Math.sin(t * 22) * 0.04;
+    if (this.member.id === 'vik' && !stand && !this.standing) b.thighR.rotation.x += Math.sin(t * 22) * 0.04;
 
     // --- Look-at.
     const lookKind = c?.look ?? this.idleLook.kind;

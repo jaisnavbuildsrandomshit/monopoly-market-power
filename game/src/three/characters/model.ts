@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import rigsJson from '../../assets/characters/rigs.json';
 import { DEFAULT_LOOK, HAIR_COLORS, type Look, SKIN_TONES } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
-import { clothMaterial, type ClothSpec, eyeMaterial, furMaterial, hairMaterial, newShared, type Shared, skinMaterial, trinketMaterial } from './materials';
+import { clothMaterial, type ClothSpec, eyeMaterial, glassMaterial, hairMaterial, newShared, type Shared, skinMaterial, trinketMaterial } from './materials';
 import { type BoneName, makeJiggle, type Rig } from './rig';
 
 // The sculpted characters. tools/characters builds them (body, clothes, hair, face shapes, baked shade)
@@ -19,7 +19,7 @@ type V3 = [number, number, number];
 
 export interface RigData {
   id: string;
-  /** Colourways: main, second, lapel, accent, trim, trousers. */
+  /** Colourways: main, second, lapel, accent, trim, trousers, glove. */
   ways: string[][];
   hair: [string, string];
   skin: string;
@@ -61,7 +61,7 @@ export interface Model {
   /** Skeleton joints in order, with their inverse bind matrices. */
   joints: string[];
   inverses: Matrix4[];
-  maps: { color: Texture; normal: Texture; rough: Texture; eye: Texture; strand: Texture; strandNormal: Texture };
+  maps: { color: Texture; eye: Texture };
 }
 
 // ---------------------------------------------------------------------------
@@ -72,13 +72,13 @@ const models = new Map<string, Promise<Model>>();
 const ready = new Map<string, Model>();
 const textures = new Map<string, Promise<Texture>>();
 
-function texture(name: string, srgb: boolean): Promise<Texture> {
+function texture(name: string): Promise<Texture> {
   let p = textures.get(name);
   if (!p) {
     p = new TextureLoader().loadAsync(fileUrl(name)).then((t) => {
       t.flipY = false;
       t.anisotropy = 8;
-      if (srgb) t.colorSpace = SRGBColorSpace;
+      t.colorSpace = SRGBColorSpace;
       return t;
     });
     textures.set(name, p);
@@ -106,14 +106,10 @@ async function load(token: TokenKind, detail: Detail): Promise<Model> {
   const id = RIGS[token].id;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const [gltf, color, normal, rough, eye, strand, strandNormal] = await Promise.all([
+  const [gltf, color, eye] = await Promise.all([
     bytes(fileUrl(`${id}${detail === 'full' ? '' : `.${detail}`}.glb`)).then((b) => loader.parseAsync(b, '')),
-    texture(`${id}_color.webp`, true),
-    texture(`${id}_normal.webp`, false),
-    texture(`${id}_rough.webp`, false),
-    texture(`${id}_eye.webp`, true),
-    texture('strand_color.webp', true),
-    texture('strand_normal.webp', false),
+    texture(`${id}_color.webp`),
+    texture(`${id}_eye.webp`),
   ]);
   const parts: MeshPart[] = [];
   let joints: string[] = [];
@@ -130,7 +126,7 @@ async function load(token: TokenKind, detail: Detail): Promise<Model> {
     inverses = m.skeleton.boneInverses;
   });
   if (!parts.length) throw new Error(`No meshes in ${id}`);
-  return { token, detail, parts, joints, inverses, maps: { color, normal, rough, eye, strand, strandNormal } };
+  return { token, detail, parts, joints, inverses, maps: { color, eye } };
 }
 
 export function loadModel(token: TokenKind, detail: Detail): Promise<Model> {
@@ -155,23 +151,22 @@ export const readyModel = (token: TokenKind, detail: Detail) => ready.get(`${tok
 // ---------------------------------------------------------------------------
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
-  vivienne: { main: { scales: { size: 0.085, color: '#b8ffe0' } }, glove: { gloss: 0.8 } },
-  jet: { lapel: { gloss: 0.8 } },
-  lou: { main: { stripes: { gap: 0.2, width: 0.016, color: '#c9cde0' } } },
-  ida: { main: { gloss: 0.5 }, lapel: { gloss: 0.5 } },
-  agatha: { main: { velvet: 0.8 }, lapel: { gloss: 0.7 } },
-  percival: { main: { velvet: 0.8 }, lapel: { gloss: 0.7 } },
+  zara: { main: { gloss: 0.25, shadow: '#b58a9a' }, second: { shadow: '#b8527a' }, lapel: { shadow: '#a89ad0' }, accent: { gloss: 0.6 }, glove: { gloss: 0.7 } },
+  ruby: { main: { gloss: 0.55, shadow: '#a03a78' }, glove: { gloss: 0.85 } },
+  brick: { main: { stripes: { gap: 0.3, width: 0.02, color: '#8a4a12' }, shadow: '#b0607a' }, lapel: { gloss: 0.5 } },
+  vik: { main: { gloss: 0.2, shadow: '#5a62b8' }, accent: { gloss: 0.5 } },
+  odile: { main: { stars: { gap: 0.42, color: '#dfe9ff' }, velvet: 0.5 }, lapel: { gloss: 0.6 }, glove: { gloss: 0.7 } },
+  lucien: { main: { velvet: 0.6, shadow: '#7a5ac0' }, accent: { gloss: 0.6 } },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {
   accent: { gloss: 0.6 },
-  trim: { gloss: 0.6 },
+  trim: { gloss: 0.9, shadow: '#b8709a' },
   glove: { gloss: 0.5 },
 };
-const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5 } as const;
+const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5, glove: 6 } as const;
 
 function materialsFor(model: Model, look: Look, shared: Shared): Map<string, Material> {
   const rig = RIGS[model.token];
-  const lite = model.detail !== 'full';
   const way = rig.ways[look.outfit] ?? rig.ways[0];
   const out = new Map<string, Material>();
   for (const { mat } of model.parts) {
@@ -186,11 +181,11 @@ function materialsFor(model: Model, look: Look, shared: Shared): Map<string, Mat
           const want = new Color(SKIN_TONES[look.skin]);
           tint.setRGB(want.r / own.r, want.g / own.g, want.b / own.b);
         }
-        m = skinMaterial(model.maps, tint, shared, lite);
+        m = skinMaterial(model.maps.color, tint, shared);
         break;
       }
       case 'eye':
-        m = eyeMaterial(model.maps.eye, shared, lite);
+        m = eyeMaterial(model.maps.eye, shared);
         break;
       case 'hair':
       case 'hair2': {
@@ -198,10 +193,10 @@ function materialsFor(model: Model, look: Look, shared: Shared): Map<string, Mat
         let c = own;
         if (look.hair >= 0) {
           c = new Color(HAIR_COLORS[look.hair]);
-          // Lowlights and faded sides keep their distance from the main colour.
-          if (mat === 'hair2') c.multiplyScalar(0.72);
+          // A streak stays a streak: it keeps its own colour.
+          if (mat === 'hair2') c = own;
         }
-        m = hairMaterial({ color: model.maps.strand, normal: model.maps.strandNormal }, c, shared, lite);
+        m = hairMaterial(c, shared);
         break;
       }
       case 'metal':
@@ -210,15 +205,15 @@ function materialsFor(model: Model, look: Look, shared: Shared): Map<string, Mat
       case 'pearl':
       case 'teeth':
       case 'fuzz':
-        m = trinketMaterial(mat, shared, lite);
+        m = trinketMaterial(mat, shared);
         break;
-      case 'fur':
-        m = furMaterial(new Color('#f6f0e8'), shared, lite);
+      case 'glass':
+        m = glassMaterial(new Color('#ffb52e'), shared);
         break;
       default: {
         const slot = WAY[mat as keyof typeof WAY];
-        const color = new Color(mat === 'glove' ? (rig.id === 'vivienne' ? way[1] : '#121014') : slot !== undefined ? way[slot] : '#888888');
-        m = clothMaterial(color, CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {}, shared, lite);
+        const color = new Color(slot !== undefined ? way[slot] : '#888888');
+        m = clothMaterial(color, CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {}, shared);
       }
     }
     m.name = mat;
@@ -425,11 +420,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK) {
 
   let mats = materialsFor(model, look, shared);
   const discard = (list: Iterable<Material>) => {
-    for (const m of list) {
-      const n = (m as { normalMap?: Texture | null }).normalMap;
-      if (n && n !== model.maps.normal && n !== model.maps.strandNormal) n.dispose();
-      m.dispose();
-    }
+    for (const m of list) m.dispose();
   };
   const body = new Group();
   body.name = 'body';

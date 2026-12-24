@@ -262,32 +262,30 @@ def eyes(body):
     return e
 
 
-def eye_texture(colors, path, n=1024):
-    """Iris fibres, a dark limbal ring and faint veins, painted around the axis of the eye."""
+def eye_texture(colors, path, n=512):
+    """A drawn eye: flat white, a two-tone iris with a heavy outline, a few pen strokes round a big pupil."""
     y, x = np.mgrid[0:n, 0:n].astype(np.float32)
     dx, dy = (x + 0.5) / n - 0.5, (y + 0.5) / n - 0.5
-    rho = np.clip(np.hypot(dx, dy) * 2, 0, 1)
-    th = rho**2 * np.pi
+    th = np.clip(np.hypot(dx, dy) * 2, 0, 1) ** 2 * np.pi
     ph = np.arctan2(dy, dx)
-    ring = np.stack([np.cos(ph), np.sin(ph), np.zeros_like(ph)], -1)
+    dark, light = K.lin(K.hexrgb(colors[0])), K.lin(K.hexrgb(colors[1]))
+    white = K.lin(np.array([0.985, 0.965, 0.945], np.float32))
+    aa = 0.018
     t = np.clip((th - PUPIL) / (IRIS - PUPIL), 0, 1)
-    p1 = ring * 9 + np.array([0, 0, 1], np.float32) * t[..., None] * 0.8
-    p2 = ring * 24 + np.array([0, 0, 1], np.float32) * t[..., None] * 1.6
-    fibre = 0.55 * K.noise(p1, 1.0, 3) + 0.45 * K.noise(p2, 1.0, 5)
-    c0, c1 = K.lin(K.hexrgb(colors[0])), K.lin(K.hexrgb(colors[1]))
-    warm = K.smoothstep(0.52, 0.05, t + 0.16 * fibre)
-    iris = c0 * (1 - warm[..., None] * 0.75) + c1 * warm[..., None] * 0.75
-    iris = iris * (1.05 + 0.75 * fibre[..., None]) * (0.62 + 0.75 * K.smoothstep(1.0, 0.3, t))[..., None]
-    iris = iris * (1 - 0.88 * K.smoothstep(0.76, 1.0, t))[..., None]
-    white = np.ones((n, n, 3), np.float32) * K.lin(np.array([0.93, 0.905, 0.88], np.float32))
-    back = K.smoothstep(0.75, 1.7, th)
-    white = white * (1 - back[..., None] * np.array([0.05, 0.30, 0.32], np.float32))
-    veins = np.clip(1 - np.abs(K.fbm(np.stack([dx, dy, dx * 0], -1), 22, 3, 9)) * 13, 0, 1) * K.smoothstep(0.75, 1.5, th)
-    white = white * (1 - veins[..., None] * np.array([0.05, 0.42, 0.42], np.float32) * 0.6)
-    edge = K.smoothstep(IRIS - 0.025, IRIS + 0.045, th)[..., None]
-    col = iris * (1 - edge) + white * edge
-    pup = K.smoothstep(PUPIL - 0.02, PUPIL + 0.02, th + 0.012 * fibre)[..., None]
-    col = col * pup + 0.0015 * (1 - pup)
+    # Light pools in the lower half of the iris, like a glass of whisky.
+    pool = K.smoothstep(0.06, -0.02, np.sin(ph) * t + 0.18)[..., None]
+    col = dark * (1 - pool) + light * pool
+    rays = np.abs(((ph / (2 * np.pi) * 22) % 1) - 0.5) * 2
+    long_ = 0.55 + 0.35 * ((np.floor(ph / (2 * np.pi) * 22) * 7) % 3) / 2
+    ray = (K.smoothstep(0.22, 0.10, rays) * (t < long_))[..., None] * 0.55
+    col = col * (1 - ray) + dark * 0.35 * ray
+    ink = np.array([0.006, 0.004, 0.010], np.float32)
+    ring = (K.smoothstep(IRIS - 0.115 - aa, IRIS - 0.115 + aa, th))[..., None]
+    col = col * (1 - ring) + ink * ring
+    out = K.smoothstep(IRIS - aa, IRIS + aa, th)[..., None]
+    col = col * (1 - out) + white * out
+    pup = K.smoothstep(PUPIL + 0.02 + aa, PUPIL + 0.02 - aa, th)[..., None]
+    col = col * (1 - pup) + ink * pup
     a = (np.clip(K.srgb(col), 0, 1)[::-1] * 255 + 0.5).astype(np.uint8)
     Image.fromarray(a).save(path)
     return path
@@ -324,7 +322,7 @@ def _collect(name, items, mat):
 
 
 def brows(body, rng):
-    """Each brow is one smooth, slightly raised shape, with a few hairs feathering its front and its edges."""
+    """Each brow is one bold stroke of the pen, slightly raised; a scar may cut it in two."""
     b = body.spec['brow']
     path = spline(b['path'], 40)
     items, ids, ws = [], [], []
@@ -341,46 +339,36 @@ def brows(body, rng):
 
     def half(t):
         f = b.get('front', 0.42)  # how full it starts beside the nose
-        return b['width'] * (f + (1 - f) * K.smoothstep(0, 0.17 + 0.25 * (0.42 - f), t)) * (1 - 0.90 * K.smoothstep(0.42, 1.0, t))
+        return b['width'] * (f + (1 - f) * K.smoothstep(0, 0.30, t)) * (1 - 0.94 * K.smoothstep(0.40, 1.0, t))
 
-    rows, across = 24, ((-1.0, -0.30), (-0.62, 0.60), (0.0, 1.0), (0.62, 0.60), (1.0, -0.30))
+    across = ((-1.0, -0.30), (-0.62, 0.60), (0.0, 1.0), (0.62, 0.60), (1.0, -0.30))
     for s in (1, -1):
-        pts, out = [], []
-        for i in range(rows + 1):
-            t = i / rows
-            c, tan, nor = along(t)
-            h_ = min(1.0, half(t) / (b['width'] * 0.55)) * (0.0 if i in (0, rows) else 1.0)
-            for o, h in across:
-                q = c + nor * o * half(t)
-                a = body.anchor(s * q[0], q[1])
-                pts.append(a[2] + a[3] * (h * h_ - (0.2 if h_ == 0 else 0)) * lift * sc)
-                out.append(a[3])
-                ids.append(a[0])
-                ws.append(a[1])
-        g = np.array(pts).reshape(rows + 1, len(across), 3)
-        for _ in range(3):  # the skin's own facets must not show along the edge
-            g[1:-1] = 0.25 * g[:-2] + 0.5 * g[1:-1] + 0.25 * g[2:]
-        v, f, uv = grid(g, uv_scale=(1.0, 2.4))
-        a, b_, c_ = (v[f[len(f) // 2][k]] for k in range(3))
-        if np.cross(b_ - a, c_ - a) @ out[len(out) // 2] < 0:
-            f = [x[::-1] for x in f]
-        items.append((v, f, uv))
-        for _ in range(int(b['n'] * b.get('feather', 0.24))):
-            t = rng.random() ** 1.25
-            c, tan, nor = along(t)
-            o = 1 - 1.85 * rng.random() ** b.get('spread', 1.6)  # mostly along the top edge
-            r0 = c + nor * o * half(t) * 0.92
-            up = np.clip(0.80 - t * 2.2, 0.05, 0.80) * (0.6 + 0.4 * rng.random())
-            dirv = tan + nor * (up - max(0.0, o) * 0.30 * (t > 0.3))
-            dirv = dirv / np.linalg.norm(dirv)
-            r1 = r0 + dirv * b['width'] * rng.uniform(0.85, 1.35) * (1 - 0.45 * t)
-            a0, a1 = body.anchor(s * r0[0], r0[1]), body.anchor(s * r1[0], r1[1])
-            wd = 0.0125 * sc * min(b['thick'], 0.26) * rng.uniform(0.7, 1.15)
-            v, f, uv = blade(a0[2] + a0[3] * 0.1 * lift * sc, a1[2] + a1[3] * 0.35 * lift * sc, a0[3], wd, 0.9, 3, 0.35)
+        spans = [(0.0, 1.0)]
+        if b.get('gap') and s < 0:
+            spans = [(0.0, b['gap'][0]), (b['gap'][1], 1.0)]
+        for t0, t1 in spans:
+            rows = max(8, int(24 * (t1 - t0)))
+            pts, out = [], []
+            for i in range(rows + 1):
+                t = t0 + (t1 - t0) * i / rows
+                c, tan, nor = along(t)
+                end = i in (0, rows)
+                for o, h in across:
+                    # The front edge is cut on a slant, the way a brush lands.
+                    q = c + nor * o * half(t) + tan * (0.020 * o if i == 0 else 0)
+                    a = body.anchor(s * q[0], q[1])
+                    pts.append(a[2] + a[3] * (-0.2 if end else h) * lift * sc)
+                    out.append(a[3])
+                    ids.append(a[0])
+                    ws.append(a[1])
+            g = np.array(pts).reshape(rows + 1, len(across), 3)
+            for _ in range(3):  # the skin's own facets must not show along the edge
+                g[1:-1] = 0.25 * g[:-2] + 0.5 * g[1:-1] + 0.25 * g[2:]
+            v, f, uv = grid(g, uv_scale=(1.0, 2.4))
+            a, b_, c_ = (v[f[len(f) // 2][k]] for k in range(3))
+            if np.cross(b_ - a, c_ - a) @ out[len(out) // 2] < 0:
+                f = [x[::-1] for x in f]
             items.append((v, f, uv))
-            for _q in range(12):
-                ids.append(a0[0])
-                ws.append(a0[1])
     p = _collect('brows', items, 'brow')
     p.morphs = body.follow(np.array(ids), np.array(ws))
     p.bone = 'head'
@@ -388,40 +376,55 @@ def brows(body, rng):
 
 
 def lashes(body, rng):
-    """Curved lashes fanned along the lid edges; they close with the lids."""
+    """One thick stroke along each lid, ending in a flick and a few bold points; it closes with the lid."""
     amt = body.spec.get('lashes', 0.5)
     items, deltas = [], {k: [] for k in ('blinkL', 'blinkR', 'wide', 'squint')}
+
+    def put(v, f, move):
+        items.append((v, f, np.zeros((len(v), 2))))
+        for k in deltas:
+            deltas[k].append(move[k])
+
     for s in ('l', 'r'):
         c, r = body.eye_ball(s)
         for upper in (True, False):
             root, _ = H.lid_line(s, upper)
             a = body.v[root]
-            L0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))])
-            # Light lashes read as a soft line along the lid, so they are short and close together.
-            light = amt < 0.3
-            n = (90 if upper else 24) if light else int((54 if upper else 15) * (0.45 + 0.55 * amt))
-            for i in range(n):
-                t = (i + 0.5 + rng.uniform(-0.2, 0.2)) / n
-                if not upper and t < 0.25:
-                    continue
-                x = np.interp(t * L0[-1], L0, np.arange(len(root)))
-                at = lambda q: np.array([np.interp(x, np.arange(len(root)), q[:, k]) for k in range(3)])
-                p0 = at(a)
-                out = p0 - c
-                out[1] *= 0.5
-                out = out / np.linalg.norm(out)
-                # Longest past the middle: the lifted, winged fan.
-                size = 0.36 + 0.74 * K.smoothstep(0.05, 0.86, t) if upper else 0.5 + 0.5 * t
-                size *= 1.0 if t < 0.94 else 0.85
-                L = r * (0.47 if upper else 0.15) * size * (0.8 + 0.2 * (i % 3 == 0)) * (0.45 + 0.75 * amt) * rng.uniform(0.9, 1.08) * (0.5 if light else 1)
-                fan = np.array([np.sign(c[0]) * (t - 0.22) * 1.7, 0, 0])
-                up = np.array([0, 1.0 if upper else -0.8, 0])
-                tipv = p0 + (out * 0.75 + fan * 0.6 + up * (0.50 if upper else 0.35)) * L
-                w = r * 0.021 * (0.5 + 0.8 * amt) * (1.0 if upper else 0.55)
-                v, f, uv2 = blade(p0 - out * r * 0.015, tipv, -up * 0.55 + out * 0.8, w, 0.8, 3, 0.6)
-                items.append((v, f, uv2))
-                for k in deltas:
-                    deltas[k].append(np.repeat(at(body.morphs[k][root])[None], len(v), 0))
+            L0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))]) / np.linalg.norm(np.diff(a, axis=0), axis=1).sum()
+            n = 30
+            t = np.linspace(0.02 if upper else 0.42, 1.0, n)
+            at = lambda q, x: np.stack([np.interp(x, L0, q[:, k]) for k in range(3)], -1)
+            p0 = at(a, t)
+            out = (p0 - c) * [1, 0.55, 1]
+            out /= np.linalg.norm(out, axis=1, keepdims=True)
+            side = np.array([np.sign(c[0]), 0, 0])
+            up = np.array([0, 1.0 if upper else -0.7, 0])
+            if upper:
+                w = r * (0.050 + (0.05 + 0.17 * amt) * K.smoothstep(0.0, 0.95, t) ** 1.2)
+            else:
+                w = r * (0.028 + 0.035 * amt) * np.sin(np.pi * np.clip((t - 0.40) / 0.62, 0, 1)) ** 0.6
+            d = out * 0.55 + up * 0.62 + side * (t[:, None] - 0.35) * 0.9 * (amt if upper else 0.3)
+            tip = p0 + d * w[:, None]
+            base = p0 - out * r * 0.015
+            v = np.concatenate([base, tip])
+            f = [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)]
+            move = {k: np.concatenate([at(body.morphs[k][root], t)] * 2) for k in deltas}
+            if upper and amt > 0.25:  # the flick past the outer corner
+                e = p0[-1] + side * r * 0.62 * amt + np.array([0, 0.40 * r * amt, 0.42 * r * amt]) + out[-1] * r * 0.10
+                v = np.concatenate([v, e[None]])
+                f.append((n - 1, 2 * n, 2 * n - 1))
+                move = {k: np.concatenate([m, m[-1:]]) for k, m in move.items()}
+            put(v, f, move)
+            if upper and amt > 0.5:
+                for x, L in ((0.52, 0.20), (0.66, 0.27), (0.80, 0.33), (0.92, 0.36)):
+                    q = at(a, np.array([x - 0.045, x + 0.045, x + 0.05]))
+                    o = (q[2] - c) * [1, 0.55, 1]
+                    o /= np.linalg.norm(o)
+                    wd = np.interp(x, t, w)
+                    lift = (o * 0.55 + up * 0.62 + side * (x - 0.30) * 0.9) * wd * 0.8
+                    q = q + lift
+                    q[2] = q[2] + (o * 0.70 + up * 0.55 + side * (x - 0.15) * 1.0) * r * L * amt
+                    put(q, [(0, 1, 2)], {k: np.repeat(at(body.morphs[k][root], np.array([x])), 3, 0) for k in deltas})
     p = _collect('lashes', items, 'lash')
     p.morphs = {k: np.concatenate(x) for k, x in deltas.items()}
     p.bone = 'head'
