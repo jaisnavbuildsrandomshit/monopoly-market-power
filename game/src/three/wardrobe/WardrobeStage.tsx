@@ -11,7 +11,7 @@ import { addProps } from '../characters/furniture';
 import { addThings } from '../characters/things';
 import { attachBody, buildControl, type Detail, loadModel } from '../characters/model';
 import { Actor, setFade } from '../characters/motion';
-import { lightPerson, SOFT_EDGES } from '../characters/materials';
+import { lightPerson } from '../characters/materials';
 import { makeDie } from '../Dice';
 import { Lens, SIGN, Studio } from '../bar/Studio';
 import { plain as simple, printed } from '../plain';
@@ -213,7 +213,6 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
 
 export function WardrobeStage(props: WardrobeStageProps) {
   const plain = useGame((s) => s.settings.quality === 'low');
-  SOFT_EDGES.value = 1;
   simple.on = plain;
   return (
     <Canvas key={plain ? 'plain' : 'film'} shadows={plain ? false : 'soft'} className="wd-canvas" flat={!plain} dpr={[1, 1.75]} camera={{ fov: 26, near: 1, far: 600, position: [0, 58, 176] }} gl={{ antialias: plain }} onCreated={({ gl }) => plain && printed(gl)}>

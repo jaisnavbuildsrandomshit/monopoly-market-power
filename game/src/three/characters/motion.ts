@@ -515,9 +515,9 @@ export class Actor {
       restR.set(10, 52, -12);
       restL.set(-10, 52, -12);
     }
-    if (c?.handR) this.reach(goalR, awayR).lerp(restR, 1 - w);
+    if (c?.handR) this.reach(goalR, awayR, c.wristR, c.shapeR, ct, sit.R.shape).lerp(restR, 1 - w);
     else goalR.copy(restR);
-    if (c?.handL) this.reach(goalL, awayL).lerp(restL, 1 - w);
+    if (c?.handL) this.reach(goalL, awayL, c.wristL, c.shapeL, ct, sit.L.shape).lerp(restL, 1 - w);
     else goalL.copy(restL);
     if (c?.trembleR) {
       const a = sampleN(c.trembleR, ct) * w;
@@ -634,10 +634,23 @@ export class Actor {
     p.addScaledVector(fwd, dist);
   }
 
-  /** Gestures are written for a face whose mouth is at FACE; near the face they follow this character's own. */
-  private reach(p: Vector3, w: number) {
+  /** Gestures are written for a face whose mouth is at FACE; near the face they follow this character's own, and stay outside a bigger head. */
+  private reach(p: Vector3, w: number, wrist: Key<Quaternion>[] | undefined, shape: Key<Shape | null>[] | undefined, ct: number, own: Shape) {
     const near = MathUtils.smoothstep(18 - p.distanceTo(FACE), 0, 11) * w;
-    return p.addScaledVector(this.faceShift.subVectors(this.rig.mouthAt, FACE), near);
+    if (near <= 0) return p;
+    const from = this.v9.subVectors(p, FACE);
+    if (wrist) this.outside(from, sampleQ(wrist, ct, this.qa), shape ? sampleShape(shape, ct, own, this.someShape) : own);
+    else from.set(0, 0, 0);
+    return p.addScaledVector(from.add(this.faceShift.subVectors(this.rig.mouthAt, FACE)), near);
+  }
+
+  /**
+   * How far a hand has to move so that what it touched on a head of natural size it still touches on this one. `at` is the
+   * wrist from the mouth and becomes the way to go; the touch itself is at the end of the fingers, or nearer for a fist.
+   */
+  private outside(at: Vector3, turn: Quaternion, shape: Shape) {
+    const curl = Math.min(1.4, (shape[1] + shape[2]) / 2);
+    return at.add(this.tw.set(0, -8.8 * (1 - 0.36 * curl), 0).applyQuaternion(turn)).multiplyScalar(this.rig.grown - 1);
   }
 
   /** The fingers: the stance's own shape, or the gesture's, and never quite still. */
@@ -776,6 +789,7 @@ export class Actor {
       if (h.face) {
         const frame = this.rig.root.parent ?? this.rig.root;
         frame.updateWorldMatrix(true, false);
+        p.add(this.outside(this.v10.copy(p), handTurn(h.f, h.p, this.qa), shapeOf(h.shape)));
         p.add(frame.worldToLocal(this.rig.bones.mouth.getWorldPosition(this.v10)));
       } else p.y -= this.standing;
       // From one place on the table to another a hand goes over things, not through them.

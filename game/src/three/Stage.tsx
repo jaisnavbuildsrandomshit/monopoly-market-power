@@ -19,7 +19,6 @@ import { plain, printed } from './plain';
 import { seatPlayers } from './seating';
 import { Seats } from './Seats';
 import { Characters } from './characters/Characters';
-import { SOFT_EDGES } from './characters/materials';
 import { Crowd } from './characters/Crowd';
 import { Pranks } from './Pranks';
 import { Wheel } from './Wheel';
@@ -83,8 +82,6 @@ export function Stage() {
   const scale = small || quality === 'medium' ? 1 : 2;
   const q = QUALITY[quality];
   const seating = seatPlayers(useGame((s) => s.game?.players.length ?? 4));
-  // Hair is cut out strand by strand: smoothly where the picture has several samples a pixel.
-  SOFT_EDGES.value = !q.post || quality !== 'medium' ? 1 : 0;
   plain.on = small;
   const [atlas, setAtlas] = useState<CanvasTexture | null>(null);
 

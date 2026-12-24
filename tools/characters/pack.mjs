@@ -25,7 +25,7 @@ for (const name of names) {
   doc.setLogger(new Logger(Logger.Verbosity.ERROR));
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14, quantizeWeight: 8, quantizationVolume: 'scene' }));
   await io.write(join(source, `${name}.glb`), doc);
-  const made = await Promise.all([['color', 82, 2048], ['normal', 78, 1536], ['eye', 90, 512]].map(async ([k, quality, size]) => {
+  const made = await Promise.all([['color', 88, 1536], ['normal', 84, 1024], ['eye', 90, 384]].map(async ([k, quality, size]) => {
     const f = join(out, `${name}_${k}.webp`);
     await sharp(join(work, `${name}_${k}.png`)).resize(size, size, { kernel: 'lanczos3' }).webp({ quality, effort: 5, smartSubsample: true }).toFile(f);
     return kb(f);

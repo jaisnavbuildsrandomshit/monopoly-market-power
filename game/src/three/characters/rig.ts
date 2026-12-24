@@ -71,6 +71,8 @@ export interface Rig {
   hips: Vector3;
   headAt: Vector3;
   mouthAt: Vector3;
+  /** How much bigger than life the head is: hands that touch it stay outside. */
+  grown: number;
   /** A shoulder in the bind pose. */
   shoulderAt: Vector3;
   /** Named props the gags show and hide (a phone, a lorgnette, a coin...). */

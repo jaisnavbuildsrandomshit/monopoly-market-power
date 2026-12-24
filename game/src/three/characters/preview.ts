@@ -14,7 +14,7 @@ import { addProps } from './furniture';
 import { addThings } from './things';
 import { surround } from '../bar/surround';
 import { FilmEffect } from '../film';
-import { lightPerson, SOFT_EDGES } from './materials';
+import { lightPerson } from './materials';
 import { SHAPES } from './hands';
 import { attachBody, buildControl, type Detail, flatColor, loadModel, RIGS } from './model';
 import { dress } from './dress';
@@ -90,7 +90,6 @@ function stage() {
 const labels = document.getElementById('labels')!;
 const camera = new PerspectiveCamera(24, W / H, 1, 900);
 const composer = new EffectComposer(gl, { frameBufferType: HalfFloatType, multisampling: 4 });
-SOFT_EDGES.value = 1;
 const pass = new RenderPass(new Scene(), camera);
 composer.addPass(pass);
 composer.addPass(new EffectPass(camera, new BloomEffect({ mipmapBlur: true, intensity: 0.7, luminanceThreshold: 0.95, luminanceSmoothing: 0.4, radius: 0.7 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), ...(clear ? [] : [new FilmEffect({ vignette: 0.3 })]), new SMAAEffect()));

@@ -35,6 +35,8 @@ export interface RigData {
   /** Curl axes of the three joints of each finger. */
   fingers: Record<'l' | 'r', Record<'thumb' | 'index' | 'middle' | 'ring' | 'pinky', V3[]>>;
   eyes: Record<'l' | 'r', { c: V3; r: number }>;
+  /** How much bigger than life the head is. */
+  grown?: number;
   mouth: V3;
   nose: V3;
   crown: V3;
@@ -226,21 +228,21 @@ function boiled(model: Model, look: Look): MeshPart[] {
 // ---------------------------------------------------------------------------
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
-  zara: { main: { scan: 'leather', depth: 1.1, scale: 1.0, rough: 0.8, coat: 0.22, folds: 1.3 }, second: { scan: 'satin', rough: 0.85, sheen: 0.3, folds: 1 }, lapel: { scan: 'shearling', depth: 2, sheen: 0.5, folds: 0 }, accent: { scan: 'wool', depth: 1.4 }, trousers: { scan: 'cotton', depth: 1.2, folds: 0.6 }, glove: { scan: 'leather', depth: 1, rough: 0.72, coat: 0.2, folds: 0.4 } },
-  ruby: { main: { scan: 'damask', depth: 0.9, rough: 0.72, sheen: 0.45, folds: 0.5 }, glove: { scan: 'leather', depth: 0.6, rough: 0.55, coat: 0.35, folds: 0.5 } },
-  brick: { main: { scan: 'herringbone', depth: 1.4, sheen: 0.25, folds: 0.3 }, second: { scan: 'linen', depth: 1.2, folds: 0.9 }, lapel: { scan: 'satin', rough: 0.8, folds: 0 }, trousers: { scan: 'wool' } },
-  vik: { main: { scan: 'corduroy', depth: 1.4, sheen: 0.4, folds: 0.7 }, second: { scan: 'linen', depth: 0.8, folds: 0.6 }, lapel: { scan: 'velvet', sheen: 0.7, folds: 0.2 }, accent: { scan: 'satin', rough: 0.7, folds: 0.6 }, trousers: { scan: 'herringbone' } },
-  odile: { main: { scan: 'velvet', depth: 0.9, sheen: 1, sheenTint: '#4a64b4', stars: { gap: 0.15, color: '#eaf2ff' }, folds: 0.5 }, lapel: { scan: 'velvet', sheen: 0.9, sheenTint: '#5f7fd8', folds: 0 }, glove: { scan: 'satin', rough: 0.6, sheen: 0.3, folds: 0.6 } },
-  lucien: { main: { scan: 'wool', depth: 1.3, sheen: 0.6, folds: 0.5 }, second: { scan: 'satin', rough: 0.7 }, lapel: { scan: 'velvet', sheen: 0.8, folds: 0 }, accent: { scan: 'satin', rough: 0.7, folds: 0.4 }, trousers: { scan: 'wool', sheen: 0.3 } },
+  zara: { main: { scan: 'leather', depth: 0.35, rough: 0.72, coat: 0.18, folds: 0.6 }, second: { scan: 'satin', depth: 0.3, rough: 0.85, sheen: 0.4, folds: 0.6 }, lapel: { scan: 'shearling', depth: 1.1, sheen: 0.7, folds: 0 }, accent: { scan: 'wool', depth: 0.5 }, trousers: { scan: 'cotton', depth: 0.4, folds: 0.4 }, glove: { scan: 'leather', depth: 0.35, rough: 0.72, coat: 0.16, folds: 0.2 } },
+  ruby: { main: { scan: 'satin', depth: 0.25, rough: 0.70, sheen: 0.35, folds: 0.3 }, glove: { scan: 'satin', depth: 0.2, rough: 0.62, coat: 0.22, folds: 0.3 } },
+  brick: { main: { scan: 'wool', depth: 0.45, sheen: 0.35, folds: 0.2 }, second: { scan: 'linen', depth: 0.35, folds: 0.6 }, lapel: { scan: 'satin', depth: 0.3, rough: 0.8, folds: 0 }, trousers: { scan: 'wool', depth: 0.4 } },
+  vik: { main: { scan: 'wool', depth: 0.45, sheen: 0.45, folds: 0.5 }, second: { scan: 'linen', depth: 0.3, folds: 0.4 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.7, folds: 0.1 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.4 }, trousers: { scan: 'wool', depth: 0.4 } },
+  odile: { main: { scan: 'velvet', depth: 0.4, sheen: 1, sheenTint: '#6f8ee0', stars: { gap: 2.3, color: '#eaf2ff' }, folds: 0.3 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.9, sheenTint: '#86a4ee', folds: 0 }, glove: { scan: 'satin', depth: 0.25, rough: 0.66, sheen: 0.3, folds: 0.4 } },
+  lucien: { main: { scan: 'wool', depth: 0.4, sheen: 0.6, folds: 0.3 }, second: { scan: 'satin', depth: 0.3, rough: 0.7 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.8, folds: 0 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.3 }, trousers: { scan: 'wool', depth: 0.4, sheen: 0.3 } },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {
-  main: { scan: 'wool', sheen: 0.3 },
-  second: { scan: 'linen' },
-  lapel: { scan: 'satin', rough: 0.8 },
-  accent: { scan: 'satin', rough: 0.75 },
-  trim: { scan: 'satin', metal: 0.9, rough: 0.55, folds: 0 },
-  trousers: { scan: 'wool' },
-  glove: { scan: 'leather', rough: 0.75, coat: 0.2 },
+  main: { scan: 'wool', depth: 0.4, sheen: 0.3 },
+  second: { scan: 'linen', depth: 0.35 },
+  lapel: { scan: 'satin', depth: 0.3, rough: 0.8 },
+  accent: { scan: 'satin', depth: 0.3, rough: 0.75 },
+  trim: { scan: 'satin', depth: 0.3, metal: 0.9, rough: 0.55, folds: 0 },
+  trousers: { scan: 'wool', depth: 0.4 },
+  glove: { scan: 'leather', depth: 0.35, rough: 0.75, coat: 0.16 },
 };
 const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5, glove: 6 } as const;
 
@@ -427,6 +429,7 @@ export function buildControl(token: TokenKind): Rig {
     hips: J('pelvis'),
     headAt: J('head'),
     mouthAt: mouth,
+    grown: d.grown ?? 1,
     shoulderAt: J('upperarm_l'),
     props: {},
     materials: [],
@@ -554,7 +557,7 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK, cu
     // Glittering little things don't need shadows of their own.
     m.castShadow = model.detail === 'full' && p.region !== 'head' && ['main','skin','glove'].includes(p.mat);
     m.userData.casts = m.castShadow;
-    m.receiveShadow = true;
+    m.receiveShadow = !/^(hair|brow|eye)/.test(p.mat); // locks lie so close together that they would speckle each other
     if (Object.keys(p.morphs).length) {
       m.morphTargetDictionary = p.morphs;
       m.morphTargetInfluences = new Array(Object.keys(p.morphs).length).fill(0);

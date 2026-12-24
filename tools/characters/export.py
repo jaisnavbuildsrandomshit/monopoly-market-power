@@ -1,6 +1,6 @@
 """Builds the six characters for the game.
 
-    python export.py [names…] [--repaint] [--draft | --flat] [--no-join]
+    python export.py [names…] [--repaint [--small]] [--draft | --flat] [--no-join]
 
 Writes raw .glb geometry and .png textures to the work folder (pack.mjs compresses them into
 game/src/assets/characters) and merges each character's rig measurements into rigs.json there.
@@ -248,8 +248,8 @@ def outward(p):
     return p
 
 
-# How far each head of hair is shaded as one smooth mass (curls and twists keep their own shape).
-COMB = dict(zara=0.45, ruby=0.60, brick=0.25, vik=0.35, odile=0.35, lucien=0.45)
+# How far each head of hair is shaded as one smooth mass (the locks keep most of their own shape).
+COMB = dict(zara=0.22, ruby=0.40, brick=0.12, vik=0.08, odile=0.18, lucien=0.22)
 
 
 def combed(p, t, head, much):
@@ -261,7 +261,7 @@ def combed(p, t, head, much):
     first[inv] = np.arange(len(inv))
     own = GL.vertex_normals(p.v[first], inv[t])[inv]
     c, r = head
-    if p.name in ('beard', 'goatee', 'beard_edge', 'brows'):
+    if p.name in ('beard', 'goatee', 'brows'):
         return own
     h = (p.v - c) / r
     out = np.stack([h[:, 0], np.clip(h[:, 1], 0, None), h[:, 2]], 1)
@@ -297,7 +297,7 @@ def flatten(parts, ao, joints, brow, skull, much):
             sh = 0.40 + 0.60 * sh
         if p.mat == 'fur':
             sh = 0.45 + 0.55 * sh
-        if p.mat in ('brow', 'lash') or p.name in ('goatee', 'beard_edge'):  # rooted in the skin, so baked shade means nothing here
+        if p.mat in ('brow', 'lash'):  # rooted in the skin, so baked shade means nothing here
             sh = np.ones_like(sh)
         c = np.repeat(sh[:, None], 3, 1)
         if hair:  # shade, the strip's own number, how many strands wide (see hair.py)
@@ -344,7 +344,8 @@ def rig_data(body, joints):
     s = body.seat
     r3 = lambda a: [round(float(x), 4) for x in np.asarray(a).ravel()]
     P = s.P
-    out = dict(joints={k: r3(v) for k, v in joints.items()}, control={k: r3(v) for k, v in s.control.items()}, arms={}, fingers={}, springs={}, eyes={})
+    # Gestures were written for heads of natural size: how much bigger this one is.
+    out = dict(grown=round(float(np.mean(body.spec['props'].get('head', 1.0))) / 1.02, 3), joints={k: r3(v) for k, v in joints.items()}, control={k: r3(v) for k, v in s.control.items()}, arms={}, fingers={}, springs={}, eyes={})
     for h in ('l', 'r'):
         a = s.arms[h]
         out['arms'][h] = dict(l1=round(float(a['l1']), 4), l2=round(float(a['l2']), 4), elbow=r3(a['elbow']), wrist=r3(a['wrist']))
@@ -401,11 +402,11 @@ def export(name, T, repaint):
     clothes, keep = OF.build(name, body, rng)
     hair = hair_rig(name, body, HR.build(name, body, rng), body.names)
     t2 = time.time()
-    parts = [refine(body.skin_part(keep), body.names), F.eyes(body), F.lashes(body, rng), *([] if os.path.exists(os.path.join(K.CACHE, 'faces', name + '.npz')) else [F.brows(body, rng)]), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
+    parts = [refine(body.skin_part(keep), body.names), F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
     for p in parts:
         if not hasattr(p, 'bones'):
             p.bones = body.names
-        if (p.mat in MERGED or p.mat in ('eye', 'trim') or p.bone) and p.mat not in ('hair', 'hair2', 'brow', 'lash'):
+        if (p.mat in MERGED or p.mat in ('eye', 'trim') or p.bone) and p.mat not in ('brow', 'lash'):
             outward(p)
     # --flat skips the baked shade (for trying shapes quickly); --draft bakes it roughly.
     ao = [np.ones(len(p.v)) * 0.9 for p in parts] if '--flat' in sys.argv else shade(parts, samples=8 if '--draft' in sys.argv else 40)
@@ -442,7 +443,7 @@ if __name__ == '__main__':
 
     def T():
         if not texels:
-            texels.append(K.Texels(2048))
+            texels.append(K.Texels(1024 if '--small' in sys.argv else 2048))
         return texels[0]
 
     for n in who:

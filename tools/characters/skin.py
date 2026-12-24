@@ -1,10 +1,9 @@
-"""Skin: a texture layout that gives the face most of the pixels, filled from photographs.
+"""Skin: a texture layout that gives the face most of the pixels, painted by hand, so to speak.
 
-The base is one of MakeHuman's CC0 photographic skins, moved to the character's own complexion. The face gets a
-finer layer on top (faces.py). Every texel also knows its place on the neutral body (`p`, in decimetres, facing
-+z), so make-up, stubble, scars and nails are placed by anatomy and land in the same spot on every character.
+Smooth tones that turn from warm to cool the way a portrait painter lays them, with make-up, stubble, scars, freckles
+and nails placed by anatomy: every texel knows its place on the neutral body (`p`, in decimetres, facing +z), so they
+land in the same spot on every character. A finer layer for the face can go on top (faces.py).
 """
-import glob
 import os
 
 import numpy as np
@@ -14,9 +13,6 @@ from scipy import ndimage
 import human as H
 
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.cache')
-# Folders of CC0 skins from the MakeHuman community asset packs, one folder per skin.
-PHOTOS = os.environ.get('MH_SKINS', os.path.join(CACHE, 'skins'))
-
 # Where each UV island goes: (scale, x, y of its lower-left corner) in the new 0..1 square.
 _PLACE = {'head': (1.45, 0.008, 0.014), 'body': (0.585, 0.545, 0.495), 'handL': (1.1, 0.545, 0.262), 'handR': (1.1, 0.77, 0.262), 'earL': (1.45, 0.545, 0.115), 'earR': (1.45, 0.65, 0.115), 'mouth': (1.1, 0.76, 0.1), 'footL': (0.35, 0.545, 0.02), 'footR': (0.35, 0.63, 0.02)}
 
@@ -300,15 +296,6 @@ def hairline(p, low=0.0):
     return p[..., 1] - np.interp(az, _LINE[:, 0], _LINE[:, 1]) + low * smoothstep(58, 40, az)
 
 
-def photo(T, name):
-    """A photographic skin (linear), resampled into the new layout."""
-    f = max((x for x in glob.glob(os.path.join(PHOTOS, name, '*')) if x.lower().endswith(('.png', '.jpg')) and 'thumb' not in x.lower() and 'normal' not in x.lower()), key=os.path.getsize)
-    im = np.asarray(Image.open(f).convert('RGB'), np.float32) / 255
-    h, w = im.shape[:2]
-    at = [(1 - T.uv0[..., 1]) * h - 0.5, T.uv0[..., 0] * w - 0.5]
-    return lin(np.stack([ndimage.map_coordinates(im[..., k], at, order=1, mode='nearest') for k in range(3)], -1))
-
-
 def blur(x, s):
     return ndimage.gaussian_filter(x, (s, s, 0) if x.ndim == 3 else s)
 
@@ -333,46 +320,16 @@ def lids(T):
     return out
 
 
-def clean_lids(T, col, amount=1.0):
-    """The photographs hold a dark fold there, painted for open eyes. A shut eye shows plain skin, a little thinner and redder."""
-    shut = kept(T.p, 'lids', lambda: lids(T))
-    n = np.cross(np.gradient(T.p, axis=1), np.gradient(T.p, axis=0))
-    front = n[..., 2] / np.maximum(np.linalg.norm(n, axis=-1), 1e-9)
-    for s in (1, -1):
-        i, j = np.where((shut > 0.02) & (T.p[..., 0] * s > 0) & T.cover)
-        box = np.s_[max(i.min() - 110, 0):i.max() + 110, max(j.min() - 110, 0):j.max() + 110]
-        m, x = shut[box], np.log(np.maximum(col[box], 1e-4))
-        # Learn from the lid above the fold and the skin round it, not from the inside of the lids.
-        near = (T.p[box][..., 0] * s > 0.10) & (front[box] > 0.45) & T.cover[box]
-        src = (1 - smoothstep(0.0, 0.10, m)) * near * (1 - np.clip(ndimage.gaussian_filter((~near & (m > 0)).astype(np.float32), 3) * 2, 0, 1))
-        k = (m * amount)[..., None]
-        fill = spread(x, src.astype(np.float32))
-        x = x * (1 - k) + (fill + np.log(np.array([1.18, 1.04, 1.01], np.float32))) * k
-        # The rims and the inside of both lids: thin, moist and pink.
-        d = ndimage.distance_transform_edt(~(m > 0.5))
-        rim = ((front[box] < 0.30) & T.cover[box] & (d < 48) & (np.abs(T.p[box][..., 0]) > 0.17) & (np.abs(T.p[box][..., 0]) < 0.52) & (T.p[box][..., 1] < 7.42) & (T.p[box][..., 1] > 7.10)).astype(np.float32)
-        rim = np.clip(ndimage.gaussian_filter(ndimage.median_filter(rim, 5), 1.6) * 1.1, 0, 1)[..., None] * (1 - k)
-        col[box] = np.exp(x * (1 - rim) + (fill + np.log(np.array([0.96, 0.72, 0.68], np.float32))) * rim)
-    return col
-
-
 def paint(T, c, face=None):
     """Colour (linear), roughness and height (decimetres) for a complexion. `face` is (log ratio, weight) from faces.py."""
     p, k = T.p, T.n / 1024
-    ax = np.abs(p[..., 0])
-    head = p[..., 1] > 5.9
+    x, y, z = p[..., 0], p[..., 1], p[..., 2]
+    ax = np.abs(x)
+    head = y > 5.9
     want = lin(hexrgb(c['skin']))
-    col = photo(T, c['photo'])
-    cheek = both(p, [0.42, 6.98, 1.34], [0.26, 0.26, 0.4]) > 0.4
-    own = np.median(col[cheek], 0)
-    col = col * (want / own)
-    # The photographs differ from head to body: bring both to the same tone, keeping what is local.
-    body = (p[..., 1] < 5.6) & (p[..., 1] > 2.0)
-    if body.any():
-        gain = want / np.median(col[body], 0)
-        col = col * (1 + (1 - smoothstep(5.55, 6.25, p[..., 1]))[..., None] * (gain * 0.94 - 1))
     dark = float(want.mean()) < 0.16
-    col = clean_lids(T, col)
+    col = np.empty(p.shape, np.float32)
+    col[:] = want
 
     def tint(mask, color, amount):
         nonlocal col
@@ -391,134 +348,153 @@ def paint(T, c, face=None):
         nonlocal col
         col = col * (1 + np.clip(mask, 0, 1)[..., None] * (np.asarray(factor, np.float32) - 1))
 
-    n1, n2, n3 = kept(p, 'fbm1.7-4-3', lambda: fbm(p, 1.7, 4, 3)), kept(p, 'fbm7-4-11', lambda: fbm(p, 7, 4, 11)), kept(p, 'fbm26-2-23', lambda: fbm(p, 26, 2, 23))
-    col = col * (1 + 0.05 * n1[..., None] * np.array([0.5, 1.0, 1.1], np.float32)) * (1 + 0.05 * n2[..., None])
-    red = [1.10, 0.74, 0.68] if not dark else [1.12, 0.84, 0.78]
+    n1, n2 = kept(p, 'fbm1.7-4-3', lambda: fbm(p, 1.7, 4, 3)), kept(p, 'fbm7-4-11', lambda: fbm(p, 7, 4, 11))
+    col = col * (1 + 0.030 * n1[..., None] * np.array([0.5, 1.0, 1.1], np.float32)) * (1 + 0.012 * n2[..., None])
+
+    # Three bands, as in a painted portrait: the forehead is light and golden, the middle warm, the jaw cool.
+    on = smoothstep(5.75, 6.25, y)
+    mul(on * smoothstep(7.42, 7.95, y) * smoothstep(-0.2, 0.8, z), [1.06, 1.05, 0.98])
+    mul(on * smoothstep(6.72, 6.30, y) * smoothstep(0.1, 0.9, z), [0.90, 0.91, 0.95])
+    mul(smoothstep(6.30, 5.85, y) * smoothstep(5.2, 5.7, y), [0.90, 0.87, 0.87])
+    red = [1.10, 0.70, 0.64] if not dark else [1.16, 0.80, 0.72]
     b = c.get('blush', 0.5)
-    mul(both(p, [0.46, 6.98, 1.30], [0.36, 0.30, 0.5]) * (0.8 + 0.35 * n2) * 0.55 * b, red)
-    mul(spot(p, [0, 6.93, 1.68], [0.26, 0.25, 0.36]) * (0.9 + 0.3 * n2) * 0.5 * c.get('nose_red', 0.4), red)
-    mul(both(p, [0.8, 7.1, 0.35], [0.22, 0.5, 0.5]) * 0.45, red)
-    mul(both(p, [0.31, 7.11, 1.40], [0.25, 0.10, 0.25]) * c.get('tired', 0.0) * 0.6, [0.76, 0.64, 0.74])
-    hand = p[..., 1] < 2.75
-    mul(np.where(hand & (p[..., 2] > 1.6), 0.25 + 0.35 * n2, 0), red)
+    mul(both(p, [0.46, 6.98, 1.30], [0.42, 0.34, 0.6]) * 0.85 * b, red)
+    mul(spot(p, [0, 6.95, 1.68], [0.30, 0.30, 0.40]) * 0.75 * c.get('nose_red', 0.4), red)
+    mul(both(p, [0.8, 7.1, 0.35], [0.26, 0.5, 0.5]) * 0.7, red)
+    mul(spot(p, [0, 6.34, 1.5], [0.26, 0.18, 0.3]) * 0.30 * b, red)
+    # Depth round the eyes and beside the nose; light on the bridge, the cheekbones, the brow bone and the chin.
+    deep = [0.80, 0.62, 0.58] if not dark else [0.74, 0.60, 0.56]
+    mul(both(p, [0.33, 7.27, 1.40], [0.36, 0.24, 0.5]) * 0.50, deep)
+    mul(both(p, [0.125, 7.24, 1.46], [0.12, 0.22, 0.3]) * 0.45, deep)
+    mul(both(p, [0.31, 7.12, 1.40], [0.27, 0.10, 0.25]) * (0.10 + 0.55 * c.get('tired', 0.0)), [0.72, 0.60, 0.70])
+    glow = [1.12, 1.11, 1.08]
+    mul(spot(p, [0, 7.10, 1.64], [0.07, 0.34, 0.3]) * 0.8, glow)
+    mul(both(p, [0.50, 7.10, 1.24], [0.20, 0.10, 0.3]) * 0.6, glow)
+    mul(both(p, [0.40, 7.60, 1.42], [0.24, 0.08, 0.3]) * 0.4, glow)
+    if c.get('gaunt'):  # hollows under the cheekbones
+        mul(both(p, [0.60, 6.80, 1.02], [0.24, 0.26, 0.5]) * c['gaunt'], [0.84, 0.76, 0.76])
+    hand = y < 2.75
+    mul(np.where(hand & (z > 1.6), 0.45, 0), red)
     nails = smoothstep(0.35, 0.65, T.mask('fingernails'))
-    tint(nails, c.get('nails', '#dba993'), 0.92 if 'nails' in c else 0.55)
+    tint(nails, c.get('nails', '#dba993'), 0.95 if 'nails' in c else 0.55)
 
     height = np.zeros(p.shape[:-1], np.float32)
-    if c.get('freckles'):
-        z = np.clip(both(p, [0.36, 7.02, 1.38], [0.42, 0.30, 0.6]) + spot(p, [0, 7.05, 1.6], [0.3, 0.3, 0.4]) + np.where(hand | (p[..., 1] < 5.6), 0.5, 0), 0, 1)
-        for fr, seed, s in ((13, 41, 0.62), (21, 43, 0.55)):
-            d, r = kept(p, f'cells{fr}-{seed}', lambda: cells(p, fr, seed))
-            mul(np.clip((s * (0.35 + 0.65 * r) - d) * 5, 0, 1) * (r < c['freckles'] * z) * 0.45, [0.78, 0.58, 0.48])
+    rough = np.full(p.shape[:-1], 0.60, np.float32)
+    if c.get('freckles'):  # a few, big and soft
+        zone = np.clip(both(p, [0.36, 7.02, 1.38], [0.46, 0.26, 0.6]) + spot(p, [0, 7.05, 1.6], [0.3, 0.22, 0.4]) + np.where(hand | (y < 5.6), 0.45, 0), 0, 1)
+        d, r = kept(p, 'cells13-41', lambda: cells(p, 13, 41))
+        mul(smoothstep(0.42, 0.20, d) * smoothstep(1.0, 0.8, r / np.maximum(c['freckles'] * zone, 1e-3)) * 0.8, [0.72, 0.50, 0.40])
 
-    if face is not None:  # what faces.py saw in the skin
+    if face is not None:  # what faces.py added
         col = col * np.exp(face[0])
 
-    # Relief: what is dark and small in the photograph is a pore, a line or a hair, so it lies lower.
-    lum = np.log(np.maximum(col @ np.array([0.3, 0.55, 0.15], np.float32), 1e-3))
-    fine, mid = lum - blur(lum, 1.6 * k), blur(lum, 1.6 * k) - blur(lum, 7 * k)
-    on_face = smoothstep(5.9, 6.2, p[..., 1])
-    height += np.clip(fine, -0.5, 0.25) * 0.0040 + np.clip(mid, -0.5, 0.25) * 0.010 * on_face
-    d, r = kept(p, 'cells34-5', lambda: cells(p, 34, 5))
-    pores = np.clip(1 - d * 2.6, 0, 1) * (0.5 + 0.5 * r)
-    zone = np.clip(both(p, [0.32, 6.95, 1.42], [0.40, 0.42, 0.5]) + spot(p, [0, 6.95, 1.65], [0.3, 0.35, 0.4]) + 0.35 * spot(p, [0, 7.8, 1.4], [0.7, 0.4, 0.7]), 0, 1)
-    height -= pores * (0.0005 + 0.0013 * zone)
-    height += 0.0006 * kept(p, 'fbm60-2-31', lambda: fbm(p, 60, 2, 31)) + 0.0012 * kept(p, 'fbm18-2-37', lambda: fbm(p, 18, 2, 37)) * (0.3 + c.get('age', 0.0))
+    # The faintest grain, so a highlight has something to break on.
+    height += 0.0005 * kept(p, 'fbm60-2-31', lambda: fbm(p, 60, 2, 31)) + 0.0009 * kept(p, 'fbm18-2-37', lambda: fbm(p, 18, 2, 37))
+    # The lines of a face that has lived, as few and as clean as a sculptor would leave them.
+    age = c.get('age', 0.0)
+
+    def line(pts, width, deepness, both_sides=True):
+        nonlocal height
+        for s_ in ((1, -1) if both_sides else (1,)):
+            m = stroke(p, [[s_ * q[0], q[1], q[2]] for q in pts], width)
+            height -= m * 0.022 * deepness
+            mul(m * 0.55 * min(1.0, deepness), [0.70, 0.55, 0.52])
+
+    if age:
+        line([(0.175, 6.93, 1.50), (0.245, 6.84, 1.48), (0.315, 6.72, 1.42), (0.345, 6.60, 1.36)], 0.020, age)
+        line([(0.585, 7.315, 1.12), (0.655, 7.350, 1.02)], 0.011, age * 0.8)
+        line([(0.585, 7.275, 1.12), (0.660, 7.270, 1.01)], 0.011, age * 0.8)
+        for q, w_ in ((7.72, 0.40), (7.86, 0.34)):
+            line([(-w_, q - 0.03, 1.32), (-w_ * 0.4, q, 1.46), (w_ * 0.4, q, 1.46), (w_, q - 0.03, 1.32)], 0.018, age * 0.75, False)
+    if c.get('frown'):  # the crease a boxer's brows leave
+        line([(0.060, 7.40, 1.55), (0.052, 7.50, 1.55), (0.060, 7.58, 1.53)], 0.014, c['frown'])
 
     # Oil sits on the forehead, the nose, the chin and the top of the cheeks.
-    rough = np.full(p.shape[:-1], 0.54, np.float32)
-    rough -= 0.15 * np.clip(spot(p, [0, 7.0, 1.6], [0.28, 0.55, 0.5]) + spot(p, [0, 7.75, 1.4], [0.6, 0.3, 0.6]) + both(p, [0.45, 7.05, 1.3], [0.22, 0.16, 0.4]) * 0.7 + 0.6 * spot(p, [0, 6.34, 1.5], [0.3, 0.2, 0.3]), 0, 1) * c.get('shine', 1.0)
-    rough += 0.10 * n2 + 0.10 * np.clip(-fine * 3, 0, 1)
+    rough -= 0.12 * np.clip(spot(p, [0, 7.0, 1.6], [0.28, 0.55, 0.5]) + spot(p, [0, 7.75, 1.4], [0.6, 0.3, 0.6]) + both(p, [0.45, 7.05, 1.3], [0.22, 0.16, 0.4]) * 0.7 + 0.6 * spot(p, [0, 6.34, 1.5], [0.3, 0.2, 0.3]), 0, 1) * c.get('shine', 1.0)
 
-    if c.get('stubble'):
-        jaw = smoothstep(7.02, 6.72, p[..., 1] + 0.10 * kept(p, 'noise6-61', lambda: noise(p, 6, 61))) * smoothstep(0.1, 0.55, p[..., 2]) * smoothstep(5.75, 6.15, p[..., 1])
-        upper = spot(p, [0, 6.755, 1.56], [0.34, 0.085, 0.3], 0.6)
-        side = smoothstep(0.62, 0.72, ax) * smoothstep(7.4, 7.0, p[..., 1]) * smoothstep(0.35, 0.6, p[..., 2]) * smoothstep(0.95, 0.75, p[..., 2])
+    if c.get('stubble'):  # a shadow, not hairs
+        jaw = smoothstep(7.00, 6.66, y + 0.05 * kept(p, 'noise6-61', lambda: noise(p, 6, 61))) * smoothstep(0.1, 0.55, z) * smoothstep(5.75, 6.15, y)
+        upper = spot(p, [0, 6.755, 1.56], [0.36, 0.10, 0.3], 0.7)
+        side = smoothstep(0.62, 0.72, ax) * smoothstep(7.4, 7.0, y) * smoothstep(0.35, 0.6, z) * smoothstep(0.95, 0.75, z)
         lipm = smoothstep(0.2, 0.6, T.mask('lips'))
-        beard = np.clip(np.maximum(np.maximum(jaw, upper), side), 0, 1) * (1 - lipm) * (p[..., 1] > 5.7)
-        mul(beard * 0.45 * c['stubble'], [0.68, 0.70, 0.76])
-        d, r = kept(p, 'cells105-67', lambda: cells(p, 105, 67))
-        hairs = np.clip((0.42 - d) * 4, 0, 1) * (r > 0.25)
-        tint(hairs * beard, c.get('stubble_color', '#2a2320'), 0.50 * c['stubble'])
-        height += hairs * beard * 0.0022
-        rough += beard * 0.10
+        beard = np.clip(np.maximum(np.maximum(jaw, upper), side), 0, 1) * (1 - lipm) * (y > 5.7)
+        beard = ndimage.gaussian_filter(beard, 5 * k)
+        stain(beard, c.get('stubble_color', '#2a2320'), 0.42 * c['stubble'])
+        rough += beard * 0.10 * c['stubble']
 
-    lips = smoothstep(0.18, 0.82, ndimage.gaussian_filter(T.mask('lips'), 2.2 * k))
-    crease = np.clip(kept(p, 'lipcrease', lambda: noise(p * np.array([1, 0.12, 0.3], np.float32), 52, 71)), 0, 1)
+    lips = smoothstep(0.30, 0.74, ndimage.gaussian_filter(T.mask('lips'), 2.0 * k))
     gloss = c.get('gloss', 0.0)
+    full = smoothstep(6.62, 6.53, y) * spot(p, [0, 6.535, 1.54], [0.20, 0.075, 0.3])  # light on the lower lip
     if c.get('lipstick'):
         color, amount = c['lipstick']
         stain(lips, color, amount)
     else:
-        stain(lips, c.get('lips', '#a86a5c'), 0.35)
-    height -= lips * crease * 0.0040
-    mul(lips * crease * 0.30, [0.8, 0.7, 0.7])
-    rough = rough * (1 - lips) + lips * (0.40 - 0.16 * gloss + 0.12 * crease)
-    mul(stroke(p, [[-0.245, 6.620, 1.43], [-0.20, 6.616, 1.48], [-0.12, 6.614, 1.535], [0, 6.608, 1.553], [0.12, 6.614, 1.535], [0.20, 6.616, 1.48], [0.245, 6.620, 1.43]], 0.014) * 0.7, [0.40, 0.24, 0.24])
+        stain(lips, c.get('lips', '#a86a5c'), 0.60)
+    mul(lips * smoothstep(6.60, 6.72, y) * 0.55, [0.74, 0.66, 0.68])  # the upper lip lies in its own shade
+    mul(lips * full * 0.8, [1.22, 1.16, 1.16])
+    crease = np.clip(kept(p, 'lipcrease', lambda: noise(p * np.array([1, 0.12, 0.3], np.float32), 52, 71)), 0, 1)
+    height -= lips * crease * 0.0014
+    rough = rough * (1 - lips) + lips * (0.42 - 0.17 * gloss)
+    mul(stroke(p, [[-0.250, 6.620, 1.43], [-0.20, 6.616, 1.48], [-0.12, 6.614, 1.535], [0, 6.608, 1.553], [0.12, 6.614, 1.535], [0.20, 6.616, 1.48], [0.250, 6.620, 1.43]], 0.017) * 0.85, [0.34, 0.20, 0.20])
+    mul(spot(p, [0, 6.43, 1.47], [0.17, 0.05, 0.25]) * 0.35, deep)
 
     base_v = H.base_mesh()[0]
     if c.get('shadow'):  # worked into the lid and blended up and out
         color, amount = c['shadow']
-        lid = both(p, [0.33, 7.355, 1.42], [0.25, 0.115, 0.3], 0.9)
-        out = both(p, [0.47, 7.36, 1.32], [0.17, 0.10, 0.25], 1.0)
-        stain(np.clip(lid * 0.75 + out * 0.6, 0, 1), color, amount)
+        lid = both(p, [0.33, 7.355, 1.42], [0.27, 0.13, 0.3], 0.8)
+        out = both(p, [0.49, 7.375, 1.32], [0.20, 0.12, 0.25], 1.0)
+        stain(np.clip(lid * 0.85 + out * 0.75, 0, 1), color, amount)
         rough -= lid * 0.06
-    if c.get('liner'):
-        for s, sd in ((1, 'l'), (-1, 'r')):
-            up = base_v[H.lid_line(sd, True)[0]] + np.array([0, 0.004, 0.004])
-            low = base_v[H.lid_line(sd, False)[0]]
-            n = len(up)
-            for j in range(n - 1):
-                t = (j + 0.5) / n
-                tint(stroke(p, up[j:j + 2], (0.008 + 0.012 * t ** 1.2) * (0.6 + 0.6 * c.get('wing', 0)), False), '#0d0809', c['liner'])
-            if c.get('wing'):
-                tail = up[-3]
-                tip = tail + np.array([s * 0.105, 0.050, -0.090])
-                flat = np.array([1, 1, 0.25], np.float32)
-                for j in range(6):
-                    a_, b_ = tail + (tip - tail) * j / 6, tail + (tip - tail) * (j + 1) / 6
-                    tint(stroke(p * flat, [a_ * flat, b_ * flat], 0.017 * c['wing'] * (1 - j / 6.3), False), '#0d0809', 0.9)
-            tint(stroke(p, low[len(low) // 2:], 0.010, True), '#2a1712', 0.45 * c['liner'])
+    # Every eye is set off by a soft dark line at the lid's edge; make-up draws it out.
+    draw = c.get('liner', 0.0)
+    for s, sd in ((1, 'l'), (-1, 'r')):
+        up = base_v[H.lid_line(sd, True)[0]] + np.array([0, 0.004, 0.004])
+        low = base_v[H.lid_line(sd, False)[0]]
+        n = len(up)
+        for j in range(n - 1):
+            t = (j + 0.5) / n
+            tint(stroke(p, up[j:j + 2], (0.012 + 0.014 * t ** 1.2) * (0.7 + 0.6 * c.get('wing', 0)), False), '#120a0b' if draw else '#3a1c16', max(draw, 0.60))
+        if c.get('wing'):
+            tail = up[-3]
+            tip = tail + np.array([s * 0.115, 0.058, -0.090])
+            flat = np.array([1, 1, 0.25], np.float32)
+            for j in range(6):
+                a_, b_ = tail + (tip - tail) * j / 6, tail + (tip - tail) * (j + 1) / 6
+                tint(stroke(p * flat, [a_ * flat, b_ * flat], 0.021 * c['wing'] * (1 - j / 6.3), False), '#120a0b', 0.95)
+        tint(stroke(p, low[len(low) // 3:], 0.011, True), '#3a1c16', 0.35 + 0.30 * draw)
     if c.get('mole'):
-        m = spot(p, c['mole'], [0.016, 0.016, 0.12], 0.7)
-        tint(m, '#2a1610', 0.85)
+        m = spot(p, c['mole'], [0.020, 0.020, 0.12], 0.6)
+        tint(m, '#2a1610', 0.9)
         height += m * 0.004
     if c.get('scar'):  # an old cut through the brow and onto the cheek
-        m = stroke(p, [[-0.415, 7.66, 1.38], [-0.385, 7.50, 1.46], [-0.375, 7.40, 1.44]], 0.011) + stroke(p, [[-0.365, 7.12, 1.44], [-0.340, 6.98, 1.47], [-0.300, 6.87, 1.48]], 0.010)
+        m = stroke(p, [[-0.415, 7.66, 1.38], [-0.385, 7.50, 1.46], [-0.375, 7.40, 1.44]], 0.014) + stroke(p, [[-0.365, 7.12, 1.44], [-0.340, 6.98, 1.47], [-0.300, 6.87, 1.48]], 0.013)
         m = np.clip(m, 0, 1)
-        tint(m, want * np.array([1.45, 1.25, 1.22], np.float32), 0.55)
+        tint(m, want * np.array([1.60, 1.40, 1.36], np.float32), 0.75)
         height -= m * 0.007
-        rough -= m * 0.12
     if c.get('scar2'):  # stitched long ago: cheekbone and brow
-        m = np.clip(stroke(p, [[0.50, 7.10, 1.24], [0.56, 7.00, 1.20], [0.60, 6.86, 1.12]], 0.013) + stroke(p, [[-0.24, 7.62, 1.46], [-0.30, 7.50, 1.46]], 0.010), 0, 1)
-        tint(m, want * np.array([1.22, 1.05, 1.02], np.float32), 0.55)
+        m = np.clip(stroke(p, [[0.50, 7.10, 1.24], [0.56, 7.00, 1.20], [0.60, 6.86, 1.12]], 0.016) + stroke(p, [[-0.24, 7.62, 1.46], [-0.30, 7.50, 1.46]], 0.013), 0, 1)
+        tint(m, want * np.array([1.26, 1.05, 1.02], np.float32), 0.75)
         height -= m * 0.008
-        rough -= m * 0.12
 
     inside = smoothstep(0.3, 0.7, T.mask('inside-mouth'))
-    deep = smoothstep(1.5, 0.9, p[..., 2])
+    far = smoothstep(1.5, 0.9, z)
     im = inside[..., None]
-    col = col * (1 - im) + im * (lin(hexrgb('#7c3336')) * (1 - 0.92 * deep[..., None]))
-    rough = rough * (1 - inside) + (0.32 + 0.6 * deep) * inside
+    col = col * (1 - im) + im * (lin(hexrgb('#7c3336')) * (1 - 0.92 * far[..., None]))
+    rough = rough * (1 - inside) + (0.32 + 0.6 * far) * inside
     if c.get('scalp'):
         lo, hi = c.get('scalp_edge', (-0.05, 0.10))
-        edge = hairline(p, c.get('hair_low', 0)) + 0.035 * kept(p, 'hairedge', lambda: noise(p * np.array([1.6, 0.7, 1], np.float32), 14, 83)) + 0.03 * kept(p, 'noise40-87', lambda: noise(p, 40, 87))
+        edge = hairline(p, c.get('hair_low', 0)) + 0.012 * kept(p, 'hairedge', lambda: noise(p * np.array([1.6, 0.7, 1], np.float32), 14, 83))
         s = smoothstep(lo, hi, edge) * head
-        d, r = kept(p, 'crop', lambda: cells(p * np.array([1, 0.55, 1], np.float32), 62, 89))
-        hairs = np.clip((0.62 - d) * 4, 0, 1)
         if c.get('fade'):  # clippered sides: darkest at the top, gone by the ears
-            s = s * smoothstep(6.90, 7.70, p[..., 1])
-            s = s * (0.42 + 0.58 * hairs)
-        tint(s * (0.92 + 0.15 * n3), c['scalp'], c.get('scalp_amt', 0.97))
-        height += s * hairs * 0.0025
-        rough += s * 0.14
-    if c.get('brow'):  # the skin under the hairs is darker there
+            s = s * (0.25 + 0.75 * smoothstep(6.90, 7.60, y))
+        tint(s, c['scalp'], c.get('scalp_amt', 0.97))
+        rough += s * 0.16
+    if c.get('brow'):  # a soft shade under each brow seats it on the face
         color, width, path = c['brow']
         for s in (1, -1):
-            pts = np.array([[s * x, y, 1.62 - 0.55 * (x / 0.62) ** 2] for x, y in path])
+            pts = np.array([[s * x_, y_, 1.62 - 0.55 * (x_ / 0.62) ** 2] for x_, y_ in path])
             flat = np.array([1, 1, 0.35], np.float32)
-            fade_ = np.clip((ax - path[0][0]) / 0.12, 0.2, 1)
-            tint(stroke(p * flat, pts * flat, width * 0.95) * fade_, color, 0.55)
+            tint(stroke(p * flat, pts * flat, width * 1.05) * np.clip((ax - path[0][0]) / 0.10, 0.2, 1), color, 0.45)
     return np.clip(col, 0, 1), np.clip(rough, 0.16, 0.95), height
 
 

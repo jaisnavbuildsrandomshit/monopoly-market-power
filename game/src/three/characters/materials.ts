@@ -2,13 +2,13 @@ import { Color, DoubleSide, MeshPhysicalMaterial, type MeshPhysicalMaterialParam
 import { plain } from '../plain';
 import { PACKED_NORMAL, PACKED_ROUGH, type Scan, SCANS, wear } from '../bar/scan';
 
-// Surfaces for the people at the table: physically based, lit by the lamp over the table and by the room's own
-// traced light, with what each needs on top.
+// Surfaces for the people at the table: physically based and lit by the lamp over the table and by the room's own
+// traced light, but clean, the way an animated film does it: smooth tones, broad highlights, no scanned grime.
 //
-//   skin    light goes a little way in and comes back red; pores and oil from the scan-based maps
-//   hair    two highlights that run across the strands, one white and sharp, one tinted and soft
-//   eyes    a wet, clear dome over an iris that sits deeper than the white
-//   cloth   scanned weaves, dyed; velvet glows at its edges, satin and leather carry the room
+//   skin    light goes a little way in and comes back red; soft oil from the painted maps
+//   hair    solid locks with shallow grooves and a highlight that runs across them
+//   eyes    a wet, clear dome over a big iris, and a glint that never leaves it
+//   cloth   weaves so fine they only soften the light, dyed; velvet glows at its edges, satin and leather carry the room
 //
 // All of them share a dithered fade and a clipping plane (a hat hides the hair above its brim).
 
@@ -109,6 +109,8 @@ interface Patch {
   /** Runs once the face shapes have moved the point (`transformed`), before the bones do. */
   morphed?: string;
   pars?: string;
+  /** Replaces how the picture reaches the surface colour. */
+  map?: string;
   /** Replaces how vertex colours (baked shade × tint) reach the surface colour. */
   color?: string;
   /** Runs after the normal map. */
@@ -138,6 +140,7 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
       .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>\n${p.morphed ?? ''}`);
     let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}${plain.on ? '#define MP_FEW\n' : ''}#include <common>\n${PARS}\n${p.pars ?? ''}`);
     f = f.replace('#include <alphahash_fragment>', FADE);
+    if (p.map) f = f.replace('#include <map_fragment>', p.map);
     // Shade is baked into the vertex colours together with a tint: its strongest channel is the shade alone.
     f = f.replace('#include <color_fragment>', `#ifdef USE_COLOR\nmpAO = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);\n#endif\n${p.color ?? '#include <color_fragment>'}`);
     if (p.packed) f = f.replace('#include <normal_fragment_maps>', PACKED_NORMAL + '\n' + (p.normal ?? '')).replace('#include <roughnessmap_fragment>', PACKED_ROUGH + '\n' + (p.rough ?? ''));
@@ -166,8 +169,8 @@ export interface SkinMaps {
 }
 
 export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
-  const m = surface({ map: maps.color, normalMap: maps.normal, color: tint, roughness: 1, metalness: 0, vertexColors: true, specularIntensity: 0.62, clearcoat: 0.1, clearcoatRoughness: 0.3, envMapIntensity: 1 });
-  m.normalScale.set(1.25, 1.25);
+  const m = surface({ map: maps.color, normalMap: maps.normal, color: tint, roughness: 1, metalness: 0, vertexColors: true, specularIntensity: 0.55, envMapIntensity: 0.9 });
+  m.normalScale.set(1, 1);
   return patch(m, shared, {
     key: 'skin',
     cover: true,
@@ -215,50 +218,42 @@ export function eyeMaterial(map: Texture, shared: Shared) {
       #ifdef USE_CLEARCOAT
         clearcoatSpecularIndirect *= smoothstep(0.05, 0.5, mpAO) * (1.0 - 0.6 * lid);
       #endif
+      // A window of light on every eye: one clean glint from the person's own soft light, and its faint answer below.
+      vec3 gv = normalize(vViewPosition), gl = normalize((viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition);
+      vec3 gn = normalize(vNormal);
+      float glint = smoothstep(0.9860, 0.9905, dot(gn, normalize(gl + gv * 1.6)));
+      float low = smoothstep(0.90, 1.0, dot(gn, normalize(vec3(-gl.xy * 0.55, 1.0) + gv)));
+      totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * (glint * 1.35 + low * 0.05) * min(1.0, uKeyAt.w * 1.6) * smoothstep(0.15, 0.6, mpAO);
     }`,
   });
 }
 
-/** Hair comes as strips; which strands a strip is made of is worked out here (see tools/characters/hair.py). */
-/** 1 when the picture is drawn with several samples a pixel: then strands may cover part of one. */
-export const SOFT_EDGES = { value: 0 };
-const STRANDS = /* glsl */ `uniform float uGloss, uSoftEdges;
+const GROOVES = /* glsl */ `uniform float uGloss;
 varying vec3 vStrand;
 varying vec2 vHairUv;
 vec3 mpT;
-float mpTone = 0.0, mpRound = 0.0;
+float mpGroove = 0.5, mpSlope = 0.0;
 float hh(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 float hn(float x, float s) { float i = floor(x), f = fract(x); return mix(hh(i + s), hh(i + 1.0 + s), f * f * (3.0 - 2.0 * f)); }
-// One sheaf of n strands across the strip: how much of the pixel they cover, their tone and which way they round.
-vec3 sheaf(vec2 uv, float n, float seed) {
-  float s = uv.x * n + (hn(uv.y * 3.1, seed * 91.0) - 0.5) * 1.5 * smoothstep(0.0, 0.3, uv.y);
-  float aa = max(fwidth(s), 1e-4), i = floor(s), f = fract(s) - 0.5;
-  float a = hh(i + seed * 57.0), b = hh(i * 1.7 + seed * 23.0);
-  float w = mix(0.24, 0.50, b) * (1.0 - 0.8 * smoothstep(mix(0.60, 0.85, a), mix(0.85, 1.02, a), uv.y));
-  float d = f - (a - 0.5) * (1.0 - 2.0 * w) * 0.8;
-  float cover = 1.0 - smoothstep(w - aa * 0.5, w + aa * 0.5, abs(d));
-  // Too far away to tell strands apart: only how dense they are.
-  float far = smoothstep(0.55, 1.3, aa);
-  return vec3(mix(cover, 0.80, far), mix(b, 0.5, far), mix(clamp(d / max(w, 0.05), -1.0, 1.0), 0.0, far));
-}
-// Strands stick together in wisps of uneven length, each running out to a point: this is what one sees from afar.
-float wisps(vec2 uv, float n, float seed, out float tone) {
-  float s = uv.x * n + (hn(uv.y * 2.3, seed * 37.0) - 0.5) * 0.9 * smoothstep(0.1, 0.6, uv.y);
-  float aa = max(fwidth(s), 1e-4), i = floor(s), f = abs(fract(s) - 0.5);
-  float a = hh(i + seed * 11.0);
-  float end = mix(0.70, 1.0, a), w = 0.56 * (1.0 - pow(smoothstep(end - 0.46, end, uv.y), 1.6)) - 0.02;
-  tone = hh(i * 3.1 + seed * 5.0);
-  return mix(1.0 - smoothstep(w - aa * 0.5, w + aa * 0.5, f), clamp(w * 2.0, 0.0, 1.0), smoothstep(0.7, 1.6, aa));
+// How high the hair stands across a lock: a few broad ridges, and finer ones on them as long as they can be seen.
+float ridge(float x, float seed, float aa) {
+  float h = 0.5 + (hn(x, seed) - 0.5) * 0.60 * (1.0 - smoothstep(0.30, 0.95, aa));
+  #ifndef MP_FEW
+    h += (hn(x * 2.7 + 5.0, seed + 31.0) - 0.5) * 0.34 * (1.0 - smoothstep(0.25, 0.80, aa * 2.7));
+    h += (hn(x * 7.3 + 1.0, seed + 77.0) - 0.5) * 0.24 * (1.0 - smoothstep(0.20, 0.70, aa * 7.3));
+  #endif
+  return h;
 }
 `;
 
+/** Hair: solid locks (tools/characters/hair.py) with grooves cut along them here. */
 export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
-  const m = surface({ color, vertexColors: true, roughness: 0.55, metalness: 0, envMapIntensity: 0.5, side: DoubleSide, alphaToCoverage: true });
+  const m = surface({ color, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.55, side: DoubleSide });
   const light = color.r * 0.3 + color.g * 0.6 + color.b * 0.1;
   return patch(m, shared, {
     key: 'hair',
     cover: true,
-    uniforms: { uGloss: { value: gloss * (1.0 - 0.3 * Math.min(1, light * 2.5)) }, uSoftEdges: SOFT_EDGES },
+    uniforms: { uGloss: { value: gloss * (1.0 - 0.45 * Math.min(1, light * 2)) } },
     vertexPars: 'attribute vec4 tangent;\nvarying vec3 vStrand;\nvarying vec2 vHairUv;',
     vertex: /* glsl */ `{
       vec3 along = cross(normal, tangent.xyz) * tangent.w;
@@ -269,58 +264,37 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
     }
     vHairUv = vec2(uv.x, 1.0 - uv.y); // 0 at the root
     `,
-    pars: STRANDS,
+    pars: GROOVES,
     color: /* glsl */ `{
       mpAO = clamp(vColor.r, 0.0, 1.0);
-      float seed = vColor.g * 255.0, n = floor(vColor.b * 64.0 + 0.5);
-      if (n < 1.0) { // a single hair: thinner than a pixel, it covers part of it
-        mpTone = hh(seed) - 0.5;
-        diffuseColor.a = clamp(0.4 / max(fwidth(vHairUv.x), 1e-4), 0.16, 1.0);
-      }
-      else {
-        #ifdef MP_FEW // one layer of strands instead of three
-          vec3 top = sheaf(vHairUv, n * 0.85, seed);
-          float cover = mix(0.35, 1.0, top.x);
-        #else
-          vec3 a = sheaf(vHairUv, n * 0.62, seed), b = sheaf(vHairUv, n, seed + 7.0), c = sheaf(vHairUv, n * 1.55, seed + 19.0);
-          float cover = 1.0 - (1.0 - a.x) * (1.0 - b.x) * (1.0 - c.x * 0.9);
-          vec3 top = a.x > 0.5 ? a : b.x > 0.5 ? b : c;
-        #endif
-        // Rooted together, parted toward the tips, and never a straight side.
-        float side = min(vHairUv.x, 1.0 - vHairUv.x) + (hn(vHairUv.y * 9.0, seed) - 0.5) * 0.10;
-        float shade, group = wisps(vHairUv, clamp(n * 0.22, 2.0, 7.0), seed, shade);
-        cover = max(cover, 0.92 * (1.0 - smoothstep(0.05, 0.30, vHairUv.y))) * smoothstep(-0.02, 0.07, side) * group;
-        diffuseColor.a *= cover;
-        mpTone = (top.y - 0.5) * 0.8 + (shade - 0.5) * 0.45;
-        mpRound = top.z;
-      }
-      if (uSoftEdges > 0.5) { if (diffuseColor.a < 0.03) discard; }
-      else { if (diffuseColor.a < mix(0.5, mpDither(gl_FragCoord.xy), 0.55)) discard; diffuseColor.a = 1.0; }
-      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), vec3(1.15, 1.32, 1.42)) * (1.0 + mpTone * 0.75);
+      float seed = floor(vColor.g * 255.0 + 0.5), n = floor(vColor.b * 64.0 + 0.5);
+      // They wander a little on their way to the tip, where they run together.
+      float x = vHairUv.x * n * 2.0 + (hn(vHairUv.y * 2.6, seed * 0.7) - 0.5) * 0.9;
+      float aa = max(fwidth(x), 1e-4), e = max(0.10, aa * 0.75);
+      mpGroove = ridge(x, seed, aa);
+      mpSlope = (ridge(x + e, seed, aa) - ridge(x - e, seed, aa)) * 0.12 / e;
+      float tone = mix(0.70, 1.16, smoothstep(0.12, 0.88, mpGroove)) * mix(0.80, 1.06, smoothstep(0.0, 0.55, vHairUv.y));
+      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), vec3(1.05, 1.22, 1.30)) * tone;
     }`,
     normal: /* glsl */ `
     mpT = normalize(vStrand);
-    // A strip lit from its back still belongs to the outside of the head.
     normal = normalize(nonPerturbedNormal * faceDirection);
-    normal = normalize(normal + normalize(cross(mpT, normal)) * (mpRound * 0.55 + mpTone * 0.25));`,
+    normal = normalize(normal - normalize(cross(mpT, normal)) * mpSlope * 1.5);`,
     diffuse: /* glsl */ `{
-      float ndl = dot(geometryNormal, directLight.direction);
-      float soft = clamp((ndl + 0.30) / 1.69, 0.0, 1.0);
-      // Light goes round a strand: brightest where it falls across it.
-      float across = sqrt(max(0.0, 1.0 - pow2(dot(mpT, directLight.direction))));
-      reflectedLight.directDiffuse += soft * mix(0.45, 1.0, across) * directLight.color * diffuseBRDF;
+      float soft = clamp((dot(geometryNormal, directLight.direction) + 0.22) / 1.49, 0.0, 1.0);
+      reflectedLight.directDiffuse += soft * directLight.color * diffuseBRDF;
     }`,
     specular: /* glsl */ `{
       vec3 h = normalize(directLight.direction + geometryViewDir);
-      vec3 t1 = normalize(mpT + geometryNormal * (0.10 + mpTone * 0.34));
-      vec3 t2 = normalize(mpT + geometryNormal * (-0.16 + mpTone * 0.34));
+      vec3 t1 = normalize(mpT + geometryNormal * (0.08 + (mpGroove - 0.5) * 0.22));
+      vec3 t2 = normalize(mpT + geometryNormal * (-0.18 + (mpGroove - 0.5) * 0.22));
       float a = dot(t1, h), b = dot(t2, h);
-      float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 120.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 22.0);
-      float seen = smoothstep(-0.10, 0.55, dot(geometryNormal, directLight.direction));
+      float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 70.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 14.0);
+      float seen = smoothstep(-0.05, 0.55, dot(geometryNormal, directLight.direction));
       vec3 tinted = sqrt(max(material.diffuseColor, vec3(0.0)));
-      reflectedLight.directSpecular += directLight.color * seen * uGloss * mpAO * (s1 * 0.075 * mix(vec3(1.0), tinted, 0.4) + s2 * 0.055 * tinted);
+      reflectedLight.directSpecular += directLight.color * seen * uGloss * mpAO * smoothstep(0.1, 0.7, mpGroove) * (s1 * 0.11 * mix(vec3(1.0), tinted, 0.35) + s2 * 0.06 * tinted);
     }`,
-    end: 'reflectedLight.indirectSpecular *= 0.55 * mpAO;',
+    end: 'reflectedLight.indirectSpecular *= mpAO * mix(0.35, 1.0, mpGroove);',
   });
 }
 
@@ -339,7 +313,7 @@ export interface ClothSpec {
   coat?: number;
   /** Chalk stripes: spacing and width in decimetres, colour. */
   stripes?: { gap: number; width: number; color: string };
-  /** Tiny set stones: spacing in decimetres, colour. */
+  /** Sequins: how far apart (game units), colour. */
   stars?: { gap: number; color: string };
 }
 
@@ -391,6 +365,8 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     vertexPars: 'varying vec2 vClothUv;',
     vertex: 'vClothUv = uv;',
     pars: `varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}`,
+    // The scan is only a hint: it keeps a large plain surface from looking like plastic.
+    map: 'vec4 weave = texture2D(map, vMapUv);\ndiffuseColor.rgb *= mix(vec3(0.5), weave.rgb, 0.38);',
     color: `#include <color_fragment>\n${
       c.stripes
         ? /* glsl */ `{
@@ -402,17 +378,17 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     }${
       c.stars
         ? /* glsl */ `{
-      vec2 p = vClothUv * uStar.w, cell = floor(p);
-      vec3 r = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))) * 43758.5453);
-      vec2 q = fract(p) - (0.25 + 0.5 * r.xy);
-      float d = length(q) / (0.05 + 0.055 * r.z), aa = fwidth(d);
-      mpGem = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, d)) * step(0.22, r.z);
-      mpCut = (r.xy - 0.5) * 1.1 + q * 9.0;
-      diffuseColor.rgb = mix(diffuseColor.rgb, uStar.rgb * 0.7, mpGem);
+      // Sequins: discs where the cloth passes close to points scattered through space, so they never stretch.
+      vec3 p = vBind * uStar.w, cell = floor(p);
+      vec3 r = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(419.2, 371.9, 155.3)))) * 43758.5453);
+      float d = length(fract(p) - (0.24 + 0.52 * r)) / (0.13 + 0.09 * r.y), aa = fwidth(d);
+      mpGem = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+      mpCut = (r.xy - 0.5) * 0.9;
+      diffuseColor.rgb = mix(diffuseColor.rgb, uStar.rgb * 0.8, mpGem);
     }`
         : ''
     }`,
-    rough: c.stars ? '\nroughnessFactor = mix(roughnessFactor, 0.06, mpGem);' : '',
+    rough: c.stars ? '\nroughnessFactor = mix(roughnessFactor, 0.16, mpGem);' : '',
     normal: `${folds ? 'normal = creased(normal, vClothUv);' : ''}${
       c.stars
         ? /* glsl */ `
