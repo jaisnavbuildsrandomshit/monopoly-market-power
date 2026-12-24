@@ -129,7 +129,7 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
     f = f.replace('#include <alphahash_fragment>', FADE);
     // Shade is baked into the vertex colours together with a tint: its strongest channel is the shade alone.
     f = f.replace('#include <color_fragment>', `#ifdef USE_COLOR\nmpAO = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);\n#endif\n${p.color ?? '#include <color_fragment>'}`);
-    if (p.packed) f = f.replace('#include <normal_fragment_maps>', PACKED_NORMAL + (p.normal ?? '')).replace('#include <roughnessmap_fragment>', PACKED_ROUGH + (p.rough ?? ''));
+    if (p.packed) f = f.replace('#include <normal_fragment_maps>', PACKED_NORMAL + '\n' + (p.normal ?? '')).replace('#include <roughnessmap_fragment>', PACKED_ROUGH + '\n' + (p.rough ?? ''));
     else {
       if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
       if (p.rough) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${p.rough}`);
@@ -156,6 +156,7 @@ export interface SkinMaps {
 
 export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
   const m = surface({ map: maps.color, normalMap: maps.normal, color: tint, roughness: 1, metalness: 0, vertexColors: true, specularIntensity: 0.62, clearcoat: 0.1, clearcoatRoughness: 0.3, envMapIntensity: 1 });
+  m.normalScale.set(1.25, 1.25);
   return patch(m, shared, {
     key: 'skin',
     cover: true,
@@ -195,46 +196,103 @@ export function eyeMaterial(map: Texture, shared: Shared) {
   });
 }
 
-export function hairMaterial(color: Color, shared: Shared) {
-  const m = surface({ color, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.55, side: DoubleSide });
+/** Hair comes as strips; which strands a strip is made of is worked out here (see tools/characters/hair.py). */
+/** 1 when the picture is drawn with several samples a pixel: then strands may cover part of one. */
+export const SOFT_EDGES = { value: 0 };
+const STRANDS = /* glsl */ `uniform float uGloss, uSoftEdges;
+varying vec3 vStrand;
+varying vec2 vHairUv;
+vec3 mpT;
+float mpTone = 0.0, mpRound = 0.0;
+float hh(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+float hn(float x, float s) { float i = floor(x), f = fract(x); return mix(hh(i + s), hh(i + 1.0 + s), f * f * (3.0 - 2.0 * f)); }
+// One sheaf of n strands across the strip: how much of the pixel they cover, their tone and which way they round.
+vec3 sheaf(vec2 uv, float n, float seed) {
+  float s = uv.x * n + (hn(uv.y * 3.1, seed * 91.0) - 0.5) * 1.5 * smoothstep(0.0, 0.3, uv.y);
+  float aa = max(fwidth(s), 1e-4), i = floor(s), f = fract(s) - 0.5;
+  float a = hh(i + seed * 57.0), b = hh(i * 1.7 + seed * 23.0);
+  float w = mix(0.24, 0.50, b) * (1.0 - 0.8 * smoothstep(mix(0.60, 0.85, a), mix(0.85, 1.02, a), uv.y));
+  float d = f - (a - 0.5) * (1.0 - 2.0 * w) * 0.8;
+  float cover = 1.0 - smoothstep(w - aa * 0.5, w + aa * 0.5, abs(d));
+  // Too far away to tell strands apart: only how dense they are.
+  float far = smoothstep(0.55, 1.3, aa);
+  return vec3(mix(cover, 0.80, far), mix(b, 0.5, far), mix(clamp(d / max(w, 0.05), -1.0, 1.0), 0.0, far));
+}
+// Strands stick together in wisps of uneven length, each running out to a point: this is what one sees from afar.
+float wisps(vec2 uv, float n, float seed, out float tone) {
+  float s = uv.x * n + (hn(uv.y * 2.3, seed * 37.0) - 0.5) * 0.9 * smoothstep(0.1, 0.6, uv.y);
+  float aa = max(fwidth(s), 1e-4), i = floor(s), f = abs(fract(s) - 0.5);
+  float a = hh(i + seed * 11.0);
+  float end = mix(0.70, 1.0, a), w = 0.56 * (1.0 - pow(smoothstep(end - 0.46, end, uv.y), 1.6)) - 0.02;
+  tone = hh(i * 3.1 + seed * 5.0);
+  return mix(1.0 - smoothstep(w - aa * 0.5, w + aa * 0.5, f), clamp(w * 2.0, 0.0, 1.0), smoothstep(0.7, 1.6, aa));
+}
+`;
+
+export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
+  const m = surface({ color, vertexColors: true, roughness: 0.55, metalness: 0, envMapIntensity: 0.5, side: DoubleSide, alphaToCoverage: true });
   const light = color.r * 0.3 + color.g * 0.6 + color.b * 0.1;
   return patch(m, shared, {
     key: 'hair',
     cover: true,
-    uniforms: { uGloss: { value: 1.0 - 0.3 * Math.min(1, light * 2.5) } },
+    uniforms: { uGloss: { value: gloss * (1.0 - 0.3 * Math.min(1, light * 2.5)) }, uSoftEdges: SOFT_EDGES },
     vertexPars: 'attribute vec4 tangent;\nvarying vec3 vStrand;\nvarying vec2 vHairUv;',
-    vertex: 'vStrand = tangent.xyz;\nvHairUv = uv;',
-    pars: /* glsl */ `uniform float uGloss;
-varying vec3 vStrand;
-varying vec2 vHairUv;
-vec3 mpT;
-float mpStrand;
-float hh(float n) { return fract(sin(n * 127.1) * 43758.5453); }
-float strands(vec2 uv, float n) { float x = uv.x * n, i = floor(x), f = fract(x); return mix(hh(i), hh(i + 1.0), f * f * (3.0 - 2.0 * f)); }`,
-    color: /* glsl */ `
-    mpStrand = strands(vHairUv, 90.0) * 0.55 + strands(vHairUv + 0.37, 210.0) * 0.45 - 0.5;
-    #ifdef USE_COLOR
-      diffuseColor.rgb *= pow(vec3(max(vColor.r, 0.02)), vec3(0.95, 1.08, 1.15)) * (1.0 + mpStrand * 0.75);
-    #endif`,
+    vertex: /* glsl */ `{
+      vec3 along = cross(normal, tangent.xyz) * tangent.w;
+      #ifdef USE_SKINNING
+        along = (skinMatrix * vec4(along, 0.0)).xyz;
+      #endif
+      vStrand = (modelViewMatrix * vec4(along, 0.0)).xyz;
+    }
+    vHairUv = vec2(uv.x, 1.0 - uv.y); // 0 at the root
+    `,
+    pars: STRANDS,
+    color: /* glsl */ `{
+      mpAO = clamp(vColor.r, 0.0, 1.0);
+      float seed = vColor.g * 255.0, n = floor(vColor.b * 64.0 + 0.5);
+      if (n < 1.0) { // a single hair: thinner than a pixel, it covers part of it
+        mpTone = hh(seed) - 0.5;
+        diffuseColor.a = clamp(0.4 / max(fwidth(vHairUv.x), 1e-4), 0.16, 1.0);
+      }
+      else {
+        vec3 a = sheaf(vHairUv, n * 0.62, seed), b = sheaf(vHairUv, n, seed + 7.0), c = sheaf(vHairUv, n * 1.55, seed + 19.0);
+        float cover = 1.0 - (1.0 - a.x) * (1.0 - b.x) * (1.0 - c.x * 0.9);
+        // Rooted together, parted toward the tips, and never a straight side.
+        float side = min(vHairUv.x, 1.0 - vHairUv.x) + (hn(vHairUv.y * 9.0, seed) - 0.5) * 0.10;
+        float shade, group = wisps(vHairUv, clamp(n * 0.22, 2.0, 7.0), seed, shade);
+        cover = max(cover, 0.92 * (1.0 - smoothstep(0.05, 0.30, vHairUv.y))) * smoothstep(-0.02, 0.07, side) * group;
+        diffuseColor.a *= cover;
+        vec3 top = a.x > 0.5 ? a : b.x > 0.5 ? b : c;
+        mpTone = (top.y - 0.5) * 0.8 + (shade - 0.5) * 0.45;
+        mpRound = top.z;
+      }
+      if (uSoftEdges > 0.5) { if (diffuseColor.a < 0.03) discard; }
+      else { if (diffuseColor.a < mix(0.5, mpDither(gl_FragCoord.xy), 0.55)) discard; diffuseColor.a = 1.0; }
+      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), vec3(1.15, 1.32, 1.42)) * (1.0 + mpTone * 0.75);
+    }`,
     normal: /* glsl */ `
-    mpT = normalize((viewMatrix * vec4(vStrand, 0.0)).xyz);
-    normal = normalize(normal + cross(normal, mpT) * mpStrand * 0.55);`,
+    mpT = normalize(vStrand);
+    // A strip lit from its back still belongs to the outside of the head.
+    normal = normalize(nonPerturbedNormal * faceDirection);
+    normal = normalize(normal + normalize(cross(mpT, normal)) * (mpRound * 0.55 + mpTone * 0.25));`,
     diffuse: /* glsl */ `{
       float ndl = dot(geometryNormal, directLight.direction);
-      float soft = clamp((ndl + 0.35) / 1.82, 0.0, 1.0);
-      reflectedLight.directDiffuse += soft * directLight.color * diffuseBRDF;
+      float soft = clamp((ndl + 0.30) / 1.69, 0.0, 1.0);
+      // Light goes round a strand: brightest where it falls across it.
+      float across = sqrt(max(0.0, 1.0 - pow2(dot(mpT, directLight.direction))));
+      reflectedLight.directDiffuse += soft * mix(0.45, 1.0, across) * directLight.color * diffuseBRDF;
     }`,
     specular: /* glsl */ `{
       vec3 h = normalize(directLight.direction + geometryViewDir);
-      vec3 t1 = normalize(mpT + geometryNormal * (0.10 + mpStrand * 0.34));
-      vec3 t2 = normalize(mpT + geometryNormal * (-0.16 + mpStrand * 0.34));
+      vec3 t1 = normalize(mpT + geometryNormal * (0.10 + mpTone * 0.34));
+      vec3 t2 = normalize(mpT + geometryNormal * (-0.16 + mpTone * 0.34));
       float a = dot(t1, h), b = dot(t2, h);
-      float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 130.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 26.0);
-      float seen = smoothstep(-0.15, 0.5, dot(geometryNormal, directLight.direction));
+      float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 120.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 22.0);
+      float seen = smoothstep(-0.10, 0.55, dot(geometryNormal, directLight.direction));
       vec3 tinted = sqrt(max(material.diffuseColor, vec3(0.0)));
-      reflectedLight.directSpecular += directLight.color * seen * uGloss * (s1 * 0.10 * mix(vec3(1.0), tinted, 0.4) + s2 * 0.12 * tinted);
+      reflectedLight.directSpecular += directLight.color * seen * uGloss * mpAO * (s1 * 0.075 * mix(vec3(1.0), tinted, 0.4) + s2 * 0.055 * tinted);
     }`,
-    end: 'reflectedLight.indirectSpecular *= 0.6;',
+    end: 'reflectedLight.indirectSpecular *= 0.55 * mpAO;',
   });
 }
 
@@ -245,6 +303,8 @@ export interface ClothSpec {
   scale?: number;
   rough?: number;
   metal?: number;
+  /** How much it creases where it bends: 0 pressed … 1 slept in. */
+  folds?: number;
   /** A pale glow at grazing angles (velvet, wool). */
   sheen?: number;
   sheenTint?: string;
@@ -254,6 +314,25 @@ export interface ClothSpec {
   /** Tiny set stones: spacing in decimetres, colour. */
   stars?: { gap: number; color: string };
 }
+
+/** Soft creases, a few centimetres apart, bent into the surface normal by how their height changes across the screen. */
+const FOLDS = /* glsl */ `uniform float uFolds;
+float ch(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(ch(i), ch(i + vec2(1, 0)), f.x), mix(ch(i + vec2(0, 1)), ch(i + vec2(1, 1)), f.x), f.y); }
+vec3 creased(vec3 n, vec2 uv) {
+  vec2 p = uv * vec2(1.3, 2.1);
+  p += (vec2(cn(p * 0.7 + 3.0), cn(p * 0.7 + 11.0)) - 0.5) * 1.8;
+  float a = cn(p), b = cn(p * 2.1 + 7.0);
+  a = 1.0 - smoothstep(0.0, 0.34, abs(a - 0.5));
+  b = 1.0 - smoothstep(0.0, 0.40, abs(b - 0.5));
+  float h = (a * 0.20 + b * 0.07) * uFolds * smoothstep(0.35, 0.75, cn(uv * 0.45 + 5.0));
+  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+  vec3 r1 = cross(dy, n), r2 = cross(n, dx);
+  float det = dot(dx, r1);
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - g * 1.1);
+}
+`;
 
 /** Cloth. A texture unit is ten centimetres of it. */
 export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover = false) {
@@ -267,20 +346,23 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
   m.color.copy(color);
   const scan = c.scan ?? 'cotton';
   if (SCANS[scan].dye) m.color.multiplyScalar(2);
-  const k = 10 / (SCANS[scan].cm * (c.scale ?? 1));
+  const { cm, long = cm } = SCANS[scan];
+  const k = 10 / (c.scale ?? 1);
   m.normalScale.setScalar(c.depth ?? 1);
-  wear(m, scan, [k, k]);
+  wear(m, scan, [k / cm, k / long]);
+  const folds = c.folds ?? 0.35;
   return patch(m, shared, {
-    key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}`,
+    key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}`,
     cover,
     packed: true,
     uniforms: {
+      uFolds: { value: folds },
       ...(c.stripes ? { uStripe: { value: new Vector4(...new Color(c.stripes.color).toArray(), c.stripes.width / c.stripes.gap) }, uStripeGap: { value: c.stripes.gap } } : {}),
       ...(c.stars ? { uStar: { value: new Vector4(...new Color(c.stars.color).toArray(), 1 / c.stars.gap) } } : {}),
     },
     vertexPars: 'varying vec2 vClothUv;',
     vertex: 'vClothUv = uv;',
-    pars: `varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}`,
+    pars: `varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}`,
     color: `#include <color_fragment>\n${
       c.stripes
         ? /* glsl */ `{
@@ -303,10 +385,12 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
         : ''
     }`,
     rough: c.stars ? '\nroughnessFactor = mix(roughnessFactor, 0.06, mpGem);' : '',
-    normal: c.stars
-      ? /* glsl */ `
+    normal: `${folds ? 'normal = creased(normal, vClothUv);' : ''}${
+      c.stars
+        ? /* glsl */ `
     if (mpGem > 0.0) { vec3 gt = normalize(cross(nonPerturbedNormal, vec3(0.13, 0.98, 0.17))); normal = normalize(mix(normal, normalize(nonPerturbedNormal + gt * mpCut.x + cross(nonPerturbedNormal, gt) * mpCut.y), mpGem)); }`
-      : '',
+        : ''
+    }`,
   });
 }
 
@@ -331,13 +415,13 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
 
 /** Tinted spectacles: they reflect the room more than they colour it. */
 export function glassMaterial(color: Color, shared: Shared) {
-  const m = surface({ color, transparent: true, opacity: 0.34, roughness: 0.03, metalness: 0, envMapIntensity: 1.6, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false, side: DoubleSide });
+  const m = surface({ color, transparent: true, opacity: 0.30, roughness: 0.04, metalness: 0, envMapIntensity: 1.3, specularIntensity: 1, depthWrite: false });
   const p = patch(m, shared, { key: 'glass' });
   const base = p.onBeforeCompile;
   p.onBeforeCompile = (s, r) => {
     base.call(p, s, r);
     // Clear in the middle, bright where the light grazes it.
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = clamp(opacity + pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0) * 0.6 + dot(outgoingLight, vec3(0.12)), 0.0, 0.95) * uFade;');
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = clamp(opacity + pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0) * 0.5 + dot(totalSpecular, vec3(0.30)), 0.0, 0.95) * uFade;');
   };
   return p;
 }

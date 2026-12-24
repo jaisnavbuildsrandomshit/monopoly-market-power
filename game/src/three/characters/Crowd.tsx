@@ -13,10 +13,9 @@ import { attachBody, buildControl, loadModel } from './model';
 import { Actor } from './motion';
 import { STANDING } from './stances';
 
-// The rest of the lounge. Whoever is not in this game keeps a stool warm at the bar and follows the
-// action; a few regulars mind their own business at the slots and in the booths, a barman polishes the
-// counter and a dealer runs the roulette table. They use the smallest models, cast no shadows, stay
-// silent and move at half rate, so a busy room costs little.
+// The rest of the bar. Whoever is not in this game keeps a stool warm and follows the action; a few regulars sit
+// under the window and at the machines, and somebody minds the counter. They use the smallest models, cast no
+// shadows, stay silent and move at half rate, so a busy room costs little.
 
 /** Height of the armchair seat every figure is posed for; other seats lift or lower the whole figure. */
 const SEAT_TOP = 23;
@@ -35,15 +34,13 @@ const own = (patch: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...patch });
 /** Regulars are dressed so that nobody takes them for the high rollers at the table. */
 const REGULARS: Guest[] = [
   { spot: 'bartender', token: 'rocket', look: own({ outfit: 3, hair: 1, skin: 1, neck: 'bowtie' }), color: '#d4ab55' },
+  { spot: 'bench_0', token: 'crown', look: own({ outfit: 3, hair: 0, skin: 4, eyewear: 'shades' }), color: '#b06bff' },
   { spot: 'slot_0', token: 'bars', look: own({ outfit: 2, hair: 6, skin: 1, hat: 'cowboy' }), color: '#ff3d9a' },
-  { spot: 'sofa_0', token: 'crown', look: own({ outfit: 3, hair: 0, skin: 4, eyewear: 'shades' }), color: '#b06bff' },
-  { spot: 'slot_1', token: 'piggy', look: own({ outfit: 1, hair: 3, skin: 3 }), color: '#ff3d9a' },
-  { spot: 'sofa_1', token: 'diamond', look: own({ outfit: 2, hair: 4, skin: 2 }), color: '#b06bff' },
-  { spot: 'sofa_2', token: 'rocket', look: own({ outfit: 2, hair: 3, skin: 0, hat: 'fedora' }), color: '#b06bff' },
+  { spot: 'bench_1', token: 'diamond', look: own({ outfit: 2, hair: 4, skin: 2 }), color: '#3fd8c0' },
 ];
 /** Bar stools in the order they fill up. */
-const STOOLS = ['stool_1', 'stool_3', 'stool_0', 'stool_2'];
-const REGULAR_COUNT: Record<string, number> = { low: 0, medium: 1, high: 1, ultra: REGULARS.length, insane: REGULARS.length };
+const STOOLS = ['stool_3', 'stool_4', 'stool_1'];
+const REGULAR_COUNT: Record<string, number> = { low: 0, medium: 1, high: 3, ultra: REGULARS.length, insane: REGULARS.length };
 
 const SPOTS = new Map(PLACES.map((s) => [s.name, s]));
 
@@ -117,9 +114,9 @@ export function Crowd() {
         root.updateMatrixWorld(true);
         const lit = rig.model!.shared;
         const key = new Vector3(-14, 84, -34).applyMatrix4(root.matrixWorld);
-        lit.uKeyAt.value.set(key.x, key.y, key.z, 0.62);
+        lit.uKeyAt.value.set(key.x, key.y, key.z, 1.5);
         const rim = new Color(guest.color);
-        lit.uRim.value.set(rim.r, rim.g, rim.b, 0.6);
+        lit.uRim.value.set(rim.r, rim.g, rim.b, 1.6);
         actor.idleLook = guest.watching ? { kind: 'board', point: new Vector3(0, 4, 0) } : { kind: 'board', point: new Vector3(0, 44, -40).applyMatrix4(root.matrixWorld) };
         actor.viewer.set(0, 26, 0);
         for (let i = 0; i < 12; i++) actor.update(0.05, Math.random() * 20, null);
@@ -162,7 +159,7 @@ export function Crowd() {
       // Half rate, and nobody moves on the same frame as their neighbour.
       if ((c.frame + i) % 2) return;
       const lit = m.actor.rig.model?.shared;
-      if (lit) lit.uRim.value.w = 0.6 * lightState.neonPower;
+      if (lit) lit.uRim.value.w = 1.6 * lightState.neonPower;
       m.actor.update(dt * 2, c.t, null);
       m.worn.update(dt * 2, c.t);
     });

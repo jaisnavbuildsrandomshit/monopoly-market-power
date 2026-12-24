@@ -4,9 +4,11 @@ import { picture } from './load';
 // Scanned surfaces (all CC0). One picture holds the normal's x and y and the roughness; the other the colour, or for
 // cloth that is dyed here a grey that only keeps the light and dark of the weave.
 
-export type Scan = 'wool' | 'satin' | 'shearling' | 'herringbone' | 'linen' | 'velvet' | 'cotton' | 'leather' | 'walnut' | 'cherry' | 'ebony';
-/** Centimetres across one repeat, and whether it takes a dye. */
-export const SCANS: Record<Scan, { cm: number; dye: boolean }> = {
+export type Scan = 'corduroy' | 'damask' | 'wool' | 'satin' | 'shearling' | 'herringbone' | 'linen' | 'velvet' | 'cotton' | 'leather' | 'walnut' | 'cherry' | 'ebony';
+/** Centimetres across one repeat (and along it, where that differs), and whether it takes a dye. */
+export const SCANS: Record<Scan, { cm: number; long?: number; dye: boolean }> = {
+  corduroy: { cm: 27, dye: true },
+  damask: { cm: 25, long: 38, dye: true },
   wool: { cm: 27, dye: true },
   satin: { cm: 26, dye: true },
   shearling: { cm: 34, dye: true },

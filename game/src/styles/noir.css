@@ -1066,3 +1066,15 @@
     padding-block: 10px;
   }
 }
+
+/* On the lowest setting the page does what the film pass does on the others: deeper blacks and a dark margin. */
+.stage.plain canvas {
+  filter: contrast(1.24) brightness(0.84) saturate(1.06);
+}
+.stage.plain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 95% at 50% 48%, transparent 45%, rgba(4, 2, 3, 0.62) 100%);
+}

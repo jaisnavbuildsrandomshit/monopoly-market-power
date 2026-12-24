@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BufferGeometry, type CanvasTexture, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Shape, ShapeGeometry, Vector3 } from 'three';
+import { BufferGeometry, type CanvasTexture, ExtrudeGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion, Shape, ShapeGeometry, Vector3 } from 'three';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { camSeat } from './CameraRig';
 import { SEAT_ANGLE } from './seating';
@@ -86,9 +86,10 @@ export function Deeds({ atlas }: { atlas: CanvasTexture }) {
   const flights = useRef<Flight[]>([]);
   const faces = useRef(new Map<number, BufferGeometry>());
   const { root, cards, dispose } = useMemo(() => {
-    const face = new MeshStandardMaterial({ map: atlas, emissiveMap: atlas, emissive: '#ffffff', emissiveIntensity: 0.42, roughness: 0.42 });
-    const gold = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.4 });
-    const back = new MeshStandardMaterial({ color: '#8c1a3c', roughness: 1, emissive: '#8c1a3c', emissiveIntensity: 0.4 });
+    const stuff = atlas.userData.stuff;
+    const face = new MeshPhysicalMaterial({ map: atlas, metalnessMap: stuff, roughnessMap: stuff, metalness: 1, roughness: 1, emissiveMap: atlas, emissive: '#ffffff', emissiveIntensity: 0.16, clearcoat: 0.5, clearcoatRoughness: 0.12 });
+    const gold = new MeshStandardMaterial({ color: '#cfa055', metalness: 1, roughness: 0.28 });
+    const back = new MeshPhysicalMaterial({ color: '#3a0a10', roughness: 0.5, clearcoat: 0.4 });
     const rim = new ExtrudeGeometry(rounded(W + 0.22, D + 0.22, 0.24), { depth: 0.1, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -0.05);
     const rear = new ShapeGeometry(rounded(W, D, 0.16), 4);
     const root = new Group();

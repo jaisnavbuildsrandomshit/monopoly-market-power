@@ -12,7 +12,7 @@ import {
   LatheGeometry,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
+  MeshPhysicalMaterial,
   ShadowMaterial,
   SphereGeometry,
   SRGBColorSpace,
@@ -26,6 +26,7 @@ import { FONTS_READY } from '../fonts';
 import { useGame } from '../store/gameStore';
 import { camSeat } from './CameraRig';
 import { SEAT_ANGLE } from './seating';
+import { scanned } from './bar/scan';
 import { C, Deco, disposeModel } from './kit';
 import { SURFACE_Y, WHEEL_R } from './layout';
 import { drawIcon } from './tileAtlas';
@@ -78,129 +79,101 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 // The painted face.
 // ---------------------------------------------------------------------------
 
-function facePaint(): CanvasTexture {
-  const S = 2048;
-  const k = S / (ROTOR * 2);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = S;
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 16;
-  const INK = '#150c1e';
+/** The face as a picture, and what it is made of (roughness in green, metal in blue). */
+function facePaint(): { map: CanvasTexture; stuff: CanvasTexture } {
+  const make = (S: number) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = S;
+    const t = new CanvasTexture(canvas);
+    t.anisotropy = 16;
+    return { canvas, t };
+  };
+  const a = make(2048);
+  const b = make(1024);
+  a.t.colorSpace = SRGBColorSpace;
+  const FOIL = '#d8ae62';
+  const IVORY = '#efe6d2';
 
-  const draw = () => {
+  const paint = (canvas: HTMLCanvasElement, ink: (c: string) => string) => {
+    const S = canvas.width;
+    const k = S / (ROTOR * 2);
+    const u = S / 2048;
     const c = canvas.getContext('2d')!;
     const mid = S / 2;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = INK;
+    c.fillStyle = ink('#0c0a09');
     c.fillRect(0, 0, S, S);
     const wedge = (i: number, r0: number, r1: number) => {
-      const a = i * STEP - Math.PI / 2;
+      const q = i * STEP - Math.PI / 2;
       c.beginPath();
-      c.arc(mid, mid, r1 * k, a - STEP / 2, a + STEP / 2);
-      c.arc(mid, mid, r0 * k, a + STEP / 2, a - STEP / 2, true);
+      c.arc(mid, mid, r1 * k, q - STEP / 2, q + STEP / 2);
+      c.arc(mid, mid, r0 * k, q + STEP / 2, q - STEP / 2, true);
       c.closePath();
     };
     WHEEL_SLOTS.forEach((id, i) => {
-      const base = new Color(WHEEL_INFO[id].color);
       const hsl = { h: 0, s: 0, l: 0 };
-      base.getHSL(hsl);
-      const tone = (l: number, s = 1.15) => `#${new Color().setHSL(hsl.h, Math.min(1, hsl.s * s), Math.min(0.9, hsl.l * l)).getHexString()}`;
-      c.save();
+      new Color(WHEEL_INFO[id].color).getHSL(hsl);
+      const tone = (l: number, s = 0.72) => `#${new Color().setHSL(hsl.h, Math.min(1, hsl.s * s), l).getHexString()}`;
+      // Dark lacquer, deeper toward the hub.
       wedge(i, HUB, ART);
-      c.fillStyle = tone(1);
+      const fill = c.createRadialGradient(mid, mid, HUB * k, mid, mid, ART * k);
+      fill.addColorStop(0, ink(tone(0.10)));
+      fill.addColorStop(1, ink(tone(0.25)));
+      c.fillStyle = fill;
       c.fill();
-      c.clip();
+      wedge(i, ART, ROTOR);
+      c.fillStyle = ink(i % 2 ? '#4a0a10' : '#0d0b0b');
+      c.fill();
+      c.save();
       c.translate(mid, mid);
       // "Up" is toward the middle, like the spaces: the pocket nearest you is the one you read.
       c.rotate(i * STEP + Math.PI);
-      // Rays from the hub, and dots that thicken toward it.
-      c.fillStyle = tone(1.28);
-      for (const a of [-0.14, 0, 0.14]) {
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.lineTo(Math.sin(a - 0.035) * ART * k * 1.1, Math.cos(a - 0.035) * ART * k * 1.1);
-        c.lineTo(Math.sin(a + 0.035) * ART * k * 1.1, Math.cos(a + 0.035) * ART * k * 1.1);
-        c.fill();
-      }
-      c.fillStyle = tone(0.42);
-      for (let row = 0; row < 9; row++)
-        for (let q = -9; q <= 9; q++) {
-          const r = 13 * (1 - row / 9);
-          if (r < 1.5) continue;
-          c.beginPath();
-          c.arc(q * 25 + (row % 2) * 12.5, HUB * k + 8 + row * 22, r, 0, Math.PI * 2);
-          c.fill();
-        }
-      c.restore();
-      // The ball pockets.
-      wedge(i, ART, ROTOR);
-      c.fillStyle = i % 2 ? '#8c1a3c' : '#2a1438';
-      c.fill();
-      c.save();
-      c.translate(mid, mid);
-      c.rotate(i * STEP + Math.PI);
       const { text, icon } = LABEL[id];
-      const s = icon === 'note' ? 1.85 : 2.0;
-      for (let q = 0; q < 16; q++) {
-        const a = (q / 16) * Math.PI * 2;
-        drawIcon(c, icon, Math.cos(a) * 11, 4.02 * k + Math.sin(a) * 11, s, INK, INK);
-      }
-      drawIcon(c, icon, 9, 4.02 * k + 15, s, INK, INK);
-      drawIcon(c, icon, 0, 4.02 * k, s, '#fff6df', tone(0.42));
-      let size = 126;
-      do c.font = `400 ${--size}px "Anton", sans-serif`;
-      while (c.measureText(text).width > 1.62 * k);
+      drawIcon(c, icon, 0, 3.95 * k, (icon === 'note' ? 1.5 : 1.62) * u, ink(FOIL), ink(tone(0.18)));
+      let size = 112;
+      do c.font = `600 ${--size * u}px "Barlow Condensed", sans-serif`;
+      while (c.measureText(text).width > 1.5 * k);
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.lineJoin = 'round';
-      c.strokeStyle = INK;
-      c.lineWidth = 24;
-      c.strokeText(text, 0, 5.2 * k);
-      c.strokeText(text, 5, 5.2 * k + 9);
-      c.fillStyle = '#ffd23f';
-      c.fillText(text, 0, 5.2 * k);
+      c.fillStyle = ink(IVORY);
+      c.fillText(text, 0, 5.12 * k);
       c.restore();
     });
-    // Ink between the pockets, and a sun on the hub.
-    c.strokeStyle = INK;
-    c.lineWidth = 20;
+    // Foil between the pockets and round them, a compass rose on the hub.
+    c.strokeStyle = c.fillStyle = ink(FOIL);
+    c.lineWidth = 7 * u;
     for (let i = 0; i < N; i++) {
-      const a = (i + 0.5) * STEP;
+      const q = (i + 0.5) * STEP;
       c.beginPath();
-      c.moveTo(mid + Math.sin(a) * HUB * k, mid - Math.cos(a) * HUB * k);
-      c.lineTo(mid + Math.sin(a) * ROTOR * k, mid - Math.cos(a) * ROTOR * k);
+      c.moveTo(mid + Math.sin(q) * HUB * k, mid - Math.cos(q) * HUB * k);
+      c.lineTo(mid + Math.sin(q) * ART * k, mid - Math.cos(q) * ART * k);
       c.stroke();
     }
-    const disc = (r: number, col: string) => {
-      c.fillStyle = col;
+    for (const [r, w] of [[ART - 0.1, 5], [HUB + 0.14, 5], [HUB - 0.22, 12], [HUB - 0.4, 4], [1.5, 7]]) {
+      c.lineWidth = w * u;
       c.beginPath();
       c.arc(mid, mid, r * k, 0, Math.PI * 2);
-      c.fill();
-    };
-    disc(HUB + 0.1, INK);
-    disc(HUB - 0.06, '#e0142f');
-    c.fillStyle = '#ffd23f';
+      c.stroke();
+    }
     for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const b = Math.PI / 16;
+      const q = (i / 16) * Math.PI * 2;
+      const w = i % 2 ? 0.05 : 0.10;
+      const far = i % 2 ? 2.1 : 2.52;
       c.beginPath();
-      c.moveTo(mid + Math.cos(a - b) * 1.5 * k, mid + Math.sin(a - b) * 1.5 * k);
-      c.lineTo(mid + Math.cos(a) * 2.78 * k, mid + Math.sin(a) * 2.78 * k);
-      c.lineTo(mid + Math.cos(a + b) * 1.5 * k, mid + Math.sin(a + b) * 1.5 * k);
+      c.moveTo(mid + Math.cos(q - w) * 1.55 * k, mid + Math.sin(q - w) * 1.55 * k);
+      c.lineTo(mid + Math.cos(q) * far * k, mid + Math.sin(q) * far * k);
+      c.lineTo(mid + Math.cos(q + w) * 1.55 * k, mid + Math.sin(q + w) * 1.55 * k);
       c.fill();
     }
-    disc(1.62, INK);
-    disc(1.5, '#ffd23f');
-    c.lineWidth = 20;
-    c.beginPath();
-    c.arc(mid, mid, ART * k, 0, Math.PI * 2);
-    c.stroke();
-    map.needsUpdate = true;
+  };
+  const draw = () => {
+    paint(a.canvas, (c) => c);
+    paint(b.canvas, (c) => (c === FOIL ? '#0044ff' : c === IVORY ? '#008200' : '#003c00'));
+    a.t.needsUpdate = b.t.needsUpdate = true;
   };
   draw();
   void FONTS_READY.then(draw);
-  return map;
+  return { map: a.t, stuff: b.t };
 }
 
 /** A turned shape with the canvas laid on it from above. */
@@ -295,18 +268,18 @@ const GOLD_LIGHT = new Color('#ffcf80');
 export function Wheel() {
   const paint = useMemo(facePaint, []);
   const parts = useMemo(() => {
-    const face = new Mesh(turned(FACE, ROTOR), new MeshStandardMaterial({ map: paint, roughness: 1, emissive: '#ffffff', emissiveMap: paint, emissiveIntensity: 0.22 }));
+    const face = new Mesh(turned(FACE, ROTOR), new MeshPhysicalMaterial({ map: paint.map, roughnessMap: paint.stuff, metalnessMap: paint.stuff, roughness: 1, metalness: 1, clearcoat: 0.5, clearcoatRoughness: 0.1, emissive: '#ffffff', emissiveMap: paint.map, emissiveIntensity: 0.04 }));
     face.receiveShadow = true;
     const bowl = new Mesh(
       turned([[WHEEL_R, 0.05], [7.13, 0.01], [7.09, -0.12], [7.02, -0.3], [6.92, -0.37], [6.6, -0.37], [6.5, -0.43], [6.45, -0.72], [6.2, -0.74]], WHEEL_R),
-      new MeshStandardMaterial({ color: '#8c1a3c', roughness: 1, side: DoubleSide }),
+      scanned('walnut', { repeat: [0.6, 0.6], color: '#7a4a2e', roughness: 0.8, clearcoat: 0.8, clearcoatRoughness: 0.08, side: DoubleSide }),
     );
     bowl.receiveShadow = true;
     // Lit from under the rim, in the colour of what the wheel has brought.
     const ring = new Mesh(new TorusGeometry(7.06, 0.06, 8, 96).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: GOLD_LIGHT }));
     ring.position.y = -0.07;
     const glow = new Mesh(pocketGlow(), new MeshBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
-    const ball = new Mesh(new SphereGeometry(BALL, 16, 12), new MeshStandardMaterial({ color: '#ffffff', roughness: 0.4, emissive: '#fff1d0', emissiveIntensity: 0.25 }));
+    const ball = new Mesh(new SphereGeometry(BALL, 16, 12), new MeshPhysicalMaterial({ color: '#f3ece0', roughness: 0.18, clearcoat: 0.6, clearcoatRoughness: 0.06 }));
     ball.castShadow = true;
     // The dice land on a sheet of glass nobody sees: all there is of it is the shadows that fall on it.
     const disc = new CircleGeometry(WHEEL_R - 0.03, 64).rotateX(-Math.PI / 2);
@@ -329,7 +302,8 @@ export function Wheel() {
         m.geometry.dispose();
         (m.material as MeshBasicMaterial).dispose();
       }
-      paint.dispose();
+      paint.map.dispose();
+      paint.stuff.dispose();
     },
     [parts, paint],
   );
@@ -425,7 +399,7 @@ export function Wheel() {
     }
     tint.set(live ? WHEEL_INFO[live.event].color : '#ffb648');
     if (live) tint.lerp(GOLD_LIGHT, 0.12);
-    (ring.material as MeshBasicMaterial).color.copy(tint).multiplyScalar(live ? 2.1 + 0.5 * beat + flash.current * 2 : 1.3 + wheelView.spin * 0.8 * (calm ? 1 : 0.7 + 0.3 * Math.sin(t * 17)));
+    (ring.material as MeshBasicMaterial).color.copy(tint).multiplyScalar(live ? 1.5 + 0.35 * beat + flash.current * 2 : 0.7 + wheelView.spin * 0.8 * (calm ? 1 : 0.7 + 0.3 * Math.sin(t * 17)));
   });
 
   return (

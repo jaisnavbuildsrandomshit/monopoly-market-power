@@ -83,31 +83,8 @@ export function addProps(rig: Rig, id: CharId) {
 }
 
 // ---------------------------------------------------------------------------
-// The chair and the table props for each character.
+// What each character keeps on the table.
 // ---------------------------------------------------------------------------
-
-export function buildChair(accent: string): Object3D {
-  const b = new Builder();
-  const root = b.bone('root', null);
-  const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-  const gold = new MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 0.7 });
-  const WINE = '#8c1a3c';
-  const frame = '#5a1030';
-  // A tub chair: a fat seat, a round back in its owner's colour, rolled arms and brass everywhere it can go.
-  b.add(root, rbox(28, 8, 25, 2.4), paint, { p: [0, 19, 0], c: WINE });
-  b.add(root, rbox(27, 33, 5.5, 2.4), paint, { p: [0, 38, 11.6], r: [-0.12, 0, 0], c: frame });
-  b.add(root, rbox(22, 26, 3, 1.4), paint, { p: [0, 39, 9.3], r: [-0.12, 0, 0], c: accent });
-  b.add(root, cyl(11.5, 11.5, 5.2, 28), paint, { p: [0, 54, 13.6], r: [Math.PI / 2 - 0.12, 0, 0], c: frame });
-  for (const [x, y] of [[-6, 34], [0, 34], [6, 34], [-6, 43], [0, 43], [6, 43]]) b.add(root, ball(8), gold, { s: 0.75, p: [x, y, 8.0 + (y - 34) * 0.12], c: '#ffc531' });
-  for (const side of [-1, 1]) {
-    b.add(root, capsule(3.1, 19, 12), paint, { r: [Math.PI / 2, 0, 0], p: [side * 14.2, 27, 0.5], c: WINE });
-    b.add(root, cyl(3.3, 3.3, 0.9, 18), gold, { r: [Math.PI / 2, 0, 0], p: [side * 14.2, 27, -11.6], c: '#ffc531' });
-    b.add(root, rbox(3, 9, 20, 1), paint, { p: [side * 14.2, 21.5, 0], c: frame });
-    for (const z of [-9, 9]) b.add(root, cyl(1.5, 1, 15, 8), gold, { p: [side * 11, 7.5, z], c: '#e8ab3c' });
-  }
-  b.build();
-  return root;
-}
 
 /** The signature prop each character keeps at their place on the table (seat frame, y = table top). */
 export function buildPlaceProp(token: TokenKind): Object3D {

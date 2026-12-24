@@ -221,7 +221,7 @@ def outward(p):
 
 
 # How far each head of hair is shaded as one smooth mass (curls and twists keep their own shape).
-COMB = dict(zara=0.40, ruby=0.62, brick=0.25, vik=0.30, odile=0.30, lucien=0.45)
+COMB = dict(zara=0.45, ruby=0.60, brick=0.25, vik=0.35, odile=0.35, lucien=0.45)
 
 
 def combed(p, t, head, much):
@@ -233,7 +233,7 @@ def combed(p, t, head, much):
     first[inv] = np.arange(len(inv))
     own = GL.vertex_normals(p.v[first], inv[t])[inv]
     c, r = head
-    if p.name in ('beard', 'goatee'):
+    if p.name in ('beard', 'goatee', 'beard_edge', 'brows'):
         return own
     h = (p.v - c) / r
     out = np.stack([h[:, 0], np.clip(h[:, 1], 0, None), h[:, 2]], 1)
@@ -261,20 +261,20 @@ def flatten(parts, ao, joints, brow, skull, much):
         arm = w[:, [i for k, i in idx.items() if k.startswith(ARM)]].sum(1)
         head = w[:, [i for k, i in idx.items() if k == 'head' or k.startswith(('eye_', 'hair', 'ear_', 'beard'))]].sum(1)
         t, tu = GL.triangulate(p.f, p.v, p.fuv)
-        hair = p.mat in ('hair', 'hair2')
+        hair = p.mat in ('hair', 'hair2', 'brow')
         nc = combed(p, t, skull, much)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
         mat, col = MERGED.get(p.mat, (p.mat, None))
-        if p.mat == 'brow':
-            mat, col = 'fuzz', brow
         sh = np.clip(sh, 0, 1)
         if hair:  # gaps between locks stay soft
             sh = 0.40 + 0.60 * sh
         if p.mat == 'fur':
             sh = 0.45 + 0.55 * sh
-        if p.mat in ('brow', 'lash'):  # rooted in the skin, so baked shade means nothing here
+        if p.mat in ('brow', 'lash') or p.name in ('goatee', 'beard_edge'):  # rooted in the skin, so baked shade means nothing here
             sh = np.ones_like(sh)
         c = np.repeat(sh[:, None], 3, 1)
-        if p.color is not None:
+        if hair:  # shade, the strip's own number, how many strands wide (see hair.py)
+            c = np.stack([sh * p.color[:, 0], p.color[:, 1], p.color[:, 2]], 1)
+        elif p.color is not None:
             q = np.asarray(p.color, float)
             c = c * (q[:, None] if q.ndim == 1 else q)
         if col:
@@ -345,6 +345,19 @@ def rig_data(body, joints):
     return out
 
 
+def paint(name, T, base, fine=True):
+    """The skin and eye pictures of one person; the finer face layer is used when faces.py has made one."""
+    spec = C.CAST[name]
+    b = spec['brow']
+    layer = os.path.join(K.CACHE, 'faces', name + '.npz')
+    face = None
+    if fine and os.path.exists(layer):
+        d = np.load(layer)
+        face = (d['ratio'].astype(np.float32), d['weight'].astype(np.float32))
+    K.bake(T, dict(spec['skin'], brow=(b['color'], b['width'], b['path'])), base, face)
+    F.eye_texture(spec['eyes'], base + '_eye.png', 512)
+
+
 def export(name, T, repaint):
     t0 = time.time()
     spec = C.CAST[name]
@@ -355,17 +368,16 @@ def export(name, T, repaint):
     os.makedirs(WORK, exist_ok=True)
     base = os.path.join(WORK, name)
     if repaint or not os.path.exists(base + '_eye.png'):
-        K.bake(T(), spec['skin'], base)
-        F.eye_texture(spec['eyes'], base + '_eye.png', 512)
+        paint(name, T(), base)
     t1 = time.time()
     clothes, keep = OF.build(name, body, rng)
     hair = hair_rig(name, body, HR.build(name, body, rng), body.names)
     t2 = time.time()
-    parts = [refine(body.skin_part(keep), body.names), F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
+    parts = [refine(body.skin_part(keep), body.names), F.eyes(body), F.lashes(body, rng), *([] if os.path.exists(os.path.join(K.CACHE, 'faces', name + '.npz')) else [F.brows(body, rng)]), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
     for p in parts:
         if not hasattr(p, 'bones'):
             p.bones = body.names
-        if p.mat in MERGED or p.mat in ('eye', 'hair', 'hair2', 'trim') or p.bone:
+        if (p.mat in MERGED or p.mat in ('eye', 'trim') or p.bone) and p.mat not in ('hair', 'hair2', 'brow', 'lash'):
             outward(p)
     # --flat skips the baked shade (for trying shapes quickly); --draft bakes it roughly.
     ao = [np.ones(len(p.v)) * 0.9 for p in parts] if '--flat' in sys.argv else shade(parts, samples=8 if '--draft' in sys.argv else 40)
@@ -379,7 +391,7 @@ def export(name, T, repaint):
     prims = flatten(parts, ao, joints, spec['brow']['color'], (np.asarray(hd.c, float), float(hd.r)), COMB[name])
     GL.write(base + '.glb', prims, joints)
     with open(base + '_rig.json', 'w') as f:
-        json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], **rig_data(body, joints)), f)
+        json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **rig_data(body, joints)), f)
     print(f'{name}: paint {t1 - t0:.0f}s dress {t2 - t1:.0f}s shade {t3 - t2:.0f}s write {time.time() - t3:.0f}s;', sum(len(p.t) for p in prims), 'triangles,', sum(p.count for p in prims), 'vertices,', len(prims), 'draws')
     for p in prims:
         print('   ', f'{p.mat}@{p.region}', len(p.t), sorted(p.m) if p.m else '')
@@ -402,7 +414,7 @@ if __name__ == '__main__':
 
     def T():
         if not texels:
-            texels.append(K.Texels(1024))
+            texels.append(K.Texels(2048))
         return texels[0]
 
     for n in who:

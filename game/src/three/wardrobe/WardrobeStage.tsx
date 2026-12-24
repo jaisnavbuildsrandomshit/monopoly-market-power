@@ -6,10 +6,11 @@ import type { TokenKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { CAST } from '../characters/cast';
 import { dress, type Dressed } from '../characters/dress';
-import { addProps, buildChair } from '../characters/furniture';
+import { buildChair } from '../bar/chair';
+import { addProps } from '../characters/furniture';
 import { attachBody, buildControl, type Detail, loadModel } from '../characters/model';
 import { Actor, setFade } from '../characters/motion';
-import { lightPerson } from '../characters/materials';
+import { lightPerson, SOFT_EDGES } from '../characters/materials';
 import { makeDie } from '../Dice';
 import { Lens, SIGN, Studio } from '../bar/Studio';
 import { SKIN_TIME } from '../skins';
@@ -60,7 +61,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
     const actor = new Actor(rig, CAST[token], 0);
     actor.lap = true;
     actor.idleLook = { kind: 'viewer', point: new Vector3() }; // no board here: they look at you
-    const chair = buildChair(SIGN[token]);
+    const chair = buildChair();
     return { rig, actor, chair, head: new Vector3(), born: -1 };
   }, [token]);
   const latest = useRef(look);
@@ -207,6 +208,7 @@ function Scene({ token, color, look, focus }: WardrobeStageProps) {
 
 export function WardrobeStage(props: WardrobeStageProps) {
   const plain = useGame((s) => s.settings.quality === 'low');
+  SOFT_EDGES.value = 1;
   return (
     <Canvas key={plain ? 'plain' : 'film'} shadows={plain ? false : 'soft'} className="wd-canvas" flat={!plain} dpr={[1, 1.75]} camera={{ fov: 26, near: 1, far: 600, position: [0, 58, 176] }} gl={{ antialias: plain }} onCreated={({ gl }) => plain && (gl.toneMapping = AgXToneMapping)}>
       <Scene {...props} />

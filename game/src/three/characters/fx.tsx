@@ -10,6 +10,7 @@ import {
   Matrix4,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
+  PlaneGeometry,
   MeshStandardMaterial,
   type Object3D,
   Quaternion,
@@ -140,11 +141,35 @@ function chipMaterials(): MeshStandardMaterial[] {
       if (!k) t.colorSpace = SRGBColorSpace;
       return t;
     });
-    return new MeshStandardMaterial({ map: pair[0], emissive: '#ffffff', emissiveMap: pair[1], emissiveIntensity: 0.85, roughness: 0.6 });
+    return new MeshPhysicalMaterial({ map: pair[0], emissive: '#d8d0c0', emissiveMap: pair[1], emissiveIntensity: 0.10, roughness: 0.42, clearcoat: 0.3, clearcoatRoughness: 0.3 });
   };
   const rim = face(false);
   const flat = face(true);
   return [rim, flat, flat];
+}
+
+/** How large each kind is drawn: what a drawing exaggerates, a room full of people does not. */
+const LIFE_SIZE: Partial<Record<FxKind, number>> = { sweat: 0.38, star: 0.42, heart: 0.5, bubble: 0, puff: 1.7, mist: 1.5 };
+
+/** Smoke: soft sheets that always face the camera, torn at the edges, lit by the room. `aFade` thins each one out. */
+function smoke(color: string, thick: number): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ color, transparent: true, depthWrite: false });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vSeed;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = position.xy;\nvSeed = fract(instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.61);');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vQ;
+varying float vSeed;
+float sh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float sn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh(i), sh(i + vec2(1, 0)), f.x), mix(sh(i + vec2(0, 1)), sh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <opaque_fragment>', `float n = sn(vQ * 2.2 + vSeed * 40.0) * 0.6 + sn(vQ * 5.0 + vSeed * 90.0) * 0.4;
+float body = smoothstep(1.0, 0.15, length(vQ) + (n - 0.5) * 0.7);
+outgoingLight *= 0.55 + 0.6 * n + 0.25 * vQ.y;
+diffuseColor.a = body * n * ${thick.toFixed(2)} * 1.6;
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => `smoke${thick}`;
+  return m;
 }
 
 export function CartoonFx() {
@@ -158,18 +183,18 @@ export function CartoonFx() {
     };
     return new Map<FxKind, InstancedMesh>([
       make('sweat', new SphereGeometry(0.5, 12, 10).scale(1, 1.5, 1), new MeshPhysicalMaterial({ color: '#cfe9ff', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.85, envMapIntensity: 2 })),
-      make('puff', new SphereGeometry(1, 14, 10), new MeshStandardMaterial({ color: '#fff3dc', emissive: '#fff3dc', emissiveIntensity: 0.3, roughness: 1 })),
+      make('puff', new PlaneGeometry(2, 2), smoke('#b9aa98', 0.42)),
       make('spark', new SphereGeometry(0.22, 6, 4), new MeshBasicMaterial({ color: new Color('#ffcf4a').multiplyScalar(4), toneMapped: false })),
-      make('star', starGeometry(), new MeshBasicMaterial({ color: new Color('#ffd23f').multiplyScalar(2.2), toneMapped: false })),
+      make('star', starGeometry(), new MeshStandardMaterial({ color: '#d9a84e', metalness: 1, roughness: 0.22 })),
       make('bubble', new SphereGeometry(1, 20, 14), new MeshPhysicalMaterial({ color: '#bfe6ff', roughness: 0, transparent: true, opacity: 0.35, iridescence: 1, clearcoat: 1, depthWrite: false })),
       make('chip', new CylinderGeometry(1.3, 1.3, 0.36, 24), chipMaterials()),
-      make('mist', new SphereGeometry(1, 12, 8), new MeshStandardMaterial({ color: '#ff9ccf', emissive: '#ff9ccf', emissiveIntensity: 0.35, roughness: 1 })),
+      make('mist', new PlaneGeometry(2, 2), smoke('#d8c4cc', 0.20)),
       make('coin', new CylinderGeometry(1, 1, 0.22, 20), new MeshStandardMaterial({ color: '#f0c24a', metalness: 1, roughness: 0.25 })),
       make('paper', new CylinderGeometry(0.01, 0.01, 1, 3), new MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.9 })),
-      make('heart', heartGeometry(), new MeshBasicMaterial({ color: new Color('#ff4f8f').multiplyScalar(2.2), toneMapped: false })),
+      make('heart', heartGeometry(), new MeshPhysicalMaterial({ color: '#a80f24', metalness: 0.6, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 })),
     ]);
   }, []);
-  const chipColors = useMemo(() => ['#ff3347', '#5a2ad0', '#1f7bff', '#12b866', '#ffb91f'].map((c) => new Color(c)), []);
+  const chipColors = useMemo(() => ['#7d0f18', '#2a1650', '#16336e', '#0f4a30', '#141113'].map((c) => new Color(c)), []);
 
   useFrame((state, rawDt) => {
     const dt = Math.min(0.05, rawDt);
@@ -215,6 +240,7 @@ export function CartoonFx() {
         p.vel.multiplyScalar(1 - dt * 0.8);
       }
       p.rot.addScaledVector(p.spin, dt);
+      size *= LIFE_SIZE[p.kind] ?? 1;
       const m = meshes.get(p.kind)!;
       const k = counts.get(p.kind) ?? 0;
       if (p.kind === 'paper') {
@@ -222,8 +248,11 @@ export function CartoonFx() {
         q.setFromEuler(e);
         sc.set(1.6, size * (1 + f * 6), 0.1);
       } else {
-        e.set(p.rot.x, p.rot.y, p.rot.z);
-        q.setFromEuler(e);
+        if (p.kind === 'puff' || p.kind === 'mist') q.copy(state.camera.quaternion);
+        else {
+          e.set(p.rot.x, p.rot.y, p.rot.z);
+          q.setFromEuler(e);
+        }
         sc.setScalar(size);
       }
       m4.compose(p.pos, q, sc);

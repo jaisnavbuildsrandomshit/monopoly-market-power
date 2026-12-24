@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SPACES } from '../engine/board';
 import { useGame } from '../store/gameStore';
 import { makeSite } from './cityKit';
-import { C, Deco, disposeModel, type Finish, finishes, lit } from './kit';
+import { C, Deco, disposeModel, FINISHES, finishes, lit } from './kit';
 import { lotSpot, POSES } from './layout';
 import { markShadowsDirty } from './lighting';
 
@@ -13,7 +13,6 @@ import { markShadowsDirty } from './lighting';
 // merged into one mesh per finish; only a space that is being rebuilt stands on its own while it rises
 // inside its brass scaffolding.
 
-const FINISHES: Finish[] = ['enamel', 'metal', 'matte', 'glow'];
 /** Seconds the building work takes at normal speed: inside the build (0.9 s) and buy (0.8 s) events. */
 const WORKS_SECONDS = 0.76;
 const SPARKS = 18;

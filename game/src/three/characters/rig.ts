@@ -255,6 +255,19 @@ export function solveArm(upper: Object3D, lower: Object3D, l1: number, l2: numbe
   orient(lower, E, T, bend);
 }
 
+/** Where the elbow of such an arm would be, without moving anything. */
+export function elbowOf(from: Vector3, l1: number, l2: number, target: Vector3, pole: Vector3, out: Vector3): Vector3 {
+  dir.subVectors(target, from);
+  const d = Math.max(Math.abs(l1 - l2) + 0.01, Math.min((l1 + l2) * 0.999, dir.length()));
+  dir.normalize();
+  bend.subVectors(pole, from);
+  bend.addScaledVector(dir, -bend.dot(dir));
+  if (bend.lengthSq() < 1e-6) bend.set(0, -1, 0).addScaledVector(dir, -dir.y);
+  bend.normalize();
+  const a = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))));
+  return out.copy(from).addScaledVector(dir, Math.cos(a) * l1).addScaledVector(bend, Math.sin(a) * l1);
+}
+
 function orient(bone: Object3D, from: Vector3, to: Vector3, side: Vector3) {
   yAxis.subVectors(from, to).normalize();
   xAxis.crossVectors(yAxis, side);

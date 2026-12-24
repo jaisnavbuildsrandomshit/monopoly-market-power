@@ -4,6 +4,7 @@ import os
 import numpy as np
 from mathutils.bvhtree import BVHTree
 from PIL import Image
+from scipy import ndimage
 
 import human as H
 import pose as P
@@ -25,6 +26,10 @@ class Body:
         v = H.shape(dict(**spec['macro'], race=spec['race']), spec['details'])
         if 'style' in spec:
             v = S.stylise(v, **spec['style'])
+        # Clothes are cut over the chest, so it is smoothed out first.
+        flat = np.zeros(len(v))
+        flat[H.target('breast/nipple-size-incr')[0]] = 1
+        v = S.relax(v, flat, 90, 0.8)
         self.clean = spec.get('style', {}).get('clean', 0)
         self.show = 0.068 if spec['macro']['gender'] < 0.5 else 0.050  # how far a grin lifts the upper lip: fuller lips need more
         self.shaped = v
@@ -229,7 +234,7 @@ class Body:
         return c, r
 
 
-PUPIL, IRIS = 0.232, 0.625  # radians from the axis (large, soft irises suit the stylised faces)
+PUPIL, IRIS = 0.165, 0.420  # radians from the axis: a 12 mm iris, and a pupil open for a dim room
 
 
 def eyes(body):
@@ -253,39 +258,51 @@ def eyes(body):
         # Pinpoint pupils: rings inside the iris slide inward (a negative weight dilates them).
         t2 = np.where(th <= PUPIL, th * 0.42, np.where(th < IRIS, PUPIL * 0.42 + (th - PUPIL) * (IRIS - PUPIL * 0.42) / (IRIS - PUPIL), th))
         v2, _, _ = shell(t2, th)
-        # The upper lid shades the top of the eye.
-        shade = 1 - 0.62 * K.smoothstep(0.15, 0.95, v[:, 1] / r) - 0.18 * K.smoothstep(0.55, 1.0, np.abs(v[:, 0]) / r) - 0.12 * K.smoothstep(0.3, 1.0, -v[:, 1] / r)
-        out.append(Part(f'eye_{s}', v + c, f, 'eye', uv, bone=bone, morphs={'pupil': v2 - v}, color=np.clip(shade, 0.25, 1)))
+        # The lids and lashes shade the ball, most of all from above and in the corners.
+        lid = lambda upper: body.v[H.lid_line(s, upper)[0]]
+        up, lo = lid(True), lid(False)
+        q = v + c
+        fx = lambda e: np.interp(q[:, 0], *(lambda o: (e[o][:, 0], e[o][:, 1]))(np.argsort(e[:, 0])))
+        gap = np.minimum((fx(up) - q[:, 1]) / (r * 0.42), (q[:, 1] - fx(lo)) / (r * 0.16))
+        side = np.minimum(q[:, 0] - up[:, 0].min(), up[:, 0].max() - q[:, 0]) / (r * 0.35)
+        shade = (0.50 + 0.50 * K.smoothstep(-0.10, 1.0, gap)) * (0.62 + 0.38 * K.smoothstep(-0.2, 1.0, side))
+        out.append(Part(f'eye_{s}', v + c, f, 'eye', uv, bone=bone, morphs={'pupil': v2 - v}, color=np.clip(shade, 0.12, 1)))
     e = merge('eyes', [p.copy(bone=None, w=np.stack([np.full(len(p.v), float(k == 0)), np.full(len(p.v), float(k == 1))], 1)) for k, p in enumerate(out)])
     e.color = np.concatenate([p.color for p in out])
     e.bones = ['eye_l', 'eye_r']
     return e
 
 
-def eye_texture(colors, path, n=512):
-    """A drawn eye: flat white, a two-tone iris with a heavy outline, a few pen strokes round a big pupil."""
+EYES = os.environ.get('MH_EYES', os.path.join(K.CACHE, 'eyes'))  # MakeHuman's CC0 eye pictures
+
+
+def eye_texture(eye, path, n=512):
+    """An eye from a photograph: its fibres and veins, dyed to this person's colours (`iris` outside, `inner` round the pupil)."""
     y, x = np.mgrid[0:n, 0:n].astype(np.float32)
     dx, dy = (x + 0.5) / n - 0.5, (y + 0.5) / n - 0.5
     th = np.clip(np.hypot(dx, dy) * 2, 0, 1) ** 2 * np.pi
     ph = np.arctan2(dy, dx)
-    dark, light = K.lin(K.hexrgb(colors[0])), K.lin(K.hexrgb(colors[1]))
-    white = K.lin(np.array([0.985, 0.965, 0.945], np.float32))
-    aa = 0.018
+    im = np.asarray(Image.open(os.path.join(EYES, 'brownlight_eye.png')).convert('RGB'), np.float32) / 255
+    c, ri, rb = (720.0, 305.0), 114.0, 268.0  # in the picture: the middle, the iris, the ball
+    rho = np.where(th < IRIS, th / IRIS * ri, ri + (np.minimum(th, 1.75) - IRIS) / (1.75 - IRIS) * (rb - ri))
+    at = [c[1] - np.sin(ph) * rho, c[0] + np.cos(ph) * rho]
+    pic = K.lin(np.stack([ndimage.map_coordinates(im[..., k], at, order=1, mode='nearest') for k in range(3)], -1))
+    lum = pic @ np.array([0.3, 0.55, 0.15], np.float32)
+    outer, inner = K.lin(K.hexrgb(eye['iris'])), K.lin(K.hexrgb(eye['inner']))
     t = np.clip((th - PUPIL) / (IRIS - PUPIL), 0, 1)
-    # Light pools in the lower half of the iris, like a glass of whisky.
-    pool = K.smoothstep(0.06, -0.02, np.sin(ph) * t + 0.18)[..., None]
-    col = dark * (1 - pool) + light * pool
-    rays = np.abs(((ph / (2 * np.pi) * 22) % 1) - 0.5) * 2
-    long_ = 0.55 + 0.35 * ((np.floor(ph / (2 * np.pi) * 22) * 7) % 3) / 2
-    ray = (K.smoothstep(0.22, 0.10, rays) * (t < long_))[..., None] * 0.55
-    col = col * (1 - ray) + dark * 0.35 * ray
-    ink = np.array([0.006, 0.004, 0.010], np.float32)
-    ring = (K.smoothstep(IRIS - 0.115 - aa, IRIS - 0.115 + aa, th))[..., None]
-    col = col * (1 - ring) + ink * ring
-    out = K.smoothstep(IRIS - aa, IRIS + aa, th)[..., None]
+    ragged = t + 0.10 * np.sin(ph * 9 + 3 * np.sin(ph * 4)) + 0.05 * np.sin(ph * 23)
+    mix = K.smoothstep(0.15, 0.62, ragged)[..., None]
+    ring = (th > PUPIL * 1.1) & (th < IRIS * 0.86)
+    fibre = np.clip(lum / np.median(lum[ring]), 0.25, 2.6)[..., None] ** 0.85
+    col = (inner * (1 - mix) + outer * mix) * fibre * 0.95
+    limbus = K.smoothstep(IRIS * 0.80, IRIS * 1.0, th)[..., None]
+    col = col * (1 - 0.72 * limbus)
+    white = pic / np.median(pic[(th > 0.8) & (th < 1.3)], 0) * K.lin(K.hexrgb('#d9cfc6'))
+    white = white * (1 - 0.30 * K.smoothstep(0.75, 1.5, th))[..., None] * np.array([1.0, 0.97, 0.95], np.float32)
+    out = K.smoothstep(IRIS * 0.955, IRIS * 1.055, th)[..., None]
     col = col * (1 - out) + white * out
-    pup = K.smoothstep(PUPIL + 0.02 + aa, PUPIL + 0.02 - aa, th)[..., None]
-    col = col * (1 - pup) + ink * pup
+    pup = K.smoothstep(PUPIL + 0.018, PUPIL - 0.012, th)[..., None]
+    col = col * (1 - pup) + np.array([0.004, 0.003, 0.003], np.float32) * pup
     a = (np.clip(K.srgb(col), 0, 1)[::-1] * 255 + 0.5).astype(np.uint8)
     Image.fromarray(a).save(path)
     return path
@@ -321,110 +338,92 @@ def _collect(name, items, mat):
     return Part(name, np.concatenate(v), f, mat, np.concatenate(uv))
 
 
+def ribbon(P, side, width):
+    """One hair: a flat strip along the points P, pointed at its end."""
+    m = len(P)
+    w = width * np.linspace(1, 0, m) ** 0.6
+    v = np.concatenate([P - side * w[:, None], (P + side * w[:, None])[:-1]])
+    f = [(i, i + 1, m + i + 1, m + i) for i in range(m - 2)] + [(m - 2, m - 1, 2 * m - 2)]
+    return v, f, np.zeros((len(v), 2))
+
+
 def brows(body, rng):
-    """Each brow is one bold stroke of the pen, slightly raised; a scar may cut it in two."""
+    """Brows from short strips of hair laid like shingles: upright beside the nose, combed outward along the arch."""
+    from hair import lock
     b = body.spec['brow']
-    path = spline(b['path'], 40)
+    path = spline(b['path'], 60)
     items, ids, ws = [], [], []
     sc = float(np.mean(body.k)) * P.UNIT
-    lift = 0.014 + 0.022 * b['thick']
-
-    def along(t):
-        k = t * 39
-        j = min(int(k), 38)
-        tan = path[j + 1] - path[j]
-        tan = tan / np.linalg.norm(tan)
-        c = np.array([np.interp(k, range(40), path[:, 0]), np.interp(k, range(40), path[:, 1])])
-        return c, tan, np.array([-tan[1], tan[0]])
-
-    def half(t):
-        f = b.get('front', 0.42)  # how full it starts beside the nose
-        return b['width'] * (f + (1 - f) * K.smoothstep(0, 0.30, t)) * (1 - 0.94 * K.smoothstep(0.40, 1.0, t))
-
-    across = ((-1.0, -0.30), (-0.62, 0.60), (0.0, 1.0), (0.62, 0.60), (1.0, -0.30))
+    n = max(18, b.get('n', 240) // 8)
     for s in (1, -1):
-        spans = [(0.0, 1.0)]
-        if b.get('gap') and s < 0:
-            spans = [(0.0, b['gap'][0]), (b['gap'][1], 1.0)]
-        for t0, t1 in spans:
-            rows = max(8, int(24 * (t1 - t0)))
-            pts, out = [], []
-            for i in range(rows + 1):
-                t = t0 + (t1 - t0) * i / rows
-                c, tan, nor = along(t)
-                end = i in (0, rows)
-                for o, h in across:
-                    # The front edge is cut on a slant, the way a brush lands.
-                    q = c + nor * o * half(t) + tan * (0.020 * o if i == 0 else 0)
-                    a = body.anchor(s * q[0], q[1])
-                    pts.append(a[2] + a[3] * (-0.2 if end else h) * lift * sc)
-                    out.append(a[3])
-                    ids.append(a[0])
-                    ws.append(a[1])
-            g = np.array(pts).reshape(rows + 1, len(across), 3)
-            for _ in range(3):  # the skin's own facets must not show along the edge
-                g[1:-1] = 0.25 * g[:-2] + 0.5 * g[1:-1] + 0.25 * g[2:]
-            v, f, uv = grid(g, uv_scale=(1.0, 2.4))
-            a, b_, c_ = (v[f[len(f) // 2][k]] for k in range(3))
-            if np.cross(b_ - a, c_ - a) @ out[len(out) // 2] < 0:
-                f = [x[::-1] for x in f]
-            items.append((v, f, uv))
-    p = _collect('brows', items, 'brow')
+        for k in range(n):
+            t = (k + rng.uniform(0.2, 0.8)) / n
+            if b.get('gap') and s < 0 and b['gap'][0] - 0.05 < t < b['gap'][1]:
+                continue
+            i = min(int(t * 59), 58)
+            tan = path[i + 1] - path[i]
+            tan /= np.linalg.norm(tan)
+            nor = np.array([-tan[1], tan[0]])
+            half = b['width'] * (0.55 + 0.45 * K.smoothstep(0, 0.25, t)) * (1 - 0.82 * K.smoothstep(0.45, 1.0, t))
+            o = ((k * 0.618) % 1.0) * 2 - 1
+            root = path[i] + nor * o * half * 0.62 - tan * 0.012
+            up = 0.95 * K.smoothstep(0.20, 0.0, t) + (0.24 - 0.40 * K.smoothstep(-0.5, 0.9, o)) * K.smoothstep(0.02, 0.25, t) + rng.normal(0, 0.05)
+            d = tan * np.cos(up) + nor * np.sin(up)
+            L = (0.095 + 0.030 * rng.random()) * (1 - 0.25 * t)
+            pts, nn = [], []
+            for q in np.linspace(0, 1, 5):
+                x = root + d * L * q - nor * 0.10 * up * L * q * q
+                a = body.anchor(s * x[0], x[1])
+                pts.append(a[2] + a[3] * sc * (0.0016 + 0.0070 * np.sin(np.pi * min(1, q * 0.8 + 0.06))))
+                nn.append(a[3])
+                if q == 0:
+                    a0 = a
+            v, f, uv, col = lock(np.array(pts), sc * max(0.010, half * 0.62), 0.12, 5, 1.6, np.array(nn), root=0.85, seg=5, rng=rng, shade=(0.9, 1.0), loose=0, belly=1.0, cols=3)
+            col[:, 2] = 9 / 64
+            items.append((v, f, uv, col))
+            ids += [a0[0]] * len(v)
+            ws += [a0[1]] * len(v)
+    p = _collect('brows', [x[:3] for x in items], 'brow')
+    p.color = np.concatenate([x[3] for x in items])
     p.morphs = body.follow(np.array(ids), np.array(ws))
     p.bone = 'head'
     return p
 
 
 def lashes(body, rng):
-    """One thick stroke along each lid, ending in a flick and a few bold points; it closes with the lid."""
+    """Lashes hair by hair along both lids, fanned out and curled up; they close with the lid."""
     amt = body.spec.get('lashes', 0.5)
     items, deltas = [], {k: [] for k in ('blinkL', 'blinkR', 'wide', 'squint')}
-
-    def put(v, f, move):
-        items.append((v, f, np.zeros((len(v), 2))))
-        for k in deltas:
-            deltas[k].append(move[k])
-
     for s in ('l', 'r'):
         c, r = body.eye_ball(s)
         for upper in (True, False):
             root, _ = H.lid_line(s, upper)
             a = body.v[root]
-            L0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(a, axis=0), axis=1))]) / np.linalg.norm(np.diff(a, axis=0), axis=1).sum()
-            n = 30
-            t = np.linspace(0.02 if upper else 0.42, 1.0, n)
-            at = lambda q, x: np.stack([np.interp(x, L0, q[:, k]) for k in range(3)], -1)
-            p0 = at(a, t)
-            out = (p0 - c) * [1, 0.55, 1]
-            out /= np.linalg.norm(out, axis=1, keepdims=True)
+            step = np.linalg.norm(np.diff(a, axis=0), axis=1)
+            L0 = np.concatenate([[0], np.cumsum(step)]) / step.sum()
+            at = lambda q, x: np.array([np.interp(x, L0, q[:, k]) for k in range(3)])
+            n = int((58 if upper else 26) * (0.55 + 0.55 * amt))
             side = np.array([np.sign(c[0]), 0, 0])
-            up = np.array([0, 1.0 if upper else -0.7, 0])
-            if upper:
-                w = r * (0.050 + (0.05 + 0.17 * amt) * K.smoothstep(0.0, 0.95, t) ** 1.2)
-            else:
-                w = r * (0.028 + 0.035 * amt) * np.sin(np.pi * np.clip((t - 0.40) / 0.62, 0, 1)) ** 0.6
-            d = out * 0.55 + up * 0.62 + side * (t[:, None] - 0.35) * 0.9 * (amt if upper else 0.3)
-            tip = p0 + d * w[:, None]
-            base = p0 - out * r * 0.015
-            v = np.concatenate([base, tip])
-            f = [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)]
-            move = {k: np.concatenate([at(body.morphs[k][root], t)] * 2) for k in deltas}
-            if upper and amt > 0.25:  # the flick past the outer corner
-                e = p0[-1] + side * r * 0.62 * amt + np.array([0, 0.40 * r * amt, 0.42 * r * amt]) + out[-1] * r * 0.10
-                v = np.concatenate([v, e[None]])
-                f.append((n - 1, 2 * n, 2 * n - 1))
-                move = {k: np.concatenate([m, m[-1:]]) for k, m in move.items()}
-            put(v, f, move)
-            if upper and amt > 0.5:
-                for x, L in ((0.52, 0.20), (0.66, 0.27), (0.80, 0.33), (0.92, 0.36)):
-                    q = at(a, np.array([x - 0.045, x + 0.045, x + 0.05]))
-                    o = (q[2] - c) * [1, 0.55, 1]
-                    o /= np.linalg.norm(o)
-                    wd = np.interp(x, t, w)
-                    lift = (o * 0.55 + up * 0.62 + side * (x - 0.30) * 0.9) * wd * 0.8
-                    q = q + lift
-                    q[2] = q[2] + (o * 0.70 + up * 0.55 + side * (x - 0.15) * 1.0) * r * L * amt
-                    put(q, [(0, 1, 2)], {k: np.repeat(at(body.morphs[k][root], np.array([x])), 3, 0) for k in deltas})
+            for k in range(n):
+                t = 0.05 + 0.94 * (k + rng.uniform(-0.3, 0.3) + 0.5) / n
+                p0 = at(a, t)
+                out = (p0 - c) * [1, 0.5, 1]
+                out /= np.linalg.norm(out)
+                fan = side * (t - 0.42) * (1.5 if upper else 1.2)
+                L = r * (0.20 + 0.30 * amt) * (0.62 + 0.55 * np.sin(np.pi * min(1, 0.18 + 0.72 * t))) if upper else r * (0.11 + 0.11 * amt)
+                L *= rng.uniform(0.82, 1.08)
+                up = np.array([0, 1.0 if upper else -1.0, 0])
+                d0 = out * 0.95 + up * (0.02 if upper else 0.30) + fan
+                d0 /= np.linalg.norm(d0)
+                q = np.linspace(0, 1, 5)[:, None]
+                pts = p0 - out * r * 0.01 + d0 * L * q + up * L * (0.55 if upper else 0.10) * q**2
+                sd = np.cross(pts[-1] - pts[0], up)
+                sd /= max(np.linalg.norm(sd), 1e-9)
+                v, f, uv = ribbon(pts, sd, r * (0.0085 + 0.0075 * amt) * (1.0 if upper else 0.65))
+                items.append((v, f, uv))
+                for key in deltas:
+                    m = at(body.morphs[key][root], t)
+                    deltas[key].append(np.repeat(m[None], len(v), 0))
     p = _collect('lashes', items, 'lash')
     p.morphs = {k: np.concatenate(x) for k, x in deltas.items()}
     p.bone = 'head'

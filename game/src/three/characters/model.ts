@@ -25,6 +25,7 @@ export interface RigData {
   ways: string[][];
   hair: [string, string];
   skin: string;
+  brow: string;
   /** Joint positions in the bind pose. */
   joints: Record<string, V3>;
   /** Bind orientation of the arm and leg control bones (row-major 3 × 3). */
@@ -206,7 +207,7 @@ function boiled(model: Model, look: Look): MeshPart[] {
   const skin = pick((m) => m === 'skin');
   if (skin.length) out.push({ mat: 'skin', region: 'body', geometry: join(skin.map((p) => p.geometry), [...BASIC, 'uv']), morphs: {} });
   for (const mat of ['eye', 'hair', 'hair2']) out.push(...pick((m) => m === mat).slice(0, 1).map((p) => ({ ...p, morphs: {} })));
-  const rest = pick((m) => !['skin', 'eye', 'hair', 'hair2', 'teeth', 'glass'].includes(m)).map((p) => {
+  const rest = pick((m) => !['skin', 'eye', 'hair', 'hair2', 'brow', 'teeth', 'glass'].includes(m)).map((p) => {
     const g = p.geometry.clone();
     const dye = new Color(p.mat in WAY ? way[WAY[p.mat as keyof typeof WAY]] : '#ffffff');
     const from = g.getAttribute('color');
@@ -224,19 +225,19 @@ function boiled(model: Model, look: Look): MeshPart[] {
 // ---------------------------------------------------------------------------
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
-  zara: { main: { scan: 'leather', depth: 1.1, rough: 0.95, sheen: 0.2 }, second: { scan: 'cotton' }, lapel: { scan: 'shearling', depth: 1.6, sheen: 0.4 }, accent: { scan: 'satin', rough: 0.9 }, trousers: { scan: 'leather', rough: 0.7, coat: 0.25 }, glove: { scan: 'leather', rough: 0.7, coat: 0.2 } },
-  ruby: { main: { scan: 'satin', depth: 0.8, rough: 0.62, sheen: 0.35 }, glove: { scan: 'leather', depth: 0.6, rough: 0.55, coat: 0.35 } },
-  brick: { main: { scan: 'herringbone', depth: 1.2, stripes: { gap: 0.3, width: 0.02, color: '#5a3210' }, sheen: 0.25 }, second: { scan: 'linen', depth: 1.1 }, lapel: { scan: 'satin', rough: 0.8 }, trousers: { scan: 'herringbone', depth: 1.2 } },
-  vik: { main: { scan: 'cotton', depth: 1.1 }, second: { scan: 'linen' }, lapel: { scan: 'velvet', sheen: 0.6 }, accent: { scan: 'satin', rough: 0.7 }, trousers: { scan: 'herringbone' } },
-  odile: { main: { scan: 'velvet', depth: 0.8, sheen: 1, sheenTint: '#5f7fd8', stars: { gap: 0.32, color: '#eaf2ff' } }, lapel: { scan: 'satin', rough: 0.55, sheen: 0.3 }, glove: { scan: 'satin', rough: 0.6 } },
-  lucien: { main: { scan: 'wool', depth: 1.2, sheen: 0.7 }, second: { scan: 'satin', rough: 0.7 }, lapel: { scan: 'velvet', sheen: 0.8 }, accent: { scan: 'satin', rough: 0.7 }, trousers: { scan: 'wool', sheen: 0.3 } },
+  zara: { main: { scan: 'leather', depth: 2.2, scale: 1.8, rough: 0.8, coat: 0.22, folds: 1.3 }, second: { scan: 'satin', rough: 0.85, sheen: 0.3, folds: 1 }, lapel: { scan: 'shearling', depth: 2, sheen: 0.5, folds: 0 }, accent: { scan: 'wool', depth: 1.4 }, trousers: { scan: 'cotton', depth: 1.2, folds: 0.6 }, glove: { scan: 'leather', depth: 1.6, scale: 1.5, rough: 0.72, coat: 0.2, folds: 0.4 } },
+  ruby: { main: { scan: 'damask', depth: 0.9, rough: 0.72, sheen: 0.45, folds: 0.5 }, glove: { scan: 'leather', depth: 0.6, rough: 0.55, coat: 0.35, folds: 0.5 } },
+  brick: { main: { scan: 'herringbone', depth: 1.4, sheen: 0.25, folds: 0.3 }, second: { scan: 'linen', depth: 1.2, folds: 0.9 }, lapel: { scan: 'satin', rough: 0.8, folds: 0 }, trousers: { scan: 'wool' } },
+  vik: { main: { scan: 'corduroy', depth: 1.4, sheen: 0.4, folds: 0.7 }, second: { scan: 'linen', depth: 0.8, folds: 0.6 }, lapel: { scan: 'velvet', sheen: 0.7, folds: 0.2 }, accent: { scan: 'satin', rough: 0.7, folds: 0.6 }, trousers: { scan: 'herringbone' } },
+  odile: { main: { scan: 'velvet', depth: 0.9, sheen: 1, sheenTint: '#4a64b4', stars: { gap: 0.15, color: '#eaf2ff' }, folds: 0.5 }, lapel: { scan: 'velvet', sheen: 0.9, sheenTint: '#5f7fd8', folds: 0 }, glove: { scan: 'satin', rough: 0.6, sheen: 0.3, folds: 0.6 } },
+  lucien: { main: { scan: 'wool', depth: 1.3, sheen: 0.6, folds: 0.5 }, second: { scan: 'satin', rough: 0.7 }, lapel: { scan: 'velvet', sheen: 0.8, folds: 0 }, accent: { scan: 'satin', rough: 0.7, folds: 0.4 }, trousers: { scan: 'wool', sheen: 0.3 } },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {
   main: { scan: 'wool', sheen: 0.3 },
   second: { scan: 'linen' },
   lapel: { scan: 'satin', rough: 0.8 },
   accent: { scan: 'satin', rough: 0.75 },
-  trim: { scan: 'satin', metal: 0.9, rough: 0.5 },
+  trim: { scan: 'satin', metal: 0.9, rough: 0.55, folds: 0 },
   trousers: { scan: 'wool' },
   glove: { scan: 'leather', rough: 0.75, coat: 0.2 },
 };
@@ -276,6 +277,9 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
         m = hairMaterial(c, shared);
         break;
       }
+      case 'brow':
+        m = hairMaterial(new Color(rig.brow), shared, 0.2);
+        break;
       case 'metal':
       case 'gem':
       case 'gloss':
@@ -288,7 +292,7 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
         m = trinketMaterial('dyed', shared);
         break;
       case 'glass':
-        m = glassMaterial(new Color('#ffb52e'), shared);
+        m = glassMaterial(new Color('#7a4410'), shared);
         break;
       default: {
         const slot = WAY[mat as keyof typeof WAY];

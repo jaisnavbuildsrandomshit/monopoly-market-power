@@ -4,12 +4,12 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 const pictures = new Map<string, Promise<Texture>>();
 
 /** Loads a picture off the main thread. `data` pictures (light, masks, roughness, normals) keep their numbers. */
-export function picture(url: string, { data = false, mips = true, repeat = false, aniso = 1 } = {}): Promise<Texture> {
-  const key = `${url}|${data}|${repeat}`;
+export function picture(url: string, { data = false, mips = true, repeat = false, aniso = 1, flip = true } = {}): Promise<Texture> {
+  const key = `${url}|${data}|${repeat}|${flip}`;
   let p = pictures.get(key);
   if (!p) {
     p = new Promise((ok, fail) => {
-      new ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).load(
+      new ImageBitmapLoader().setOptions({ imageOrientation: flip ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).load(
         url,
         (bitmap) => {
           const t = new Texture(bitmap);

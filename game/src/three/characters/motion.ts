@@ -1,7 +1,7 @@
-import { MathUtils, Quaternion, Vector3 } from 'three';
+import { MathUtils, Quaternion, Vector3, type Object3D } from 'three';
 import type { CastMember } from './cast';
 import { spawn, stars, type FxKind } from './fx';
-import { solveArm, stepJiggles, type BoneName, type Rig } from './rig';
+import { elbowOf, solveArm, stepJiggles, type BoneName, type Rig } from './rig';
 import { handTurn, PLAIN, STANCES, type Hand, type Stance } from './stances';
 import { say, type Line, type Syllable } from './voice';
 
@@ -123,6 +123,12 @@ const EXPR: Record<Expr, Face> = {
 // ---------------------------------------------------------------------------
 /** How far the hips rise when someone leaps up from their chair: enough to stand, low enough to stay in view. */
 const RISE = 11;
+
+/** At the table people sit up: this much higher than the pose they were dressed in. */
+const UPRIGHT = 2;
+/** The leather rail in the seat's frame: the middle of it, and how high an arm lies on it. */
+const RAIL_Z = -14.6;
+const RAIL_Y = 41.6;
 
 // Rest pose (character space: origin on the floor under the seat, facing −z; the felt is at y ≈ 38.7).
 // ---------------------------------------------------------------------------
@@ -1160,6 +1166,10 @@ export class Actor {
   private v10 = new Vector3();
   private tw = new Vector3();
   private pole = new Vector3();
+  private railS = new Vector3();
+  private railT = new Vector3();
+  private railP = new Vector3();
+  private railE = new Vector3();
   private shoulderHome: { L?: Vector3; R?: Vector3 } = {};
   private shoulderNow = new Vector3();
   private faceShift = new Vector3();
@@ -1207,7 +1217,9 @@ export class Actor {
     const sit = this.sit;
     sit.chest.lerp(this.v1.set(...(next.chest ?? ZERO)), k);
     sit.head.lerp(this.v1.set(...(next.head ?? ZERO)), k);
-    sit.hips.lerp(this.v1.set(...(next.hips ?? ZERO)), k);
+    this.v1.set(...(next.hips ?? ZERO));
+    if (!this.lap && !this.standing) this.v1.y += UPRIGHT;
+    sit.hips.lerp(this.v1, k);
   }
 
   /** Moves the resting hands toward the stance; hands at the face follow the head closely once they are there. */
@@ -1233,6 +1245,32 @@ export class Actor {
     }
   }
 
+  /** Lifts the elbow just so far that the forearm lies on the leather rail and not in it. */
+  private overRail(s: 'L' | 'R', frame: Object3D, target: Vector3, side: number) {
+    const from = frame.worldToLocal(this.rig.bones[`arm${s}`].getWorldPosition(this.railS));
+    const to = frame.worldToLocal(this.railT.copy(target));
+    const pole = frame.worldToLocal(this.pole);
+    const low = pole.y;
+    const clear = (y: number) => {
+      const e = elbowOf(from, this.rig.l1[s], this.rig.l2[s], to, this.railP.set(pole.x + side * (y - low) * 0.25, y, pole.z), this.railE);
+      if (e.z < RAIL_Z) return e.y >= RAIL_Y;
+      const f = (RAIL_Z - e.z) / Math.min(-0.01, to.z - e.z);
+      return e.y + (to.y - e.y) * f >= RAIL_Y;
+    };
+    if (!clear(low)) {
+      let a = low;
+      let b = low + 46;
+      for (let k = 0; k < 7; k++) {
+        const m = (a + b) / 2;
+        if (clear(m)) b = m;
+        else a = m;
+      }
+      pole.x += side * (b - low) * 0.25;
+      pole.y = b;
+    }
+    frame.localToWorld(pole);
+  }
+
   /** Reaches the wrist to a point (seat frame). `w`: how much of a gesture's own turn of the hand applies. */
   private solve(s: 'L' | 'R', local: Vector3, wrist: Quaternion, w: number) {
     const b = this.rig.bones;
@@ -1254,6 +1292,7 @@ export class Actor {
     const high = MathUtils.smoothstep(target.y - from.y, 1, 20);
     const far = MathUtils.smoothstep(from.distanceTo(target) / (this.rig.l1[s] + this.rig.l2[s]), 0.84, 1.1);
     sh.position.set(home.x - side * high * 0.7, home.y + high * 2.1 + far * 0.3, home.z - far * 2 - high * 0.4);
+    if (!this.lap && !this.standing && local.y < 52 && local.z < RAIL_Z - 1) this.overRail(s, frame, target, side);
     solveArm(b[`arm${s}`], b[`fore${s}`], this.rig.l1[s], this.rig.l2[s], target, this.pole);
     // The hand's orientation, in character space: the stance's own, or the gesture's.
     this.qb.copy(sit.q);

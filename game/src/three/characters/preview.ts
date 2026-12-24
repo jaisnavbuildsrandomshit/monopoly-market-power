@@ -6,10 +6,11 @@ import { Color, CylinderGeometry, Group, HalfFloatType, Mesh, MeshStandardMateri
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { CAST } from './cast';
-import { addProps, buildChair } from './furniture';
+import { buildChair } from '../bar/chair';
+import { addProps } from './furniture';
 import { surround } from '../bar/surround';
 import { FilmEffect } from '../film';
-import { lightPerson } from './materials';
+import { lightPerson, SOFT_EDGES } from './materials';
 import { attachBody, buildControl, type Detail, loadModel } from './model';
 import { dress } from './dress';
 import { Actor, CLIPS, setFirstPerson } from './motion';
@@ -54,7 +55,7 @@ function stage() {
   s.environment = bar.texture;
   s.environmentIntensity = Number(q.get('env') ?? 1);
   // The lamp over the table, where it hangs in the game (they face −z, the table's middle is 47 in front of them).
-  const key = new SpotLight('#ffcf9c', Math.PI * 60 * 60 * 1.15 * Number(q.get('lamp') ?? 1), 0, 1.2, 0.35, 2);
+  const key = new SpotLight('#ffe8d0', Math.PI * 60 * 60 * 1.15 * Number(q.get('lamp') ?? 1), 0, 1.2, 0.35, 2);
   key.position.set(0, 98.5, -47.5);
   key.target.position.set(0, 38, -47.5);
   key.castShadow = true;
@@ -74,7 +75,8 @@ function stage() {
 
 const labels = document.getElementById('labels')!;
 const camera = new PerspectiveCamera(24, W / H, 1, 900);
-const composer = new EffectComposer(gl, { frameBufferType: HalfFloatType });
+const composer = new EffectComposer(gl, { frameBufferType: HalfFloatType, multisampling: 4 });
+SOFT_EDGES.value = 1;
 const pass = new RenderPass(new Scene(), camera);
 composer.addPass(pass);
 composer.addPass(new EffectPass(camera, new BloomEffect({ mipmapBlur: true, intensity: 0.7, luminanceThreshold: 0.95, luminanceSmoothing: 0.4, radius: 0.7 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), ...(clear ? [] : [new FilmEffect({ vignette: 0.3 })]), new SMAAEffect()));
@@ -100,7 +102,7 @@ for (let i = 0; i < jobs.length; i++) {
     const { scene, rig, seat, home } = figures.get(j.who)!;
     rig.bones.shoulderL.position.copy(home.L);
     rig.bones.shoulderR.position.copy(home.R);
-    if (first && q.get('chair') !== '0' && mode !== 'stand') scene.add(buildChair('#d4ab55'));
+    if (first && q.get('chair') !== '0' && mode !== 'stand') scene.add(buildChair());
     if (first && q.has('look')) dress(rig, token, look, '#ffd23f').update(0, 0);
     const actor = new Actor(rig, CAST[token], 0);
     actor.holdStance = j.stance;

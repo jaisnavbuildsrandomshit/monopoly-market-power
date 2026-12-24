@@ -39,26 +39,26 @@ function reduce(p, budget, mini, shared) {
 for (const rig of rigs) {
   const id = rig.id;
   if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue;
-  // Drawn hair is all silhouette: too few triangles turn big clean locks into shards.
-  const hairy = { zara: 0.35, ruby: 0.55, brick: 0.35, vik: 0.5, odile: 1, lucien: 1 }[id] ?? 0.5;
   const gloved = ['zara', 'ruby', 'odile'].includes(id);
   for (const [suffix, base, face, eyes, brows, hands] of [
     ['', 83800, 20600, 2300, 5200, 11700],
     ['.lite', 24200, 5900, 800, 1450, 3250],
     ['.mini', 2760, 450, 96, 92, 260],
   ]) {
-    const extra = Math.round(hairy * (suffix ? suffix === '.lite' ? 7000 : 400 : 24000));
-    const budget = base + extra;
     const doc = await io.read(join(source,id+'.glb'));
     doc.setLogger(new Logger(Logger.Verbosity.ERROR));
     const root = doc.getRoot(), sk = root.listSkins()[0];
+    // Hair is strips of strands: the detailed body keeps every one, the others keep the strips but fewer steps along them.
+    const strips = Object.fromEntries(root.listMeshes().filter(m => /^(hair|brow)/.test(m.getName())).map(m => [m.getName(), m.listPrimitives()[0].getIndices().getCount()/3]));
+    const share = suffix ? suffix === '.lite' ? 0.36 : 0.05 : 1;
+    const budget = base + Object.values(strips).reduce((a, n) => a + n * share, 0);
     const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':brows,'teeth@head':Math.round(eyes*0.6)};
     fixed[gloved ? 'glove@arm' : 'skin@arm'] = hands;
     // A shearling collar is all lumps; a tailored one is nearly flat.
     if (suffix !== '.mini') fixed['lapel@body'] = (suffix ? 680 : 1920) * (id === 'zara' ? 3.4 : 1);
     // Cuffs are small and close to the hands: thinned out, their hems fray.
     if (suffix !== '.mini') fixed['second@arm'] = suffix ? 1300 : 2600;
-    fixed['hair@head'] = extra + (suffix ? suffix === '.lite' ? 4200 : 520 : 14000);
+    for (const [k, n] of Object.entries(strips)) fixed[k] = Math.round(n * share);
     const parts = root.listMeshes().map(mesh => {
       const name = mesh.getName(), p = mesh.listPrimitives()[0];
       const n = p.getIndices().getCount()/3;

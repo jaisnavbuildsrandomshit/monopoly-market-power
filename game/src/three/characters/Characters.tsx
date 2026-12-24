@@ -20,7 +20,8 @@ import { LAND, wheelView } from '../Wheel';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
-import { addProps, buildChair, buildPlaceProp } from './furniture';
+import { buildChair } from '../bar/chair';
+import { addProps, buildPlaceProp } from './furniture';
 import { lightPerson } from './materials';
 import { attachBody, buildControl, type Detail, loadModel, outside } from './model';
 import { CartoonFx, spawn } from './fx';
@@ -168,7 +169,7 @@ export function Characters() {
       lens.matrixAutoUpdate = false;
       lens.add(body);
       group.add(lens);
-      body.add(buildChair(info?.color ?? '#6b5a4a'));
+      body.add(buildChair());
       const hatch = makeHatch();
       hatch.root.position.set(0, FLOOR_Y + 0.05, SEAT_Z);
       hatch.root.visible = false;

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BufferGeometry, CircleGeometry, LatheGeometry, MeshStandardMaterial, PlaneGeometry, TorusGeometry, Vector2 } from 'three';
+import { type BufferGeometry, CircleGeometry, LatheGeometry, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, TorusGeometry, Vector2 } from 'three';
 import { PERSONALITIES } from '../engine/ai';
 import type { Player } from '../engine/types';
 import { useGame } from '../store/gameStore';
@@ -55,16 +55,16 @@ const lathe = (pts: [number, number][]) => new LatheGeometry(pts.map(([r, y]) =>
 
 function useCupKit() {
   return useMemo(() => {
-    const porcelain = new MeshStandardMaterial({ color: '#fff6df', roughness: 0.6 });
-    const gold = new MeshStandardMaterial({ color: '#e0142f', roughness: 1 });
-    const coffee = new MeshStandardMaterial({ color: '#5a2d14', roughness: 1 });
+    const porcelain = new MeshPhysicalMaterial({ color: '#e4ddd0', roughness: 0.25, clearcoat: 0.7, clearcoatRoughness: 0.05 });
+    const gold = new MeshStandardMaterial({ color: '#c9994c', metalness: 1, roughness: 0.25 });
+    const coffee = new MeshPhysicalMaterial({ color: '#1c0d06', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.02 });
     const handle = new TorusGeometry(0.42, 0.13, 8, 18, Math.PI * 1.25);
     return {
       porcelain,
       gold,
       coffee,
       china: mergeGeometries([lathe(CUP_PROFILE).translate(0, 0.17, 0), lathe(SAUCER_PROFILE), handle.rotateZ(-Math.PI * 0.62).translate(1.22, 1.39, 0)]),
-      trim: mergeGeometries([new TorusGeometry(2.2, 0.06, 6, 40).rotateX(-Math.PI / 2).translate(0, 0.34, 0), new TorusGeometry(1.26, 0.05, 6, 32).rotateX(-Math.PI / 2).translate(0, 2.17, 0)]),
+      trim: mergeGeometries([new TorusGeometry(2.2, 0.028, 6, 48).rotateX(-Math.PI / 2).translate(0, 0.34, 0), new TorusGeometry(1.26, 0.026, 6, 40).rotateX(-Math.PI / 2).translate(0, 2.17, 0)]),
       liquid: new CircleGeometry(1.15, 28).rotateX(-Math.PI / 2).translate(0, 1.79, 0),
     };
   }, []);
@@ -91,45 +91,33 @@ function PlaceCard({ p, ready }: { p: Player; ready: boolean }) {
     () =>
       ready
         ? canvasTex(1024, 480, (c) => {
-            const INK = '#150c1e';
-            c.fillStyle = '#fff6df';
+            // Heavy ivory card with a bevelled edge in the player's colour, lettered in black.
+            c.fillStyle = '#e8dfcb';
             c.fillRect(0, 0, 1024, 480);
-            // A slash of the player's colour, dots, and the name across it.
             c.fillStyle = p.color;
-            c.beginPath();
-            c.moveTo(0, 90);
-            c.lineTo(1024, 40);
-            c.lineTo(1024, 330);
-            c.lineTo(0, 380);
-            c.fill();
+            c.fillRect(0, 0, 1024, 26);
+            c.fillRect(0, 454, 1024, 26);
+            c.strokeStyle = '#b48a48';
+            c.lineWidth = 4;
+            c.strokeRect(34, 52, 956, 376);
             c.textAlign = 'center';
             c.textBaseline = 'middle';
-            c.lineJoin = 'round';
-            let size = 230;
+            c.fillStyle = '#16110e';
+            let size = 210;
             const text = p.name.toUpperCase();
-            c.font = `400 ${size}px "Anton", sans-serif`;
-            while (c.measureText(text).width > 880 && size > 60) c.font = `400 ${(size -= 6)}px "Anton", sans-serif`;
-            c.save();
-            c.translate(512, 214);
-            c.rotate(-0.05);
-            c.strokeStyle = INK;
-            c.lineWidth = 34;
-            c.strokeText(text, 0, 0);
-            c.strokeText(text, 8, 12);
-            c.fillStyle = '#ffffff';
-            c.fillText(text, 0, 0);
-            c.restore();
-            c.font = '400 56px "Anton", sans-serif';
-            c.fillStyle = INK;
-            c.fillText((p.bot ? PERSONALITIES[p.bot].title : 'Player').toUpperCase(), 512, 424);
-            c.strokeStyle = INK;
-            c.lineWidth = 36;
-            c.strokeRect(0, 0, 1024, 480);
+            c.letterSpacing = '10px';
+            c.font = `600 ${size}px "Barlow Condensed", sans-serif`;
+            while (c.measureText(text).width > 860 && size > 60) c.font = `600 ${(size -= 6)}px "Barlow Condensed", sans-serif`;
+            c.fillText(text, 517, 214);
+            c.letterSpacing = '8px';
+            c.font = '600 54px "Barlow Condensed", sans-serif';
+            c.fillStyle = '#7a5a2c';
+            c.fillText((p.bot ? PERSONALITIES[p.bot].title : 'Player').toUpperCase(), 516, 356);
           })
         : null,
     [ready, p.name, p.color, p.bot],
   );
-  const mats = useMemo(() => new MeshStandardMaterial({ map: face, roughness: 1, emissive: '#ffffff', emissiveMap: face, emissiveIntensity: 0.2 }), [face]);
+  const mats = useMemo(() => new MeshStandardMaterial({ map: face, roughness: 0.8 }), [face]);
   // A folded tent card: the name faces the player and, on the back panel, the table.
   const geo = useMemo(() => {
     const y = TABLE_TOP + (CARD_H / 2) * Math.cos(CARD_TILT);

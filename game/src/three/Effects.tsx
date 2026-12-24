@@ -22,7 +22,7 @@ export function Effects() {
   const only = (typeof localStorage !== 'undefined' && localStorage.getItem('mp-fx')) || '';
   const list = only ? fx.filter((e) => only.split(',').includes(String(e.key))) : fx;
   return (
-    <EffectComposer key={quality + only} multisampling={0}>
+    <EffectComposer key={quality + only} multisampling={fine ? 4 : 0}>
       {list}
     </EffectComposer>
   );

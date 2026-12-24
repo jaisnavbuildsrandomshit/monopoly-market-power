@@ -25,7 +25,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 }`;
 
 export class FilmEffect extends Effect {
-  constructor({ grain = 0.03, vignette = 0.5, contrast = 0.42, saturation = 1.12, lift = 0.008 } = {}) {
+  constructor({ grain = 0.03, vignette = 0.5, contrast = 0.42, saturation = 1.0, lift = 0.008 } = {}) {
     super('FilmEffect', FRAGMENT, {
       blendFunction: BlendFunction.SRC,
       uniforms: new Map<string, Uniform>([
@@ -35,7 +35,7 @@ export class FilmEffect extends Effect {
         ['uSat', new Uniform(saturation)],
         ['uLift', new Uniform(lift)],
         ['uShadow', new Uniform(new Vector3(0.93, 0.99, 1.05))],
-        ['uLight', new Uniform(new Vector3(1.03, 1.0, 0.965))],
+        ['uLight', new Uniform(new Vector3(1.01, 1.0, 0.985))],
       ]),
     });
   }

@@ -6,7 +6,7 @@ import { finishMaterials } from '../skins';
 import { registerMini } from '../tokenModels';
 import { CAST } from './cast';
 import { dress } from './dress';
-import { buildChair } from './furniture';
+import { buildChair } from '../bar/chair';
 import { attachBody, buildControl, loadModel, readyModel, RIGS } from './model';
 import { Actor } from './motion';
 
@@ -122,7 +122,7 @@ function buildMini(token: TokenKind, color: string, look: Look): Object3D | null
   }
   body.removeFromParent();
   shared.uUnpack.value.set(0, 0, 0, 1);
-  rig.root.add(buildChair(color));
+  rig.root.add(buildChair());
   // Seated height, chair included, comes to about the height of the other pieces.
   rig.root.scale.setScalar(HEIGHT / 68);
   rig.root.rotation.y = Math.PI;

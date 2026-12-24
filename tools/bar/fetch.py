@@ -6,6 +6,7 @@ def get(u): return urllib.request.urlopen(urllib.request.Request(u,headers=UA),t
 def save(u,p):
     if os.path.exists(p) and os.path.getsize(p): return
     os.makedirs(os.path.dirname(p),exist_ok=True); d=get(u); open(p,'wb').write(d)
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'.cache'))
 kind,res,*ids=sys.argv[1:]
 jobs=[]
 def plan(i):

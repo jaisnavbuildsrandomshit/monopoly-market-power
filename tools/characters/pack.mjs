@@ -1,6 +1,6 @@
-// Copies the exported characters into the work folder for detail.mjs, compressed but complete, and their two
+// Copies the exported characters into the work folder for detail.mjs, compressed but complete, and their
 // textures into the game: node pack.mjs [names…]
-//   <name>_color.webp   the painted skin      <name>_eye.webp   the eye
+//   <name>_color.webp   skin   <name>_normal.webp   its relief (x, y) and roughness   <name>_eye.webp   the eye
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +25,10 @@ for (const name of names) {
   doc.setLogger(new Logger(Logger.Verbosity.ERROR));
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14, quantizeWeight: 8, quantizationVolume: 'scene' }));
   await io.write(join(source, `${name}.glb`), doc);
-  // Flat colour and pen lines: hard edges matter more than fine tones.
-  await Promise.all([['color', 86], ['eye', 90]].map(([k, quality]) => sharp(join(work, `${name}_${k}.png`)).webp({ quality, effort: 5, smartSubsample: true }).toFile(join(out, `${name}_${k}.webp`))));
-  console.log(`${name}: ${kb(join(source, `${name}.glb`))} KB before slimming; textures ${['color', 'eye'].map((k) => kb(join(out, `${name}_${k}.webp`))).join(' + ')} KB`);
+  const made = await Promise.all([['color', 82, 2048], ['normal', 78, 1536], ['eye', 90, 512]].map(async ([k, quality, size]) => {
+    const f = join(out, `${name}_${k}.webp`);
+    await sharp(join(work, `${name}_${k}.png`)).resize(size, size, { kernel: 'lanczos3' }).webp({ quality, effort: 5, smartSubsample: true }).toFile(f);
+    return kb(f);
+  }));
+  console.log(`${name}: ${kb(join(source, `${name}.glb`))} KB before slimming; textures ${made.join(' + ')} KB`);
 }

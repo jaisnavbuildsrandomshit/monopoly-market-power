@@ -121,7 +121,7 @@ export function Table() {
     cloth.position.y = TABLE_TOP;
     // Leather rail, brass nails, walnut below.
     const hide = scanned('leather', { repeat: [1 / 30, 1 / 30], color: '#2a120c', depth: 1.5, roughness: 0.82, clearcoat: 0.22, clearcoatRoughness: 0.36, envMapIntensity: 1.1 });
-    add(rail(cushion(7.2, 2.1, 1.5), h - 0.3, c), hide);
+    add(rail(cushion(7.2, 1.35, 1.5), h - 0.3, c), hide);
     const wood = scanned('walnut', { repeat: [1 / 80, 1 / 80], color: '#8a5a3c', depth: 0.7, roughness: 0.75, clearcoat: 0.55, clearcoatRoughness: 0.16 });
     add(rail([[6.6, TABLE_TOP - 0.6], [6.9, TABLE_TOP - 1.1], [6.9, TABLE_TOP - 6.2], [6.3, TABLE_TOP - 6.9], [2.0, TABLE_TOP - 7.0]], h - 0.3, c), wood);
     const brass = new MeshPhysicalMaterial({ color: '#c8964a', metalness: 1, roughness: 0.3 });

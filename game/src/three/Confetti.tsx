@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Color, DoubleSide, InstancedMesh, MeshBasicMaterial, Object3D, PlaneGeometry, Vector3 } from 'three';
+import { Color, DoubleSide, InstancedMesh, MeshStandardMaterial, Object3D, PlaneGeometry, Vector3 } from 'three';
 import { GROUPS } from '../engine/board';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { POSES } from './layout';
@@ -22,8 +22,8 @@ interface Bit {
 export function Confetti() {
   const ref = useRef<InstancedMesh>(null);
   const bits = useRef<Bit[]>([]);
-  const geo = useMemo(() => new PlaneGeometry(0.34, 0.56), []);
-  const mat = useMemo(() => new MeshBasicMaterial({ side: DoubleSide }), []);
+  const geo = useMemo(() => new PlaneGeometry(0.16, 0.34), []);
+  const mat = useMemo(() => new MeshStandardMaterial({ side: DoubleSide, metalness: 0.75, roughness: 0.32 }), []);
   const dummy = useMemo(() => new Object3D(), []);
 
   useEffect(

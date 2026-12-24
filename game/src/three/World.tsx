@@ -9,10 +9,11 @@ import { air, mixed } from './bar/air';
 import { Bar } from './bar/Bar';
 import { LAMP_Y } from './bar/Lamp';
 
-const WARM = new Color('#ffe2b4');
-const COLD = new Color('#cfdcff');
+/** The camera has got used to the lamp: it reads as warm, not as orange. */
+const WARM = new Color('#ffe8d0');
+const COLD = new Color('#dfe6ff');
 /** The lamps in the last round: hotter and redder. */
-const LAST = new Color('#ffa06a');
+const LAST = new Color('#ffb080');
 /** The bulb over the table. */
 const KEY = { x: 0, y: LAMP_Y + 1.5, z: 0 };
 /** Its strength in the units of the traced room (a white card on the cloth comes out just under white). */

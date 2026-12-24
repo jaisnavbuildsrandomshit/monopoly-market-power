@@ -49,14 +49,46 @@ def tailor(body, cut, gap=0.5, relax=5, res=1, pads=0.0, layer='helper-tights', 
     return c
 
 
-def smooth_front(c, amount=1.0):
-    """Cloth spans the chest in one clean curve instead of clinging to it."""
-    d = np.linalg.norm((np.stack([np.abs(c.n[:, 0]), c.n[:, 1], c.n[:, 2]], 1) - [0.62, 3.85, 1.35]) / [1.15, 1.0, 1.1], axis=1)
-    m = soft(1.0, 0.45, d) * (c.armw() < 0.4)
-    before = c.v.copy()
-    c.relax(int(26 * amount), 0.7, m)
-    lost = np.linalg.norm(c.v - before, axis=1)
-    c.v += c.normals() * (m * min(0.5, np.quantile(lost[m > 0.3], 0.8) if (m > 0.3).any() else 0))[:, None]
+def shell(body, lo, hi):
+    """The trunk between two heights as one rounded form without hollows: what a lining is cut to."""
+    from mathutils.bvhtree import BVHTree
+    from scipy.spatial import ConvexHull
+    n = body.neutral
+    ids = np.array(body.vg['body'])
+    arm = body.w[:, [i for i, k in enumerate(body.names) if k.split('_')[0] in ('upperarm', 'armtw', 'lowerarm', 'foretw1', 'foretw2', 'hand')]].sum(1)
+    ids = ids[(n[ids][:, 1] > lo) & (n[ids][:, 1] < hi) & (arm[ids] < 0.15) & (np.abs(n[ids][:, 0]) < 1.55)]
+    q = body.v[ids]
+    h = ConvexHull(q)
+    mid = q.mean(0)
+    f = [t if np.cross(q[t[1]] - q[t[0]], q[t[2]] - q[t[0]]) @ (q[t[0]] - mid) > 0 else t[::-1] for t in h.simplices]
+    return BVHTree.FromPolygons([tuple(x) for x in q], [tuple(int(i) for i in t) for t in f])
+
+
+def smooth_front(c, amount=1.0, over=None, gap=0.2, form=None):
+    """Cloth spans the chest in one clean curve, the way a lined bodice or a waistcoat does: it is pulled tight again
+    and again and may never go under what it lies on (`over`) or inside its lining (`form`)."""
+    q = np.stack([np.abs(c.n[:, 0]), c.n[:, 1], c.n[:, 2]], 1)
+    d = np.linalg.norm((q - [0.55, 3.75, 1.2]) / [1.55, 1.75, 1.6], axis=1)
+    m = soft(1.0, 0.45, d) * soft(0.45, 0.15, c.armw())
+    for _ in range(max(1, int(8 * amount))):
+        c.relax(12, 0.85, m)
+        if over is not None:
+            c.outside(over, gap, m > 0.02)
+        if form is not None:
+            c.outside(form, gap * 0.5, m > 0.12)
+    c.relax(4, 0.6, m)
+    return even(c)
+
+
+def even(c, rounds=70):
+    """The pattern this cloth is cut from has a knot of tiny faces on either side of the chest: they are ironed flat."""
+    import human as H
+    base = H.base_mesh()[0]
+    ids = H.target('breast/nipple-size-incr')[0]
+    for s in (1, -1):
+        at = base[ids[np.sign(base[ids][:, 0]) == s]].mean(0)
+        d = np.linalg.norm((c.n - at) / [0.42, 0.42, 0.9], axis=1)
+        c.relax(rounds, 0.9, soft(1.0, 0.35, d))
     return c
 
 
@@ -146,7 +178,7 @@ def opening(c, bottom, n=110):
     return v, nn, nt, w
 
 
-def band(c, line, width, stand=None, lift=0.22, thick=0.16, mat='lapel', name='lapel', sweep=None, tree=None):
+def band(c, line, width, stand=None, lift=0.22, thick=0.16, mat='lapel', name='lapel', sweep=None, tree=None, fluff=0.0):
     """A folded band along `line`: width(u), stand(u) and sweep(u) (slides the free edge along the line)."""
     v, N, nt, w = line
     n = len(v)
@@ -182,6 +214,9 @@ def band(c, line, width, stand=None, lift=0.22, thick=0.16, mat='lapel', name='l
     p = v + O * (W * 0.97)[:, None] + T * (Sw * 0.95)[:, None]
     rings.append(lay(p, 0.05))
     P = np.stack(rings, 1)  # along the line × across it
+    if fluff:  # a fleece has no straight edge
+        g = np.random.default_rng(5).normal(0, 1, P.shape[:2] + (1,))
+        P[:, 2:] = P[:, 2:] + (N[:, None] * np.abs(g[:, 2:]) * 0.7 + O[:, None] * g[:, 2:] * 0.6) * fluff
     vv, f, uv = grid(P, uv_scale=(1.0, 12.0))
     side = np.einsum('ij,ij->i', np.cross(P[:, 4] - P[:, 3], np.roll(P[:, 3], -1, 0) - P[:, 3])[:-1], N[:-1]).sum()
     if side < 0:
@@ -268,14 +303,20 @@ def place(v, p, n, spin=0.0):
 
 
 def button(c, x, y, r=0.42, mat='button', lift=0.12):
+    r *= 0.74
     p, n, w = on(c, x, y)
     v, f, uv = lathe([(0.001, 0.20), (0.35, 0.18), (0.62, 0.14), (0.80, 0.20), (0.95, 0.20), (1.0, 0.10), (0.96, 0.0), (0.001, -0.02)], 20)
     v = np.stack([v[:, 0], v[:, 2], v[:, 1]], 1) * r
     return Part('button', place(v, p + n * lift, n), [q[::-1] for q in f], mat, uv, w=np.repeat(w[None], len(v), 0))
 
 
+# Piping and braid are a few millimetres thick; a rolled sleeve is not.
+THICK = dict(roll=0.85, cuff=0.85)
+
+
 def hoop(path_v, w, radius, mat, name='trim', sides=8, closed=False):
     """A tube along a line that already carries weights."""
+    radius = np.asarray(radius) * THICK.get(name, 0.52)
     v, f, uv = tube(path_v, radius, sides, cap=not closed)
     ww = np.repeat(w, sides, 0)
     if not closed:
@@ -353,7 +394,7 @@ def beads(P, w, r, mat, every=1.0, name='beads', shape='bead', closed=True):
     return Part(name, np.concatenate(v), f, mat, np.concatenate(uv), w=np.concatenate(wo))
 
 
-def rings_on(body, picks, mat='gold'):
+def rings_on(body, picks, mat='gold', gloved=False):
     """Finger rings: (side, finger, stone colour material or None)."""
     out = []
     for s, finger, stone in picks:
@@ -364,20 +405,21 @@ def rings_on(body, picks, mat='gold'):
         ids = body.vg['body']
         q = body.v[ids]
         t = (q - c) @ d
-        near = q[(np.abs(t) < 0.35) & (np.linalg.norm(q - c, axis=1) < 2.2)]
-        r = np.quantile(np.linalg.norm((near - c) - ((near - c) @ d)[:, None] * d, axis=1), 0.55) if len(near) else 0.8
+        off = np.linalg.norm((q - c) - t[:, None] * d, axis=1)  # from the bone: only this finger, not its neighbours
+        near = q[(np.abs(t) < 0.45) & (off < 0.72)]
+        r = np.quantile(np.linalg.norm((near - c) - ((near - c) @ d)[:, None] * d, axis=1), 0.7) + (0.12 if gloved else 0.0) if len(near) else 0.45
         ctr = c + ((near - c) - ((near - c) @ d)[:, None] * d).mean(0) if len(near) else c
         up = np.array([0, 1, 0]) - d * d[1]
         up /= np.linalg.norm(up)
         sd = np.cross(up, d)
         th = np.linspace(0, 2 * np.pi, 28, endpoint=False)
-        prof = [(-0.26, 0.02), (-0.24, 0.16), (0.0, 0.22), (0.24, 0.16), (0.26, 0.02)]
+        prof = [(-0.13, 0.01), (-0.12, 0.08), (0.0, 0.11), (0.12, 0.08), (0.13, 0.01)]
         R = np.array([[ctr + d * x + (up * np.cos(k) + sd * np.sin(k)) * (r * 1.02 + h) for k in th] for x, h in prof])
         v, f, uv = grid(R, close_u=True)
         out.append(Part('ring', v, f, mat, uv, bone=f'{finger}_01_{s}'))
         if stone:
-            v, f, uv = ellipsoid((0, 0, 0), (0.62, 0.34, 0.50), 10, 5)
-            out.append(Part('stone', ctr + up * (r + 0.42) + v[:, :1] * sd + v[:, 1:2] * up + v[:, 2:] * d, f, stone, uv, bone=f'{finger}_01_{s}', smooth=False))
+            v, f, uv = ellipsoid((0, 0, 0), (0.30, 0.20, 0.26), 10, 5)
+            out.append(Part('stone', ctr + up * (r + 0.20) + v[:, :1] * sd + v[:, 1:2] * up + v[:, 2:] * d, f, stone, uv, bone=f'{finger}_01_{s}', smooth=False))
     return out
 
 
@@ -395,13 +437,13 @@ def watch(body, s='l', mat='gold', dial='enamel'):
     ry, rx, cy, cx = np.ptp(y) / 2 + 0.12, np.ptp(x) / 2 + 0.12, (y.max() + y.min()) / 2, (x.max() + x.min()) / 2
     ctr = c + up * cy + sd * cx
     th = np.linspace(0, 2 * np.pi, 40, endpoint=False)
-    prof = [(-0.75, 0.0), (-0.72, 0.18), (-0.3, 0.26), (0.3, 0.26), (0.72, 0.18), (0.75, 0.0)]
+    prof = [(-0.50, 0.0), (-0.48, 0.09), (-0.2, 0.13), (0.2, 0.13), (0.48, 0.09), (0.50, 0.0)]
     R = np.array([[ctr + d * x_ + up * np.cos(k) * (ry + h) + sd * np.sin(k) * (rx + h) for k in th] for x_, h in prof])
     v, f, uv = grid(R, close_u=True)
     bone = f'foretw2_{s}'
     out = [Part('strap', v, f, mat, uv * [30, 1], bone=bone)]
     v, f, uv = lathe([(0.001, 0.42), (0.92, 0.42), (0.98, 0.50), (1.12, 0.48), (1.16, 0.2), (1.1, 0.0)], 32)
-    M = lambda v: ctr + up * ry + v[:, :1] * sd * 1.25 + v[:, 1:2] * up * 1.25 + v[:, 2:] * d * 1.25
+    M = lambda v: ctr + up * ry + v[:, :1] * sd * 0.92 + v[:, 1:2] * up * 0.80 + v[:, 2:] * d * 0.92
     n_in = 32 * 1
     out.append(Part('case', M(v), [q[::-1] for q in f], mat, uv, bone=bone))
     v, f, uv = lathe([(0.001, 0.46), (0.90, 0.44)], 32)
@@ -412,6 +454,8 @@ def watch(body, s='l', mat='gold', dial='enamel'):
 def earrings(body, style='drop', stone='gem', L=3.0):
     """Hang from the lobes on their own little springs."""
     out = []
+    L *= 0.62
+    z = 0.55  # beside a real face
     n = body.neutral
     ids = np.array(body.vg['body'])
     for s, k in (('l', 1), ('r', -1)):
@@ -420,24 +464,24 @@ def earrings(body, style='drop', stone='gem', L=3.0):
         bone = f'ear_{s}'
         body.springs[bone] = dict(parent='head', points=[p, p - [0, L, 0]], stiff=60, damp=5)
         items = []
-        v, f, uv = ellipsoid(p, (0.30, 0.30, 0.30), 10, 6)
+        v, f, uv = ellipsoid(p, (0.30 * z, 0.30 * z, 0.30 * z), 10, 6)
         items.append(Part('stud', v, f, stone, uv, bone=bone, smooth=False))
         if style == 'drop':
-            v, f, uv = tube(np.array([p, p - [0, L * 0.42, 0]]), 0.055, 6)
+            v, f, uv = tube(np.array([p, p - [0, L * 0.42, 0]]), 0.030, 6)
             items.append(Part('wire', v, f, 'gold', uv, bone=bone))
             for q, r in ((0.42, 0.34), (0.60, 0.26)):
-                v, f, uv = ellipsoid(p - [0, L * q, 0], (r, r * 1.3, r), 8, 5)
+                v, f, uv = ellipsoid(p - [0, L * q, 0], (r * z, r * 1.3 * z, r * z), 8, 5)
                 items.append(Part('g', v, f, stone, uv, bone=bone, smooth=False))
             v, f, uv = lathe([(0.001, 0.0), (0.42, -0.5), (0.52, -0.95), (0.36, -1.35), (0.001, -1.55)], 9)
-            items.append(Part('g', v * [1, 0.9, 0.8] + p - [0, L * 0.66, 0], [q[::-1] for q in f], stone, uv, bone=bone, smooth=False))
+            items.append(Part('g', v * [z, 0.9 * z, 0.8 * z] + p - [0, L * 0.70, 0], [q[::-1] for q in f], stone, uv, bone=bone, smooth=False))
         elif style == 'hoop':
             t = np.linspace(0, 2 * np.pi, 33)
             r = L * 0.42
             ring = np.stack([0 * t, np.cos(t) * r - r, np.sin(t) * r], 1) + p
-            v, f, uv = tube(ring, 0.11, 8, cap=False)
+            v, f, uv = tube(ring, 0.055, 8, cap=False)
             items.append(Part('hoop', v, f, 'gold', uv, bone=bone))
         elif style == 'pearl':
-            v, f, uv = ellipsoid(p - [0, 0.85, 0], (0.52, 0.58, 0.52), 14, 9)
+            v, f, uv = ellipsoid(p - [0, 0.36, 0], (0.24, 0.27, 0.24), 14, 9)
             items.append(Part('pearl', v, f, 'pearl', uv, bone=bone))
         out += items
     return out
@@ -470,8 +514,8 @@ def gown_skirt(body, mat='main', hemline=1.0):
     hip, knee, foot = P['pelvis'], (P['calf_l'] + P['calf_r']) / 2, (P['foot_l'] + P['foot_r']) / 2
     kx = abs(P['calf_l'][0])
     path = spline([hip + [0, 5.0, 0.6], hip + [0, 1.5, -1.0], hip + [0, 1.0, -6.0], knee + [0, 0.6, 3.5], knee + [0, -1.5, -2.6], knee + [0, -9, -2.2], [0, hemline, foot[2] - 2.0]], 30)
-    wx = np.interp(np.linspace(0, 1, 30), [0, 0.12, 0.3, 0.5, 0.65, 1], [5.6, 7.6, kx + 4.6, kx + 4.3, kx + 4.4, kx + 5.6])
-    wz = np.interp(np.linspace(0, 1, 30), [0, 0.12, 0.3, 0.5, 0.65, 1], [4.6, 5.4, 4.6, 4.0, 4.2, 5.2])
+    wx = np.interp(np.linspace(0, 1, 30), [0, 0.12, 0.3, 0.5, 0.65, 1], [5.2, 6.8, kx + 3.7, kx + 3.3, kx + 3.4, kx + 4.8])
+    wz = np.interp(np.linspace(0, 1, 30), [0, 0.12, 0.3, 0.5, 0.65, 1], [4.3, 4.9, 4.0, 3.5, 3.7, 4.8])
     t = np.gradient(path, axis=0)
     t /= np.linalg.norm(t, axis=1, keepdims=True)
     X = np.array([1.0, 0, 0])
@@ -521,7 +565,7 @@ def suit(body, bottom=3.05, gap=0.55, pads=0.55, cuff=1.90, kind='peak', wide=2.
     w, st, sw = shirt_collar(*(collar or (1.5, 1.9, 0.9)))
     j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.60, 0.85, 0.50), vee(c, bottom, 5.55, x_top, 0.02, 0.85), hem(c, 0.2), sleeve(c, cuff)]), gap, relax, pads=pads)
     clean = j.v.copy()
-    j = pressed(settle(j, body, growth, cuff), body, clean)
+    j = pressed(settle(j, body, growth, cuff), body, clean, 0.45)
     j.outside(body.surface, 0.44, (j.armw() > 0.5) & (j.arm()[0] > 1.55))  # room for the shirt cuff
     j.outside(sh_f.tree(), 0.22, panel(j))
     jf = j.subdivide(1)
@@ -549,10 +593,10 @@ def cuffs(body, end=2.04, mat='second', link='gold'):
 
 def _bodice(body, cut, mat='main', gap=0.16, relax=4, sub=2):
     c = tailor(body, cut, gap, relax, 1)
-    smooth_front(c, 2.2)
+    smooth_front(c, 1.0, body.surface, gap, shell(body, 3.05, 4.70))
     f = c.subdivide(sub - 1)
-    f.outside(body.surface, gap * 0.9, f.n[:, 1] > 4.0)
-    return f
+    f.outside(body.surface, gap * 0.9)
+    return even(f, 40)
 
 
 def c_arm_top(g):
@@ -726,6 +770,7 @@ def gloves(body, top, mat='glove', edge=None, gap=0.13):
     if top < 1:
         g.relax(3, 0.5, soft(top + 0.33, top + 0.03, g.arm()[0]))
     g.outside(body.surface, gap * 0.8)
+    g.push(0.05).relax(9, 0.55, soft(1.95, 2.1, g.arm()[0]))  # no fingernails under leather or satin
     parts = [g.part('gloves', mat)]
     for loop in g.loops():
         q = np.array(loop)
@@ -759,9 +804,9 @@ def rolled_shirt(body, end=1.10, gap=0.42, mat='second', open_neck=4.62, collar=
 
 def waistcoat(body, under, hole, bottom=3.3, top=5.45, x_top=0.80, mat='main', gap=0.62):
     vest = tailor(body, lambda c: np.minimum.reduce([neck(c, top, 0.55, 0.62), vee(c, bottom, top, x_top, 0.02, 0.72), hem(c, 0.3), hole(c)]), gap, 6)
-    smooth_front(vest, 0.7)
-    vest.outside(under.tree(), 0.2, panel(vest) | (hole(vest) < 0.35))
-    vf = vest.subdivide(1)
+    smooth_front(vest, 1.0, under.tree(), 0.25, shell(body, 2.1, 4.75))
+    vest.outside(under.tree(), 0.22, vest.armw() < 0.4)
+    vf = even(vest.subdivide(1), 40)
     return [vf.rim(0.3, 0.13).part('vest', mat)], vf
 
 
@@ -785,84 +830,83 @@ def medal(line_at, r=0.95, mat='trim', points=8, stone='gem'):
 # ---------------------------------------------------------------------------
 
 def zara(body, rng):
-    """A flight jacket with a shearling collar, a signal scarf, a harness strap and gloves."""
+    """A worn leather flight jacket with a shearling collar, a henley and a silk scarf."""
     parts = []
-    tee = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.42, 0.9, 0.55, 0.15), hem(c, 1.0), sleeve(c, 0.55)]), 0.22, 3)
-    whole = tee.subdivide(1)
-    show = seen(1.10, 2.34)
-    tf = tuck(whole.clip(show), show)
+    tee = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.42, 0.9, 0.55, 0.15), hem(c, 1.0), sleeve(c, 0.55)]), 0.20, 3)
+    smooth_front(tee, 1.0, body.surface, 0.18, shell(body, 3.05, 4.70))
+    whole = even(tee.subdivide(1), 40)
+    tf = tuck(whole.clip(seen(1.10, 2.34)), seen(1.10, 2.34))
     parts.append(tf.part('tee', 'trousers'))
-    j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.56, 0.85, 0.52), vee(c, 2.35, 5.5, 0.72, 0.08, 0.75), hem(c, 0.2), sleeve(c, 1.80)]), 0.70, 7, pads=0.30)
+    j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.56, 0.85, 0.52), vee(c, 2.35, 5.5, 0.62, 0.06, 0.75), hem(c, 0.2), sleeve(c, 1.80)]), 0.55, 7, pads=0.18)
+    smooth_front(j, 0.7, body.surface, 0.4)
     clean = j.v.copy()
-    j = pressed(settle(j, body, 0.085, 1.80), body, clean, 0.42, 0.10, 0.5)
-    j.outside(tf.tree(), 0.25, panel(j))
+    j = pressed(settle(j, body, 0.10, 1.80, bend=1.6), body, clean, 0.62, 0.05, 0.45)
+    j.outside(tf.tree(), 0.22, panel(j))
     jf = j.subdivide(1)
-    parts.append(jf.rim(0.45, 0.17).part('jacket', 'main'))
+    parts.append(jf.rim(0.35, 0.12).part('jacket', 'main'))
     line = opening(jf, 2.37)
-    # The placket, then the wool from one lapel round the neck to the other.
-    parts.append(hoop(line[0] + line[1] * 0.12, line[3], 0.20, 'accent', 'placket'))
-    n = len(line[0])
-    a, b = int(n * 0.20), int(n * 0.80)
-    P, N, W = line[0][a:b], line[1][a:b], line[3][a:b]
-    u = np.linspace(0, 1, len(P))
-    back = np.sin(np.pi * u)
-    c0 = P.mean(0)
-    away = (P - c0) * [1, 0, 1]
-    away /= np.maximum(np.linalg.norm(away, axis=1, keepdims=True), 1e-6)
-    path = P + N * 0.75 + away * 0.95 + np.array([0, 1.0, 0]) * (0.15 + 0.85 * back)[:, None]
-    for _ in range(10):
-        path[1:-1] = path[1:-1] * 0.5 + (path[2:] + path[:-2]) * 0.25
-    parts.append(wool(path, [0.75, 1.55, 1.85, 2.0, 2.05, 2.0, 1.85, 1.55, 0.75], W))
-    # The scarf: two loose turns and a knot with its tails thrown over one side.
-    for dy, r, g, d in ((1.35, 0.85, 0.85, 0.30), (0.25, 1.00, 1.00, 0.42)):
-        Q, w = neck_path(body, d, drop_back=0.0, gap=g, rx=0.55)
-        parts.append(Part('scarf', *_fold_tube(Q + [0, dy, 0], r), 'second', w=np.repeat(np.concatenate([w, w[:1]]), 14, 0)))
+    # The zip, then the shearling from one lapel round the neck to the other.
+    parts.append(hoop(line[0] + line[1] * 0.10, line[3], 0.17, 'brass', 'zip', 6))
+    w, st, sw = lapels('shawl', 3.1)
+    parts.append(band(jf, line, w, lambda u: np.interp(min(u, 1 - u), [0, 0.20, 0.34, 0.5], [0, 0, 0.55, 0.85]), sweep=sw, lift=0.50, thick=0.34, mat='lapel', name='shearling', fluff=0.11))
+    for q in (0.42, 0.58):  # seams that run from the shoulder down
+        side = 1 if q < 0.5 else -1
+        parts.append(braid(track(jf, [(side * 1.18, 5.20), (side * 1.14, 4.40), (side * 1.02, 3.50), (side * 0.95, 2.60)], 30), 0.07, 'main', 'seam', 0.0))
+    # The scarf: one loose turn, a knot, and its tails tucked in.
+    Q, w = neck_path(body, 0.40, drop_back=0.0, gap=0.62, rx=0.54)
+    v, f, uv = _fold_tube(Q + [0, 0.55, 0], 0.62)
+    parts.append(Part('scarf', v, f, 'second', uv, w=np.repeat(np.concatenate([w, w[:1]]), 18, 0)))
     k = int(np.argmin(Q[:, 2]))
-    knot = Q[k] + [0.4, -0.35, -0.75]
-    v, f, uv = ellipsoid((0, 0, 0), (1.25, 1.05, 0.95), 14, 8)
-    v = v * (1 + 0.08 * np.sin(np.arctan2(v[:, 1], v[:, 0]) * 5))[:, None]
-    parts.append(Part('scarf', v + knot, f, 'second', uv, w=np.repeat(w[k][None], len(v), 0)))
-    for x1, L, wd, lift in ((0.36, 1.10, 1.02, 0.40), (0.10, 0.80, 0.92, 0.55)):
-        t = track(tf, [(0.05, 5.10), (0.10 + x1 * 0.4, 4.75), (x1, 4.35), (x1 + 0.04, 5.10 - L * 1.25)], 26)
+    knot = Q[k] + [0.25, 0.05, -0.40]
+    v, f, uv = ellipsoid((0, 0, 0), (0.72, 0.62, 0.55), 18, 10)
+    v = v * (1 + 0.10 * np.sin(np.arctan2(v[:, 1], v[:, 0]) * 6 + v[:, 2] * 3))[:, None]
+    parts.append(Part('scarf', v + knot, f, 'second', uv * 4, w=np.repeat(w[k][None], len(v), 0)))
+    for x1, L, wd, lift in ((0.22, 1.05, 0.78, 0.26), (0.02, 0.78, 0.70, 0.40)):
+        t = track(tf, [(0.05, 5.10), (0.08 + x1 * 0.4, 4.75), (x1, 4.30), (x1 + 0.03, 5.10 - L * 1.45)], 30)
         t[0][:3] = knot * np.array([[0.6], [0.35], [0.15]]) + t[0][:3] * np.array([[0.4], [0.65], [0.85]])
-        parts.append(strap(t, np.interp(np.linspace(0, 1, 26), [0, 0.15, 1], [0.45, 0.8, 1.0]) * wd, 'second', 'tail', lift, 0.26, 1.7))
-    # Harness: from the shoulder down across the chest, with a brass buckle.
-    st = track(jf, [(1.18, 5.30), (1.16, 4.60), (1.08, 3.80), (0.98, 2.90), (0.92, 2.10)], 34)
-    parts.append(strap(st, 0.52, 'accent', 'harness', 0.10, 0.22))
-    p, nn, ww = (x[13] for x in st)
-    for hw, hh, th in ((0.86, 0.66, 0.17),):
-        q = np.array([[-hw, -hh, 0], [hw, -hh, 0], [hw, hh, 0], [-hw, hh, 0]])
-        ring = np.concatenate([np.linspace(q[i], q[(i + 1) % 4], 6, endpoint=False) for i in range(4)])
-        ring = np.concatenate([ring, ring[:1]])
-        v, f, uv = tube(place(ring, p + nn * 0.45, nn), th, 6, cap=False)
-        parts.append(Part('buckle', v, f, 'brass', uv, w=np.repeat(ww[None], len(v), 0)))
-    # Gold wings over the heart.
-    p, nn, ww = on(jf, -1.30, 4.55)
+        parts.append(_tail(t, np.interp(np.linspace(0, 1, 30), [0, 0.2, 1], [0.35, 0.75, 1.0]) * wd, 'second', lift))
+    # Pilot's wings, small, over the heart.
+    p, nn, ww = on(jf, -1.22, 4.50)
     for s in (1, -1):
         for k in range(3):
-            v, f, uv = ellipsoid((0, 0, 0), (0.92 - 0.20 * k, 0.17, 0.12), 8, 5)
-            v = v @ np.array([[np.cos(0.22 * k * s), np.sin(0.22 * k * s), 0], [-np.sin(0.22 * k * s), np.cos(0.22 * k * s), 0], [0, 0, 1]]) + [s * (0.95 - 0.16 * k), 0.16 - 0.26 * k, 0]
-            parts.append(Part('wings', place(v, p + nn * 0.30, nn), f, 'gold', uv, w=np.repeat(ww[None], len(v), 0)))
-    v, f, uv = ellipsoid((0, 0, 0.05), (0.38, 0.38, 0.22), 12, 6)
-    parts.append(Part('wings', place(v, p + nn * 0.30, nn), f, 'gold', uv, w=np.repeat(ww[None], len(v), 0)))
+            v, f, uv = ellipsoid((0, 0, 0), (0.44 - 0.10 * k, 0.075, 0.05), 8, 5)
+            v = v @ np.array([[np.cos(0.22 * k * s), np.sin(0.22 * k * s), 0], [-np.sin(0.22 * k * s), np.cos(0.22 * k * s), 0], [0, 0, 1]]) + [s * (0.46 - 0.08 * k), 0.08 - 0.12 * k, 0]
+            parts.append(Part('wings', place(v, p + nn * 0.13, nn), f, 'gold', uv, w=np.repeat(ww[None], len(v), 0)))
+    v, f, uv = ellipsoid((0, 0, 0.03), (0.17, 0.17, 0.10), 12, 6)
+    parts.append(Part('wings', place(v, p + nn * 0.13, nn), f, 'gold', uv, w=np.repeat(ww[None], len(v), 0)))
     parts += knit_cuffs(jf, body, 1.80, 'accent')
-    parts += [armband(jf, body, side, x, 0.17, 'trim', 0.20, 'rank') for side in ('r', 'l') for x in (1.38, 1.50, 1.62)]
-    parts += [armband(jf, body, side, 0.42, 0.75, 'second', 0.16, 'band') for side in ('r', 'l')]
     parts += gloves(body, 1.86) + trousers(body, 'trousers') + earrings(body, 'hoop', 'gold', 2.7)
     keep = lambda n, q: n[1] > 5.2 and abs(n[0]) < 1.0
     return parts, keep
 
 
-def _fold_tube(Q, r, sides=14):
+def _tail(line, half, mat, lift, folds=5, name='tail'):
+    """The end of a scarf: a strip of silk with soft pleats along it."""
+    P, N, W = line
+    T = np.gradient(P, axis=0)
+    S = np.cross(N, T)
+    S /= np.maximum(np.linalg.norm(S, axis=1, keepdims=True), 1e-9)
+    h = np.broadcast_to(np.asarray(half, float), (len(P),))[:, None]
+    q = np.linspace(-1, 1, 13)
+    t = np.linspace(0, 1, len(P))[:, None]
+    ripple = 0.13 * np.cos(q[None] * folds * 1.6 + 1.2 * np.sin(t * 5)) * np.clip(1.25 - t, 0.3, 1)
+    rows = [P + S * h * o * 0.92 + N * (lift + ripple[:, k:k + 1]) for k, o in enumerate(q)]
+    back = [r - N * 0.09 for r in rows[::-1]]
+    G = np.stack(rows + back, 1)
+    v, f, uv = grid(G, close_u=True, uv_scale=(2, 8))
+    return Part(name, v, faced(v, f, np.repeat(N, G.shape[1], 0) * np.tile(np.r_[np.ones(13), -np.ones(13)], len(P))[:, None]), mat, uv, w=np.repeat(W, G.shape[1], 0))
+
+
+def _fold_tube(Q, r, sides=18):
     """A closed roll of cloth with soft pleats running along it: vertices, faces, coordinates."""
     P = np.concatenate([Q, Q[:1]])
     t, S, U = frames(P)
     a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
     s = np.linspace(0, 2 * np.pi, len(P))
-    rr = r * (1 + 0.13 * np.sin(4 * a[None] + 2.0 * np.sin(3 * s)[:, None]))
-    G = P[:, None] + (np.cos(a)[None, :, None] * S[:, None] + np.sin(a)[None, :, None] * U[:, None]) * rr[..., None]
-    v, f, uv = grid(G, close_u=True)
-    return v, faced(v, f, (G - P[:, None]).reshape(-1, 3))
+    rr = r * (1 + 0.16 * np.sin(5 * a[None] + 2.4 * np.sin(2 * s)[:, None]) + 0.08 * np.sin(9 * a[None] + 3 * s[:, None]))
+    G = P[:, None] + (np.cos(a)[None, :, None] * S[:, None] + np.sin(a)[None, :, None] * U[:, None] * 1.25) * rr[..., None]
+    v, f, uv = grid(G, close_u=True, uv_scale=(1.5, 8))
+    return v, faced(v, f, (G - P[:, None]).reshape(-1, 3)), uv
 
 
 def knit_cuffs(c, body, end, mat):
@@ -895,32 +939,18 @@ def ruby(body, rng):
         if c_mean(f, loop) > 3.0 and np.abs(f.n[q][:, 0]).mean() > 0.8:
             v, w = smooth_loop(f.v[q] + f.normals()[q] * 0.10, f.w[q])
             parts.append(hoop(v, w, 0.17, 'trim', 'edge', 7, True))
-    parts += stand_collar(body, opening(f, 5.0), 2.6, 'main', 0.25, 0.26, 'trim', 0.030)
+    parts += stand_collar(body, opening(f, 5.0), 2.1, 'main', 0.25, 0.20, 'trim', 0.012, 0.16)
     # The closure: piping from the throat to the arm, held by three knots.
     line = track(f, [(0.03, 5.50), (-0.20, 5.22), (-0.62, 5.02), (-1.02, 4.72), (-1.26, 4.28)], 36)
     parts.append(braid(line, 0.16))
     for k in (3, 15, 27):
         p, n, w = (x[k] for x in line)
         for s in (1, -1):
-            v, g, uv = ellipsoid((s * 0.52, 0, 0), (0.50, 0.17, 0.15), 8, 5)
+            v, g, uv = ellipsoid((s * 0.30, 0, 0), (0.29, 0.085, 0.08), 8, 5)
             parts.append(Part('knot', place(v, p + n * 0.24, n, 0.9), g, 'gold', uv, w=np.repeat(w[None], len(v), 0)))
-        v, g, uv = ellipsoid((0, 0, 0.08), (0.25, 0.25, 0.22), 9, 6)
+        v, g, uv = ellipsoid((0, 0, 0.05), (0.13, 0.13, 0.11), 9, 6)
         parts.append(Part('knot', place(v, p + n * 0.24, n), g, 'ruby', uv, w=np.repeat(w[None], len(v), 0), smooth=False))
-    # A gold branch climbs the front of the dress from the waist.
-    stem = track(f, [(0.95, 2.45), (0.86, 3.00), (0.98, 3.55), (0.72, 4.05), (0.82, 4.55)], 40)
-    parts.append(braid(stem, 0.10, 'trim', 'branch', 0.05))
-    for k, (i, s) in enumerate(((4, 1), (9, -1), (15, 1), (20, -1), (26, 1), (31, -1), (37, 1))):
-        p, n, w = (x[i] for x in stem)
-        for m in range(5):  # a blossom, or a leaf
-            a = m * 2 * np.pi / 5 + k
-            if k % 2:
-                v, g, uv = ellipsoid((np.cos(a) * 0.26, np.sin(a) * 0.26, 0), (0.20, 0.20, 0.07), 7, 4)
-            elif m < 2:
-                v, g, uv = ellipsoid((0.42, 0.10 * m, 0), (0.42, 0.13, 0.05), 7, 4)
-            else:
-                continue
-            parts.append(Part('branch', place(v, p + n * 0.13 + 0, n, (0.5 + 0.5 * m) if s > 0 else (2.4 - 0.5 * m)), g, 'gold', uv, w=np.repeat(w[None], len(v), 0)))
-    parts += gloves(body, 0.62, edge='trim') + earrings(body, 'drop', 'ruby', 3.4) + rings_on(body, [('r', 'ring', 'ruby'), ('l', 'middle', 'ruby')])
+    parts += gloves(body, 0.62, edge='trim') + earrings(body, 'drop', 'ruby', 3.4) + rings_on(body, [('r', 'ring', 'ruby'), ('l', 'middle', 'ruby')], gloved=True)
     parts += shoes(body, 'glove')
     # Skin ends just inside the armhole: any further in and it shows through when she throws her arms up.
     edge = lambda y: np.interp(y, [3.6, 4.0, 4.5, 5.0, 5.5, 5.8], [2.2, 1.52, 1.34, 1.30, 1.36, 1.40]) - 0.20
@@ -932,20 +962,20 @@ def brick(body, rng):
     """Shirt sleeves rolled over forearms like bollards, a mustard waistcoat, arm garters, a watch chain."""
     hole = lambda c: np.interp(c.n[:, 1], [3.50, 3.85, 4.20, 4.70, 5.20, 5.60], [2.05, 1.60, 1.42, 1.32, 1.38, 1.44]) - np.abs(c.n[:, 0])
     parts, sf, whole = rolled_shirt(body, 1.04, 0.40, 'second', 4.95, (1.3, 1.7, 0.9), hole, 4.05)
-    v, vf = waistcoat(body, sf, hole, 4.15, 5.45, 0.74, gap=0.86)
+    v, vf = waistcoat(body, whole, hole, 4.15, 5.45, 0.74, gap=0.86)
     parts += v
     ln = opening(vf, 4.17)
     parts.append(hoop(ln[0] + ln[1] * 0.12, ln[3], 0.20, 'lapel', 'piping'))
     parts.append(braid(track(vf, [(0.0, 4.12), (0.0, 3.4), (0.0, 2.6), (0.0, 1.8)], 30), 0.10, 'lapel', 'placket', 0.02))
-    for y in (3.92, 3.40, 2.88, 2.36):
-        parts.append(button(vf, -0.14, y, 0.50, 'gold'))
+    for y in (3.92, 3.50, 3.08, 2.66, 2.24):
+        parts.append(button(vf, -0.10, y, 0.42, 'button'))
     # The chain across his front, pocket to pocket, in two swags.
     a, b = track(vf, [(1.0, 3.02), (0.98, 3.0)], 4), track(vf, [(-1.02, 3.0), (-1.0, 3.02)], 4)
     pin = track(vf, [(-0.16, 2.90), (-0.12, 2.88)], 4)
     mid = lambda L: (L[0].mean(0) + L[1].mean(0) * 0.55, L[2].mean(0))
     (p0, w0), (p1, w1), (p2, w2) = mid(a), mid(pin), mid(b)
     tree = vf.tree()
-    for sag, r in ((2.3, 0.30), (3.6, 0.24)):
+    for sag, r in ((1.7, 0.135),):
         for (q0, u0), (q1, u1), k in (((p0, w0), (p1, w1), 1.0), ((p1, w1), (p2, w2), 0.62)):
             t = np.linspace(0, 1, 40)[:, None]
             line = q0 * (1 - t) + q1 * t - np.array([0, 1.0, 0]) * sag * k * (1 - (2 * t - 1) ** 2)
@@ -961,8 +991,8 @@ def brick(body, rng):
     for x in (1.02, -1.04):
         parts.append(strap(track(vf, [(x - 0.32, 3.00), (x, 3.03), (x + 0.32, 3.00)], 12), 0.20, 'lapel', 'welt', 0.06, 0.20))
     # Garters above the elbow, and knuckles full of gold.
-    parts += [armband(sf, body, side, 0.52, 0.52, 'lapel') for side in ('r', 'l')]
-    parts += rings_on(body, [('r', 'index', None), ('r', 'middle', 'ruby'), ('r', 'ring', None), ('r', 'pinky', None), ('l', 'pinky', 'emerald'), ('l', 'middle', None)]) + watch(body, 'l')
+    parts += [armband(sf, body, side, 0.52, 0.26, 'lapel', 0.12) for side in ('r', 'l')]
+    parts += rings_on(body, [('r', 'middle', None), ('r', 'pinky', 'ruby'), ('l', 'ring', None)]) + watch(body, 'l')
     parts += trousers(body)
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.1) or (n[1] > 4.4 and abs(n[0]) < 0.7 and n[2] > 0.4) or abs(n[0]) > 2.90
     return parts, keep
@@ -971,13 +1001,11 @@ def brick(body, rng):
 def vik(body, rng):
     """A teal lab coat with the collar up, a magenta bow tie, round amber glasses and a pocket full of tools."""
     parts, j, sh = suit(body, bottom=2.75, gap=0.62, pads=0.42, cuff=1.72, kind='notch', wide=2.5, growth=0.075, open_neck=5.25, x_top=0.66, collar=(1.0, 1.5, 0.8), collar_lift=0.45)
-    line = opening(j, 5.02)
-    parts += stand_collar(body, line, lambda u: 2.9 * soft(0.0, 0.16, min(u, 1 - u)) + 0.3, 'main', -1.55, 0.5, 'lapel', 0.02, 0.24, 'lapel')
     parts += cuffs(body, 1.98)
-    parts += [armband(j, body, side, 1.60, 0.62, 'lapel', 0.22, 'turnback') for side in ('r', 'l')]
     # The bow tie, a little crooked.
     p, n, w = on(sh, 0.0, 5.30)
-    p = p + n * 0.75 + [0, 0.35, 0]
+    p = p + n * 0.55 + [0, 0.30, 0]
+    z = 0.62
     tilt = 0.10
     for s_ in (1, -1):
         t = np.linspace(0, 1, 9)
@@ -986,20 +1014,20 @@ def vik(body, rng):
         X = np.outer(np.ones(9), t * 2.55 * s_).T
         Y = np.outer(half, a)
         Z = 0.62 * np.sin(np.pi * np.clip(t * 0.92 + 0.08, 0, 1))[:, None] * (1 - 0.55 * np.abs(a)[None] ** 2) + 0.10 * np.cos(a * 9)[None] * (1 - t[:, None])
-        front = np.stack([X, Y, Z], -1)
-        back = np.stack([X, Y, -0.25 - 0.1 * Z], -1)
+        front = np.stack([X, Y, Z], -1) * z
+        back = np.stack([X, Y, -0.25 - 0.1 * Z], -1) * z
         G = np.concatenate([front, back[:, ::-1]], 1)
         v, f, uv = grid(G, close_u=True)
         v2 = place(v, p, n, tilt)
         parts.append(Part('bow', v2, faced(v2, f, v2 - (p + n * 0.1)), 'accent', uv, w=np.repeat(w[None], len(v), 0)))
-    v, f, uv = ellipsoid((0, 0, 0.32), (0.55, 0.62, 0.50), 10, 7)
+    v, f, uv = ellipsoid((0, 0, 0.32 * z), (0.42 * z, 0.52 * z, 0.42 * z), 10, 7)
     parts.append(Part('bow', place(v, p, n, tilt), f, 'accent', uv, w=np.repeat(w[None], len(v), 0)))
     # Pens, a screwdriver and a very small wrench.
     p, n, w = on(j, 1.04, 4.18)
-    for dx, m, L in ((-0.70, 'brass', 3.0), (-0.12, 'ruby', 3.5), (0.42, 'pencil', 3.2), (0.92, 'enamel', 2.7)):
-        v, f, uv = lathe([(0.001, L * 0.5), (0.17, L * 0.5 - 0.35), (0.25, L * 0.5 - 0.5), (0.25, -L * 0.5), (0.001, -L * 0.5)], 10)
+    for dx, m, L in ((-0.42, 'brass', 2.5), (-0.08, 'enamel', 2.8), (0.28, 'pencil', 2.6)):
+        v, f, uv = lathe([(0.001, L * 0.5), (0.09, L * 0.5 - 0.16), (0.14, L * 0.5 - 0.24), (0.14, -L * 0.5), (0.001, -L * 0.5)], 10)
         parts.append(Part('pen', place(np.stack([v[:, 0] + dx, v[:, 1] + 0.7, v[:, 2] + 0.28], 1), p, n), [q[::-1] for q in f], m, uv, w=np.repeat(w[None], len(v), 0)))
-    P_ = np.stack([np.stack([np.linspace(-1.35, 1.35, 9), np.full(9, yy), np.full(9, zz)], 1) for yy, zz in [(-1.7, 0.04), (-1.65, 0.55), (0.15, 0.62), (0.22, 0.35), (0.18, 0.05)]])
+    P_ = np.stack([np.stack([np.linspace(-1.35, 1.35, 9), np.full(9, yy), np.full(9, zz)], 1) for yy, zz in [(-1.7, 0.03), (-1.65, 0.20), (0.15, 0.24), (0.20, 0.16), (0.18, 0.03)]])
     v, f, uv = grid(P_)
     v2 = place(v, p, n)
     parts.append(Part('pocket', v2, faced(v2, f, np.repeat(n[None], len(v), 0)), 'main', uv, w=np.repeat(w[None], len(v), 0)))
@@ -1008,7 +1036,7 @@ def vik(body, rng):
     return parts, keep
 
 
-def glasses(body, r=1.30, wire=0.17, mat='brass'):
+def glasses(body, r=1.42, wire=0.085, mat='brass'):
     """Round frames that sit on the nose, with amber glass."""
     out = []
     eyes = [body.eye_ball(s)[0] for s in ('l', 'r')]
@@ -1040,18 +1068,18 @@ def glasses(body, r=1.30, wire=0.17, mat='brass'):
             hit, nn = np.array(hit), np.array(nn)
             if (q - hit) @ nn < 0.16:
                 path[i] = hit + nn * 0.16
-        v, f, uv = tube(path, 0.13 * R, 6)
+        v, f, uv = tube(path, 0.075 * R, 6)
         out.append(Part('frame', v, f, mat, uv, bone='head'))
     (c0, x0, s0), (c1, x1, s1) = rings
     m0, m1 = c0 - x0 * s0 * r, c1 - x1 * s1 * r
     mid = (m0 + m1) / 2 + [0, 0.35 * R, -0.12 * R]
-    v, f, uv = tube(spline([m0, mid, m1], 12), 0.14 * R, 7)
+    v, f, uv = tube(spline([m0, mid, m1], 12), 0.085 * R, 7)
     out.append(Part('frame', v, f, mat, uv, bone='head'))
     return out
 
 
 def odile(body, rng):
-    """Midnight blue with a collar like an opening fan, silver at every edge, and one enormous snowflake."""
+    """Midnight velvet strewn with crystals, a collar that stands away from the neck, diamonds, long satin gloves."""
     def cut(c):
         x = np.abs(c.n[:, 0])
         v_ = vee(c, 4.62, 5.70, 0.74, 0.0, 0.80)
@@ -1071,14 +1099,13 @@ def odile(body, rng):
     u = np.linspace(-1, 1, len(v))
     J = body.seat.P['neck_01']
     lift = np.cos(u * np.pi / 2) ** 0.55
-    ribs = 0.5 + 0.5 * np.cos(u * np.pi * 7)
     side = np.sign(v[:, 0].copy()) * np.abs(u) ** 0.8
     rows = []
     for t in np.linspace(0, 1, 9):
-        H = (2.2 + 9.2 * lift) * t
-        out_x = (1.2 + 5.6 * np.abs(np.sin(u * np.pi * 0.62)) ** 0.9) * t ** 0.85 * np.sign(v[:, 0]) * np.minimum(np.abs(v[:, 0]) / 0.8, 1)
-        out_z = (3.6 * np.cos(u * np.pi / 2) + 0.4) * t ** 0.8 - 1.0 * t * np.abs(u)
-        p = v + np.stack([out_x, H + 0.42 * ribs * t**3, out_z], 1)
+        H = (0.5 + 3.7 * lift) * t
+        out_x = (0.4 + 1.9 * np.abs(np.sin(u * np.pi * 0.62)) ** 0.9) * t ** 0.85 * np.sign(v[:, 0]) * np.minimum(np.abs(v[:, 0]) / 0.8, 1)
+        out_z = (1.5 * np.cos(u * np.pi / 2) + 0.2) * t ** 0.8 - 0.5 * t * np.abs(u)
+        p = v + np.stack([out_x, H, out_z], 1)
         rows.append(p)
     G = np.array(rows)
     m, k = G.shape[:2]
@@ -1087,19 +1114,13 @@ def odile(body, rng):
     inward = np.array([0, 0, 0]) + (J - G)
     if np.einsum('ijk,ijk->', nrm, inward) < 0:
         nrm = -nrm
-    pleat = 0.16 * np.cos(u * np.pi * 14)[None, :, None] * np.linspace(0, 1, 9)[:, None, None]
-    front, rear = G + nrm * (0.10 + pleat), G - nrm * 0.12
+    front, rear = G + nrm * 0.07, G - nrm * 0.07
     for S_, sgn in ((front, 1), (rear, -1)):
         vv, g, uv = grid(S_, uv_scale=(10, 3))
         parts.append(Part('fan', vv, faced(vv, g, (nrm * sgn).reshape(-1, 3)), 'lapel' if sgn > 0 else 'main', uv, w=np.tile(w, (m, 1))))
     edge = np.concatenate([G[1:, 0], G[-1], G[1:, -1][::-1]])
     ew = np.concatenate([np.repeat(w[:1], m - 1, 0), w, np.repeat(w[-1:], m - 1, 0)])
     parts.append(hoop(edge, ew, 0.20, 'trim', 'edge', 7))
-    for q in np.linspace(0.10, 0.90, 8):
-        i = int(q * (k - 1))
-        parts.append(hoop(front[1:, i] + nrm[1:, i] * 0.05, np.repeat(w[i][None], m - 1, 0), 0.10, 'trim', 'rib', 6))
-        vv, g, uv = ellipsoid(G[-1, i] + [0, 0.35, 0], (0.36, 0.46, 0.36), 8, 5)
-        parts.append(Part('drop', vv, g, 'gem', uv, w=np.repeat(w[i][None], len(vv), 0), smooth=False))
     for loop in f.loops():  # sleeves end in a point of silver
         q = np.array(loop)
         if (f.armw()[q] > 0.5).all():
@@ -1107,26 +1128,27 @@ def odile(body, rng):
             parts.append(hoop(vv, ww, 0.26, 'trim', 'edge', 8, True))
     # A choker, and the snowflake that hangs from it.
     P, w = neck_path(body, 0.12, drop_back=0.0, gap=0.24, rx=0.52)
-    for dy, r in ((2.2, 0.20), (1.65, 0.26)):
+    for dy, r in ((1.55, 0.13), (1.22, 0.16)):
         parts.append(beads(P + [0, dy, 0], w, r, 'gem', 0.98, 'choker'))
     hang = body.anchor(0.0, 6.20)
     P2, w2 = neck_path(body, 0.95, gap=0.22, rx=0.60)
-    parts.append(beads(P2, w2, 0.15, 'trim', 1.0, 'chain'))
+    parts.append(beads(P2, w2, 0.055, 'trim', 1.0, 'chain'))
     i = int(np.argmin(P2[:, 1] + 0.2 * P2[:, 2]))
-    c = P2[i] + [0, -0.75, -0.30]
+    c = P2[i] + [0, -0.40, -0.14]
     for q in range(6):
         ang = q * np.pi / 3
-        for L, rr, off in ((1.10, 0.13, 0.55), (0.42, 0.10, 0.80), (0.42, 0.10, 0.80)):
+        for L, rr, off in ((0.60, 0.065, 0.30),):
             vv, g, uv = ellipsoid((0, 0, 0), (rr, L * 0.5, rr), 6, 4)
-            tilt = {1.10: 0.0}.get(L, 0.0)
             vv = vv + [0, off, 0]
             vv = np.stack([vv[:, 0] * np.cos(ang) - vv[:, 1] * np.sin(ang), vv[:, 0] * np.sin(ang) + vv[:, 1] * np.cos(ang), vv[:, 2]], 1)
             parts.append(Part('flake', vv + c, g, 'gem', uv, w=np.repeat(w2[i][None], len(vv), 0), smooth=False))
-    vv, g, uv = ellipsoid(c, (0.34, 0.34, 0.24), 8, 5)
+    vv, g, uv = ellipsoid(c, (0.19, 0.19, 0.13), 8, 5)
     parts.append(Part('flake', vv, g, 'gem', uv, w=np.repeat(w2[i][None], len(vv), 0), smooth=False))
-    parts += gloves(body, 1.66) + earrings(body, 'drop', 'gem', 2.8) + rings_on(body, [('r', 'ring', 'gem'), ('l', 'index', 'gem')])
+    parts += gloves(body, 1.66) + earrings(body, 'drop', 'gem', 2.8) + rings_on(body, [('r', 'ring', 'gem'), ('l', 'index', 'gem')], gloved=True)
     parts += shoes(body, 'glove')
-    keep = lambda n, q: n[1] > 4.5 and abs(n[0]) < 1.15
+    # Only the neck and what the neckline shows.
+    gape = lambda y: 0.74 * min(1.2, max(0.0, (y - 4.62) / 1.08)) ** 0.8
+    keep = lambda n, q: (n[1] > 5.35 and abs(n[0]) < 1.0) or (n[1] > 4.50 and n[2] > 0.2 and abs(n[0]) < gape(n[1]) + 0.15)
     return parts, keep
 
 
@@ -1134,12 +1156,12 @@ def lucien(body, rng):
     """The dress uniform of a country that no longer exists: violet, frogged in gold, epaulettes and all."""
     j = tailor(body, lambda c: np.minimum.reduce([neck(c, 5.62, 0.85, 0.50), hem(c, 0.2), sleeve(c, 1.90)]), 0.50, 6, pads=0.62)
     clean = j.v.copy()
-    j = pressed(settle(j, body, 0.050, 1.90), body, clean)
-    smooth_front(j, 0.8)
+    j = pressed(settle(j, body, 0.060, 1.90), body, clean, 0.42)
+    smooth_front(j, 0.4, body.surface, 0.4, shell(body, 2.4, 4.75))
     j.outside(body.surface, 0.44, (j.armw() > 0.5) & (j.arm()[0] > 1.55))
     jf = j.subdivide(1)
     parts = [jf.rim(0.4, 0.14).part('coat', 'main')]
-    parts += stand_collar(body, opening(jf, 5.0), 2.5, 'lapel', 0.10, 0.34, 'trim', 0.045, 0.30)
+    parts += stand_collar(body, opening(jf, 5.0), 2.2, 'lapel', 0.10, 0.26, 'trim', 0.020, 0.20)
     # The front edge, two rows of buttons, and the braids between them.
     parts.append(braid(track(jf, [(0.0, 5.42), (0.0, 4.6), (0.0, 3.6), (0.0, 2.3)], 40), 0.17))
     for k, y in enumerate((5.02, 4.52, 4.02, 3.52, 3.02, 2.52)):
@@ -1172,23 +1194,23 @@ def lucien(body, rng):
         T_ /= np.linalg.norm(T_)
         fwd = np.cross(T_, up)
         fwd /= np.linalg.norm(fwd)
-        half = np.interp(np.linspace(0, 1, 12), [0, 0.65, 1], [0.95, 1.15, 1.6])
-        G = np.stack([line + fwd * (half * o)[:, None] + up * h for o, h in ((-1, 0.10), (-1, 0.55), (0, 0.72), (1, 0.55), (1, 0.10))], 1)
+        half = np.interp(np.linspace(0, 1, 12), [0, 0.65, 1], [0.70, 0.86, 1.15])
+        G = np.stack([line + fwd * (half * o)[:, None] + up * h for o, h in ((-1, 0.05), (-1, 0.26), (0, 0.34), (1, 0.26), (1, 0.05))], 1)
         v, f, uv = grid(G)
         parts.append(Part('epaulette', v, faced(v, f, np.repeat(up[None], len(v), 0)), 'gold', uv, bone=bone))
         c = line[-1] + up * 0.35 - T_ * 0.35
         th = np.linspace(0, 2 * np.pi, 33)
-        ring = c + np.outer(np.cos(th), fwd) * 2.15 + np.outer(np.sin(th), T_) * 1.75
-        v, f, uv = tube(ring, 0.36, 8, cap=False)
+        ring = c + np.outer(np.cos(th), fwd) * 1.55 + np.outer(np.sin(th), T_) * 1.25
+        v, f, uv = tube(ring, 0.20, 8, cap=False)
         parts.append(Part('epaulette', v, f, 'gold', uv, bone=bone))
         t = np.linspace(0.001, 1, 5)
-        G = np.stack([c + (np.outer(np.cos(th[:-1]), fwd) * 2.15 + np.outer(np.sin(th[:-1]), T_) * 1.75) * q + up * 0.45 * (1 - q**2) for q in t])
+        G = np.stack([c + (np.outer(np.cos(th[:-1]), fwd) * 1.55 + np.outer(np.sin(th[:-1]), T_) * 1.25) * q + up * 0.28 * (1 - q**2) for q in t])
         v, f, uv = grid(G, close_u=True)
         parts.append(Part('epaulette', v, faced(v, f, np.repeat(up[None], len(v), 0)), 'lapel', uv, bone=bone))
-        for q in np.linspace(-0.12 * np.pi, 1.12 * np.pi, 19):  # the fringe
-            o = np.cos(q) * fwd * 2.2 + np.sin(q) * T_ * 1.8
+        for q in np.linspace(-0.12 * np.pi, 1.12 * np.pi, 34):  # the fringe
+            o = np.cos(q) * fwd * 1.6 + np.sin(q) * T_ * 1.3
             r0 = c + o
-            v, f, uv = tube(np.array([r0, r0 + o * 0.10 - [0, 1.0, 0], r0 + o * 0.10 - [0, 2.35, 0]]), [0.25, 0.27, 0.20], 6)
+            v, f, uv = tube(np.array([r0, r0 + o * 0.08 - [0, 0.75, 0], r0 + o * 0.08 - [0, 1.75, 0]]), [0.10, 0.105, 0.09], 5)
             parts.append(Part('fringe', v, f, 'gold', uv, bone=bone))
     # The sash comes from under one epaulette and runs down to the other hip; two stars beside it.
     P_, N_, W_ = track(jf, [(-1.18, 5.30), (-0.62, 4.62), (0.0, 3.86), (0.62, 3.05), (1.10, 2.25)], 44)
@@ -1204,13 +1226,13 @@ def lucien(body, rng):
     for _ in range(10):
         P_[1:-1] = P_[1:-1] * 0.5 + (P_[2:] + P_[:-2]) * 0.25
     N_ /= np.linalg.norm(N_, axis=1, keepdims=True)
-    parts.append(strap((P_, N_, W_), 0.92, 'accent', 'sash', 0.34, 0.20, 1.1))
-    for o in (0.72, -0.72):
+    parts.append(strap((P_, N_, W_), 0.66, 'accent', 'sash', 0.26, 0.08, 1.1))
+    for o in (0.54, -0.54):
         T_ = np.gradient(P_, axis=0)
         S_ = np.cross(N_, T_)
         S_ /= np.linalg.norm(S_, axis=1, keepdims=True)
-        parts.append(hoop(P_ + S_ * o + N_ * 0.58, W_, 0.10, 'trim', 'sash', 6))
-    parts += medal(on(jf, 1.12, 4.50), 1.50, 'gold', 8, 'amethyst') + medal(on(jf, 1.08, 3.55), 1.05, 'gold', 5, 'ruby')
+        parts.append(hoop(P_ + S_ * o + N_ * 0.36, W_, 0.08, 'trim', 'sash', 6))
+    parts += medal(on(jf, 1.12, 4.40), 0.95, 'gold', 8, 'amethyst') + medal(on(jf, 1.10, 3.72), 0.62, 'gold', 5, 'ruby')
     parts += cuffs(body) + trousers(body, 'trousers')
     s_, _ = jf.arm()
     for loop in jf.loops():
@@ -1231,12 +1253,12 @@ OUTFITS = dict(zara=zara, ruby=ruby, brick=brick, vik=vik, odile=odile, lucien=l
 
 # Colourways: main, second, lapel, accent, trim, trousers, glove. The first is the character's own.
 WAYS = {
-    'zara': [('#f0dfb8', '#ff6f2c', '#fff7e6', '#5a3322', '#e8b04a', '#33303f', '#6b3d26'), ('#2f3f6e', '#ffd23f', '#f4ead6', '#20203a', '#e8b04a', '#1b1c2c', '#20203a'), ('#8f2f2a', '#f4ead6', '#f0dcc0', '#33201c', '#e8b04a', '#26222c', '#33201c'), ('#3f7a5a', '#ff5aa0', '#fff3dc', '#2c2620', '#d9dde8', '#22262c', '#2c2620')],
-    'ruby': [('#d4152f', '#1a1420', '#d4152f', '#e8b04a', '#f2b93c', '#1a1420', '#1b1522'), ('#17131f', '#d4152f', '#17131f', '#d4152f', '#f2b93c', '#17131f', '#d4152f'), ('#0f7a6a', '#1a1420', '#0f7a6a', '#e8b04a', '#f2b93c', '#1a1420', '#f4ecd8'), ('#f4ecd8', '#d4152f', '#f4ecd8', '#d4152f', '#d4152f', '#1a1420', '#d4152f')],
-    'brick': [('#e6a41e', '#f6efdf', '#4a2a1c', '#c2541a', '#f2b93c', '#3a2c34', '#4a2a1c'), ('#8e2230', '#f6efdf', '#2a1a20', '#c2541a', '#f2b93c', '#2a2430', '#2a1a20'), ('#2d5a4a', '#f3dfc0', '#1c2a26', '#c2541a', '#f2b93c', '#26262e', '#1c2a26'), ('#33343f', '#7fb4d8', '#15151c', '#c2541a', '#d9dde8', '#1c1c24', '#15151c')],
-    'vik': [('#128a86', '#fbf3df', '#0b4f56', '#e0288c', '#f2b93c', '#33304a', '#0b4f56'), ('#f3f0e6', '#ffd23f', '#c9c4b4', '#2f6fe0', '#f2b93c', '#3a3a48', '#c9c4b4'), ('#5a3a9a', '#fbf3df', '#38216a', '#7dff6a', '#d9dde8', '#26223a', '#38216a'), ('#d8582a', '#f3efe2', '#8a2f18', '#128a86', '#f2b93c', '#2c2a34', '#8a2f18')],
-    'odile': [('#1b2a6b', '#cfdcf4', '#4a6fd0', '#cfdcf4', '#d6e0f2', '#1b2a6b', '#cfdcf4'), ('#e9eef8', '#1b2a6b', '#9fc0ee', '#1b2a6b', '#8fa0c4', '#e9eef8', '#1b2a6b'), ('#4a1a4e', '#f0d6e6', '#b0509c', '#f0d6e6', '#d6e0f2', '#4a1a4e', '#f0d6e6'), ('#121420', '#c9a24a', '#8a1f36', '#c9a24a', '#e8b04a', '#121420', '#8a1f36')],
-    'lucien': [('#5a2a96', '#fbf5ea', '#2c1450', '#f4ecd8', '#f2b93c', '#1f1830', '#f4f0e6'), ('#a01c30', '#fbf5ea', '#4a0c18', '#f4ecd8', '#f2b93c', '#1c1620', '#f4f0e6'), ('#f3ecdc', '#fbf5ea', '#2f6a8a', '#2f6a8a', '#f2b93c', '#2a3040', '#f4f0e6'), ('#1b3a34', '#fbf5ea', '#0c1c1a', '#c8402f', '#d6e0f2', '#14181c', '#f4f0e6')],
+    'zara': [('#1b1613', '#a8481e', '#cbb896', '#1a1512', '#b08a48', '#2b2e35', '#17120f'), ('#1e2430', '#c79a2c', '#c9bda6', '#14161c', '#b08a48', '#2b2724', '#1a1d24'), ('#5a1c1a', '#c9bda6', '#b9a684', '#241312', '#b08a48', '#1c1d22', '#2a1614'), ('#2c3626', '#8e2f4c', '#c9bda6', '#1c1f18', '#a8adb4', '#24262a', '#23261d')],
+    'ruby': [('#7d0c1a', '#15110f', '#7d0c1a', '#b08a48', '#b98f44', '#15110f', '#0e0c0d'), ('#121012', '#7d0c1a', '#121012', '#7d0c1a', '#b98f44', '#121012', '#6a0a16'), ('#0c3d36', '#15110f', '#0c3d36', '#b08a48', '#b98f44', '#15110f', '#c9bda6'), ('#c9bba0', '#7d0c1a', '#c9bba0', '#7d0c1a', '#7d0c1a', '#15110f', '#6a0a16')],
+    'brick': [('#80601f', '#cfc6b4', '#2a1a12', '#7a3a18', '#b98f44', '#2c2522', '#2a1a12'), ('#4a1620', '#cfc6b4', '#1a1012', '#7a3a18', '#b98f44', '#221e20', '#1a1012'), ('#1f3a2e', '#c4b496', '#141c18', '#7a3a18', '#b98f44', '#1f2022', '#141c18'), ('#24262c', '#7a98ae', '#0f1013', '#7a3a18', '#a8adb4', '#1a1b1f', '#0f1013')],
+    'vik': [('#174642', '#cfc8b8', '#0b2426', '#5a1428', '#a5803f', '#27252c', '#0b2426'), ('#8f8a7c', '#3a3d42', '#5c574c', '#1f3f7a', '#a5803f', '#2c2c32', '#5c574c'), ('#2e2148', '#cfc8b8', '#18112a', '#3f7a3a', '#a8adb4', '#1e1c26', '#18112a'), ('#7a3a1a', '#c9c3b4', '#3a1a0c', '#174642', '#a5803f', '#25231f', '#3a1a0c')],
+    'odile': [('#0f1636', '#b9c2d2', '#1a2450', '#b9c2d2', '#b4bac6', '#0f1636', '#c4c9d2'), ('#b9bcc4', '#0f1636', '#8f9bb4', '#0f1636', '#8f98ac', '#b9bcc4', '#0f1636'), ('#2c0f30', '#c9b3c0', '#4a1a44', '#c9b3c0', '#b4bac6', '#2c0f30', '#c9b8c2'), ('#0c0d13', '#a8823c', '#4a101c', '#a8823c', '#b98f44', '#0c0d13', '#4a101c')],
+    'lucien': [('#2a1638', '#cfc8b8', '#0f0a14', '#bfb59c', '#b98f44', '#15111a', '#cfc8b8'), ('#5a0f1c', '#cfc8b8', '#1c070b', '#bfb59c', '#b98f44', '#14100f', '#cfc8b8'), ('#bdb5a2', '#cfc8b8', '#1c3a4c', '#1c3a4c', '#b98f44', '#1c222c', '#cfc8b8'), ('#10231f', '#cfc8b8', '#070f0d', '#7a2418', '#a8adb4', '#0e1113', '#cfc8b8')],
 }
 
 

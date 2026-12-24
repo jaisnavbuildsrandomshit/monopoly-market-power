@@ -22,8 +22,8 @@ export function Studio({ sign, from = [-34, 118, 96], at = [0, 46, 0], power = 1
       if (!live) return it.dispose();
       scene.environment = it.texture;
       scene.background = it.texture;
-      scene.backgroundBlurriness = 0.16;
-      scene.backgroundIntensity = 0.55;
+      scene.backgroundBlurriness = 0.09;
+      scene.backgroundIntensity = 0.95;
       scene.environmentIntensity = 0.9;
       scene.backgroundRotation.y = scene.environmentRotation.y = 2.5;
       undo = () => {
@@ -73,7 +73,7 @@ export function Lens() {
   const film = useMemo(() => new FilmEffect({ vignette: 0.62, grain: 0.028 }), []);
   useEffect(() => () => film.dispose(), [film]);
   return (
-    <EffectComposer multisampling={0}>
+    <EffectComposer multisampling={4}>
       <Bloom mipmapBlur intensity={0.7} luminanceThreshold={0.95} luminanceSmoothing={0.4} radius={0.7} />
       <ToneMapping mode={ToneMappingMode.AGX} />
       <primitive object={film} />

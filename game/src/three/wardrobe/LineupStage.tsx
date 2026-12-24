@@ -7,8 +7,9 @@ import type { TokenKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { CAST } from '../characters/cast';
 import { dress, type Dressed } from '../characters/dress';
-import { addProps, buildChair } from '../characters/furniture';
-import { lightPerson } from '../characters/materials';
+import { buildChair } from '../bar/chair';
+import { addProps } from '../characters/furniture';
+import { lightPerson, SOFT_EDGES } from '../characters/materials';
 import { attachBody, buildControl, type Detail, loadModel, type Model, outside } from '../characters/model';
 import { Actor, setFade } from '../characters/motion';
 import { Lens, SIGN, Studio } from '../bar/Studio';
@@ -114,7 +115,7 @@ function Scene({ front, looks, colors, act, onPick }: LineupProps) {
         const root = new Group();
         root.position.set(Math.sin(k * STEP) * RING, 0, Math.cos(k * STEP) * RING);
         root.rotation.y = k * STEP + Math.PI; // they face −z, so this turns them outward
-        root.add(rig.root, buildChair(SIGN[token]));
+        root.add(rig.root, buildChair());
         ring.add(root);
         return { token, root, actor, worn: null, born: -1, detail: null, head: new Vector3(0, 60, 0), lit: 0 };
       }),
@@ -271,6 +272,7 @@ export function LineupStage(props: LineupProps) {
   const quality = useGame((s) => s.settings.quality);
   const rich = quality !== 'low' && quality !== 'medium';
   const plain = quality === 'low';
+  SOFT_EDGES.value = 1;
   return (
     <Canvas key={plain ? 'plain' : 'film'} shadows={plain ? false : 'soft'} className="meet-canvas" dpr={[1, rich ? 1.6 : 1.1]} flat={!plain} camera={{ fov: 27, near: 10, far: 700, position: [0, 62, 248] }} gl={{ antialias: plain, powerPreference: 'high-performance', stencil: false }} onCreated={({ gl }) => plain && (gl.toneMapping = AgXToneMapping)}>
       <Scene {...props} />

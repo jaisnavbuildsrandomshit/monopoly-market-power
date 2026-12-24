@@ -9,18 +9,20 @@ import { FONTS_READY } from '../fonts';
 import { onGameEvent, useGame } from '../store/gameStore';
 import { WHEEL_R } from './layout';
 
-// The news ticker: a ring of amber letters that runs round the wheel, telling the table what it has just done
-// to itself. Everybody sees some of it the right way up.
+// The news ticker: a ring of small amber lamps round the wheel, telling the table what it has just done to itself.
+// Everybody sees some of it the right way up.
 
 const R0 = WHEEL_R + 0.2;
 const R1 = WHEEL_R + 1.12;
 const W = 4096;
 const H = 72;
+/** Pixels of the drawing to a lamp. */
+const LAMP = 4.5;
 
 /** What it says between events. */
 const FILLER = [
   'MARKET POWER',
-  'CAPTAIN SAYS: PLEASE FASTEN YOUR ASSETS',
+  'LAST ORDERS AT TWO. ASSETS MAY BE LEFT AT THE BAR',
   'PEANUTS NOW $14. DEMAND FOR PEANUTS: INELASTIC',
   'LOST: ONE INVISIBLE HAND. IF SEEN, SAY NOTHING',
   'EXPERT: PRICE GOES UP, PEOPLE BUY LESS. NOBEL PRIZE EXPECTED',
@@ -88,15 +90,31 @@ export function Ticker() {
     map.colorSpace = SRGBColorSpace;
     map.wrapS = RepeatWrapping;
     map.anisotropy = 8;
-    const mesh = new Mesh(band(), new MeshBasicMaterial({ map }));
+    const mat = new MeshBasicMaterial({ map });
+    // Every lamp looks at the letters behind its own middle. Too small to be seen one by one, they run together.
+    mat.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec2 grid = vec2(${(W / LAMP).toFixed(1)}, ${(H / LAMP).toFixed(1)});
+        vec2 g = vMapUv * grid, cell = (floor(g) + 0.5) / grid, w = fwidth(g);
+        float far = smoothstep(0.45, 1.1, max(w.x, w.y));
+        vec3 letter = texture2D(map, cell).rgb, smeared = texture2D(map, vMapUv).rgb;
+        float dot_ = 1.0 - smoothstep(0.30 - w.y * 0.5, 0.42 + w.y * 0.5, length(fract(g) - 0.5));
+        vec3 lamp = letter * letter * 3.4 + vec3(0.028, 0.012, 0.004);
+        diffuseColor.rgb = mix(vec3(0.006, 0.005, 0.005) + lamp * dot_, smeared * smeared * 1.7 + vec3(0.010, 0.006, 0.004), far);`,
+      );
+    };
+    mat.customProgramCacheKey = () => 'ticker';
+    const mesh = new Mesh(band(), mat);
     mesh.position.y = 0.052;
     const news: string[] = [];
     let filler = Math.floor(Math.random() * FILLER.length);
     const draw = () => {
       const c = canvas.getContext('2d')!;
-      c.fillStyle = '#150c1e';
+      c.fillStyle = '#000000';
       c.fillRect(0, 0, W, H);
-      c.font = '400 46px "Anton", sans-serif';
+      c.font = '700 60px "Barlow Condensed", sans-serif';
+      c.letterSpacing = '3px';
       c.textBaseline = 'middle';
       c.textAlign = 'left';
       // Fresh news first, then whatever fills the ring; the last item must not be cut by the seam.
@@ -120,10 +138,10 @@ export function Ticker() {
       const gap = all.length ? Math.max(0, (W - 40 - all.reduce((a, i) => a + wide(i.t), 0)) / all.length) : 0;
       for (const { t, hot } of all) {
         if (x + c.measureText(t).width > W - 10) break;
-        c.fillStyle = hot ? '#ffd23f' : '#ff8a3d';
+        c.fillStyle = hot ? '#ffd08a' : '#ff8a2a';
         c.fillText(t, x, H / 2 + 3);
         x += c.measureText(t).width + 34 + gap / 2;
-        c.fillStyle = '#e0142f';
+        c.fillStyle = '#ff3a1a';
         c.beginPath();
         c.arc(x, H / 2, 8, 0, Math.PI * 2);
         c.fill();

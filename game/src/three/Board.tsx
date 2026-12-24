@@ -13,6 +13,7 @@ import {
   Matrix4,
   type Mesh,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Object3D,
   Path,
@@ -33,10 +34,13 @@ import { BOARD, INNER, onTile, POSES, SURFACE_Y, WHEEL_R } from './layout';
 import { Marquee } from './Marquee';
 import { Park } from './Park';
 import { Ticker } from './Ticker';
+import { scanned } from './bar/scan';
+import { worn } from './kit';
 import { ATLAS, buildAtlas, cellOf, flankOf } from './tileAtlas';
 import { wheelView } from './Wheel';
 
 const GAP = 0.06;
+const BRASS = '#c9994c';
 /** How tall a key is, and how far the bed they sit in lies below their faces. */
 const KEY_H = 0.42;
 const BED = -0.2;
@@ -56,17 +60,19 @@ function keyGeometry(w: number, d: number): BufferGeometry {
   return g;
 }
 
-/** The print on a key's face, a darker paint down its sides. A little light of its own keeps the names readable. */
-function keyMaterial(map: CanvasTexture): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ map, roughness: 1 });
+/** Lacquer and foil on a key's face, plain dark lacquer down its sides, and a trace of light so the far names can be read. */
+function keyMaterial(map: CanvasTexture): MeshPhysicalMaterial {
+  const stuff = map.userData.stuff as CanvasTexture;
+  const m = new MeshPhysicalMaterial({ map, roughnessMap: stuff, metalnessMap: stuff, roughness: 1, metalness: 1, clearcoat: 0.45, clearcoatRoughness: 0.16 });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 cell;\nattribute vec3 flank;\nattribute float side;\nvarying vec3 vFlank;\nvarying float vSide;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = cell.xy + clamp(vMapUv, 0.004, 0.996) * cell.zw;\nvFlank = flank;\nvSide = side;');
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = cell.xy + clamp(vMapUv, 0.004, 0.996) * cell.zw;\nvRoughnessMapUv = vMetalnessMapUv = vMapUv;\nvFlank = flank;\nvSide = side;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFlank;\nvarying float vSide;')
       .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vFlank, step(0.5, vSide));')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.28;');
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - step(0.5, vSide);\nroughnessFactor = mix(roughnessFactor, 0.5, step(0.5, vSide));')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.045;');
   };
   m.customProgramCacheKey = () => 'board-keys';
   return m;
@@ -201,8 +207,14 @@ function slabGeometry(size: number, depth: number, bevel: number): ExtrudeGeomet
   s.holes.push(new Path().absarc(0, 0, WHEEL_R + bevel + 0.05, 0, Math.PI * 2, true));
   const g = new ExtrudeGeometry(s, { depth: depth - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 16 });
   g.translate(0, 0, -depth / 2 + bevel).rotateX(-Math.PI / 2);
+  // Wood is laid on in its real size: along each side, and across the top.
   const uv = g.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / size + 0.5, uv.getY(i) / size + 0.5);
+  const at = g.getAttribute('position');
+  const n = g.getAttribute('normal');
+  for (let i = 0; i < uv.count; i++) {
+    if (Math.abs(n.getY(i)) > 0.6) uv.setXY(i, at.getX(i) / size, at.getZ(i) / size);
+    else uv.setXY(i, (Math.abs(n.getX(i)) > Math.abs(n.getZ(i)) ? at.getZ(i) : at.getX(i)) / size, at.getY(i) / size);
+  }
   return g;
 }
 
@@ -224,11 +236,11 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
       new RoundedBoxGeometry(t, h, L, 1, 0.04).translate(-INNER + t / 2, 0, 0),
     ])!;
   }, []);
-  // A dark bed for the keys in a wine-red frame, brass round the foot and round the square.
+  // A bed of dark wood for the keys in a walnut frame, brass round the foot and round the square.
   const mats = useMemo(
     () => ({
-      slab: [new MeshStandardMaterial({ color: '#2a1438', roughness: 1 }), new MeshStandardMaterial({ color: '#a01c40', roughness: 1 })],
-      brass: new MeshStandardMaterial({ color: '#f2b33a', metalness: 1, roughness: 0.7 }),
+      slab: [scanned('ebony', { repeat: [0.8, 0.8], color: '#5a5048', roughness: 0.9 }), scanned('walnut', { repeat: [0.8, 0.8], color: '#8d5c3c', roughness: 0.85, clearcoat: 0.7, clearcoatRoughness: 0.14 })],
+      brass: worn(new MeshStandardMaterial({ color: BRASS, metalness: 1, roughness: 0.26 }), 1, 1.2),
     }),
     [],
   );
@@ -256,7 +268,7 @@ export function Board({ atlas }: { atlas?: CanvasTexture }) {
   );
 }
 
-/** The game's name on the four sides of the frame. */
+/** The game's name, engraved in small brass plates on the four sides of the frame. */
 function NamePlates() {
   const { mat, geo } = useMemo(() => {
     const c = document.createElement('canvas');
@@ -267,24 +279,29 @@ function NamePlates() {
     tex.anisotropy = 8;
     const draw = () => {
       const g = c.getContext('2d')!;
-      g.fillStyle = '#a01c40';
+      g.fillStyle = BRASS;
       g.fillRect(0, 0, 1024, 128);
+      g.strokeStyle = '#2a1c0c';
+      g.lineWidth = 3;
+      g.strokeRect(14, 14, 996, 100);
+      g.fillStyle = '#1c120a';
+      for (const x of [34, 990]) {
+        g.beginPath();
+        g.arc(x, 64, 7, 0, 7);
+        g.fill();
+      }
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.font = '400 100px "Anton", sans-serif';
-      g.lineJoin = 'round';
-      g.strokeStyle = '#150c1e';
-      g.lineWidth = 16;
-      g.strokeText('MARKET POWER', 512, 70);
-      g.fillStyle = '#ffd23f';
-      g.fillText('MARKET POWER', 512, 70);
+      g.font = '600 74px "Barlow Condensed", sans-serif';
+      g.letterSpacing = '22px';
+      g.fillText('MARKET POWER', 523, 68);
       tex.needsUpdate = true;
     };
     draw();
     void FONTS_READY.then(draw);
     const d = BOARD / 2 + 0.71;
-    const geo = mergeGeometries([0, -Math.PI / 2, Math.PI, Math.PI / 2].map((ry) => new PlaneGeometry(5.4, 0.675).rotateY(ry).translate(Math.sin(ry) * d, BED - 0.55, Math.cos(ry) * d)))!;
-    return { mat: new MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.25, roughness: 1 }), geo };
+    const geo = mergeGeometries([0, -Math.PI / 2, Math.PI, Math.PI / 2].map((ry) => new PlaneGeometry(4.8, 0.6).rotateY(ry).translate(Math.sin(ry) * d, BED - 0.55, Math.cos(ry) * d)))!;
+    return { mat: worn(new MeshStandardMaterial({ map: tex, metalness: 1, roughness: 0.32 }), 1, 1.2), geo };
   }, []);
   return <mesh geometry={geo} material={mat} />;
 }
@@ -336,7 +353,7 @@ function OwnerStrips() {
       const { color, all } = state[k];
       if (color) last.current[k] = color;
       const p = POSES[i];
-      const pulse = all && !calm ? 1.35 + 0.35 * Math.sin(t * 2.4 - (p.x + p.z) * 0.35) : 1.1;
+      const pulse = all && !calm ? 2.2 + 0.5 * Math.sin(t * 2.4 - (p.x + p.z) * 0.35) : 1.7;
       for (let b = 0; b < BARS; b++) {
         const at = k * BARS + b;
         const want = color && (b === 0 || all) ? 1 : 0;
@@ -347,7 +364,7 @@ function OwnerStrips() {
           moved = true;
           const wide = p.w - GAP * 2;
           const deep = p.d - GAP * 2;
-          const size = b === 0 ? 0.13 : 0.1;
+          const size = b === 0 ? 0.075 : 0.05;
           const n = b === 0 ? -deep / 2 + size / 2 : b === 1 ? deep / 2 - size / 2 : 0;
           const u = b < 2 ? 0 : (b === 2 ? -1 : 1) * (wide / 2 - size / 2);
           dummy.position.copy(onTile(i, u, b === 0 ? n - 0.05 : n, b === 0 ? SURFACE_Y - 0.06 : SURFACE_Y + 0.01));
@@ -359,7 +376,7 @@ function OwnerStrips() {
           dummy.updateMatrix();
           m.setMatrixAt(at, dummy.matrix);
         }
-        m.setColorAt(at, glowColor.copy(last.current[k]).multiplyScalar(pulse * (0.35 + 0.65 * Math.max(0, lv[at]))));
+        m.setColorAt(at, neon(glowColor, last.current[k]).multiplyScalar(pulse * (0.35 + 0.65 * Math.max(0, lv[at]))));
       }
     });
     if (moved) m.instanceMatrix.needsUpdate = true;
@@ -369,6 +386,11 @@ function OwnerStrips() {
   return <instancedMesh ref={ref} args={[geo, mat, OWNABLE.length * BARS]} frustumCulled={false} />;
 }
 const glowColor = new Color();
+/** A light of that colour: its weaker channels give way, so it glows instead of looking painted. */
+const neon = (to: Color, c: Color) => {
+  const top = Math.max(c.r, c.g, c.b, 0.01);
+  return to.setRGB((c.r / top) ** 1.7, (c.g / top) ** 1.7, (c.b / top) ** 1.7);
+};
 
 /** A red price over the printed one on every firm that is for sale at a discount this round. */
 function SaleSigns() {
@@ -433,16 +455,16 @@ function SaleSigns() {
       for (const k of list) {
         const x = (k % 4) * 256;
         const y = Math.floor(k / 4) * 128;
-        c.fillStyle = '#e0142f';
+        c.fillStyle = '#efe6d2';
         c.fillRect(x, y, 256, 128);
-        c.strokeStyle = '#150c1e';
-        c.lineWidth = 12;
-        c.strokeRect(x + 6, y + 6, 244, 116);
-        c.fillStyle = '#ffffff';
+        c.strokeStyle = '#8e131c';
+        c.lineWidth = 7;
+        c.strokeRect(x + 9, y + 9, 238, 110);
+        c.fillStyle = '#16110e';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
-        c.font = '400 92px "Anton", sans-serif';
-        c.fillText(`$${priceOf(game, OWNABLE[k])}`, x + 128, y + 72);
+        c.font = '700 88px "Barlow Condensed", sans-serif';
+        c.fillText(`$${priceOf(game, OWNABLE[k])}`, x + 128, y + 68);
       }
       tex.needsUpdate = true;
     };
@@ -451,7 +473,7 @@ function SaleSigns() {
   });
   return (
     <mesh ref={ref} geometry={geo} visible={false} frustumCulled={false} receiveShadow>
-      <meshStandardMaterial map={tex} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.35} roughness={0.5} side={DoubleSide} />
+      <meshStandardMaterial map={tex} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.12} roughness={0.7} side={DoubleSide} />
     </mesh>
   );
 }
@@ -497,11 +519,11 @@ function PowerCuts() {
     g.fillRect(0, 0, 256, 320);
     g.translate(128, 160);
     g.rotate(-0.2);
-    g.fillStyle = '#ffc531';
+    g.fillStyle = '#d9a21c';
     g.fillRect(-150, -44, 300, 88);
     g.fillStyle = '#17131c';
     for (let x = -170; x < 170; x += 36) for (const y of [-44, 32]) g.fill(new Path2D(`M${x} ${y + 12}l12 -12h16l-12 12z`));
-    g.font = '400 46px "Anton", sans-serif';
+    g.font = '700 54px "Barlow Condensed", sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('NO POWER', 0, 2);

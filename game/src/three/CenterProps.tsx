@@ -4,7 +4,7 @@ import { CanvasTexture, Color, CylinderGeometry, InstancedMesh, MeshStandardMate
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { FONTS_READY } from '../fonts';
 import { useGame } from '../store/gameStore';
-import { C, Deco, disposeModel } from './kit';
+import { C, Deco, disposeModel, worn } from './kit';
 import { BANK_SPOT, DECK_AT, FUND_SPOT, SURFACE_Y } from './layout';
 import { drawIcon } from './tileAtlas';
 
@@ -32,79 +32,96 @@ export function useFontsReady() {
   return ready;
 }
 
-const INK = '#150c1e';
-
-/** The back of a card: a burst in the deck's colour, a sticker and one loud word. */
-function cardBack(word: string, color: string, light: string, icon: string, ink: string) {
-  return canvasTex(384, 544, (c) => {
+/** The back of a card: a fine woven ground in the deck's colour, a double frame, a medallion and the deck's name. */
+function cardBack(word: string, color: string, deep: string, icon: string) {
+  const W = 512;
+  const H = 726;
+  const IVORY = '#e9dfc8';
+  return canvasTex(W, H, (c) => {
+    c.fillStyle = IVORY;
+    c.fillRect(0, 0, W, H);
     c.fillStyle = color;
-    c.fillRect(0, 0, 384, 544);
-    c.fillStyle = light;
-    for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      c.beginPath();
-      c.moveTo(192, 220);
-      c.lineTo(192 + Math.cos(a) * 600, 220 + Math.sin(a) * 600);
-      c.lineTo(192 + Math.cos(a + Math.PI / 12) * 600, 220 + Math.sin(a + Math.PI / 12) * 600);
-      c.fill();
+    c.fillRect(22, 22, W - 44, H - 44);
+    // Engine turning: two families of fine curves that weave.
+    c.save();
+    c.beginPath();
+    c.rect(40, 40, W - 80, H - 80);
+    c.clip();
+    c.lineWidth = 1.1;
+    for (const [col, turn] of [[deep, 0], ['rgba(233,223,200,0.42)', Math.PI]] as const) {
+      c.strokeStyle = col;
+      for (let k = -40; k < 80; k++) {
+        c.beginPath();
+        for (let y = 0; y <= H; y += 8) {
+          const x = k * 13 + Math.sin(y * 0.034 + k * 0.42 + turn) * 11 + y * 0.18 * (turn ? 1 : -1);
+          if (y) c.lineTo(x, y);
+          else c.moveTo(x, y);
+        }
+        c.stroke();
+      }
     }
-    const spikes = (r0: number, r1: number, col: string) => {
+    c.restore();
+    c.strokeStyle = IVORY;
+    c.lineWidth = 3;
+    c.strokeRect(38, 38, W - 76, H - 76);
+    c.lineWidth = 1.4;
+    c.strokeRect(47, 47, W - 94, H - 94);
+    const disc = (r: number, col: string) => {
       c.fillStyle = col;
       c.beginPath();
-      for (let k = 0; k < 28; k++) {
-        const a = (k / 28) * Math.PI * 2;
-        const r = k % 2 ? r0 : r1 * (0.9 + 0.1 * Math.sin(k * 3.1));
-        c.lineTo(192 + Math.cos(a) * r, 220 + Math.sin(a) * r);
-      }
+      c.arc(W / 2, H * 0.44, r, 0, Math.PI * 2);
       c.fill();
     };
-    spikes(112, 168, INK);
-    spikes(100, 148, '#fff6df');
-    for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * Math.PI * 2;
-      drawIcon(c, icon, 192 + Math.cos(a) * 7, 220 + Math.sin(a) * 7, 2, INK, INK);
+    disc(136, IVORY);
+    disc(130, deep);
+    c.strokeStyle = IVORY;
+    c.lineWidth = 2;
+    for (const r of [122, 116]) {
+      c.beginPath();
+      c.arc(W / 2, H * 0.44, r, 0, Math.PI * 2);
+      c.stroke();
     }
-    drawIcon(c, icon, 192, 220, 2, ink, '#fff6df');
-    c.font = '400 104px "Anton", sans-serif';
+    for (let k = 0; k < 72; k++) {
+      const a = (k / 72) * Math.PI * 2;
+      c.beginPath();
+      c.moveTo(W / 2 + Math.cos(a) * 105, H * 0.44 + Math.sin(a) * 105);
+      c.lineTo(W / 2 + Math.cos(a) * 114, H * 0.44 + Math.sin(a) * 114);
+      c.stroke();
+    }
+    drawIcon(c, icon, W / 2, H * 0.44, 1.75, IVORY, deep);
+    c.fillStyle = deep;
+    c.fillRect(70, H - 196, W - 140, 92);
+    c.lineWidth = 2;
+    c.strokeRect(70, H - 196, W - 140, 92);
+    c.font = '600 56px "Barlow Condensed", sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.lineJoin = 'round';
-    c.save();
-    c.translate(192, 442);
-    c.rotate(-0.06);
-    c.strokeStyle = INK;
-    c.lineWidth = 22;
-    c.strokeText(word, 0, 0);
-    c.strokeText(word, 5, 8);
-    c.fillStyle = '#ffd23f';
-    c.fillText(word, 0, 0);
-    c.restore();
-    c.strokeStyle = INK;
-    c.lineWidth = 26;
-    c.strokeRect(0, 0, 384, 544);
+    c.fillStyle = IVORY;
+    c.letterSpacing = '6px';
+    c.fillText(word, W / 2 + 3, H - 147);
   });
 }
 
 /** A stack of cards. */
-function Deck({ word, color, light, icon, ink, position, rotation }: { word: string; color: string; light: string; icon: string; ink: string; position: [number, number, number]; rotation: number }) {
+function Deck({ word, color, deep, icon, position, rotation }: { word: string; color: string; deep: string; icon: string; position: [number, number, number]; rotation: number }) {
   const ready = useFontsReady();
-  const face = useMemo(() => (ready ? cardBack(word, color, light, icon, ink) : null), [ready, word, color, light, icon, ink]);
+  const face = useMemo(() => (ready ? cardBack(word, color, deep, icon) : null), [ready, word, color, deep, icon]);
   useEffect(() => () => face?.dispose(), [face]);
-  const geo = useMemo(() => new RoundedBoxGeometry(2.2, 0.07, 3.1, 1, 0.02), []);
-  const mat = useMemo(() => new MeshStandardMaterial({ roughness: 1 }), []);
+  const geo = useMemo(() => new RoundedBoxGeometry(2.2, 0.026, 3.1, 1, 0.012), []);
+  const mat = useMemo(() => new MeshStandardMaterial({ roughness: 0.7 }), []);
   const cards = useRef<InstancedMesh>(null);
-  const count = 10;
+  const count = 26;
   useLayoutEffect(() => {
     const m = cards.current;
     if (!m) return;
     const o = new Object3D();
     const c = new Color();
     for (let k = 0; k < count; k++) {
-      o.position.set(Math.sin(k * 2.3) * 0.05, 0.035 + k * 0.072, Math.cos(k * 1.7) * 0.05);
-      o.rotation.set(0, Math.sin(k * 3.1) * 0.045, 0);
+      o.position.set(Math.sin(k * 2.3) * 0.03, 0.013 + k * 0.0265, Math.cos(k * 1.7) * 0.03);
+      o.rotation.set(0, Math.sin(k * 3.1) * 0.022, 0);
       o.updateMatrix();
       m.setMatrixAt(k, o.matrix);
-      m.setColorAt(k, c.set(k % 2 ? '#fff6df' : color));
+      m.setColorAt(k, c.set(k % 3 ? '#d9cfb8' : '#c2b69c'));
     }
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -113,33 +130,29 @@ function Deck({ word, color, light, icon, ink, position, rotation }: { word: str
     <group position={position} rotation-y={rotation}>
       <instancedMesh ref={cards} args={[geo, mat, count]} castShadow receiveShadow />
       {face ? (
-        <mesh rotation-x={-Math.PI / 2} position={[Math.sin((count - 1) * 2.3) * 0.05, count * 0.072 + 0.004, 0]} receiveShadow>
-          <planeGeometry args={[2.16, 3.06]} />
-          <meshStandardMaterial map={face} emissive="#ffffff" emissiveMap={face} emissiveIntensity={0.2} roughness={1} />
+        <mesh rotation-x={-Math.PI / 2} position={[Math.sin((count - 1) * 2.3) * 0.03, count * 0.0265 + 0.003, Math.cos((count - 1) * 1.7) * 0.03]} rotation-z={Math.sin((count - 1) * 3.1) * 0.022} receiveShadow>
+          <planeGeometry args={[2.19, 3.09]} />
+          <meshPhysicalMaterial map={face} roughness={0.55} clearcoat={0.5} clearcoatRoughness={0.18} />
         </mesh>
       ) : null}
     </group>
   );
 }
 
-/** The Public Fund: an open pot whose pile of gold grows with every tax, and what it holds painted at its foot. */
+/** The Public Fund: a copper bowl whose pile of coins grows with every tax, and what it holds on a plate at its foot. */
 function Fund() {
   const fund = useGame((s) => s.visual.fund);
   const ref = useRef<InstancedMesh>(null);
   const pile = useRef(0);
-  const coinGeo = useMemo(() => new CylinderGeometry(0.34, 0.34, 0.12, 12), []);
-  const coinMat = useMemo(() => new MeshStandardMaterial({ color: '#ffc531', metalness: 1, roughness: 0.6 }), []);
+  const coinGeo = useMemo(() => new CylinderGeometry(0.30, 0.30, 0.055, 24), []);
+  const coinMat = useMemo(() => worn(new MeshStandardMaterial({ color: C.gold, metalness: 1, roughness: 0.3 }), 1, 3), []);
   const dummy = useMemo(() => new Object3D(), []);
   const pot = useMemo(() => {
     const d = new Deco();
-    d.cyl('matte', '#20122c', 1.24, 1.3, 0.12, 0, 0, 0, 24);
-    d.lathe('matte', '#2f8a3a', [[1.02, 0], [1.2, 0.3], [1.22, 0.62], [1.08, 0.92], [0.94, 0.92], [0.94, 0.2], [0, 0.2]], 0, 0.1, 0, 28);
-    d.ring('metal', C.gold, 1.08, 0.09, 0, 1.02, 0, { rx: Math.PI / 2 }, Math.PI * 2, 32);
-    d.ring('metal', C.gold, 1.21, 0.06, 0, 0.5, 0, { rx: Math.PI / 2 }, Math.PI * 2, 32);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      d.ring('metal', C.brass, 0.2, 0.05, Math.sin(a) * 1.3, 0.66, Math.cos(a) * 1.3, { ry: a }, Math.PI * 2, 14);
-    }
+    // A beaten copper bowl on a foot.
+    d.lathe('metal', '#a86a42', [[0, 0.02], [0.62, 0], [0.64, 0.05], [0.50, 0.12], [0.62, 0.19], [0.98, 0.34], [1.18, 0.60], [1.25, 0.88], [1.28, 0.92], [1.24, 0.95], [1.18, 0.88], [1.10, 0.62], [0.90, 0.40], [0.55, 0.28], [0, 0.25]], 0, 0, 0, 48);
+    d.ring('metal', C.gold, 1.255, 0.028, 0, 0.93, 0, { rx: Math.PI / 2 }, Math.PI * 2, 56);
+    for (const s of [-1, 1]) d.ring('metal', C.brass, 0.15, 0.028, s * 1.32, 0.74, 0, {}, Math.PI * 2, 18);
     return d.build();
   }, []);
   useEffect(() => () => disposeModel(pot), [pot]);
@@ -147,18 +160,22 @@ function Fund() {
   const label = useMemo(
     () =>
       ready
-        ? canvasTex(384, 144, (c) => {
+        ? canvasTex(512, 160, (c) => {
+            // A small engraved plate.
+            c.fillStyle = '#c4954a';
+            c.fillRect(0, 0, 512, 160);
+            c.strokeStyle = '#2a1c0c';
+            c.lineWidth = 4;
+            c.strokeRect(12, 12, 488, 136);
             c.textAlign = 'center';
             c.textBaseline = 'middle';
-            c.lineJoin = 'round';
-            c.strokeStyle = INK;
-            for (const [text, y, size, col] of [['PUBLIC FUND', 34, 42, '#ffffff'], [`$${fund.toLocaleString('en-US')}`, 98, 68, '#ffd23f']] as const) {
-              c.font = `400 ${size}px "Anton", sans-serif`;
-              c.lineWidth = 14;
-              c.strokeText(text, 192, y);
-              c.fillStyle = col;
-              c.fillText(text, 192, y);
-            }
+            c.fillStyle = '#1c120a';
+            c.font = '600 40px "Barlow Condensed", sans-serif';
+            c.letterSpacing = '6px';
+            c.fillText('PUBLIC FUND', 259, 46);
+            c.letterSpacing = '0px';
+            c.font = '700 74px "Barlow Condensed", sans-serif';
+            c.fillText(`$${fund.toLocaleString('en-US')}`, 256, 106);
           })
         : null,
     [ready, fund],
@@ -176,7 +193,7 @@ function Fund() {
       const layer = Math.floor(k / 6);
       const a = k * 1.05 + layer * 0.5;
       const r = k % 6 === 0 ? 0.08 : 0.55 - layer * 0.045;
-      dummy.position.set(Math.cos(a) * r, 0.38 + layer * 0.14, Math.sin(a) * r);
+      dummy.position.set(Math.cos(a) * r, 0.42 + layer * 0.075, Math.sin(a) * r);
       dummy.rotation.set(Math.sin(k * 2.1) * 0.3, k, Math.cos(k * 1.3) * 0.3);
       dummy.updateMatrix();
       m.setMatrixAt(k, dummy.matrix);
@@ -190,9 +207,9 @@ function Fund() {
       <primitive object={pot} />
       <instancedMesh ref={ref} args={[coinGeo, coinMat, 48]} castShadow frustumCulled={false} />
       {label ? (
-        <mesh position={[0.1, 0.03, 1.6]} rotation-x={-Math.PI / 2} renderOrder={3}>
-          <planeGeometry args={[2.5, 0.94]} />
-          <meshBasicMaterial map={label} transparent depthWrite={false} />
+        <mesh position={[0.1, 0.045, 1.62]} castShadow receiveShadow>
+          <boxGeometry args={[2.1, 0.05, 0.66]} />
+          {[0, 1, 2, 3, 4, 5].map((k) => (k === 2 ? <meshStandardMaterial key={k} attach={`material-${k}`} map={label} metalness={0.85} roughness={0.34} /> : <meshStandardMaterial key={k} attach={`material-${k}`} color={C.brass} metalness={1} roughness={0.35} />))}
         </mesh>
       ) : null}
     </group>
@@ -203,12 +220,13 @@ function Fund() {
 function Bank() {
   const model = useMemo(() => {
     const d = new Deco();
-    d.prism('matte', '#20122c', 2.9, 2.0, 0.14, 0.3, 0, 0, 0);
+    d.prism('enamel', '#151213', 2.7, 1.9, 0.10, 0.12, 0, 0, 0);
+    d.prism('metal', C.brass, 2.76, 1.96, 0.035, 0.14, 0, 0, 0);
     for (let layer = 0; layer < 3; layer++)
       for (let k = 0; k < 3 - layer; k++) {
         const x = (k - (2 - layer) / 2) * 0.84;
-        d.at(x, 0.14 + layer * 0.36, 0, 1, () => {
-          d.cut('metal', layer % 2 ? '#ffd25a' : C.gold, [[-0.4, 0], [0.4, 0], [0.31, 0.34], [-0.31, 0.34]], 1.4, 0, 0, 0);
+        d.at(x, 0.10 + layer * 0.345, 0, 1, () => {
+          d.cut('metal', layer % 2 ? '#d9ab5c' : C.gold, [[-0.4, 0], [0.4, 0], [0.31, 0.34], [-0.31, 0.34]], 1.4, 0, 0, 0);
           d.box('metal', C.brass, 0.3, 0.02, 0.6, 0, 0.335, 0);
         }, { ry: layer * 0.05 });
       }
@@ -221,8 +239,8 @@ function Bank() {
 export function CenterProps() {
   return (
     <group>
-      <Deck word="SHOCK!" color="#e0142f" light="#ff3d4f" icon="bolt" ink="#e0142f" position={[DECK_AT[0][0], SURFACE_Y, DECK_AT[0][1]]} rotation={0.3} />
-      <Deck word="POLICY" color="#2f62f0" light="#5684ff" icon="columns" ink="#2447b0" position={[DECK_AT[1][0], SURFACE_Y, DECK_AT[1][1]]} rotation={-0.3} />
+      <Deck word="MARKET SHOCK" color="#7d1119" deep="#3c070c" icon="bolt" position={[DECK_AT[0][0], SURFACE_Y, DECK_AT[0][1]]} rotation={0.3} />
+      <Deck word="POLICY" color="#1d3a78" deep="#0c1a3c" icon="columns" position={[DECK_AT[1][0], SURFACE_Y, DECK_AT[1][1]]} rotation={-0.3} />
       <Fund />
       <Bank />
     </group>
