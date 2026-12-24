@@ -988,6 +988,15 @@
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
 }
+/* A spoken line fades out at the end of its animation, so without motion it has none: it shows until it is taken away. */
+:root.still-motion .speech {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .speech {
+    animation: none;
+  }
+}
 /* The round sits beside six icons on a phone. */
 @media (max-width: 760px) {
   :root .round {
@@ -1108,6 +1117,14 @@
   /* The court's bar is two lines high: the name cards stand above it. */
   :root .hud:has(.actionbar:not(.turn) .bar-note) .players {
     bottom: 112px;
+  }
+}
+/* The narrowest of them: windows there have less room round their words (app.css), and the pinned buttons follow. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 760px) {
+  :root .modal-backdrop:not(.sheet) .modal:not(.gameover) .modal-actions {
+    bottom: 0;
+    margin: 10px -14px 0;
+    padding-inline: 14px;
   }
 }
 /* The price editor opens from the side panel: give it the whole screen, not the panel's width. */

@@ -48,7 +48,7 @@ function Frame({ w, h, children, label }: { w: number; h: number; children: Reac
 }
 
 const Txt = ({ x, y, children, anchor = 'start', color = C.text, size = 13, weight = 600 }: { x: number; y: number; children: ReactNode; anchor?: 'start' | 'middle' | 'end'; color?: string; size?: number; weight?: number }) => (
-  <text x={x} y={y} fill={color} fontSize={size} fontWeight={weight} textAnchor={anchor} fontFamily="'Barlow', system-ui, sans-serif" stroke={C.surface} strokeWidth={String(children).length > 2 ? 3 : 0} strokeLinejoin="round" paintOrder="stroke">
+  <text x={x} y={y} fill={color} fontSize={size} fontWeight={weight} textAnchor={anchor} fontFamily="'Barlow', system-ui, sans-serif" stroke={C.surface} strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
     {children}
   </text>
 );

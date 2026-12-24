@@ -15,6 +15,7 @@ import { ShiftChart } from '../charts/Charts';
 import { DeedCard } from '../DeedCard';
 import { Portrait } from '../Portrait';
 import { money, shortScreen, signed } from '../format';
+import { agree } from '../grammar';
 import { GameOver } from './Panels';
 
 export function Modal({ title, kicker, children, wide, onClose, tone, sheet, aside }: { title: string; kicker?: string; children: ReactNode; wide?: boolean; onClose?: () => void; tone?: string; sheet?: boolean; /** A picture beside the words. */ aside?: ReactNode }) {
@@ -75,7 +76,7 @@ function PassGate({ game, player, children }: { game: GameState; player: number;
   const p = game.players[player];
   return (
     <Modal title={`Pass the device to ${p.name}`} kicker="Private decision" tone={p.color}>
-      <p>{p.name} has a private choice to make. Everyone else, look away.</p>
+      <p>{agree(`${p.name} has a private choice to make.`)} Everyone else, look away.</p>
       <div className="modal-actions">
         <button className="btn primary big" onClick={() => setShownFor(player)}>
           I am {p.name}
