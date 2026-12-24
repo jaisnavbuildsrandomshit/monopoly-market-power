@@ -173,8 +173,20 @@ const bowtie: Fn = (c) => {
   const base = new Color(c.accent).multiplyScalar(0.75);
   const hex = '#' + base.getHexString();
   const mt = mat(`bow${hex}`, { color: '#ffffff', roughness: 0.4, sheen: 1, sheenColor: new Color('#ffffff'), sheenRoughness: 0.3, clearcoat: 0.2, map: dotsMap(hex, '#f6efe0') });
-  // Low on the neck, where a collar closes: the chin reaches far down.
-  const pos = new Vector3(0, n.ny - 0.4 * u, n.nz - n.rz - 0.95 * u);
+  // At collar height, on a band round the neck. The throat is well inside the measured neck radius, which takes in the
+  // slope down to the chest. Brick's beard covers all of that, so his sits on the shirt below it.
+  const beard = c.fit.token === 'bars';
+  const front = 0.7 * n.rz + 0.25 * u;
+  const pos = beard ? new Vector3(0, n.ny - 7 * u, n.nz - n.rz - 2.35 * u) : new Vector3(0, n.ny - u, n.nz - front - 0.35 * u);
+  if (!beard) {
+    // Deeper and squarer behind than in front, as the neck is, so the whole band lies outside the skin.
+    const band = Array.from({ length: 40 }, (_, i) => {
+      const th = (i / 40) * TAU, cs = Math.cos(th), sn = Math.sin(th);
+      const x = sn > 0 ? Math.sign(cs) * Math.abs(cs) ** 0.7 : cs;
+      return new Vector3(x * (n.rx + 0.2 * u), pos.y, n.nz + sn * (sn < 0 ? front : n.rz + 0.35 * u));
+    });
+    c.b.parts.add(M.satin(hex), sweep(band, 0.25 * u, { closed: true, sides: 8, samples: 80 }));
+  }
   for (const s of [-1, 1]) {
     const w = new Shape();
     const X = (v: number) => v * s * u, Y = (v: number) => v * u;
@@ -186,7 +198,7 @@ const bowtie: Fn = (c) => {
     const g = slab(w, 0.4 * u, 0.12 * u, 14);
     scaleUV(g, 0.3 / u, 0.3 / u);
     const p = g.getAttribute('position');
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setZ(i, z - 0.09 * x * x / u); }
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setZ(i, z + 0.05 * x * x / u); } // the wings lie back round the neck
     g.computeVertexNormals();
     c.b.parts.add(mt, g.translate(pos.x, pos.y, pos.z).rotateZ(0));
   }

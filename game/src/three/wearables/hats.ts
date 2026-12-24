@@ -22,6 +22,10 @@ function tilt(c: Ctx, x = 0, z = 0, y = 0): Group {
   return h;
 }
 
+/** How much of a jaunty tilt somebody's hair allows: under a tipped hat a tall crest survives on the high side and
+ * comes through the brim, so for them it sits all but level. */
+const jaunt = (c: Ctx) => (c.s.tall > 0.2 * c.s.R ? 0.2 : 1);
+
 /** Hide hair above `ly` (local to the tilted group). */
 function coverAt(c: Ctx, h: Group, ly: number): Wearable['cover'] {
   c.b.group.updateMatrixWorld(true);
@@ -162,7 +166,7 @@ const cowboy: Fn = (c) => {
 
 const party: Fn = (c) => {
   const { u, bb } = c;
-  const h = tilt(c, 0.12, -0.2);
+  const h = tilt(c, 0.12 * jaunt(c), -0.2 * jaunt(c));
   const ys = 0.4 * bb, x0 = snugX(c, ys) + 0.1 * u;
   const hh = 5.2 * u;
   const prof = spline([[0, ys], [x0, ys], [x0 * 0.98, ys + 0.2 * u], [x0 * 0.7, ys + hh * 0.35], [x0 * 0.38, ys + hh * 0.7], [x0 * 0.08, ys + hh * 0.97], [0, ys + hh]], 30);
@@ -317,7 +321,7 @@ const viking: Fn = (c) => {
 
 const cone: Fn = (c) => {
   const { u, bb } = c;
-  const h = tilt(c, 0.16, -0.12);
+  const h = tilt(c, 0.16 * jaunt(c), -0.12 * jaunt(c));
   const ys = 0.42 * bb, bR = (snugX(c, ys) + 0.15 * u) * 0.86, ht = 7.0 * u;
   const pts: P2[] = [[bR, ys + 0.3 * u], [bR * 0.82, ys + ht * 0.3], [bR * 0.52, ys + ht * 0.66], [0.5 * u, ys + ht * 0.98], [0.46 * u, ys + ht]];
   const prof = spline(pts, 24);
@@ -339,7 +343,8 @@ const cone: Fn = (c) => {
   sh.moveTo(-bw + rr, -bw); sh.lineTo(bw - rr, -bw); sh.quadraticCurveTo(bw, -bw, bw, -bw + rr); sh.lineTo(bw, bw - rr); sh.quadraticCurveTo(bw, bw, bw - rr, bw);
   sh.lineTo(-bw + rr, bw); sh.quadraticCurveTo(-bw, bw, -bw, bw - rr); sh.lineTo(-bw, -bw + rr); sh.quadraticCurveTo(-bw, -bw, -bw + rr, -bw);
   c.b.parts.add(orange, place(slab(sh, 0.5 * u, 0.14 * u), [0, ys + 0.05 * u, c.s.backPad / 2], [Math.PI / 2, 0, 0]));
-  return wrap(c, { cover: coverAt(c, h, ys - 0.1 * u) }, h);
+  // Cut hair below the thick base, or locks would cross its edge.
+  return wrap(c, { cover: coverAt(c, h, ys - 0.35 * u) }, h);
 };
 
 const propeller: Fn = (c) => {
