@@ -23,12 +23,13 @@ const KEY_CD = Math.PI * (KEY.y - TABLE_TOP) ** 2 * 1.15;
 // Quality tiers.
 // ---------------------------------------------------------------------------
 
-export const QUALITY: Record<Quality, { dpr: [number, number]; shadow: number; post: boolean }> = {
-  insane: { dpr: [2, 2], shadow: 4096, post: true },
-  ultra: { dpr: [1.5, 2], shadow: 4096, post: true },
-  high: { dpr: [1, 1.75], shadow: 2048, post: true },
-  medium: { dpr: [1, 1.25], shadow: 1024, post: true },
-  low: { dpr: [0.75, 1], shadow: 0, post: false },
+/** `lean`: for weak devices, pictures read the quick way and the room's soft light as a few numbers. */
+export const QUALITY: Record<Quality, { dpr: [number, number]; shadow: number; post: boolean; lean: boolean }> = {
+  insane: { dpr: [2, 2], shadow: 4096, post: true, lean: false },
+  ultra: { dpr: [1.5, 2], shadow: 4096, post: true, lean: false },
+  high: { dpr: [1, 1.75], shadow: 2048, post: true, lean: false },
+  medium: { dpr: [1, 1.25], shadow: 1024, post: true, lean: true },
+  low: { dpr: [0.75, 1], shadow: 0, post: false, lean: true },
 };
 
 /** A cheap repeatable flicker: mostly on, with brief dips, more of them as the market sours. */

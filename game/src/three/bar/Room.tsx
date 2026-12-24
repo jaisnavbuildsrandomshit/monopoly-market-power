@@ -6,7 +6,7 @@ import { camSeat } from '../CameraRig';
 import { sideOf } from '../seating';
 import { air, DECODE, mixed } from './air';
 import { picture, shape } from './load';
-import { type Surrounding, surround } from './surround';
+import { type Ambient, ambient, type Surrounding, surround } from './surround';
 import roomUrl from '../../assets/bar/room.bin?url';
 import roomLiteUrl from '../../assets/bar/room.lite.bin?url';
 
@@ -49,6 +49,34 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/** Lightning and fireworks brighten all of them. */
+const glare = () => 1 + air.flash * 0.7 + (air.burst.r + air.burst.g + air.burst.b) * 0.05;
+
+/** The same for weak devices: a few numbers, cheap enough to mix anew for every picture (see surround.ts). */
+function Glow() {
+  const scene = useThree((s) => s.scene);
+  const kit = useRef<Ambient | null>(null);
+  useEffect(() => {
+    let live = true;
+    void ambient().then((it) => {
+      if (!live) return;
+      scene.add(it.light);
+      kit.current = it;
+    });
+    return () => {
+      live = false;
+      if (kit.current) scene.remove(kit.current.light);
+      kit.current = null;
+    };
+  }, [scene]);
+  useFrame(() => {
+    if (!kit.current) return;
+    kit.current.draw();
+    kit.current.light.intensity = glare();
+  });
+  return null;
+}
+
 /** The table's surroundings as reflections and soft light, remixed as the light changes. */
 function Surround() {
   const gl = useThree((s) => s.gl);
@@ -72,7 +100,7 @@ function Surround() {
     const k = kit.current;
     if (!k) return;
     k.wait -= dt;
-    scene.environmentIntensity = 1 + air.flash * 0.7 + (air.burst.r + air.burst.g + air.burst.b) * 0.05;
+    scene.environmentIntensity = glare();
     // Flicker and lightning come and go; only what lasts is worth mixing anew.
     const now = [air.lamps.r, air.lamps.b, air.neon.r];
     now.forEach((v, i) => (k.slow[i] = (k.slow[i] ?? v) + (v - (k.slow[i] ?? v)) * Math.min(1, dt * 1.2)));
@@ -128,7 +156,7 @@ export function Room() {
   });
   return (
     <>
-      <Surround />
+      {fine ? <Surround /> : <Glow />}
       {geo ? <mesh geometry={geo} material={mat} frustumCulled={false} matrixAutoUpdate={false} renderOrder={5} /> : null}
     </>
   );

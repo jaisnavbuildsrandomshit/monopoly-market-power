@@ -15,7 +15,7 @@ import { Deeds } from './Deeds';
 import { Money } from './Money';
 import { Dice } from './Dice';
 import { DiceHand } from './DiceHand';
-import { plain, printed } from './plain';
+import { plain, printed, quickly } from './plain';
 import { seatPlayers } from './seating';
 import { Seats } from './Seats';
 import { Characters } from './characters/Characters';
@@ -97,7 +97,7 @@ export function Stage() {
 
   return (
     <Canvas
-      key={`${q.post ? 'post' : 'plain'}-${seating}`}
+      key={`${q.post ? 'post' : 'plain'}-${q.lean ? 'lean' : 'rich'}-${seating}`}
       className={q.post ? 'stage' : 'stage plain'}
       shadows={q.shadow > 0}
       dpr={q.dpr}
@@ -106,6 +106,7 @@ export function Stage() {
       camera={{ fov: 38, near: 0.5, far: 1400, position: [0, 30, 40] }}
       onCreated={({ gl }) => {
         if (!q.post) printed(gl);
+        if (q.lean) quickly(gl);
       }}
     >
       <Director />

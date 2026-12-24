@@ -975,6 +975,8 @@ function asTexture(canvas: HTMLCanvasElement, color: boolean): CanvasTexture {
 export function buildAtlas(scale = 1): CanvasTexture {
   printed = sheet(scale, COLOR);
   const tex = asTexture(printed, true);
+  // The names are read at a slant: where the small print is all there is, this one is still filtered for it (see plain.ts).
+  if (scale === 1) tex.anisotropy = 16;
   const stuff = asTexture(sheet(1, STUFF), false);
   tex.userData.stuff = stuff;
   tex.addEventListener('dispose', () => stuff.dispose());
