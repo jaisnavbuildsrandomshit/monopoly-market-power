@@ -8,17 +8,18 @@ import { HAND_MAX, handOf, hasTricks } from './tricks';
 import type { GameState, SkillId, TokenKind } from './types';
 import { wheelPlantCost } from './wheel';
 
-/** The first round anybody may use a skill, and how many rounds it then takes to recharge. */
+/** The first round anybody may use a skill. */
 export const SKILL_FIRST_ROUND = 2;
-export const SKILL_RECHARGE = 3;
 /** Ruby: cash taken when there is no card to take. */
-export const SLEIGHT_CASH = 60;
+export const SLEIGHT_CASH = 40;
 /** Brick: what collection day does to his rents. */
-export const COLLECTION_MULT = 2;
+export const COLLECTION_MULT = 3;
 /** Vik: share taken off a prototype plant, on top of his perk and the wheel. */
 export const PROTOTYPE_DISCOUNT = 0.5;
+/** Odile: her share of the rents a frozen rival collects. */
+export const FROZEN_SHARE = 0.5;
 /** Lucien: what every rival pays. */
-export const LEVY = 30;
+export const LEVY = 25;
 
 export interface SkillDef {
   id: SkillId;
@@ -32,6 +33,8 @@ export interface SkillDef {
   aim: 'nothing' | 'rival' | 'firm';
   /** 'after': only once your roll is finished. */
   when: 'turn' | 'after';
+  /** Rounds until it can be used again. This is what keeps the six equally strong. */
+  recharge: number;
 }
 
 export const SKILLS: Record<TokenKind, SkillDef> = {
@@ -39,10 +42,11 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     id: 'flight',
     token: 'rocket',
     name: 'Second flight',
-    text: 'After your move, roll the dice and move again.',
+    text: 'After your move, fly again: roll once more and land rent-free.',
     idea: 'Productivity: doing twice the work in one turn gives you more chances to earn.',
     aim: 'nothing',
     when: 'after',
+    recharge: 3,
   },
   diamond: {
     id: 'sleight',
@@ -52,33 +56,37 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     idea: 'A transfer: what one side gains is exactly what the other side loses.',
     aim: 'rival',
     when: 'turn',
+    recharge: 4,
   },
   bars: {
     id: 'collection',
     token: 'bars',
     name: 'Collection day',
-    text: `Every rent you collect is ${COLLECTION_MULT === 2 ? 'doubled' : `${COLLECTION_MULT}×`} until your next turn.`,
+    text: `Every rent you collect is ${COLLECTION_MULT}× until your next turn.`,
     idea: 'Market power: a seller who can name the price earns far more from the same firm.',
     aim: 'nothing',
     when: 'turn',
+    recharge: 4,
   },
   gear: {
     id: 'prototype',
     token: 'gear',
     name: 'Prototype',
-    text: 'Build one plant on any firm of yours, set or no set, at a big discount.',
+    text: 'Build a plant on any firm you own for half price, even without the whole set.',
     idea: 'Research pays off: a new method cuts the cost of growing.',
     aim: 'firm',
     when: 'turn',
+    recharge: 3,
   },
   piggy: {
     id: 'frozen',
     token: 'piggy',
     name: 'Frozen assets',
-    text: 'Pick a rival. Their rents are paid to you until your next turn.',
+    text: 'Pick a rival. Half of every rent they collect is yours until your next turn.',
     idea: 'The claim on an income can be worth as much as the firm that earns it.',
     aim: 'rival',
     when: 'turn',
+    recharge: 2,
   },
   crown: {
     id: 'levy',
@@ -88,6 +96,7 @@ export const SKILLS: Record<TokenKind, SkillDef> = {
     idea: 'Rent-seeking: taking money without making anything new.',
     aim: 'nothing',
     when: 'turn',
+    recharge: 3,
   },
 };
 
@@ -102,7 +111,10 @@ const runningFor = (s: GameState, player: number, skill: SkillId) => !!s.skills?
 /** What collection day does to the rents this player collects. */
 export const collectionMult = (s: GameState, owner: number) => (runningFor(s, owner, 'collection') ? COLLECTION_MULT : 1);
 
-/** Who is taking this player's rents, or null. */
+/** On a second flight a pilot lands anywhere for free. */
+export const isFlying = (s: GameState, player: number) => runningFor(s, player, 'flight');
+
+/** Who is taking a share of this player's rents, or null. */
 export const frozenBy = (s: GameState, owner: number): number | null => s.skills?.active.find((a) => a.skill === 'frozen' && a.target === owner)?.player ?? null;
 
 const rivals = (s: GameState, me: number) => s.players.filter((p) => p.id !== me && !p.bankrupt);

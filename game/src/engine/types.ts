@@ -320,7 +320,8 @@ export type GameEvent =
   | { t: 'skill'; player: number; skill: SkillId; target?: number; space?: number; trick?: TrickId; amount?: number }
   /** Cards drawn, or a free lunch used up. */
   | { t: 'draw'; player: number; tricks: TrickId[] }
-  | { t: 'lunch'; player: number; space: number; saved: number }
+  /** `flight`: no card was needed, the pilot was on a second flight. */
+  | { t: 'lunch'; player: number; space: number; saved: number; flight?: true }
   /** The Market Wheel spins at the start of a round and the ball stops in `slot`. */
   | { t: 'wheel'; slot: number; event: WheelId; group: GroupId | null; round: number }
   /** A bounty on the leader is set or grows (claimedBy null), or is claimed. */

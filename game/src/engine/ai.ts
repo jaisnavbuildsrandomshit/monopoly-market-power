@@ -9,6 +9,7 @@ import {
   ownersOf,
   ownsGroup,
   netWorth,
+  paydayFor,
   rentFor,
   plantCostFor,
   repayCost,
@@ -16,7 +17,7 @@ import {
   strategyOf,
 } from './engine';
 import type { Action, GameState, GroupId, PersonalityId, Player, Strategy, TradeOffer } from './types';
-import { frozenTargets, hasSkills, LEVY, levyTargets, prototypeCost, prototypeTargets, skillBlock, skillOf, sleightTakesCard, sleightTargets, SLEIGHT_CASH } from './skills';
+import { isFlying, frozenTargets, hasSkills, LEVY, levyTargets, prototypeCost, prototypeTargets, skillBlock, skillOf, sleightTakesCard, sleightTargets, SLEIGHT_CASH } from './skills';
 import { auditTargets, blackoutTargets, handOf, hasPlants, hasTricks, hypeTargets, takeoverPrice, takeoverTargets, trickBlock } from './tricks';
 import { tradeDelta, valueOf } from './valuation';
 
@@ -134,7 +135,7 @@ function trickFor(s: GameState, me: Player): Action | null {
   const plays: { a: Action; v: number }[] = [];
   const may = (t: Parameters<typeof trickBlock>[2]) => trickBlock(s, me.id, t) === null;
   const landing = (d: number) => (me.pos + d) % SPACES.length;
-  const rentAt = (i: number) => (SPACES[i].price && s.props[i].owner !== null && s.props[i].owner !== me.id && !s.props[i].mortgaged ? rentFor(s, i, 7, me.id) : 0);
+  const rentAt = (i: number) => (!isFlying(s, me.id) && SPACES[i].price && s.props[i].owner !== null && s.props[i].owner !== me.id && !s.props[i].mortgaged ? rentFor(s, i, 7, me.id) : 0);
   if (may('takeover')) {
     for (const space of takeoverTargets(s, me.id)) {
       const price = takeoverPrice(space);
@@ -161,33 +162,52 @@ function trickFor(s: GameState, me: Player): Action | null {
   return best && best.v > 0 ? best.a : null;
 }
 
+/** The chance of rolling each total from 2 to 12. */
+const odds = (total: number) => (6 - Math.abs(7 - total)) / 36;
+
+/** The rent somebody at `from` can expect to pay on their next move, on the spaces `due` picks out. */
+function rentAhead(s: GameState, payer: number, from: number, due: (owner: number) => boolean): number {
+  let sum = 0;
+  for (let d = 2; d <= 12; d++) {
+    const i = (from + d) % SPACES.length;
+    const o = s.props[i]?.owner;
+    if (o !== null && o !== undefined && o !== payer && !s.props[i].mortgaged && due(o)) sum += rentFor(s, i, d, payer) * odds(d);
+  }
+  return sum;
+}
+
+/** What one round of everybody else moving is likely to bring in from this owner's firms. */
+const takings = (s: GameState, me: number, owner: number) =>
+  s.players.filter((p) => p.id !== me && p.id !== owner && !p.bankrupt && !p.inCourt).reduce((t, p) => t + rentAhead(s, p.id, p.pos, (o) => o === owner), 0);
+
 /** A rival's signature skill, if now is a good moment. Now and then they wait, so it is not like clockwork. */
 function skillFor(s: GameState, me: Player): Action | null {
   if (!hasSkills(s) || skillBlock(s, me.id) !== null) return null;
-  if (coin(s.seed, s.turn, me.id, 53) > 0.8) return null;
+  if (coin(s.seed, s.turn, me.id, 53) > 0.85) return null;
   const reserve = personalityOf(me).reserve;
-  const firms = OWNABLE.filter((i) => s.props[i].owner === me.id && !s.props[i].mortgaged);
   switch (skillOf(s, me.id).id) {
     case 'flight': {
-      // Fly again when the next stretch is cheap enough to risk, or payday is within reach.
+      // Landing is free, so only taxes and the regulators can spoil it.
       let risk = 0;
+      let gain = 0;
       for (let d = 2; d <= 12; d++) {
         const i = (me.pos + d) % SPACES.length;
-        const o = s.props[i]?.owner;
-        if (o !== null && o !== undefined && o !== me.id && !s.props[i].mortgaged) risk += (rentFor(s, i, d, me.id) * (6 - Math.abs(7 - d))) / 36;
+        const kind = SPACES[i].kind;
+        if (kind === 'salesTax' || kind === 'carbonTax') risk += 90 * odds(d);
+        if (kind === 'raid') risk += 60 * odds(d);
+        if (me.pos + d >= SPACES.length) gain += paydayFor(s, me.id).net * odds(d);
+        if (s.props[i]?.owner === null && me.cash - priceOf(s, i) >= reserve / 2) gain += Math.max(0, valueOf(s, me.id, i) - priceOf(s, i) + 40) * odds(d);
       }
-      const payday = me.pos + 7 >= SPACES.length;
-      return me.cash >= reserve && (risk < me.cash * 0.15 || (payday && risk < me.cash * 0.3)) ? { type: 'SKILL' } : null;
+      return gain + 15 > risk ? { type: 'SKILL' } : null;
     }
     case 'sleight': {
       const worth = (p: number) => (sleightTakesCard(s, me.id, p) ? 50 + handOf(s, p).length * 10 : Math.min(SLEIGHT_CASH, s.players[p].cash)) * scoreToSettle(s, me, p);
       const player = sleightTargets(s, me.id).reduce((a, b) => (worth(b) > worth(a) ? b : a));
       return { type: 'SKILL', player };
     }
-    case 'collection': {
-      const rents = firms.map((i) => rentFor(s, i, 7, null));
-      return rents.reduce((t, r) => t + r, 0) >= 90 ? { type: 'SKILL' } : null;
-    }
+    case 'collection':
+      // Wait until the others are within reach of his firms.
+      return takings(s, me.id, me.id) >= 9 ? { type: 'SKILL' } : null;
     case 'prototype': {
       let best: { space: number; v: number } | null = null;
       for (const space of prototypeTargets(s, me.id)) {
@@ -200,10 +220,10 @@ function skillFor(s: GameState, me: Player): Action | null {
       return best && best.v > 0 ? { type: 'SKILL', space: best.space } : null;
     }
     case 'frozen': {
-      const rents = (p: number) => OWNABLE.filter((i) => s.props[i].owner === p).reduce((t, i) => t + rentFor(s, i, 7, null), 0);
-      const value = (p: number) => rents(p) * scoreToSettle(s, me, p);
+      // Whoever is likeliest to collect before her next turn, with old scores counted.
+      const value = (p: number) => takings(s, me.id, p) * scoreToSettle(s, me, p);
       const player = frozenTargets(s, me.id).reduce((a, b) => (value(b) > value(a) ? b : a));
-      return value(player) >= 60 ? { type: 'SKILL', player } : null;
+      return value(player) >= 14 ? { type: 'SKILL', player } : null;
     }
     case 'levy': {
       // Best when most rivals can pay in full, but it is not worth sitting on for long.

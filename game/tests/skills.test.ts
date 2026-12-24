@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { botAction } from '../src/engine/ai';
 import { GROUPS, SPACES } from '../src/engine/board';
 import { applyAction, canBuild, canMortgage, canSell, createGame, netWorth, plantCostFor, plantRefund, rentFor } from '../src/engine/engine';
-import { COLLECTION_MULT, LEVY, prototypeCost, PROTOTYPE_DISCOUNT, skillBlock, SKILL_FIRST_ROUND, SKILL_RECHARGE, SKILLS, SLEIGHT_CASH } from '../src/engine/skills';
+import { COLLECTION_MULT, FROZEN_SHARE, LEVY, prototypeCost, PROTOTYPE_DISCOUNT, skillBlock, SKILL_FIRST_ROUND, SKILLS, SLEIGHT_CASH } from '../src/engine/skills';
 import { HAND_MAX, handOf, takeoverTargets } from '../src/engine/tricks';
 import type { Action, GameConfig, GameEvent, GameState, TokenKind } from '../src/engine/types';
 import { PEER_PREFIX, seatMayAct } from '../src/net/protocol';
@@ -69,8 +69,8 @@ describe('signature skills: the rules they share', () => {
     expect(skillBlock(start, 0)).toBe('Recharging: ready in 1 round.');
     const s = table(['crown', 'bars']);
     const used = use(s).state;
-    expect(used.skills!.ready[0]).toBe(s.round + SKILL_RECHARGE);
-    expect(skillBlock(used, 0)).toBe(`Recharging: ready in ${SKILL_RECHARGE} rounds.`);
+    expect(used.skills!.ready[0]).toBe(s.round + SKILLS.crown.recharge);
+    expect(skillBlock(used, 0)).toBe(`Recharging: ready in ${SKILLS.crown.recharge} rounds.`);
     const later = edit(used, (x) => {
       x.round = used.skills!.ready[0];
     });
@@ -125,6 +125,21 @@ describe('Second flight', () => {
     expect(r.state.turn).toBe(t.turn);
     const again = act(r.state, { type: 'ROLL' });
     expect(again.state.players[0].pos).toBe(t.players[0].pos + 3);
+  });
+
+  it('lands rent-free for the rest of the turn, without using up a free lunch', () => {
+    const s = edit(empty(table(['rocket', 'bars'], {}, [[6, 6]])), (x) => {
+      x.props[MARKET] = { owner: 1, level: 2, mortgaged: false };
+      x.tricks = { rng: 1, hands: [[], []], covered: [true, false], playedTurn: 0 };
+      x.phase = 'postRoll';
+    });
+    const flying = use(s).state;
+    const r = act(flying, { type: 'ROLL' });
+    expect(r.events.find((e) => e.t === 'lunch')).toMatchObject({ player: 0, space: MARKET, saved: rentFor(s, MARKET, 12, 0), flight: true });
+    expect(kinds(r.events)).not.toContain('pay');
+    expect(r.state.tricks!.covered[0]).toBe(true);
+    // Next time round she pays like everybody else.
+    expect(endTurn(endTurn(r.state)).skills!.active).toEqual([]);
   });
 
   it('is grounded in court', () => {
@@ -183,7 +198,7 @@ describe('Collection day', () => {
   const base = (dice: [number, number][] = [[6, 6]]) =>
     edit(empty(table(['bars', 'rocket'], {}, dice)), (x) => { x.props[MARKET] = { owner: 0, level: 2, mortgaged: false }; });
 
-  it('doubles his rents until his next turn starts, and says so', () => {
+  it('multiplies his rents until his next turn starts, and says so', () => {
     const s = base();
     const before = rentFor(s, MARKET, 7, 1);
     const on = use(s).state;
@@ -224,31 +239,34 @@ describe('Frozen assets', () => {
     edit(empty(table(['piggy', 'rocket', 'diamond'], {}, dice)), (x) => { x.props[MARKET] = { owner: 1, level: 2, mortgaged: false }; });
   const atThird = (s: GameState) => endTurn(edit(endTurn(s), (x) => { x.players[1].pos = 1; }));
 
-  it('sends the rent of the frozen rival to Odile, with her statistics', () => {
+  it('takes half of every rent the frozen rival collects, statistics included', () => {
     const on = use(base(), { player: 1 }).state;
     expect(on.players[1].memory['snub:0']).toBe(String(on.round + 2));
     const s = atThird(on);
     const r = act(s, { type: 'ROLL' });
-    expect(payOf(r.events)).toMatchObject({ from: 2, to: 0, amount: 72, reason: 'Rent at Farmers Market (charm, frozen by P0)' });
-    expect(r.state.players[0].stats.rentEarned).toBe(72);
-    expect(r.state.players[1].stats.rentEarned).toBe(0);
-    expect(r.state.players[1].cash).toBe(s.players[1].cash);
+    const half = Math.floor(72 * FROZEN_SHARE);
+    const pays = r.events.filter((e) => e.t === 'pay');
+    expect(pays[0]).toMatchObject({ from: 2, to: 1, amount: 72, reason: 'Rent at Farmers Market (charm)' });
+    expect(pays[1]).toMatchObject({ from: 1, to: 0, amount: half });
+    expect(r.state.players[0].stats.rentEarned).toBe(half);
+    expect(r.state.players[1].stats.rentEarned).toBe(72 - half);
+    expect(r.state.players[1].cash).toBe(s.players[1].cash + 72 - half);
+    // The visitor pays what they always pay.
+    expect(r.state.players[2].cash).toBe(s.players[2].cash - 72);
   });
 
-  it('costs Odile nothing when she lands there herself', () => {
+  it('gives Odile half back when she lands there herself', () => {
     const on = use(base(), { player: 1 }).state;
     const r = act(on, { type: 'ROLL' });
-    expect(kinds(r.events)).not.toContain('pay');
-    expect(r.state.players[0].cash).toBe(on.players[0].cash);
+    expect(r.state.players[0].cash).toBe(on.players[0].cash - 90 + Math.floor(90 * FROZEN_SHARE));
   });
 
-  it('keeps the debt with Odile when the visitor cannot pay', () => {
+  it('takes her half once a visitor who could not pay has raised the money', () => {
     const s = edit(atThird(use(base(), { player: 1 }).state), (x) => { x.players[2].cash = 5; });
     const r = act(s, { type: 'ROLL' });
-    expect(r.state.pending).toMatchObject({ kind: 'debt', to: 0, amount: 72 });
-    expect((r.state.pending as { reason: string }).reason).toContain('frozen by P0');
+    expect(r.state.pending).toMatchObject({ kind: 'debt', to: 1, amount: 72 });
     const paid = act(edit(r.state, (x) => { x.players[2].cash = 500; }), { type: 'PAY_DEBT' });
-    expect(payOf(paid.events).to).toBe(0);
+    expect(paid.events.filter((e) => e.t === 'pay').map((e) => (e.t === 'pay' ? [e.from, e.to] : null))).toEqual([[2, 1], [1, 0]]);
   });
 
   it('still lets a free lunch be used up first', () => {

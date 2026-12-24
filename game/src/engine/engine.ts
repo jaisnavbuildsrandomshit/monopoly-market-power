@@ -49,7 +49,7 @@ import {
   wheelWageMult,
 } from './wheel';
 import { dealFirms } from './deal';
-import { COLLECTION_MULT, collectionMult, frozenBy, frozenTargets, LEVY, levyTargets, prototypeCost, prototypeTargets, SKILL_FIRST_ROUND, SKILL_RECHARGE, skillBlock, skillOf, SLEIGHT_CASH, sleightTakesCard, sleightTargets } from './skills';
+import { COLLECTION_MULT, collectionMult, FROZEN_SHARE, frozenBy, frozenTargets, isFlying, LEVY, levyTargets, prototypeCost, prototypeTargets, SKILL_FIRST_ROUND, skillBlock, skillOf, SLEIGHT_CASH, sleightTakesCard, sleightTargets } from './skills';
 import { ATTACKS, AUDIT_TAKE, auditTargets, blackoutTargets, diceFor, drawTrick, HAND_MAX, handOf, hasPlants, hasTricks, HYPE_MULT, hypeTargets, isClosed, OPENING_HAND, takeoverPrice, takeoverTargets, trickBlock, TRICKS } from './tricks';
 import { nextInt, nextRandom, shuffled } from './rng';
 import type {
@@ -385,12 +385,6 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
     return;
   }
   if (pr.owner === me.id) return;
-  // Frozen assets: the rent goes to whoever froze the owner, and they pay nothing there themselves.
-  const freezer = frozenBy(s, pr.owner);
-  if (freezer === me.id) {
-    log(s, me.id, `${s.players[pr.owner].name}’s assets are frozen, so ${me.name} pays no rent at ${SPACES[i].name}.`);
-    return;
-  }
   if (pr.mortgaged) {
     log(s, me.id, `${SPACES[i].name} is mortgaged, so ${me.name} pays no rent.`);
     return;
@@ -401,6 +395,11 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
     return;
   }
   const rent = rentFor(s, i, dice, me.id);
+  if (rent > 0 && isFlying(s, me.id)) {
+    ctx.ev.push({ t: 'lunch', player: me.id, space: i, saved: rent, flight: true });
+    log(s, me.id, `${me.name} only touches down at ${SPACES[i].name}: no rent, $${rent} saved.`);
+    return;
+  }
   if (rent > 0 && s.tricks?.covered[me.id]) {
     s.tricks.covered[me.id] = false;
     ctx.ev.push({ t: 'lunch', player: me.id, space: i, saved: rent });
@@ -413,8 +412,7 @@ function landOnOwnable(ctx: Ctx, me: Player, i: number) {
   if (kind === 'network') learn(ctx, 'network-effects');
   else if (kind === 'utility') learn(ctx, 'natural-monopoly');
   else learn(ctx, structureOf(s, SPACES[i].group!) === 'open' ? 'supply-demand' : 'monopoly');
-  const owner = s.players[freezer ?? pr.owner];
-  if (freezer !== null) perkTags.push(`frozen by ${owner.name}`);
+  const owner = s.players[pr.owner];
   log(s, me.id, `${me.name} owes ${owner.name} $${rent} at ${SPACES[i].name}.`);
   charge(ctx, me, owner.id, rent, rentReason(i, perkTags));
 }
@@ -550,7 +548,15 @@ function settle(ctx: Ctx, me: Player, to: Party, amount: number, reason: string)
   if (typeof to === 'number') {
     me.stats.rentPaid += amount;
     const owner = ctx.s.players[to];
-    owner.stats.rentEarned += amount;
+    // Frozen assets: whoever froze the owner takes a share of what they collect.
+    const freezer = frozenBy(ctx.s, to);
+    const share = freezer === null ? 0 : Math.floor(amount * FROZEN_SHARE);
+    if (freezer !== null && share > 0) {
+      transfer(ctx, to, freezer, share, 'Frozen assets: half the rent');
+      ctx.s.players[freezer].stats.rentEarned += share;
+      log(ctx.s, freezer, `${ctx.s.players[freezer].name} takes $${share} of ${owner.name}’s frozen rent.`);
+    }
+    owner.stats.rentEarned += amount - share;
     if (amount > (owner.stats.largestInvoice?.amount ?? 0)) owner.stats.largestInvoice = { amount, reason, round: ctx.s.round };
     // A second different visitor in the same round earns a single volume bonus.
     if (ctx.s.dynamic && ctx.s.concepts.includes('endowment')) {
@@ -1011,7 +1017,7 @@ function playSkill(ctx: Ctx, me: Player, a: Extract<Action, { type: 'SKILL' }>):
   if (skill === 'frozen' && (a.player === undefined || !frozenTargets(s, me.id).includes(a.player))) return 'Pick a rival with a firm.';
   if (skill === 'prototype' && (a.space === undefined || !prototypeTargets(s, me.id).includes(a.space))) return 'Pick one of your firms on offer.';
   const skills = s.skills!;
-  skills.ready[me.id] = s.round + SKILL_RECHARGE;
+  skills.ready[me.id] = s.round + def.recharge;
   const head = { t: 'skill' as const, player: me.id, skill };
   const target = def.aim === 'rival' ? s.players[a.player!] : null;
   // Aimed at somebody, so they remember it, the same as a trick.
@@ -1019,10 +1025,11 @@ function playSkill(ctx: Ctx, me: Player, a: Extract<Action, { type: 'SKILL' }>):
   switch (skill) {
     case 'flight':
       ctx.ev.push(head);
+      skills.active.push({ player: me.id, skill });
       s.phase = 'preRoll';
       s.doublesInRow = 0;
       s.extraRoll = false;
-      log(s, me.id, `${me.name} takes off again for a second flight.`);
+      log(s, me.id, `${me.name} takes off for a second flight and lands rent-free.`);
       return;
     case 'sleight': {
       if (sleightTakesCard(s, me.id, target!.id)) {
@@ -1062,7 +1069,7 @@ function playSkill(ctx: Ctx, me: Player, a: Extract<Action, { type: 'SKILL' }>):
     case 'frozen':
       ctx.ev.push({ ...head, target: target!.id });
       skills.active.push({ player: me.id, skill, target: target!.id });
-      log(s, me.id, `${me.name} freezes ${target!.name}’s assets: their rents go to ${me.name}.`);
+      log(s, me.id, `${me.name} freezes ${target!.name}’s assets: half of ${target!.name}’s rents go to ${me.name}.`);
       return;
     case 'levy': {
       const payers = levyTargets(s, me.id);
