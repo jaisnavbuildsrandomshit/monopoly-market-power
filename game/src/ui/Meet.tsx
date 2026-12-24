@@ -61,7 +61,6 @@ export function Meet({ webgl }: { webgl: boolean }) {
       void import('../three/Stage');
       void import('./Hud');
       void import('./modals/Decisions');
-      if (useGame.getState().settings.quality !== 'low') void import('../three/lounge/Hall').then((m) => m.preloadHall());
     }, 1500);
     return () => window.clearTimeout(t);
   }, []);

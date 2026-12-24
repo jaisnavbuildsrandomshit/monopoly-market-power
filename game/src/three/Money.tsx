@@ -5,7 +5,7 @@ import type { Party } from '../engine/types';
 import { FONTS_READY } from '../fonts';
 import { eventDuration, paceOf } from '../store/director';
 import { onGameEvent, useGame } from '../store/gameStore';
-import { TABLE_TOP } from './Terrace';
+import { TABLE_TOP } from './lighting';
 import { FUND_SPOT, BANK_SPOT, toWorld } from './layout';
 
 // Paper money of the game's own design: each player keeps a strapped stack on the table,

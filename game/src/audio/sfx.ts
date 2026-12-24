@@ -37,7 +37,8 @@ export type SfxName =
   | 'harp'
   | 'wheeltick'
   | 'wheelwin'
-  | 'finale';
+  | 'finale'
+  | 'thunder';
 
 export interface Volumes {
   master: number;
@@ -281,6 +282,12 @@ const VOICES: Record<SfxName, (t: number, s: number) => void> = {
   },
   boing: (t) => {
     tone(r(180, 230), t, 0.22, { gain: 0.07, type: 'sine', to: r(420, 520), vibrato: 18 });
+  },
+  // A crack, then the long roll that follows it across the sky.
+  thunder: (t) => {
+    hiss(t, 0.2, { freq: 2600, sweepTo: 300, q: 0.5, gain: 0.14, attack: 0.004 });
+    hiss(t + 0.1, 2.6, { freq: 130, q: 0.4, gain: 0.3, attack: 0.12 });
+    for (let k = 0; k < 6; k++) hiss(t + 0.3 + k * 0.3 + r(0, 0.2), 0.5, { freq: r(70, 180), q: 0.6, gain: 0.12, attack: 0.06 });
   },
   slide: (t) => tone(420, t, 0.55, { gain: 0.05, type: 'sine', to: 1250, vibrato: 6 }),
   bonk: (t) => {

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Color, Group, type Mesh, Vector3 } from 'three';
-import spots from '../../assets/casino/spots.json';
 import { DEFAULT_LOOK, type Look } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { lightState } from '../lighting';
+import { SPOTS as PLACES } from '../ship/spots';
 import { CAST, DEFAULT_CAST } from './cast';
 import { dress, type Dressed } from './dress';
 import { addProps } from './furniture';
@@ -35,18 +35,17 @@ const own = (patch: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...patch });
 /** Regulars are dressed so that nobody takes them for the high rollers at the table. */
 const REGULARS: Guest[] = [
   { spot: 'bartender', token: 'rocket', look: own({ outfit: 3, hair: 1, skin: 1, neck: 'bowtie' }), color: '#d4ab55' },
-  { spot: 'stool_slot_3', token: 'bars', look: own({ outfit: 2, hair: 6, skin: 1, hat: 'cowboy' }), color: '#ff3d9a' },
-  { spot: 'booth_seat_+1.9_1', token: 'crown', look: own({ outfit: 3, hair: 0, skin: 4, eyewear: 'shades' }), color: '#b06bff' },
-  { spot: 'roulette_dealer', token: 'crown', look: own({ outfit: 2, hair: 2, skin: 2, neck: 'bowtie', eyewear: 'nerd' }), color: '#3fe0ff' },
-  { spot: 'stool_slot_5', token: 'piggy', look: own({ outfit: 1, hair: 3, skin: 3 }), color: '#ff3d9a' },
-  { spot: 'booth_seat_-1.9_1', token: 'diamond', look: own({ outfit: 2, hair: 4, skin: 2 }), color: '#b06bff' },
-  { spot: 'booth_seat_-1.9_0', token: 'rocket', look: own({ outfit: 2, hair: 3, skin: 0, hat: 'fedora' }), color: '#b06bff' },
+  { spot: 'slot_0', token: 'bars', look: own({ outfit: 2, hair: 6, skin: 1, hat: 'cowboy' }), color: '#ff3d9a' },
+  { spot: 'sofa_0', token: 'crown', look: own({ outfit: 3, hair: 0, skin: 4, eyewear: 'shades' }), color: '#b06bff' },
+  { spot: 'slot_1', token: 'piggy', look: own({ outfit: 1, hair: 3, skin: 3 }), color: '#ff3d9a' },
+  { spot: 'sofa_1', token: 'diamond', look: own({ outfit: 2, hair: 4, skin: 2 }), color: '#b06bff' },
+  { spot: 'sofa_2', token: 'rocket', look: own({ outfit: 2, hair: 3, skin: 0, hat: 'fedora' }), color: '#b06bff' },
 ];
-/** Bar stools in the order they fill up, nearest the middle first. */
-const STOOLS = ['stool_bar_1', 'stool_bar_4', 'stool_bar_0', 'stool_bar_5'];
-const REGULAR_COUNT: Record<string, number> = { low: 0, medium: 0, high: 0, ultra: REGULARS.length, insane: REGULARS.length };
+/** Bar stools in the order they fill up. */
+const STOOLS = ['stool_1', 'stool_3', 'stool_0', 'stool_2'];
+const REGULAR_COUNT: Record<string, number> = { low: 0, medium: 1, high: 1, ultra: REGULARS.length, insane: REGULARS.length };
 
-const SPOTS = new Map((spots as { name: string; kind: string; pos: number[]; ry: number }[]).map((s) => [s.name, s]));
+const SPOTS = new Map(PLACES.map((s) => [s.name, s]));
 
 interface Member {
   guest: Guest;
@@ -78,7 +77,7 @@ export function Crowd() {
   const guests = useMemo<Guest[]>(() => {
     if (quality === 'low') return [];
     const busy = new Set(playing.split(','));
-    const bench = (Object.keys(CAST) as TokenKind[]).filter((t) => !busy.has(t)).slice(0, quality === 'medium' || quality === 'high' ? 1 : STOOLS.length);
+    const bench = (Object.keys(CAST) as TokenKind[]).filter((t) => !busy.has(t)).slice(0, quality === 'medium' ? 1 : quality === 'high' ? 2 : STOOLS.length);
     return [...bench.map((token, i): Guest => ({ token, look: DEFAULT_LOOK, spot: STOOLS[i], watching: true, color: '#d4ab55' })), ...REGULARS.slice(0, REGULAR_COUNT[quality] ?? 0)].filter((g) => SPOTS.has(g.spot));
   }, [quality, playing]);
 
@@ -102,8 +101,7 @@ export function Crowd() {
         const root = new Group();
         const stands = spot.kind === 'stand';
         root.position.set(spot.pos[0], spot.pos[1] + (stands ? STANDING : -SEAT_TOP), spot.pos[2]);
-        // Spots face +z at zero; the figures face −z.
-        root.rotation.y = spot.ry + (guest.watching ? 0 : Math.PI);
+        root.rotation.y = spot.ry;
         root.add(rig.root);
         const actor = new Actor(rig, CAST[guest.token], -1);
         actor.mute = true;
@@ -118,10 +116,10 @@ export function Crowd() {
         // Lit by what is around them: the shelves behind the bar, the machines, a table lamp.
         root.updateMatrixWorld(true);
         const lit = rig.model!.shared;
-        const key = new Vector3(6, 74, -34).applyMatrix4(root.matrixWorld);
-        lit.uKeyAt.value.set(key.x, key.y, key.z, 0.32);
-        const rim = new Color(guest.watching || guest.spot === 'bartender' ? '#ffb36b' : guest.color);
-        lit.uRim.value.set(rim.r, rim.g, rim.b, 1.1);
+        const key = new Vector3(-14, 84, -34).applyMatrix4(root.matrixWorld);
+        lit.uKeyAt.value.set(key.x, key.y, key.z, 0.62);
+        const rim = new Color(guest.color);
+        lit.uRim.value.set(rim.r, rim.g, rim.b, 0.6);
         actor.idleLook = guest.watching ? { kind: 'board', point: new Vector3(0, 4, 0) } : { kind: 'board', point: new Vector3(0, 44, -40).applyMatrix4(root.matrixWorld) };
         actor.viewer.set(0, 26, 0);
         for (let i = 0; i < 12; i++) actor.update(0.05, Math.random() * 20, null);
@@ -164,7 +162,7 @@ export function Crowd() {
       // Half rate, and nobody moves on the same frame as their neighbour.
       if ((c.frame + i) % 2) return;
       const lit = m.actor.rig.model?.shared;
-      if (lit) lit.uRim.value.w = 1.1 * lightState.neonPower;
+      if (lit) lit.uRim.value.w = 0.6 * lightState.neonPower;
       m.actor.update(dt * 2, c.t, null);
       m.worn.update(dt * 2, c.t);
     });

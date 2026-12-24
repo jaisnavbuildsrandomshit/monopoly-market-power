@@ -7,7 +7,7 @@ import { useGame } from '../store/gameStore';
 import { canvasTex, useFontsReady } from './CenterProps';
 import { SEAT_ANGLE } from './CameraRig';
 import { surfaces } from './surfaces';
-import { TABLE_TOP } from './Terrace';
+import { TABLE_TOP } from './lighting';
 
 // Each player's place at the table: a folded name card and a cup of coffee, so in first person the
 // table reads as occupied. Laid out in the seat-0 frame (the player sits at +z), then turned per seat, on
