@@ -22,8 +22,9 @@ for (const layer of ['clearcoat', 'sheen', 'iridescence', 'anisotropy'] as const
 
 /**
  * The curve of film.ts: contrast round a low pivot, cool shadows, warm lights. It is worked out for every point, so
- * three's AgX is written out here without the three powers that undo one another (nearly all of the cost): it leaves
- * by a curve of 2.2 which the grade took off again, and the grade puts one back that two multiplications can do.
+ * three's AgX is written out here without two of its costly powers: it leaves by a curve of 2.2 which the grade takes
+ * off again. A square before the last matrix and a root after it stand in for them: the same for greys, only nearly
+ * the same in strong colours (a few steps of 255).
  */
 ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace(
   'vec3 CustomToneMapping( vec3 color ) { return color; }',
@@ -37,7 +38,7 @@ ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.re
   c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 1.16 );
   c = clamp( mix( c, c * c * ( 3.0 - 2.0 * c ), 0.40 ), 0.0, 1.0 );
   c *= mix( vec3( 0.93, 0.99, 1.05 ), vec3( 1.01, 1.0, 0.985 ), smoothstep( 0.02, 0.62, dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ) );
-  return c * ( c * ( c * 0.305306 + 0.682171 ) + 0.012523 );
+  return pow( c, vec3( 2.2 ) );
 }`,
 );
 

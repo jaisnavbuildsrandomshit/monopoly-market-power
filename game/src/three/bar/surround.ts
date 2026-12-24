@@ -70,7 +70,10 @@ export async function ambient(): Promise<Ambient> {
   const [a, b] = await Promise.all([picture(envUrl, { data: true, mips: false }), picture(envMaskUrl, { data: true, mips: false })]);
   const W = 512;
   const H = 256;
-  const page = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
+  const sheet = document.createElement('canvas');
+  sheet.width = W;
+  sheet.height = H;
+  const page = sheet.getContext('2d', { willReadFrequently: true })!;
   const read = (t: Texture) => {
     page.drawImage(t.image as ImageBitmap, 0, 0, W, H);
     return page.getImageData(0, 0, W, H).data;
