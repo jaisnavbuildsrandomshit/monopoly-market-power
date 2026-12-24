@@ -479,10 +479,12 @@
   justify-self: start;
   display: inline-block;
   padding: 2px 9px 3px;
-  background: var(--pc);
-  color: #ffffff;
+  background: var(--paper);
+  color: var(--black);
   border: 3px solid var(--black);
-  text-shadow: 1px 1px 0 var(--black), -1px 1px 0 var(--black), 1px -1px 0 var(--black), -1px -1px 0 var(--black);
+  font: 400 17px/1.3 var(--display);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 :root .meet-strip button {
   background: var(--panel);
@@ -1015,4 +1017,54 @@
   :root .modal-backdrop.sheet .econ-cell p {
     display: none;
   }
+}
+
+/* ---------- The ring of emotes and things to throw ---------- */
+:root .social-backdrop {
+  background: rgba(21, 12, 30, 0.62);
+  backdrop-filter: none;
+}
+:root .wheel-hub {
+  background: repeating-conic-gradient(#5a2ad0 0 15deg, #6732dc 15deg 30deg);
+  color: #ffffff;
+  border: 5px solid var(--black);
+  font: 400 18px/1.2 var(--display);
+}
+:root .wheel-hub strong {
+  font: 400 19px/1.2 var(--display);
+  text-transform: uppercase;
+  text-shadow: 2px 2px 0 var(--black);
+}
+:root .wheel-tabs button {
+  padding: 8px;
+  background: var(--black);
+  color: #ffffff;
+  border: 3px solid var(--black);
+  border-radius: 7px;
+  font: 400 19px/1.1 var(--display);
+  text-transform: uppercase;
+}
+:root .wheel-tabs button.on {
+  background: var(--sun);
+  color: var(--black);
+}
+:root .pod {
+  font-weight: 400;
+  font-size: 14px;
+}
+:root .pod:hover {
+  background: var(--sun);
+  border-color: var(--black);
+}
+:root .pod.rival {
+  background: var(--paper);
+  font-size: 16px;
+}
+:root .pod.pre {
+  background: var(--sun);
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+:root .wheel-note {
+  color: #ffffff;
 }

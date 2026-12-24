@@ -90,10 +90,10 @@ function makeKit() {
     ring: shared(new TorusGeometry(1, 0.08, 6, 20)),
   };
   const phys = (color: string, o: ConstructorParameters<typeof MeshPhysicalMaterial>[0] = {}) => new MeshPhysicalMaterial({ color, ...o });
-  const chipColors = ['#c8202e', '#1f5bc9', '#14934d', '#26262b', '#7a3fb4'];
+  const chipColors = ['#ff3347', '#1f7bff', '#12b866', '#5a2ad0', '#ffb91f'];
   const mats = {
-    tomato: phys('#d62a1c', { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 0.6, sheenColor: new Color('#ff9a8a') }),
-    green: new MeshStandardMaterial({ color: '#3f8f3a', roughness: 0.6 }),
+    tomato: phys('#f03a24', { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 0.6, sheenColor: new Color('#ff9a8a') }),
+    green: new MeshStandardMaterial({ color: '#46b04a', roughness: 0.6 }),
     paper: new MeshStandardMaterial({ color: '#f6f1e3', roughness: 0.85, side: DoubleSide, flatShading: true }),
     cork: new MeshStandardMaterial({ color: '#c9a36a', roughness: 0.95 }),
     corkTop: new MeshStandardMaterial({ color: '#d8b57c', roughness: 0.95 }),
@@ -101,11 +101,16 @@ function makeKit() {
     droplet: phys('#f6e9b8', { roughness: 0.05, clearcoat: 1, transmission: 0, transparent: true, opacity: 0.85 }),
     chipWhite: new MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.5 }),
     chips: chipColors.map((c) => new MeshStandardMaterial({ color: c, roughness: 0.42 })),
-    stem: new MeshStandardMaterial({ color: '#2f7a3c', roughness: 0.6 }),
-    rose: phys('#b3122b', { roughness: 0.5, sheen: 1, sheenColor: new Color('#ff6a80'), side: DoubleSide }),
-    roseDeep: phys('#7d0a1e', { roughness: 0.55, sheen: 1, sheenColor: new Color('#ff6a80'), side: DoubleSide }),
-    juice: phys('#c4180d', { roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    stem: new MeshStandardMaterial({ color: '#2fa04c', roughness: 0.6 }),
+    rose: phys('#e81a3c', { roughness: 0.5, sheen: 1, sheenColor: new Color('#ff6a80'), side: DoubleSide }),
+    roseDeep: phys('#b0102e', { roughness: 0.55, sheen: 1, sheenColor: new Color('#ff6a80'), side: DoubleSide }),
+    juice: phys('#e02a18', { roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }),
   };
+  // Things in flight leave the lamp's circle: like the people, they carry some light of their own.
+  for (const m of Object.values(mats).flat()) {
+    m.emissive.copy(m.color);
+    m.emissiveIntensity = 0.45;
+  }
   return { geo, mats };
 }
 

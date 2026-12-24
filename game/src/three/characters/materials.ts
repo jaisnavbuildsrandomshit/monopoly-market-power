@@ -106,7 +106,9 @@ float ao = 1.0;
 #endif
 /** The hard line of coloured light down the far side. */
 float edge = mpTone(1.0 - facing, 0.60, 0.05) * smoothstep(0.02, 0.10, dot(N, back)) * smoothstep(0.28, 0.45, ao);
-if (uHip.w > 0.0) edge *= smoothstep(0.85, 1.1, distance(vBind, uHip.xyz) / uHip.w);
+// A lap is one big flat surface under the lamp: it would flash white from hip to knee.
+float mpLap = uHip.w > 0.0 ? smoothstep(6.5, 5.0, vBind.y - uHip.y) * smoothstep(-1.5, 0.5, uHip.z - vBind.z) : 0.0;
+if (uHip.w > 0.0) edge *= smoothstep(0.85, 1.1, distance(vBind, uHip.xyz) / uHip.w) * (1.0 - mpLap * smoothstep(-1.5, 0.5, vBind.y - uHip.y));
 vec3 rimLight = uRim.rgb * uRim.w * edge;
 vec3 paint = diffuseColor.rgb;
 vec3 lamp = uKeyColor * uKeyAt.w;
@@ -314,11 +316,12 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     }`
         : ''
     }
+    float gloss = uGloss * (1.0 - 0.9 * mpLap);
     float h = pow(clamp(dot(N, normalize(L + V)), 0.0, 1.0), 150.0);
-    outgoingLight = mix(outgoingLight, mix(paint, vec3(1.0), 0.75), uGloss * smoothstep(0.50, 0.58, h) * light);
+    outgoingLight = mix(outgoingLight, mix(paint, vec3(1.0), 0.75), gloss * smoothstep(0.50, 0.58, h) * light);
     // A second, broken gleam from the window side makes satin and leather read as wet ink.
     float w = pow(clamp(dot(N, normalize(back + V * 0.6)), 0.0, 1.0), 60.0);
-    outgoingLight = mix(outgoingLight, mix(paint, uRim.rgb, 0.6), uGloss * 0.55 * smoothstep(0.62, 0.70, w));
+    outgoingLight = mix(outgoingLight, mix(paint, uRim.rgb, 0.6), gloss * 0.55 * smoothstep(0.62, 0.70, w));
     outgoingLight = mix(outgoingLight, mix(paint, vec3(1.0), 0.28), uVelvet * mpTone(1.0 - facing, 0.62, 0.22) * light);
     outgoingLight *= lamp;
     outgoingLight = mix(outgoingLight, rimLight + paint * 0.15, edge * min(1.0, uRim.w));
