@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { coverPlan } from '../../engine/ai';
 import { GROUPS, MIN_BID, NETWORKS, OWNABLE, SPACES } from '../../engine/board';
 import { cardById } from '../../engine/cards';
@@ -9,53 +9,15 @@ import { Changed } from '../TableEvents';
 import type { GameState, Player, TradeOffer } from '../../engine/types';
 import { tradeDelta, valueOf } from '../../engine/valuation';
 import { controlsSeat, useOnline } from '../../net/online';
-import { sheetView } from '../../store/faceoff';
 import { actorOf, isBusy, useGame } from '../../store/gameStore';
 import { ShiftChart } from '../charts/Charts';
 import { DeedCard } from '../DeedCard';
 import { Portrait } from '../Portrait';
 import { money, shortScreen, signed } from '../format';
 import { agree } from '../grammar';
+import { StandoffSheet, toChoose } from '../Standoff';
+import { Modal } from './Modal';
 import { GameOver } from './Results';
-
-export function Modal({ title, kicker, children, wide, onClose, tone, sheet, aside }: { title: string; kicker?: string; children: ReactNode; wide?: boolean; onClose?: () => void; tone?: string; sheet?: boolean; /** A picture beside the words. */ aside?: ReactNode }) {
-  const id = useId();
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const pick = (q: string) => ref.current?.querySelector<HTMLElement>(q);
-    (pick('[data-autofocus]') ?? pick('button.primary:not([disabled])') ?? pick('input, button:not([disabled])'))?.focus({ preventScroll: true });
-  }, []);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!sheet || !el) return;
-    const measure = () => (sheetView.top = 1 - (el.offsetHeight + 14) / Math.max(1, window.innerHeight));
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(el);
-    window.addEventListener('resize', measure);
-    return () => {
-      watch.disconnect();
-      window.removeEventListener('resize', measure);
-      sheetView.top = 1;
-    };
-  }, [sheet]);
-  useEffect(() => {
-    if (!onClose) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return (
-    <div className={`modal-backdrop ${sheet ? 'sheet' : ''}`}>
-      <section ref={ref} className={`modal ${wide ? 'wide' : ''} ${aside ? 'pictured' : ''}`} role="dialog" aria-modal="true" aria-labelledby={id} style={tone ? { ['--tone' as string]: tone } : undefined}>
-        {aside ? <div className="modal-aside">{aside}</div> : null}
-        {kicker ? <span className="kicker">{kicker}</span> : null}
-        <h2 id={id}>{title}</h2>
-        {children}
-      </section>
-    </div>
-  );
-}
 
 /** A player's face in their own colour, with their name under it. */
 function Face({ p, children }: { p: Player; children?: ReactNode }) {
@@ -92,6 +54,15 @@ export function Decisions() {
   if (!game || busy) return null;
   if (game.phase === 'gameOver') return <GameOver game={game} />;
   const p = game.pending;
+  if (p?.kind === 'standoff') {
+    // Everybody chooses at the same time, each on their own screen; at one device, one after the other.
+    const seat = toChoose(game);
+    return seat === null ? null : (
+      <PassGate game={game} player={seat}>
+        <StandoffSheet key={seat} game={game} seat={seat} />
+      </PassGate>
+    );
+  }
   const actor = actorOf(game);
   const human = controlsSeat(game, actor);
   if (game.phase === 'card' && p?.kind === 'card') return <CardModal game={game} interactive={human} />;

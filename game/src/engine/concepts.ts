@@ -29,6 +29,42 @@ export const CONCEPTS: Record<string, ConceptDef> = {
     inGame: 'In the standoff “The common pot”, a table that grabs too much gets nothing at all.',
     graph: 'none',
   },
+  'second-guessing': {
+    title: 'Thinking about what others think',
+    body: 'When the best choice depends on what others choose, you have to guess what they will guess. Most people think one or two steps ahead and stop. Share prices work like this: you buy what you expect others to want.',
+    inGame: 'In “Second guess”, be one step ahead of the table, not five.',
+    graph: 'none',
+  },
+  undercutting: {
+    title: 'Price wars',
+    body: 'When rivals sell exactly the same thing, each can win every customer by being a little cheaper. So the price falls until it only just covers the cost, even with two sellers. Petrol stations on the same corner know this well.',
+    inGame: 'In “Undercut”, one cheap seller ends the high price for all.',
+    graph: 'none',
+  },
+  crowding: {
+    title: 'Crowding',
+    body: 'Some things are worth less the more people use them. Once everybody knows the shortcut, it is no longer short. People spread out until nobody could do better by switching: an equilibrium.',
+    inGame: 'In “Two’s company”, the smaller party often pays more, because the crowd runs to the bigger one.',
+    graph: 'none',
+  },
+  'somebody-else': {
+    title: 'The volunteer’s dilemma',
+    body: 'When one helper is enough, each person hopes another will do it. The more people there are, the easier it is to wait, so sometimes nobody acts. A message to ten people is often answered by none.',
+    inGame: 'In “Pay the band”, one payment saves the party, and still the music sometimes stops.',
+    graph: 'none',
+  },
+  trust: {
+    title: 'Trust and coordination',
+    body: 'Sometimes the best result needs everybody, and the only danger is doubt. If I think you will hold back, I hold back too, and we both lose out. Banks, team projects and paper money all live on trust.',
+    inGame: 'In “The big deal”, a good name at the table is worth money.',
+    graph: 'none',
+  },
+  'rent-seeking': {
+    title: 'Contests where losers pay too',
+    body: 'In lawsuits, lobbying and races to be first, the losers pay as well. Each step up looks sensible, but together people can spend more than the prize is worth. Economists call it rent-seeking.',
+    inGame: 'In “Everybody pays”, every bid is gone, win or lose.',
+    graph: 'none',
+  },
   'opportunity-cost': {
     title: 'Scarcity and opportunity cost',
     body: 'Resources are limited, so every choice gives something up. The opportunity cost of a choice is the value of the best alternative you passed over.',
@@ -122,7 +158,7 @@ export const CONCEPTS: Record<string, ConceptDef> = {
   'public-goods': {
     title: 'Public goods and free riders',
     body: 'Public goods are non-excludable (nobody can be kept out) and non-rival (one person’s use leaves just as much for others). People can enjoy them without paying, so markets supply too little: the free-rider problem.',
-    inGame: 'Taxes and fines fill the Public Fund. Public Park pays it out to everyone, including players who never paid in.',
+    inGame: 'In “Chip in”, whoever keeps their money still shares in the middle. Public Park pays everybody too, taxpayer or not.',
     graph: 'none',
   },
   'fixed-variable-costs': {

@@ -4,6 +4,7 @@ import { Players } from './hud/PlayerCards';
 import { TilePanel } from './hud/TilePanel';
 import { TopBar } from './hud/TopBar';
 import { SocialOverlay, SocialWheel } from './SocialWheel';
+import { StandoffShow } from './Standoff';
 import { TableEventBanner } from './TableEvents';
 
 /** Everything on the glass between you and the table. */
@@ -19,6 +20,7 @@ export function Hud() {
       <SocialWheel />
       <SocialOverlay />
       <TableEventBanner />
+      <StandoffShow />
     </div>
   );
 }

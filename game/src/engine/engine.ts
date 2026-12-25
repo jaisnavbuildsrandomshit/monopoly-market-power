@@ -763,7 +763,7 @@ function sayCard(ctx: Ctx, player: number, choice: number): string | void {
   const p = ctx.s.pending;
   if (p?.kind !== 'standoff' || !p.seats.includes(player)) return 'There is no standoff to talk about.';
   if (p.picks[player] !== undefined) return 'Your card is already on the table.';
-  if (STANDOFFS[p.id].nice(p) === null) return 'There is nothing to promise in this one.';
+  if (STANDOFFS[p.id].nice === null) return 'There is nothing to promise in this one.';
   if (!Number.isInteger(choice) || !STANDOFFS[p.id].choices(p)[choice]) return 'Pick one of the cards.';
   p.words[player] = choice;
 }
@@ -779,12 +779,14 @@ function pickCard(ctx: Ctx, player: number, choice: number): string | void {
 
   const def = STANDOFFS[p.id];
   const t = { id: p.id, seats: p.seats, unit: p.unit, draw: p.draw };
-  const out = def.settle(t, p.seats.map((x) => p.picks[x]), (x) => s.players[x].name);
+  const picks = p.seats.map((x) => p.picks[x]);
+  const won = def.pay(t, picks);
+  const tale = def.tell(t, picks, (x) => s.players[x].name);
   const gains: Record<number, number> = {};
   // Nobody pays more than they have.
-  p.seats.forEach((x, k) => (gains[x] = Math.max(-s.players[x].cash, Math.round(out.gains[k]))));
-  ctx.ev.push({ t: 'reveal', ...t, words: { ...p.words }, picks: { ...p.picks }, gains, line: out.line, lesson: out.lesson });
-  log(s, null, `${def.name}: ${out.line}`);
+  p.seats.forEach((x, k) => (gains[x] = Math.max(-s.players[x].cash, won[k])));
+  ctx.ev.push({ t: 'reveal', ...t, words: { ...p.words }, picks: { ...p.picks }, gains, ...tale });
+  log(s, null, `${def.name}: ${tale.line}`);
   for (const x of p.seats) {
     if (gains[x] > 0) transfer(ctx, 'bank', x, gains[x], def.name);
     else if (gains[x] < 0) transfer(ctx, x, 'bank', -gains[x], def.name);

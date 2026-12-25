@@ -127,12 +127,12 @@ function focusOf(g: GameState, event: GameEvent | undefined, busy: boolean): Foc
  * toward the player from the centre, pitched down by `pitch`. A wide screen sits in the chair; a phone
  * stands over the table, at the closest distance where the near edge of the board still fits its width.
  */
-function seatedPose(aspect: number, top: boolean) {
+function seatedPose(aspect: number, top: boolean, back: boolean) {
   const wide = aspect >= 1.25;
   if (wide && !top) {
     // Sitting in the chair like a real player: the whole board in the lower part of the frame and the
     // people round the table, face and shoulders, along the top.
-    const { fov, pitch, eyeY, eyeZ } = SEATED;
+    const { fov, pitch, eyeY, eyeZ } = back ? SAT_BACK : SEATED;
     const R = eyeY / Math.sin(pitch);
     return { fov, pitch, t: eyeZ - R * Math.cos(pitch), R, side: 0 };
   }
@@ -157,9 +157,11 @@ function seatedPose(aspect: number, top: boolean) {
 }
 /** The chair of a wide screen: eye height and distance from the table's middle, pitch and lens. (Yaw is for visual checks.) */
 const SEATED = { fov: 60, pitch: 0.425, eyeY: 31, eyeZ: 47.5, yaw: 0 };
+/** Leaning back for a standoff: every face and the cards between them, above the sheet. */
+const SAT_BACK = { fov: 60, pitch: 0.515, eyeY: 38, eyeZ: 60 };
 /** A tall screen: the eye for a phone this narrow, the front edge of the board, and where the top of a tall head goes (0 is the top of the picture). */
 const TALL = { aspect: 0.462, eyeY: 52, eyeZ: 46, edge: 18.5, crownY: 31.5, crownZ: -36, crownAt: 0.12 };
-if (typeof window !== 'undefined') Object.assign(window, { __mpSeated: SEATED, __mpGaze: { gaze: gazeWorld, heads: headWorld } });
+if (typeof window !== 'undefined') Object.assign(window, { __mpSeated: SEATED, __mpSatBack: SAT_BACK, __mpGaze: { gaze: gazeWorld, heads: headWorld } });
 
 const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -336,7 +338,9 @@ export function CameraRig() {
       const sin = Math.sin(th);
       const rot = (v: Vector3) => v.set(v.x * cos + v.z * sin, v.y, -v.x * sin + v.z * cos);
 
-      const pose = seatedPose(aspect, top);
+      const event = st.playing?.event.t;
+      const meeting = event === 'standoff' || event === 'reveal' || (!event && g.phase === 'standoff');
+      const pose = seatedPose(aspect, top, meeting);
       fov = pose.fov;
       // Seated eye and the default look point, in the seat-0 frame, then turned to the chair.
       base.set(pose.side, 0, pose.t);
@@ -400,7 +404,7 @@ export function CameraRig() {
       sph.theta += u.yaw + SEATED.yaw;
       // With a sheet open, what it is about sits in the middle of what stays free between the top bar and the sheet.
       const free = (sheetView.top + (aspect < 0.85 ? 0.19 : 0.1)) / 2;
-      const lower = sheetView.top < 1 && !busy && !top ? Math.atan((1 - 2 * free) * Math.tan(MathUtils.degToRad(fov / 2))) : 0;
+      const lower = sheetView.top < 1 && !busy && !top && !meeting ? Math.atan((1 - 2 * free) * Math.tan(MathUtils.degToRad(fov / 2))) : 0;
       // A banner hangs over the top of the picture: the faces go below it.
       const now = st.playing?.event.t;
       const higher = !top && (now === 'gameOver' || now === 'finale') ? -0.09 : 0;

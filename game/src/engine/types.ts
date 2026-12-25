@@ -156,7 +156,7 @@ export interface TradeOffer {
 export type Phase = 'preRoll' | 'postRoll' | 'buy' | 'auction' | 'card' | 'debt' | 'trade' | 'standoff' | 'gameOver';
 
 /** Standoffs: short games of secret choice for the whole table (standoffs.ts). */
-export type StandoffId = 'pot' | 'fund';
+export type StandoffId = 'pot' | 'fund' | 'guess' | 'undercut' | 'crowd' | 'band' | 'deal' | 'tab';
 
 /** What a standoff is played for. The rules of each game turn these into choices and winnings. */
 export interface StandoffTable {
