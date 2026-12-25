@@ -337,6 +337,8 @@ def eyes(body):
 
 def eye_texture(eye, path, n=512):
     """A painted eye: a soft warm white, an iris that is dark outside and lit from below, a clean rim and a big pupil."""
+    if eye.get('deep'):
+        return FT.eye_texture(eye, path, n)
     y, x = np.mgrid[0:n, 0:n].astype(np.float32)
     dx, dy = (x + 0.5) / n - 0.5, (y + 0.5) / n - 0.5
     th = np.clip(np.hypot(dx, dy) * 2, 0, 1) ** 2 * np.pi

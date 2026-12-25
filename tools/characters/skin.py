@@ -506,7 +506,13 @@ def save(arr, path, quality=90):
 
 def bake(T, c, out, face=None):
     """Writes the colour, and one picture with the normal's x and y and the roughness (see game/src/three/bar/scan.ts)."""
-    col, rough, height = paint(T, c, face)
+    if c.get('form'):  # a designed head: the body as ever, the face by its own curves (complexion.py)
+        import complexion
+        plain = {k: c[k] for k in ('skin', 'nails', 'freckles', 'stubble_color') if k in c}
+        col, rough, height = paint(T, dict(plain, blush=0.0, nose_red=0.0, shine=0.0))
+        complexion.paint(T, c, col, rough, height)
+    else:
+        col, rough, height = paint(T, c, face)
     n = normal_map(ndimage.gaussian_filter(height, 0.55 * T.n / 1024), T.du, T.dv)
     idx = ndimage.distance_transform_edt(~ndimage.binary_erosion(T.cover, iterations=2), return_distances=False, return_indices=True)
     n = n[idx[0], idx[1]]

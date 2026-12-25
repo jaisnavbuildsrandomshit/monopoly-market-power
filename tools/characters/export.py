@@ -383,7 +383,7 @@ def paint(name, T, base, fine=True):
     if fine and os.path.exists(layer):
         d = np.load(layer)
         face = (d['ratio'].astype(np.float32), d['weight'].astype(np.float32))
-    K.bake(T, dict(spec['skin'], brow=(b['color'], b['width'], b['path'])), base, face)
+    K.bake(T, dict(spec['skin'], brow=(b['color'], b['width'], b['path']), brows=b, form=spec.get('form')), base, face)
     F.eye_texture(spec['eyes'], base + '_eye.png', 512)
 
 

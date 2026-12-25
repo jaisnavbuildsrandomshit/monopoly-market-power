@@ -301,3 +301,35 @@ def teeth(body, gold=()):
         p.shade = shade * (1.0 if upper else 0.85)
         parts.append(p)
     return parts
+
+
+# ---------------------------------------------------------------------------
+# The painted eye
+# ---------------------------------------------------------------------------
+
+def eye_texture(eye, path, n=512):
+    """A calm white, and an iris with a soft dark rim, light pooling in its lower half, fibres and a paler ring at the pupil."""
+    from PIL import Image
+
+    import skin as K
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
+    dx, dy = (x + 0.5) / n - 0.5, (y + 0.5) / n - 0.5
+    th = np.clip(np.hypot(dx, dy) * 2, 0, 1) ** 2 * np.pi
+    ph = np.arctan2(dy, dx)
+    outer, inner = K.lin(K.hexrgb(eye['iris'])), K.lin(K.hexrgb(eye['inner']))
+    t = np.clip((th - PUPIL) / (IRIS - PUPIL), 0, 1)
+    pool = np.clip(0.5 - 0.62 * np.sin(ph), 0, 1) * soft(0.0, 0.25, t) * soft(1.0, 0.55, t)
+    mix = np.clip(0.20 + 0.80 * soft(0.25, 0.95, t) - 0.62 * pool, 0, 1)[..., None]
+    col = inner * (1 - mix) + outer * mix
+    ray = 0.5 + 0.28 * np.sin(ph * 38 + 2.4 * np.sin(ph * 7 + 1.0) + 3 * t) + 0.22 * np.sin(ph * 71 + 1.9 * np.sin(ph * 11))
+    ring = np.exp(-((t - 0.20 - 0.05 * np.sin(ph * 23)) / 0.10) ** 2)
+    col = col * (0.80 + 0.36 * ray * soft(0.02, 0.30, t) * soft(1.0, 0.75, t) + 0.30 * ring)[..., None]
+    col = col * (1 - 0.82 * soft(0.70, 1.0, t))[..., None]
+    white = K.lin(K.hexrgb('#ece6e1')) * (1 - 0.30 * soft(0.75, 1.5, th))[..., None]
+    white = white * (1 - soft(0.85, 1.5, th)[..., None] * np.array([0.02, 0.13, 0.14], np.float32))
+    out = soft(IRIS * 0.955, IRIS * 1.055, th)[..., None]
+    col = col * (1 - out) + white * out
+    pup = soft(PUPIL + 0.020, PUPIL - 0.012, th)[..., None]
+    col = col * (1 - pup) + np.array([0.003, 0.0025, 0.003], np.float32) * pup
+    Image.fromarray((np.clip(K.srgb(col), 0, 1)[::-1] * 255 + 0.5).astype(np.uint8)).save(path)
+    return path
