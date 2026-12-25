@@ -22,6 +22,7 @@ import bake as BK
 import blend as B
 import cast as C
 import face as F
+import features as FT
 import gltf as GL
 import hair as HR
 import outfits as OF
@@ -85,13 +86,13 @@ def refine(p, names):
 # ---------------------------------------------------------------------------
 
 def hair_rig(name, body, parts, names):
-    hd = HR.Head(body, np.random.default_rng(1))
+    hd = HR.Head(body)
     c, R = np.asarray(hd.c, float), float(hd.r)
     S = body.springs
     names = list(names)
 
     def spring(key, pivot, tip, stiff, damp, gain, limit, parent='head'):
-        S[key] = dict(parent=parent, points=[c + R * np.array(pivot), c + R * np.array(tip)], stiff=stiff, damp=damp, gain=gain, limit=limit)
+        S.setdefault(key, dict(parent=parent, points=[c + R * np.array(pivot), c + R * np.array(tip)], stiff=stiff, damp=damp, gain=gain, limit=limit))
         names.append(key)
 
     long = name in ('ruby', 'lucien')
@@ -103,7 +104,7 @@ def hair_rig(name, body, parts, names):
     elif name == 'brick':
         q = np.concatenate([p.v for p in parts])
         chin = np.array([0, float(body.anchor(0.0, 6.36)[2][1]), float(body.anchor(0.0, 6.36)[2][2])])
-        S['beard'] = dict(parent='head', points=[chin, np.array([chin[0], q[:, 1].min(), chin[2]])], stiff=64, damp=5.5, gain=1.6, limit=0.34)
+        S.setdefault('beard', dict(parent='head', points=[chin, np.array([chin[0], q[:, 1].min(), chin[2]])], stiff=64, damp=5.5, gain=1.6, limit=0.34))
         names.append('beard')
     else:
         spring('hair_t', (0, 0.75, -0.2), (0, 1.8, -0.3), dict(zara=105, vik=70, odile=260)[name], dict(zara=7.5, vik=5.0, odile=16)[name], dict(zara=1.3, vik=1.8, odile=0.2)[name], dict(zara=0.16, vik=0.26, odile=0.02)[name])
@@ -306,7 +307,7 @@ def outward(p):
 
 
 # How far each head of hair is shaded as one smooth mass (the locks keep most of their own shape).
-COMB = dict(zara=0.22, ruby=0.40, brick=0.12, vik=0.08, odile=0.18, lucien=0.22)
+COMB = dict(zara=0.10, ruby=0.40, brick=0.12, vik=0.20, odile=0.35, lucien=0.25)
 
 
 def combed(p, t, head, much):
@@ -332,7 +333,7 @@ def combed(p, t, head, much):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
 
-def flatten(parts, ao, joints, tint, skull, much):
+def flatten(parts, ao, joints, tint, skull, much, level=''):
     pale = float(lin(tint) @ [0.3, 0.6, 0.1])  # light hair scatters light between its locks
     idx = {k: i for i, k in enumerate(joints)}
     prims = {}
@@ -392,7 +393,7 @@ def flatten(parts, ao, joints, tint, skull, much):
             key = np.concatenate([vi[:, None], ui[:, None], np.round(nn * 200).astype(int)], 1)
             _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
             a, u = vi[first], ui[first]
-            pr = prims.setdefault((mat, region), GL.Prim(mat, region))
+            pr = prims.setdefault((mat, region), GL.Prim(mat, region + level))
             use = {k: (d[a], dn[a]) for k, (d, dn) in morphs.items()} if region == 'head' else {}
             tan = GL.tangents(p.v[a], nn[first], uv[u], inv.reshape(-1, 3)) if hair else None
             pr.add(p.v[a], nn[first], np.stack([uv[u][:, 0], 1 - uv[u][:, 1]], 1), c[a], j4[a], w4[a], inv.reshape(-1, 3), use, tan)
@@ -437,17 +438,25 @@ def rig_data(body, joints):
     return out
 
 
-def paint(name, T, base, fine=True):
-    """The skin and eye pictures of one person; the finer face layer is used when faces.py has made one."""
+def paint(name, T, base):
+    """The skin and eye pictures of one person."""
     spec = C.CAST[name]
-    b = spec['brow']
-    layer = os.path.join(K.CACHE, 'faces', name + '.npz')
-    face = None
-    if fine and os.path.exists(layer):
-        d = np.load(layer)
-        face = (d['ratio'].astype(np.float32), d['weight'].astype(np.float32))
-    K.bake(T, dict(spec['skin'], brow=(b['color'], b['width'], b['path']), brows=b, form=spec.get('form')), base, face)
-    F.eye_texture(spec['eyes'], base + '_eye.png', 512)
+    K.bake(T, dict(spec['skin'], brows=spec['brow'], form=spec['form']), base)
+    FT.eye_texture(spec['eyes'], base + '_eye.png', 512)
+
+
+#: How much hair the simpler bodies have (detail.mjs picks by name).
+GRADES = {'.lite': 0.30, '.mini': 0.07}
+
+
+def fur(name, body, much):
+    """Hair, beard and brows."""
+    rng = np.random.default_rng(7)
+    parts = hair_rig(name, body, HR.build(name, body, rng, much), body.names) + [FT.brows(body, rng, much)]
+    for p in parts:
+        if not hasattr(p, 'bones'):
+            p.bones = body.names
+    return parts
 
 
 #: What the clothes of a person are made with: when one of these changes they are cut and solved again.
@@ -496,10 +505,10 @@ def export(name, T, repaint):
         paint(name, T(), base)
     t1 = time.time()
     clothes, shown, side, body.springs = wardrobe(name, body, quick)
-    hair = hair_rig(name, body, HR.build(name, body, rng), body.names)
+    hair = fur(name, body, 1.0)
     t2 = time.time()
-    skin = F.fine_skin(body, shown, refine) if body.design else refine(body.skin_part(shown), body.names)
-    head = [skin, F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + hair
+    skin = F.fine_skin(body, shown, refine)
+    head = [skin, FT.eyes(body), FT.lashes(body, rng), *FT.teeth(body, {(1, -1)} if name == 'brick' else ())] + hair
     for p in head:
         if not hasattr(p, 'bones'):
             p.bones = body.names
@@ -526,8 +535,13 @@ def export(name, T, repaint):
         joints[f'eye_{h}'] = body.eye_ball(h)[0]
     for k, sp in body.springs.items():
         joints[k] = sp['points'][0]
-    hd = HR.Head(body, np.random.default_rng(1))
-    prims = flatten(parts, ao, joints, HR.COLORS[name][0], (np.asarray(hd.c, float), float(hd.r)), COMB[name])
+    hd = HR.Head(body)
+    skull = (np.asarray(hd.c, float), float(hd.r))
+    prims = flatten(parts, ao, joints, HR.COLORS[name][0], skull, COMB[name])
+    # Hair cannot be thinned out by a machine without fraying: the simpler bodies get their own, of fewer and broader locks.
+    for level, much in GRADES.items():
+        own = fur(name, body, much)
+        prims += flatten(own, shade_head(own, [skin, *clothes], samples=8), joints, HR.COLORS[name][0], skull, COMB[name], level)
     GL.write(base + '.glb', prims, joints)
     with open(base + '_rig.json', 'w') as f:
         json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **({'cloth': dict(side=round(float(side), 2), scale={g.mat: g.scale for g in G_ if g.scale != 1})} if G_ else {}), **rig_data(body, joints)), f)

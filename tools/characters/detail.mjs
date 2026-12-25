@@ -41,36 +41,40 @@ for (const rig of rigs) {
   const id = rig.id;
   if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue;
   const gloved = ['zara', 'ruby', 'odile'].includes(id);
-  for (const [suffix, base, face, eyes, brows, hands] of [
-    ['', 83800, 26500, 2300, 5200, 11700],
-    ['.lite', 24200, 5900, 800, 1450, 3250],
-    ['.mini', 2760, 450, 96, 92, 260],
+  for (const [suffix, whole, face, eyes, lashes, hands] of [
+    ['', 94000, 21000, 2000, 1500, 10400],
+    ['.lite', 31500, 5700, 800, 560, 3100],
+    ['.mini', 5600, 620, 96, 60, 300],
   ]) {
     const doc = await io.read(join(source,id+'.glb'));
     doc.setLogger(new Logger(Logger.Verbosity.ERROR));
     const root = doc.getRoot(), sk = root.listSkins()[0];
-    // Hair is strips of strands: the detailed body keeps every one, the others keep the strips but fewer steps along them.
-    const strips = Object.fromEntries(root.listMeshes().filter(m => /^(hair|brow)/.test(m.getName())).map(m => [m.getName(), m.listPrimitives()[0].getIndices().getCount()/3]));
-    const share = suffix ? suffix === '.lite' ? 0.36 : 0.05 : 1;
-    const budget = base + Object.values(strips).reduce((a, n) => a + n * share, 0);
-    const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':brows,'teeth@head':Math.round(eyes*0.6)};
+    // Every body has hair of its own, made for it (export.py): the others' goes.
+    for (const node of root.listNodes()) {
+      const mesh = node.getMesh();
+      if (!mesh) continue;
+      const [, name, level = ''] = mesh.getName().match(/^([^.]+)(\.\w+)?$/);
+      if (/^(hair|brow)/.test(name) ? level !== suffix : level) { mesh.dispose(); node.dispose(); }
+      else { mesh.setName(name); node.setName(name); }
+    }
+    const count = (m) => m.listPrimitives()[0].getIndices().getCount()/3;
+    const strips = Object.fromEntries(root.listMeshes().filter(m => /^(hair|brow)/.test(m.getName())).map(m => [m.getName(), count(m)]));
+    const fixed = {...strips, 'skin@head':face,'eye@head':eyes,'fuzz@head':lashes,'teeth@head':Math.round(eyes*0.6)};
     fixed[gloved ? 'glove@arm' : 'skin@arm'] = hands;
-    // A shearling collar is all lumps; a tailored one is nearly flat.
-    if (suffix !== '.mini') fixed['lapel@body'] = (suffix ? 680 : 1920) * (id === 'zara' ? 3.4 : 1);
     // Cuffs are small and close to the hands: thinned out, their hems fray.
     if (suffix !== '.mini') fixed['second@arm'] = suffix ? 1300 : 2600;
-    for (const [k, n] of Object.entries(strips)) fixed[k] = Math.round(n * share);
     const parts = root.listMeshes().map(mesh => {
       const name = mesh.getName(), p = mesh.listPrimitives()[0];
-      const n = p.getIndices().getCount()/3;
-      // Spectacles and earrings sit on the face, where everybody looks: round things stay round.
-      if (suffix === '.lite' && /^(glass|metal|gem)@head$/.test(name)) fixed[name] = Math.round(Math.min(n, Math.max(240, n * 0.36)));
-      const weight = name in fixed ? 0 : Math.pow(n,0.82) * (/^(lapel|second|main|hair)/.test(name) ? 1.35 : 0.78);
+      const n = count(mesh);
+      // Spectacles, earrings, buttons and rings: round things stay round.
+      if (/^(glass|metal|gem|gloss|pearl)@/.test(name) && suffix !== '.mini') fixed[name] = Math.round(Math.min(n, Math.max(/head$/.test(name) ? 300 : 160, n * (suffix ? 0.30 : 0.85))));
+      const weight = name in fixed ? 0 : Math.pow(n,0.82) * (/^(lapel|second|main)/.test(name) ? 1.35 : 0.78);
       return {name,p,n,weight};
     });
-    const pool = budget - parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
+    const pool = whole - parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
     const sum = parts.reduce((a,m)=>a+m.weight,0);
     for (const {name,p,weight} of parts) {
+      if (name in strips) continue;
       reduce(p, fixed[name] ?? Math.max(8,Math.round(weight*pool/sum)), suffix === '.mini', suffix !== '.mini' && name.startsWith('skin@'), suffix !== '.mini' && !!rig.cloth && /^(main|second|lapel|accent|trousers|glove)@/.test(name));
     }
     await doc.transform(prune({keepAttributes:true}));

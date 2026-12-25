@@ -53,7 +53,7 @@ def build(body, rng, grade=1.0):
         C = spline(np.array(pts), 20)
         r = lambda t, R=thick: R * (0.80 + 0.20 * soft(0.0, 0.20, t)) * (1 - 0.97 * soft(0.34, 1.0, t) ** 1.25) + 0.004
         f = tuft(C, r, 0.72, out)
-        dress(hair, f, rng, grade, lambda t, R=thick: R * 0.42 * (1 - 0.55 * soft(0.4, 1.0, t)), broad=10, medium=10, fine=7, stray=2, steps=11, lift=0.0, shade=(0.46, 1.0), ends=0.16, rows=9, columns=9, arch=0.42, wander=0.03, open_=True, tip=0.40)
+        dress(hair, f, rng, grade, lambda t, R=thick: R * 0.50 * (1 - 0.55 * soft(0.4, 1.0, t)), broad=8, medium=8, fine=5, stray=1, steps=9, lift=0.0, shade=(0.46, 1.0), ends=0.16, rows=7, columns=8, arch=0.42, wander=0.03, open_=True, tip=0.40)
     return [hair.part(body, 'hair')]
 
 

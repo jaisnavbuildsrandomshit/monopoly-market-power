@@ -18,6 +18,7 @@ import blend as B
 import cast as C
 import export as X
 import face as F
+import features as FT
 import hair as HR
 import outfits as OF
 import rigged as G
@@ -39,7 +40,7 @@ def head_parts(name, body, fresh=False):
     rng = np.random.default_rng(7)
     before = dict(body.springs)
     hair = X.hair_rig(name, body, HR.build(name, body, rng), body.names)
-    parts = [F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *hair]
+    parts = [FT.eyes(body), FT.lashes(body, rng), FT.brows(body, rng), *hair]
     os.makedirs(HEADS, exist_ok=True)
     pickle.dump((parts, {k: v for k, v in body.springs.items() if k not in before}), open(path, 'wb'))
     return parts

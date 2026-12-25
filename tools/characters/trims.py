@@ -166,8 +166,8 @@ def rolled_cuff(loop, w, names, axis, up=2.7, down=0.35, layers=(0.25, 0.62), wa
     return g
 
 
-def strap(P, N, w, names, half, thick=0.16, mat='lapel', name='strap', closed=False, lift=0.05, dome=0.04, cross=5):
-    """A flat band along a line, lying on a surface with normals N."""
+def strap(P, N, w, names, half, thick=0.16, mat='lapel', name='strap', closed=False, lift=0.05, dome=0.04, cross=5, over=None):
+    """A flat band along a line, lying on a surface with normals N. `over`: surfaces that may not come through it: it spans their folds."""
     if closed:
         P, N, w = (np.concatenate([x, x[:1]]) for x in (P, N, w))
     T = unit(np.gradient(P, axis=0))
@@ -176,6 +176,20 @@ def strap(P, N, w, names, half, thick=0.16, mat='lapel', name='strap', closed=Fa
     S = unit(np.cross(N, T))
     t = np.linspace(-1, 1, cross)
     top = P[:, None] + S[:, None] * (t * half)[None, :, None] + N[:, None] * (lift + thick + dome * (1 - t ** 2))[None, :, None]
+    if over:
+        for _ in range(5):
+            top = lay(top, over, lift + thick * 0.8)
+            high = np.einsum('ijk,ik->ij', top - P[:, None], N).max(1)
+            i = np.arange(len(P))
+            high = np.maximum.reduce([high[(i + k) % (len(P) - 1)] if closed else high[np.clip(i + k, 0, len(P) - 1)] for k in (-2, -1, 0, 1, 2)])
+            for _ in range(3):
+                high = np.r_[high[:1], high[1:-1] * 0.5 + (high[2:] + high[:-2]) * 0.25, high[-1:]]
+            P = P + N * np.maximum(high - lift - thick - dome, 0)[:, None] * 0.6
+            P = np.concatenate([P[:1], P[1:-1] * 0.5 + (P[2:] + P[:-2]) * 0.25, P[-1:]])
+            top = P[:, None] + S[:, None] * (t * half)[None, :, None] + N[:, None] * (lift + thick + dome * (1 - t ** 2))[None, :, None]
+        if closed:
+            P[-1] = P[0]
+            top[-1] = top[0]
     side_a, side_b = P + S * (half + thick * 0.35) + N * (lift + thick * 0.5), P - S * (half + thick * 0.35) + N * (lift + thick * 0.5)
     under = P[:, None] + S[:, None] * (np.array([0.9, -0.9]) * half)[None, :, None] + N[:, None] * (lift - 0.12)
     G = np.concatenate([top, side_a[:, None], under, side_b[:, None]], 1)

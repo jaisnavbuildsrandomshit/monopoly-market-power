@@ -63,7 +63,8 @@ def mirror():
 
 
 @lru_cache(None)
-def _near():
+def neighbours():
+    """The average of the points next to each, as weights."""
     n = len(H.base_mesh()[0])
     _, _, ef = topology()
     e = np.array([tuple(x) for x in ef])
@@ -360,7 +361,7 @@ def _fit(head, rounds):
     # The skin that lies on the design: all of the head but ears and linings, fading out down the neck.
     skin = z['body'] & (n[:, 1] > 5.9) & ~z['ear'] & ~z['lining']
     neck = HF.soft(5.90, 6.25, n[:, 1]) * skin
-    W, L_ = _near(), limit()
+    W, L_ = neighbours(), limit()
     ears = np.where(z['ear'] & (n[:, 0] > 0))[0]
     calm = n.copy()
     for _ in range(3):  # fewer, softer folds
@@ -372,7 +373,7 @@ def _fit(head, rounds):
     goal = np.zeros_like(n)
     goal[pin] = at
     free = skin & ~held
-    near_ear = np.asarray((_near() @ z['ear'].astype(float)) > 0).ravel()
+    near_ear = np.asarray((neighbours() @ z['ear'].astype(float)) > 0).ravel()
     for step in range(rounds):
         x = L_ @ v  # where the surface really is
         if step % 2 == 0 or step > rounds - 12:

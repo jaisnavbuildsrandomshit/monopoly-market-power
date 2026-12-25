@@ -22,6 +22,7 @@ SEWN = dict(
     lapel=dict(seam=0.0, wide=0.06, stitch=0.0, thread=0.0, pucker=0.0, beside=0.0),
     glove=dict(seam=0.045, wide=0.055, stitch=0.0, thread=0.018, pucker=0.014, beside=0.11),
     garter=dict(seam=0.0, wide=0.06, stitch=0.14, thread=0.026, pucker=0.0, beside=0.0),
+    placket=dict(seam=0.0, wide=0.06, stitch=0.10, thread=0.018, pucker=0.008, beside=0.0),
     welt=dict(seam=0.0, wide=0.06, stitch=0.0, thread=0.0, pucker=0.0, beside=0.0),
     square=dict(seam=0.0, wide=0.06, stitch=0.12, thread=0.014, pucker=0.01, beside=0.0),
     trousers=dict(seam=0.05, wide=0.07, stitch=0.0, thread=0.0, pucker=0.012, beside=0.0),

@@ -75,6 +75,7 @@ def build(body, rng):
     nm = body.names
     V = vest(body, mo)
     H = shirt(body, mo)
+    legs = WC.trousers(body, mo, 'trousers', 0.55)
     # It lies on the shirt: closely where it is cut open, loosely elsewhere.
     vee = lambda c: OF.vee(c, 3.95, 5.45, 0.80, 0.0, 0.66)
     edge = np.minimum.reduce([hole(V), vee(V) + 9 * (V.n[:, 1] < 3.7), 5.42 - V.n[:, 1] + 0.55 * np.maximum(0, np.abs(V.n[:, 0]) - 0.62) + 9 * (np.abs(V.n[:, 0]) > 1.2)])
@@ -82,11 +83,15 @@ def build(body, rng):
     T.true_edges(V, 10, 5)
     V.relax(3, 0.5)
     T.press(V, H.tree(), 0 * edge + 0.02, 0.20)
+    low = V.n[:, 1] < 2.45
+    V.outside(legs[0].garment_tree(), 0.24, low)
+    V.relax(3, 0.4, low.astype(float))
+    V.outside(legs[0].garment_tree(), 0.20, low)
     vtree = V.tree()
     parts = []
 
     # The shirt shows at the sleeves and in the opening of the waistcoat.
-    show = lambda c: np.maximum.reduce([np.where(c.n[:, 1] > 2.4, 0.42 - hole(c) * (c.n[:, 1] >= 3.45) - 9 * (c.n[:, 1] < 3.45) * (c.armw() < 0.4), -1), np.minimum.reduce([0.30 - vee(c), c.n[:, 1] - 3.6, c.n[:, 2] - 0.2]), np.minimum(c.n[:, 1] - 5.05, 1.05 - np.abs(c.n[:, 0]))])
+    show = lambda c: np.maximum.reduce([np.where(c.n[:, 1] > 2.0, 0.80 - hole(c) * (c.n[:, 1] >= 3.45) - 9 * (c.n[:, 1] < 3.45) * (c.armw() < 0.4), -1), np.minimum.reduce([0.30 - vee(c), c.n[:, 1] - 3.6, c.n[:, 2] - 0.2]), np.minimum(c.n[:, 1] - 5.05, 1.05 - np.abs(c.n[:, 0]))])
     seen = H.clip(show)
     # Where the waistcoat covers it, it stays underneath.
     cover = soft(0.0, 0.35, np.minimum.reduce([hole(seen), vee(seen), 5.42 - seen.n[:, 1] + 0.55 * np.maximum(0, np.abs(seen.n[:, 0]) - 0.62)])) * (seen.armw() < 0.7)
@@ -113,21 +118,25 @@ def build(body, rng):
 
     # Garters: leather bands with a gold clasp, pulled tight.
     s, _ = seen.arm()
+    seen_tree = seen.tree()
     for sd, side in ((1, 'r'), (-1, 'l')):
         P, N, w = T.ring_of(seen, np.where(seen.armw() > 0.5, s, -9), GARTER, side=sd)
-        parts.append(T.strap(P, N, w, nm, 0.52, 0.16, 'lapel', 'garter', True, 0.17).part())
+        parts.append(T.strap(P, N, w, nm, 0.50, 0.16, 'lapel', 'garter', True, 0.10, over=[seen_tree]).part())
         k = int(np.argmax(-P[:, 2] + sd * P[:, 0] * 0.6))
-        parts.append(clasp(P[k], N[k], np.roll(P, -1, 0)[k] - P[k], w[k], nm))
+        parts.append(clasp(P[k] + N[k] * 0.12, N[k], np.roll(P, -1, 0)[k] - P[k], w[k], nm))
 
-    # The collar: open, its points resting on the waistcoat.
-    line, _, _, lw = OF.opening(H, 4.74, 90)
-    keep = H.n  # noqa: F841
-    q = T.resample(np.concatenate([line, lw], 1), 90)
+    # The collar: it stands round the neck and falls open in two long points; below it the front edges run down to the first button.
+    line, nn, nt, lw = OF.opening(H, 4.74, 120)
     axis = body.seat.P['head'] - body.seat.P['neck_01']
-    from numpy import interp
+    i = np.nonzero(nt[:, 1] > 5.12)[0]
+    q = T.resample(np.concatenate([line, lw], 1)[i[0]:i[-1] + 1], 84)
     e = lambda u: min(u, 1 - u)
-    parts.append(T.collar(q[:, :3], q[:, 3:], nm, axis, lambda u: interp(e(u), [0, 0.10, 0.25, 0.5], [0.15, 0.45, 1.25, 1.55]), lambda u: interp(e(u), [0, 0.06, 0.18, 0.5], [2.9, 3.0, 2.7, 2.35]), [vtree, H.tree()], 'second', 'collar', 0.30, 0.34, 0.24,
-                          lambda u: (-1 if u < 0.5 else 1) * 1.5 * soft(0.16, 0.0, e(u)), 0.20, 10, 0.55).part())
+    parts.append(T.collar(q[:, :3], q[:, 3:], nm, axis, lambda u: np.interp(e(u), [0, 0.10, 0.25, 0.5], [0.55, 0.95, 1.45, 1.70]), lambda u: np.interp(e(u), [0, 0.05, 0.16, 0.30, 0.5], [3.1, 3.2, 2.75, 2.4, 2.35]), [vtree, H.tree()], 'second', 'collar', 0.26, 0.34, 0.24,
+                          lambda u: (-1 if u < 0.5 else 1) * 1.7 * soft(0.13, 0.0, e(u)), 0.20, 11, 0.42).part())
+    for piece in (slice(0, i[0] + 6), slice(i[-1] - 5, len(line))):
+        P, N, w = line[piece], T.unit(T.smooth_open(nn[piece], 6)), lw[piece]
+        if len(P) > 6:
+            parts.append(T.strap(P, N, w, nm, 0.34, 0.10, 'second', 'placket', False, 0.08, 0.02).part())
 
     # The waistcoat.
     g = Garment.of(V, 'vest', 'main', 0.15, 0.6, calm=10)
@@ -151,7 +160,7 @@ def build(body, rng):
     parts += square(V, nm)
     parts += chain(V, body, nm)
     parts += OF.rings_on(body, [('r', 'middle', None), ('r', 'pinky', 'ruby'), ('l', 'ring', None)]) + OF.watch(body, 'l')
-    parts += WC.trousers(body, mo, 'trousers', 0.55) + WC.shoes(body)
+    parts += legs + WC.shoes(body)
     edge = lambda y: np.interp(y, *ARMHOLE)  # noqa: F841
     keep = lambda n, q: (n[1] > 5.0 and abs(n[0]) < 1.0) or (n[1] > 4.5 and abs(n[0]) < 0.8 and n[2] > 0.4) or abs(n[0]) > 2.30
     return parts, keep
@@ -168,19 +177,21 @@ def clasp(p, n, t, w, names):
 
 
 def square(V, names):
-    """The pocket square: three soft points of spotted silk."""
+    """The pocket square: three soft points of spotted silk that look out of the pocket."""
     out = []
-    P, N, w = T.follow(V, [(-0.62, 4.03), (-0.86, 4.06), (-1.08, 4.11)], 21, 2)
+    P, N, w = T.follow(V, [(-0.64, 4.01), (-0.87, 4.04), (-1.08, 4.09)], 25, 2)
     up = np.array([0, 1.0, 0])
-    x = np.linspace(-1, 1, 21)
-    for k, (c, h, lean, off) in enumerate(((-0.50, 2.3, -0.30, 0.10), (0.10, 3.0, 0.05, 0.30), (0.62, 2.1, 0.40, 0.48))):
-        height = h * np.clip(1 - (np.abs(x - c) / 0.62) ** 1.25, 0, 1) + 0.05
-        t = np.linspace(-0.45, 1, 13)
+    x = np.linspace(-1, 1, 25)
+    tree = V.tree()
+    for k, (c, h, lean, off) in enumerate(((-0.46, 1.25, -0.30, 0.10), (0.44, 1.10, 0.34, 0.17), (0.02, 1.62, 0.04, 0.26))):
+        height = h * np.clip(1 - (np.abs(x - c) / 0.60) ** 1.3, 0, 1) ** 0.9 + 0.10
+        t = np.linspace(-0.55, 1, 13)
         side = T.unit(np.gradient(P, axis=0))
         G = P[:, None] + up * (height[:, None] * t[None])[..., None] + side[:, None] * (lean * height[:, None] * np.clip(t, 0, 1)[None] ** 1.5)[..., None]
-        wave = 0.16 * np.sin(x * 7 + k * 2)[:, None] * np.clip(t, 0, 1)[None] + 0.22 * np.sin(np.pi * np.clip(t, 0, 1))[None] * (height[:, None] > 0.1)
+        wave = 0.05 * np.sin(x * 6 + k * 2)[:, None] * np.clip(t, 0, 1)[None] + 0.14 * np.sin(np.pi * np.clip(t, 0, 1))[None] * (height[:, None] > 0.2)
         G = G + N[:, None] * (off + wave)[..., None]
-        out.append(T._two_sided('square', 'accent', G, w, names, 0.10).part())
+        G = T.lay(G, [tree], 0.05 + off * 0.8)
+        out.append(T._two_sided('square', 'accent', G, w, names, 0.07).part())
     return out
 
 

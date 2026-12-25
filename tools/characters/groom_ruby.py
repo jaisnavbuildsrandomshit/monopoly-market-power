@@ -87,3 +87,9 @@ def shadow(P):
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     d = y - LINE(np.degrees(np.arctan2(np.abs(x), z - 0.36)))
     return (0.55 * soft(-0.22, 0.02, d) + 0.45 * soft(-0.075, 0.01, d)) * soft(6.2, 6.5, y)
+
+
+def scalp(P):
+    """How far above the hairline a point of the head lies (the bob hides it)."""
+    turn = np.degrees(np.arctan2(np.abs(P[:, 0]), P[:, 2] - 0.35))
+    return P[:, 1] - np.interp(turn, [0, 30, 52, 66, 84, 110, 180], [7.98, 7.92, 7.66, 7.40, 7.15, 6.98, 6.70])

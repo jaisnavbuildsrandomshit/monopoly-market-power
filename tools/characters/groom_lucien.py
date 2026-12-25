@@ -45,12 +45,12 @@ def build(body, rng, grade=1.0):
     wide = lambda t: 0.052 + 0.030 * soft(0.1, 0.5, t)
     for side, near, far, low in ((1, 66, 186, left_low), (-1, 112, 186, right_low)):
         f = stream(env, side, near, far, low)
-        dress(hair, lambda q, t, lift, f=f: f(q, t, lift - 0.045), rng, grade, wide, broad=16, medium=16, fine=0, stray=0, steps=22, shade=(0.40, 0.80), ends=0.06, rows=26, columns=26, thick=0.06, dark=1.0)
+        dress(hair, lambda q, t, lift, f=f: f(q, t, lift - 0.045), rng, grade, wide, broad=15, medium=14, fine=0, stray=0, steps=17, shade=(0.40, 0.80), ends=0.06, rows=20, columns=20, thick=0.06, dark=1.0)
         g = stream(env, side, near - 2, far, lambda q, low=low: low(q) + 0.20)
-        dress(hair, g, rng, grade, wide, broad=24, medium=34, fine=30, stray=9, steps=24, shade=(0.56, 1.0), ends=0.15, wander=0.018, body=False, tip=0.62)
+        dress(hair, g, rng, grade, wide, broad=23, medium=32, fine=26, stray=8, steps=18, shade=(0.56, 1.0), ends=0.15, wander=0.018, body=False, tip=0.62)
     # One lock falls forward on his left; short hairs at the temple run back over the ear.
     g = stream(env, 1, 56, 66, lambda q: 6.42 + 0.2 * q)
-    dress(hair, lambda q, t, lift: g(q * 0.25, t, lift + 0.012), rng, grade, wide, broad=4, medium=6, fine=4, stray=2, steps=22, shade=(0.60, 1.0), ends=0.10, body=False)
+    dress(hair, lambda q, t, lift: g(q * 0.25, t, lift + 0.012), rng, grade, wide, broad=4, medium=6, fine=4, stray=2, steps=17, shade=(0.60, 1.0), ends=0.10, body=False)
     parts = [hair.part(body, 'hair')]
     return parts + whiskers(body, rng, grade)
 
@@ -62,7 +62,7 @@ def whiskers(body, rng, grade):
     names = ('open', 'smile', 'smirk', 'frown', 'pucker', 'grin')
     out = Tress()
 
-    def lay(xy, d, long, half, up, upper, k=6, droop=0.0):
+    def lay(xy, d, long, half, up, upper, k=5, droop=0.0):
         """Hairs from points on the skin, each with its own direction in the picture plane."""
         n = len(xy)
         q = np.linspace(0, 1, k)
@@ -95,7 +95,7 @@ def whiskers(body, rng, grade):
         path = spline(np.array([(0.030, top + 0.062, 0), (0.10, top + 0.060, 0), (0.19, top + 0.032, 0), (0.262, top - 0.022, 0), (0.310, top - 0.040, 0)]), 40)[:, :2]
         u = np.linspace(0, 1, 40)
         felt(path[2:37:3] * [s, 1], (0.021 * (1 - 0.80 * soft(0.30, 1.0, u)) * soft(-0.08, 0.15, u))[2:37:3], True)
-        n = few(170)
+        n = few(115)
         t = rng.uniform(0, 1, n) ** 0.85
         x = t * 39
         i = np.minimum(x.astype(int), 38)
@@ -106,20 +106,20 @@ def whiskers(body, rng, grade):
         o = rng.uniform(-1, 1, n)
         lean = -0.55 * (1 - soft(0.0, 0.45, t)) + 0.12 * o
         d = tan * np.cos(lean)[:, None] + nor * np.sin(lean)[:, None]
-        lay((at + nor * (o * thick)[:, None]) * [s, 1], d * [s, 1], rng.uniform(0.060, 0.105, n), rng.uniform(0.0060, 0.0095, n) * big, 0.018, True)
+        lay((at + nor * (o * thick)[:, None]) * [s, 1], d * [s, 1], rng.uniform(0.060, 0.105, n), rng.uniform(0.0072, 0.0112, n) * big, 0.018, True)
     y = m['y'] - m['low']
     felt(np.stack([np.zeros(8), np.linspace(y - 0.018, y - 0.085, 8)], 1), 0.030 * soft(1.25, 0.2, np.linspace(0, 1, 8)), False)
-    n = few(60)  # under the lip
+    n = few(42)  # under the lip
     x = rng.normal(0, 0.030, n)
     lay(np.stack([x, y - 0.022 - rng.uniform(0, 0.055, n)], 1), unit(np.stack([-x * 6, -np.ones(n)], 1)), rng.uniform(0.05, 0.085, n), rng.uniform(0.0045, 0.007, n) * big, 0.016, False)
     chin = head.f['chin'][0][1]
     felt(np.stack([np.zeros(10), np.linspace(chin + 0.075, chin - 0.045, 10)], 1), 0.105 * soft(1.5, 0.1, np.linspace(0, 1, 10)) * soft(-0.25, 0.2, np.linspace(0, 1, 10)), False)
-    n = few(230)  # the point on the chin
+    n = few(135)  # the point on the chin
     u = np.sqrt(rng.random(n))
     a = rng.uniform(-1, 1, n)
     x = a * 0.115 * (0.45 + 0.55 * u)
     y0 = chin + 0.055 - 0.115 * (1 - u) - 0.4 * np.abs(x) ** 1.2 * (1 - u)
-    lay(np.stack([x, y0], 1), unit(np.stack([-x * 3.2, -np.ones(n)], 1)), rng.uniform(0.12, 0.24, n) * (1 - 0.45 * np.abs(a)), rng.uniform(0.008, 0.014, n) * big, 0.034, False, 7, 0.3)
+    lay(np.stack([x, y0], 1), unit(np.stack([-x * 3.2, -np.ones(n)], 1)), rng.uniform(0.12, 0.24, n) * (1 - 0.45 * np.abs(a)), rng.uniform(0.0100, 0.0170, n) * big, 0.034, False, 6, 0.3)
     return [out.part(body, 'goatee')]
 
 

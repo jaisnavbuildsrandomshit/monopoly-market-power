@@ -241,7 +241,7 @@ def dress(tress, field, rng, grade, half, broad=24, medium=40, fine=30, stray=6,
         tress.locks(P, N, w, rng, a, cross, shade=c, strands=strands, moves=moves)
 
     fineness = grade > 0.6
-    layer(broad, 1.0, 0.010, 5 if fineness else 3, 10, steps if fineness else max(7, steps // 2), ends, 0.12, 0.92)
+    layer(broad, 1.0, 0.010, 4 if fineness else 3, 10, steps if fineness else max(7, steps // 2), ends, 0.12, 0.92)
     if grade > 0.2:
         layer(medium, 0.52, 0.020, 3, 6, steps - 2 if fineness else max(6, steps // 2), ends * 1.8, 0.05, 1.0, own=0.25)
     if fineness:

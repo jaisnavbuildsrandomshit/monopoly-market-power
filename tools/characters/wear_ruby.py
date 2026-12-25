@@ -71,7 +71,8 @@ def build(body, rng):
     drapery(J).relax(3, 0.4)
     legs = WC.trousers(body, mo, 'trousers', 0.34)
     J.outside(legs[0].garment_tree(), 0.22, J.n[:, 1] < 2.45)
-    J.relax(2, 0.4, (J.n[:, 1] < 2.45).astype(float))
+    J.relax(3, 0.4, (J.n[:, 1] < 2.45).astype(float))
+    J.outside(legs[0].garment_tree(), 0.26, J.n[:, 1] < 2.45)
     tree = J.tree()
     parts = [Garment.of(J, 'jacket', 'main', 0.09, 0.6, calm=9).part()]
     N = J.normals()

@@ -26,7 +26,7 @@ def measure(name):
     skin = body.vg['body']
     head = skin[(n[skin][:, 1] > 6.9) & (np.abs(n[skin][:, 0]) < 0.95)]
     q = v[head]
-    hd = HR.Head(body, np.random.default_rng(1))
+    hd = HR.Head(body)
     ears = {}
     for s, k in (('l', 1), ('r', -1)):
         i = skin[np.argsort(np.linalg.norm(n[skin] - [k * 0.80, 7.14, 0.32], axis=1))[:6]]

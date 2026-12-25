@@ -104,13 +104,13 @@ def build(body, rng, grade=1.0):
         tone = shade[0] + (shade[1] - shade[0]) * soft(0.0, 0.75, t)
         hair.locks(P, N, W, rng, arch, cross, shade=tone * rng.uniform(0.80, 1.0, (k, 1)), strands=strands, moves=riding(P[:, 0]))
 
-    step = 11 if grade > 0.6 else 6
-    coat(190, 0.05, 0.98, (0.70, 1.05), (0.046, 0.070), 0.016, 0.34, 5 if grade > 0.6 else 3, step, 11, (0.46, 0.90))
+    step = 9 if grade > 0.6 else 5
+    coat(125, 0.05, 0.98, (0.70, 1.05), (0.052, 0.080), 0.016, 0.34, 4 if grade > 0.6 else 3, step, 11, (0.46, 0.90))
     if grade > 0.2:
-        coat(280, 0.10, 1.00, (0.45, 0.85), (0.022, 0.036), 0.026, 0.42, 3, step - 1, 6, (0.54, 1.0), 0.56, 0.35)
-        coat(170, 0.96, 1.00, (0.20, 0.42), (0.013, 0.022), 0.012, 0.40, 3, 6, 4, (0.60, 0.95), 0.30, 0.25)  # its edge on the cheek: short and fine
+        coat(215, 0.10, 1.00, (0.45, 0.85), (0.022, 0.036), 0.026, 0.42, 3, step - 1, 6, (0.54, 1.0), 0.56, 0.35)
+        coat(130, 0.96, 1.00, (0.20, 0.42), (0.013, 0.022), 0.012, 0.40, 3, 6, 4, (0.60, 0.95), 0.30, 0.25)  # its edge on the cheek: short and fine
     if grade > 0.6:
-        coat(150, 0.10, 0.95, (0.35, 0.75), (0.008, 0.014), 0.036, 0.45, 3, 8, 3, (0.66, 1.0), 0.66, 0.30)
+        coat(110, 0.10, 0.95, (0.35, 0.75), (0.008, 0.014), 0.036, 0.45, 3, 7, 3, (0.66, 1.0), 0.66, 0.30)
         p, _ = roots(34, 0.05, 0.75)  # a few hairs of their own mind
         P, N = trail(whole, p, comb(rng.normal(0, 1.0, len(p)), 0.8), rng.uniform(0.35, 0.60, len(p)), 7)
         t = np.linspace(0, 1, 8)
@@ -150,11 +150,11 @@ def build(body, rng, grade=1.0):
         U = unit(np.cross(np.cross(T, [0, 0, 1.0]), T))  # toward the viewer
         V = np.cross(T, U)
         # From the inside out: a few broad locks for the body, then many that start and end where they like.
-        for count, deep, half, cross, strands, tone, loose in ((9, 0.66, 0.60, 5, 12, 0.50, 0.0), (22, 0.92, 0.30, 3, 7, 0.76, 1.0), (16, 1.06, 0.14, 3, 4, 0.90, 1.0)):
+        for count, deep, half, cross, strands, tone, loose in ((9, 0.66, 0.60, 4, 12, 0.50, 0.0), (21, 0.92, 0.30, 3, 7, 0.76, 1.0), (14, 1.06, 0.14, 3, 4, 0.90, 1.0)):
             k = max(4, int(count * min(1, grade * 1.4)))
             if grade < 0.2 and deep > 0.7:
                 continue
-            m = 17 if grade > 0.6 else 9
+            m = 13 if grade > 0.6 else 8
             an = np.pi * (-0.66 + 1.30 * (np.arange(k) + 0.5) / k) + rng.uniform(-0.1, 0.1, k)  # over the top, the front and the underside
             t0, t1 = rng.uniform(0, 0.45, k) * loose * (np.arange(k) % 3 > 0), 1 - rng.uniform(0, 0.36, k) * loose
             q = np.linspace(0, 1, m)

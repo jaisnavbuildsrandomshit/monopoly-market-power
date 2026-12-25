@@ -11,6 +11,7 @@ import numpy as np
 import cast as C
 import export as E
 import face as F
+import features as FT
 import hair as HR
 import lens
 import skin as K
@@ -141,7 +142,7 @@ def scene(name, paint=False, bald=False, mix=None, clay=False, texels=1024):
         E.paint(name, K.Texels(texels), base)
     keep = lambda a, g: a[1] > 5.35 and abs(a[0]) < 1.5
     skin = F.fine_skin(body, body.shown(keep), E.refine)
-    parts = [skin, F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())]
+    parts = [skin, FT.eyes(body), FT.lashes(body, rng), FT.brows(body, rng), *FT.teeth(body, {(1, -1)} if name == 'brick' else ())]
     if not bald:
         body.springs = {}
         parts += HR.build(name, body, rng)

@@ -177,7 +177,7 @@ def brow_shape(spec):
     return mid, lambda t: prof(np.asarray(t, float)).astype(float)
 
 
-def brows(body, rng):
+def brows(body, rng, grade=1.0):
     """One clear shape: a thin raised form that follows the brow, and over it rows of short tapering hairs, thick at the root,
     that stand up and out by the nose and lie down along the brow past its arch. Their tips feather its edges."""
     from locks import Tress, taper
@@ -211,8 +211,8 @@ def brows(body, rng):
         cut = spec.get('gap') if s > 0 else None
         pieces = [(0.02, 0.985)] if not cut else [(0.02, cut[0]), (cut[1], 0.985)]
         for t0, t1 in pieces:
-            t = np.linspace(t0, t1, 26 if t1 - t0 > 0.5 else 10)
-            c = np.linspace(-1, 1, 5)
+            t = np.linspace(t0, t1, int((22 if t1 - t0 > 0.5 else 8) * (1 if grade > 0.6 else 0.5)))
+            c = np.linspace(-1, 1, 5 if grade > 0.6 else 3)
             _, nor = frame(t)
             blunt = soft(t0 - 0.001, t0 + 0.09, t) * (soft(t1 + 0.001, t1 - 0.03, t) if cut and t1 == cut[0] else 1)
             xy = mid(t)[:, None] + nor[:, None] * (c * (half(t) * (0.35 + 0.50 * blunt))[:, None])[..., None]
@@ -220,8 +220,9 @@ def brows(body, rng):
             N = np.broadcast_to([0, 0, 1.0], P.shape)
             out.skin(P, N, 0.72, 9, 0.4, moves=ride)
         # Hairs in rows, the lowest first.
-        n, rows = spec.get('hairs', 30), spec.get('rows', 5)
-        for j in range(rows):
+        n, rows = (26, 4) if grade > 0.6 else (15, 3)
+        big = 1.0 if grade > 0.6 else 1.6
+        for j in range(rows if grade > 0.2 else 0):
             o = -0.86 + 1.42 * j / (rows - 1)  # from the lower edge to the upper
             t = np.clip((np.arange(n) + 0.5 * (j % 2) + rng.uniform(-0.30, 0.30, n)) / n, 0.0, 0.975)
             t = np.where(t < 0.12, t + 0.045 * abs(o) + rng.uniform(0, 0.03, n), t)
@@ -235,10 +236,10 @@ def brows(body, rng):
             lean = stand - o * 0.46 * soft(0.08, 0.5, t) - 0.10 * soft(0.5, 1.0, t) + rng.normal(0, 0.05 + 0.25 * wild, k)
             d = tan * np.cos(lean)[:, None] + nor * np.sin(lean)[:, None]
             long = (0.35 * w0 + h * 1.25) * spec.get('long', 1.7) * rng.uniform(0.80, 1.15, k)
-            q = np.linspace(0, 1, 5)
+            q = np.linspace(0, 1, 4)
             xy = root[:, None] + (d[:, None] * q[:, None] - nor[:, None] * o * 0.16 * q[:, None] ** 2) * long[:, None, None]
             P = on_skin(xy * [s, 1], high * (0.30 + 0.90 * np.sin(np.pi * (0.12 + 0.72 * q))) * (0.75 + 0.35 * j / (rows - 1)) + wild * 0.02 * q ** 2 * rng.uniform(0, 1, (k, 1)))
-            W = (0.0016 + w0 * spec.get('thick', 0.125)) * taper(q, 0.25, 0.30, 0.03, 0.55) * rng.uniform(0.8, 1.2, (k, 1)) * (0.70 + 0.30 * soft(0.0, 0.8, h / w0))[:, None]
+            W = big * (0.0018 + w0 * spec.get('thick', 0.145)) * taper(q, 0.25, 0.30, 0.03, 0.55) * rng.uniform(0.8, 1.2, (k, 1)) * (0.70 + 0.30 * soft(0.0, 0.8, h / w0))[:, None]
             roots = P[:, 0]
             out.locks(P, np.broadcast_to([0, 0, 1.0], P.shape), W, rng, 0.55, 3, shade=(0.78 + 0.22 * q) * rng.uniform(0.80, 1.0, (k, 1)), strands=3, moves=lambda i, X: ride(X, roots[i]))
     return out.part(body, 'brows', 'brow')
