@@ -130,22 +130,24 @@ def lashes(body, rng):
         v, f, uv = grid(np.stack(rows, 0))
         items.append((v, f if s > 0 else [x[::-1] for x in f], uv))
         moves.append((ride(v, np.tile(root, (3, 1)), 1, s, 0.0), len(v)))
-        # Three groups, longest at the outer corner; within a group the lashes lean together at their tips.
-        L = r * (0.10 + 0.42 * look['length'])
-        for g, (t0, t1, m, size) in enumerate(((0.02, 0.24, 3, 0.62), (0.36, 0.58, 3, 0.86), (0.70, 0.97, 4, 1.0))):
-            for i in range(m if look['length'] > 0.15 else 0):
-                u = i / (m - 1)
-                tt = t0 + (t1 - t0) * u
+        # Lashes in pairs that lean together at their tips, short and upright by the nose, long and swept out at the temple.
+        L = r * (0.10 + 0.46 * look['length'])
+        pairs = 6 if look['length'] > 0.4 else 5
+        for g in range(pairs if look['length'] > 0.15 else 0):
+            a = g / (pairs - 1)
+            size = 0.42 + 0.58 * soft(0.0, 0.85, a) - 0.10 * soft(0.92, 1.0, a)
+            for i in (0, 1):
+                tt = -0.34 + 1.27 * a ** 0.92 + (i - 0.5) * 0.105
                 q0 = _lid_point(head, s, np.array([tt]), True, lift, off)[0]
                 o = (q0 - centre) / np.linalg.norm(q0 - centre)
-                fan = s * (0.10 + 0.85 * soft(-0.4, 1.0, tt)) + s * (0.5 - u) * 0.75
-                d = np.array([fan, 0.55, 0.0]) + o * 0.55
+                sweep = 0.10 + 1.15 * soft(-0.45, 1.05, tt) - (i - 0.5) * 0.34
+                d = np.array([s * np.sin(sweep), 0.80 * np.cos(sweep) + 0.10, 0.0]) + o * 0.55
                 d /= np.linalg.norm(d)
-                k = np.linspace(0, 1, 6)[:, None]
-                ln = L * size * (0.82 + 0.30 * np.sin(np.pi * (0.15 + 0.7 * u))) * rng.uniform(0.94, 1.06)
-                pts = q0 + d * ln * k + np.array([0, 1.0, 0]) * ln * 0.38 * k ** 2 + np.array([0, 0, -1.0]) * ln * 0.10 * k ** 2
-                wide = r * (0.026 + 0.030 * look['length'])
-                v, f, uv = tube(pts, wide * np.array([1.0, 0.95, 0.78, 0.55, 0.30, 0.03]), 4, squash=0.6)
+                k = np.linspace(0, 1, 7)[:, None]
+                ln = L * size * (1.0 if i else 0.86) * rng.uniform(0.96, 1.04)
+                pts = q0 + d * ln * k + np.array([-s * 0.10, 1.0, -0.12]) * ln * 0.34 * k ** 2
+                wide = r * (0.030 + 0.036 * look['length'])
+                v, f, uv = tube(pts, wide * np.array([1.15, 1.0, 0.84, 0.66, 0.45, 0.23, 0.02]), 4, squash=0.55)
                 items.append((v, f, uv))
                 moves.append((ride(v, np.repeat(q0[None], len(v), 0), 1, s, 0.75), len(v)))
         if look['lower']:
@@ -176,60 +178,70 @@ def brow_shape(spec):
 
 
 def brows(body, rng):
-    """Hairs: short tapering strokes in rows that lie over one another, up and out by the nose, along the brow past the arch."""
+    """One clear shape: a thin raised form that follows the brow, and over it rows of short tapering hairs, thick at the root,
+    that stand up and out by the nose and lie down along the brow past its arch. Their tips feather its edges."""
+    from locks import Tress, taper
     spec, head = body.spec['brow'], body.design
     mid, half = brow_shape(spec)
     sh = FS.Shapes(head)
-    items, cols, roots = [], [], []
-    n, rows = spec.get('hairs', 32), spec.get('rows', 5)
-    raise_ = spec.get('raise', 0.006)
-    for s in (1, -1):
-        for j in range(rows):
-            o = -0.80 + 1.45 * j / (rows - 1)  # from the lower edge to the upper
-            for i in range(n):
-                t = np.clip((i + 0.5 * (j % 2) + rng.uniform(-0.25, 0.25)) / n + (0.05 * abs(o) + rng.uniform(0, 0.035)) * (i < 4), 0.0, 0.985)
-                if spec.get('gap') and s > 0 and spec['gap'][0] < t < spec['gap'][1]:
-                    continue
-                e_ = 1e-3
-                tan = mid(min(t + e_, 1)) - mid(max(t - e_, 0))
-                tan /= np.linalg.norm(tan)
-                nor = np.array([-tan[1], tan[0]])
-                h = float(half(t))
-                c = mid(t) + nor * o * h
-                # Which way it lies: standing at the front, combed along further on; the two edges lean into the shape.
-                stand = 0.80 * (1 - soft(0.0, 0.45, t)) + 0.14
-                lean = stand - o * 0.42 * soft(0.1, 0.5, t) - 0.10 * soft(0.5, 1.0, t)
-                d = tan * np.cos(lean) + nor * np.sin(lean)
-                ln = spec['width'] * spec.get('long', 2.3) * (0.62 + 0.50 * np.sin(np.pi * np.clip(t * 0.9 + 0.08, 0, 1))) * rng.uniform(0.85, 1.12)
-                k = np.linspace(0, 1, 4)
-                bend = nor * -o * 0.12
-                xy = c + (d[None] * k[:, None] + bend * k[:, None] ** 2) * ln
-                xy = xy * [s, 1]
-                z = FS.depth(head, xy[:, 0], xy[:, 1])
-                lift = raise_ * (0.35 + 1.0 * np.sin(np.pi * (0.10 + 0.75 * k))) * (0.9 + 0.35 * (j % 2))
-                P = np.stack([xy[:, 0], xy[:, 1], z + lift], 1)
-                wide = spec['width'] * spec.get('thick', 0.115) * np.array([0.80, 1.0, 0.72, 0.06]) * rng.uniform(0.85, 1.1)
-                side = np.cross(np.gradient(P, axis=0), [0, 0, 1.0])
-                side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
-                top = np.array([0, 0, 1.0]) * (wide * 0.7)[:, None]
-                g = np.stack([P - side * wide[:, None], P + top, P + side * wide[:, None]], 1)
-                v, f, uv = grid(g)
-                a, b_, c_ = (v[f[0][q]] for q in range(3))
-                if np.cross(b_ - a, c_ - a)[2] < 0:
-                    f = [x[::-1] for x in f]
-                uv = np.stack([uv[:, 0], uv[:, 1]], 1)
-                items.append((v, f, uv))
-                roots.append(np.repeat(np.array([[c[0] * s, c[1], z[0]]]), len(v), 0))
-                cols.append(np.stack([np.full(len(v), rng.uniform(0.82, 1.0)), np.full(len(v), rng.integers(1, 255) / 255), np.full(len(v), 4 / 64)], 1))
-    v, f, uv = _join(items)
-    root = np.concatenate(roots)
     names = ('browUpL', 'browUpR', 'browDown', 'browSad', 'wide', 'squint', 'blinkL', 'blinkR')
-    d = sh.all(root, np.zeros(len(root)), np.ones(len(root)), names)
-    # Each hair keeps its shape and goes with its root, and with what its tip lies on.
-    e_ = sh.all(np.concatenate([v[:, :2], root[:, 2:]], 1), np.zeros(len(root)), np.ones(len(root)), names)
-    p = _part(body, 'brows', v, f, 'brow', uv, {k: 0.5 * d[k] + 0.5 * e_[k] for k in names})
-    p.color = np.concatenate(cols)
-    return p
+    w0, high, wild = spec['width'], spec.get('raise', 0.010), spec.get('wild', 0.0)
+    out = Tress()
+
+    def on_skin(xy, lift):
+        z = FS.depth(head, xy[..., 0].ravel(), xy[..., 1].ravel()).reshape(xy.shape[:-1])
+        return np.concatenate([xy, (z + lift)[..., None]], -1)
+
+    def ride(X, root=None):
+        """Each hair keeps its shape and goes with its root, and with what its tip lies on."""
+        n = len(X)
+        d = sh.all(X, np.zeros(n), np.ones(n), names)
+        if root is None:
+            return d
+        e = sh.all(root, np.zeros(n), np.ones(n), names)
+        return {k: 0.5 * d[k] + 0.5 * e[k] for k in names}
+
+    def frame(t):
+        e = 2e-3
+        tan = mid(np.minimum(t + e, 1)) - mid(np.maximum(t - e, 0))
+        tan = tan / np.linalg.norm(tan, axis=-1, keepdims=True)
+        return tan, np.stack([-tan[..., 1], tan[..., 0]], -1)
+
+    for s in (1, -1):
+        cut = spec.get('gap') if s > 0 else None
+        pieces = [(0.02, 0.985)] if not cut else [(0.02, cut[0]), (cut[1], 0.985)]
+        for t0, t1 in pieces:
+            t = np.linspace(t0, t1, 26 if t1 - t0 > 0.5 else 10)
+            c = np.linspace(-1, 1, 5)
+            _, nor = frame(t)
+            blunt = soft(t0 - 0.001, t0 + 0.09, t) * (soft(t1 + 0.001, t1 - 0.03, t) if cut and t1 == cut[0] else 1)
+            xy = mid(t)[:, None] + nor[:, None] * (c * (half(t) * (0.35 + 0.50 * blunt))[:, None])[..., None]
+            P = on_skin(xy * [s, 1], high * 0.55 * (1 - c ** 2) * blunt[:, None] - 0.003 * c ** 2 - 0.004 * (1 - blunt)[:, None])
+            N = np.broadcast_to([0, 0, 1.0], P.shape)
+            out.skin(P, N, 0.72, 9, 0.4, moves=ride)
+        # Hairs in rows, the lowest first.
+        n, rows = spec.get('hairs', 30), spec.get('rows', 5)
+        for j in range(rows):
+            o = -0.86 + 1.42 * j / (rows - 1)  # from the lower edge to the upper
+            t = np.clip((np.arange(n) + 0.5 * (j % 2) + rng.uniform(-0.30, 0.30, n)) / n, 0.0, 0.975)
+            t = np.where(t < 0.12, t + 0.045 * abs(o) + rng.uniform(0, 0.03, n), t)
+            if cut:
+                t = t[(t < cut[0] - 0.02) | (t > cut[1])]
+            k = len(t)
+            tan, nor = frame(t)
+            h = half(t)
+            root = mid(t) + nor * (o * h)[:, None]
+            stand = 0.95 * (1 - soft(0.0, 0.42, t)) + 0.13
+            lean = stand - o * 0.46 * soft(0.08, 0.5, t) - 0.10 * soft(0.5, 1.0, t) + rng.normal(0, 0.05 + 0.25 * wild, k)
+            d = tan * np.cos(lean)[:, None] + nor * np.sin(lean)[:, None]
+            long = (0.35 * w0 + h * 1.25) * spec.get('long', 1.7) * rng.uniform(0.80, 1.15, k)
+            q = np.linspace(0, 1, 5)
+            xy = root[:, None] + (d[:, None] * q[:, None] - nor[:, None] * o * 0.16 * q[:, None] ** 2) * long[:, None, None]
+            P = on_skin(xy * [s, 1], high * (0.30 + 0.90 * np.sin(np.pi * (0.12 + 0.72 * q))) * (0.75 + 0.35 * j / (rows - 1)) + wild * 0.02 * q ** 2 * rng.uniform(0, 1, (k, 1)))
+            W = (0.0016 + w0 * spec.get('thick', 0.125)) * taper(q, 0.25, 0.30, 0.03, 0.55) * rng.uniform(0.8, 1.2, (k, 1)) * (0.70 + 0.30 * soft(0.0, 0.8, h / w0))[:, None]
+            roots = P[:, 0]
+            out.locks(P, np.broadcast_to([0, 0, 1.0], P.shape), W, rng, 0.55, 3, shade=(0.78 + 0.22 * q) * rng.uniform(0.80, 1.0, (k, 1)), strands=3, moves=lambda i, X: ride(X, roots[i]))
+    return out.part(body, 'brows', 'brow')
 
 
 # ---------------------------------------------------------------------------
@@ -318,13 +330,16 @@ def eye_texture(eye, path, n=512):
     ph = np.arctan2(dy, dx)
     outer, inner = K.lin(K.hexrgb(eye['iris'])), K.lin(K.hexrgb(eye['inner']))
     t = np.clip((th - PUPIL) / (IRIS - PUPIL), 0, 1)
-    pool = np.clip(0.5 - 0.62 * np.sin(ph), 0, 1) * soft(0.0, 0.25, t) * soft(1.0, 0.55, t)
-    mix = np.clip(0.20 + 0.80 * soft(0.25, 0.95, t) - 0.62 * pool, 0, 1)[..., None]
-    col = inner * (1 - mix) + outer * mix
+    down = -np.sin(ph) * th / IRIS  # −1 at the top of the iris, 1 at the bottom
     ray = 0.5 + 0.28 * np.sin(ph * 38 + 2.4 * np.sin(ph * 7 + 1.0) + 3 * t) + 0.22 * np.sin(ph * 71 + 1.9 * np.sin(ph * 11))
-    ring = np.exp(-((t - 0.20 - 0.05 * np.sin(ph * 23)) / 0.10) ** 2)
-    col = col * (0.80 + 0.36 * ray * soft(0.02, 0.30, t) * soft(1.0, 0.75, t) + 0.30 * ring)[..., None]
-    col = col * (1 - 0.82 * soft(0.70, 1.0, t))[..., None]
+    # Deep above, where the lid keeps the light off; below, the light that came in through the dome gathers in a crescent.
+    pool = soft(-0.45, 0.85, down + 0.10 * (ray - 0.5)) * soft(0.0, 0.40, t) * soft(1.02, 0.70, t)
+    col = outer * (0.95 + 0.35 * t)[..., None] * (1 - pool[..., None]) + inner * 1.05 * pool[..., None]
+    ring = np.exp(-((t - 0.16 - 0.04 * np.sin(ph * 23)) / 0.09) ** 2)
+    col = col + inner * (0.20 * ring * soft(-0.9, 0.4, down))[..., None]
+    col = col * (0.78 + 0.40 * ray * soft(0.02, 0.25, t))[..., None]
+    col = col * (1 - 0.60 * soft(0.15, -0.95, down))[..., None]
+    col = col * (1 - 0.90 * soft(0.72, 1.0, t))[..., None]
     white = K.lin(K.hexrgb('#ece6e1')) * (1 - 0.30 * soft(0.75, 1.5, th))[..., None]
     white = white * (1 - soft(0.85, 1.5, th)[..., None] * np.array([0.02, 0.13, 0.14], np.float32))
     out = soft(IRIS * 0.955, IRIS * 1.055, th)[..., None]

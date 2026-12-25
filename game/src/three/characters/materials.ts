@@ -70,6 +70,7 @@ uniform vec4 uCover, uCut, uKeyAt, uRim, uHead;
 uniform vec3 uKeyColor, uHead2;
 varying vec3 vBind;
 float mpAO = 1.0;
+vec3 mpShape; // the surface without its finest grain: what soft light falls on
 float mpDither(vec2 p) {
   // Interleaved gradient noise: an even screen-door pattern.
   return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
@@ -89,7 +90,7 @@ if (uCut.w > 0.0 && distance(vec3(abs(vBind.x), vBind.yz), uCut.xyz) < uCut.w) d
  */
 const PORTRAIT = /* glsl */ `
 {
-  vec3 kn = normalize(normal), kv = normalize(vViewPosition);
+  vec3 kn = normalize(mpShape), kv = normalize(vViewPosition);
   vec3 kl = (viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition;
   vec3 kup = viewMatrix[1].xyz;
   vec3 back = normalize(-kl - kup * dot(-kl, kup) + kup * 10.0);
@@ -163,6 +164,9 @@ function swap(src: string, line: string, by: string): string {
   return src.replace(line, by);
 }
 
+/** The room's soft light falls on the shape; only its reflections see the grain. */
+const LIT_BY_SHAPE = swap(ShaderChunk.lights_fragment_maps, 'getIBLIrradiance( geometryNormal )', 'getIBLIrradiance( mpShape )');
+
 function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalMaterial {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, p.uniforms ?? {});
@@ -175,11 +179,13 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
     if (p.map) f = f.replace('#include <map_fragment>', p.map);
     // Shade is baked into the vertex colours together with a tint: its strongest channel is the shade alone.
     f = f.replace('#include <color_fragment>', `#ifdef USE_COLOR\nmpAO = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);\n#endif\n${p.color ?? '#include <color_fragment>'}`);
-    if (p.packed) f = f.replace('#include <normal_fragment_maps>', PACKED_NORMAL + '\n' + (p.normal ?? '')).replace('#include <roughnessmap_fragment>', PACKED_ROUGH + '\n' + (p.rough ?? ''));
+    const normal = `mpShape = vec3(0.0);\n${p.normal ?? ''}\nif (mpShape == vec3(0.0)) mpShape = normal;`;
+    if (p.packed) f = f.replace('#include <normal_fragment_maps>', PACKED_NORMAL + '\n' + normal).replace('#include <roughnessmap_fragment>', PACKED_ROUGH + '\n' + (p.rough ?? ''));
     else {
-      if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
+      f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`);
       if (p.rough) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${p.rough}`);
     }
+    f = f.replace('#include <lights_fragment_maps>', LIT_BY_SHAPE);
     let lit = ShaderChunk.lights_physical_pars_fragment;
     if (p.diffuse) lit = swap(lit, DIFFUSE_LINE, p.diffuse);
     if (p.specular) lit = swap(lit, SPECULAR_LINE, p.specular);
@@ -200,6 +206,31 @@ export interface SkinMaps {
   normal: Texture;
 }
 
+/** Close by, skin has a grain: too fine to be seen as form, it only breaks the shine up (the diffuse light does not see it). */
+const PORES = /* glsl */ `vec3 mpSoftN;
+#ifndef MP_FEW
+float ph(vec3 p) { p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float pn(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(ph(i), ph(i + vec3(1, 0, 0)), f.x), mix(ph(i + vec3(0, 1, 0)), ph(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(ph(i + vec3(0, 0, 1)), ph(i + vec3(1, 0, 1)), f.x), mix(ph(i + vec3(0, 1, 1)), ph(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+vec3 pored(vec3 n, vec3 at) {
+  vec3 p = at * 9.0;
+  float aa = length(fwidth(p));
+  float much = 1.0 - smoothstep(0.25, 0.75, aa);
+  if (much <= 0.0) return n;
+  float h = pn(p) * 0.65 + pn(p * 2.1 + 9.0) * 0.35;
+  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+  vec3 r1 = cross(dy, n), r2 = cross(n, dx);
+  float det = dot(dx, r1);
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - g * 0.020 * much);
+}
+#endif
+`;
+
 export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
   const m = surface({ map: maps.color, normalMap: maps.normal, color: tint, roughness: 1, metalness: 0, vertexColors: true, specularIntensity: 0.55, envMapIntensity: 0.9 });
   m.normalScale.set(1, 1);
@@ -219,19 +250,30 @@ export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
       if (lid > 0.0) vNormal = normalize(mix(vNormal, normalize(normalMatrix * (skinMatrix * vec4(normalize(away * vec3(0.8, 0.8, 1.0)), 0.0)).xyz), lid));
     }
     #endif`,
-    pars: 'vec3 mpSoftN;\n',
-    // Blood shows in the creases: shade turns red before it turns dark.
+    pars: PORES,
+    // Blood shows in the creases: shade turns warm a little before it turns dark.
     color: /* glsl */ `#ifdef USE_COLOR
-      diffuseColor.rgb *= mix(vec3(1.0), pow(vec3(max(vColor.r, 0.03)), vec3(0.45, 0.80, 0.92)), 0.82);
+      diffuseColor.rgb *= mix(vec3(1.0), pow(vec3(max(vColor.r, 0.03)), vec3(0.66, 0.86, 0.94)), 0.88);
     #endif`,
-    normal: '\nmpSoftN = normalize(mix(normal, nonPerturbedNormal, 0.72));',
-    // The light that leaves again a little further on: past the edge of the shadow, reddest first.
+    normal: /* glsl */ `
+    mpSoftN = normalize(mix(normal, nonPerturbedNormal, 0.72));
+    mpShape = normal;
+    #ifndef MP_FEW
+      normal = pored(normal, vBind);
+    #endif`,
+    // The light that leaves again a little further on: just past the edge of the shadow, reddest first, never a stripe.
     diffuse: /* glsl */ `{
-      float ndl = dot(mpSoftN, directLight.direction), fine = dot(geometryNormal, directLight.direction);
-      vec3 w = vec3(0.30, 0.16, 0.11);
+      float ndl = dot(mpSoftN, directLight.direction), fine = dot(mpShape, directLight.direction);
+      vec3 w = vec3(0.24, 0.165, 0.135);
       vec3 soft = clamp((vec3(ndl) + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
-      soft = mix(soft, vec3(clamp(fine, 0.0, 1.0)), vec3(0.20, 0.34, 0.40));
+      soft = mix(soft, vec3(clamp(fine, 0.0, 1.0)), vec3(0.22, 0.30, 0.34));
       reflectedLight.directDiffuse += soft * directLight.color * diffuseBRDF * (1.0 - F);
+    }`,
+    // The down on a cheek: where the light grazes it, skin is a little paler and softer than anything smooth could be.
+    end: /* glsl */ `{
+      float graze = 1.0 - clamp(dot(mpSoftN, normalize(vViewPosition)), 0.0, 1.0);
+      graze *= graze * graze;
+      reflectedLight.indirectDiffuse += graze * mpAO * (reflectedLight.indirectDiffuse * 0.55 + reflectedLight.directDiffuse * 0.45);
     }`,
   });
 }

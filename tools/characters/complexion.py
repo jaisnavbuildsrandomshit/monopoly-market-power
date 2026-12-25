@@ -2,11 +2,12 @@
 design's own curves. Clean and soft: zones of colour as a portrait painter lays them, lips with a gentle edge, the line of
 the lids, brows shaded in under their hairs, a hairline that thins out. No contouring, no folds, no pores.
 """
+import importlib.util
+
 import numpy as np
 from scipy import ndimage
 
 import features as FT
-import groom
 import headfit as HT
 import headform as HF
 import skin as K
@@ -30,6 +31,7 @@ def hidden(head, p, n, reach):
 def paint(T, c, col, rough, height):
     """Paints the head over a body that is already painted (skin.py). Arrays are changed in place."""
     fitted, head = HT.fit(c['form'])
+    hair = importlib.import_module(f"groom_{c['form']}") if importlib.util.find_spec(f"groom_{c['form']}") else None
     f = head.f
     e, m = f['eye'], f['mouth']
     at = HT.limit() @ fitted
@@ -101,7 +103,8 @@ def paint(T, c, col, rough, height):
     occ[idx] = 1 - (1 - hidden(head, q, nn, 0.075)) * soft(0.2, 0.5, q[:, 2])
     C *= np.clip(occ, 0.05, 1)[:, None] ** np.array([0.40, 0.85, 0.95], np.float32)
     nostril = f['nose']['wing']
-    mul(g2(ax, y, nostril[0] * 0.56, nostril[1] - f['nose']['wr'][1] * 0.95, nostril[0] * 0.30, 0.030) * front * (nn_down(P, idx, nn, len(P)) > 0.2), [0.36, 0.20, 0.19])
+    hole = f['nose'].get('hole', 1.0)
+    mul(g2(ax, y, nostril[0] * 0.56, nostril[1] - f['nose']['wr'][1] * 1.02, nostril[0] * 0.30 * hole, 0.030 * hole) * front * (nn_down(P, idx, nn, len(P)) > 0.2) * (0.35 + 0.65 * hole), [0.42, 0.24, 0.22])
 
     # ---- lips -------------------------------------------------------------------------------------------------------
     xm = np.minimum(ax, m['half'])
@@ -234,7 +237,7 @@ def paint(T, c, col, rough, height):
         tint(s * (1 - np.clip(ear, 0, 1)), c['scalp'], c.get('scalp_amt', 0.96))
         R += s * 0.14
     if c.get('beard'):  # the skin under a beard, and the short hairs that thin out round it
-        d = groom.beard_edge(head, P)
+        d = hair.edge(head, P)
         s = soft(-0.05, 0.045, d + 0.030 * grain) * (1 - lips)
         stain(s, c['beard'], 0.85)
         R += 0.12 * s
@@ -250,8 +253,8 @@ def paint(T, c, col, rough, height):
         stain(s * (0.55 + 0.65 * fine), c.get('stubble_color', '#2a2320'), 0.40 * c['stubble'])
         R += 0.10 * s
 
-    if c['form'] in groom.UNDER:
-        s = np.clip(groom.UNDER[c['form']](P), 0, 1) * (1 - np.clip(ear, 0, 1) * 0.5)
+    if hasattr(hair, 'shadow'):
+        s = np.clip(hair.shadow(P), 0, 1) * (1 - np.clip(ear, 0, 1) * 0.5)
         C *= 1 - s[:, None] * (1 - np.array([0.74, 0.58, 0.56], np.float32))
 
     # ---- inside the mouth ------------------------------------------------------------------------------------------------

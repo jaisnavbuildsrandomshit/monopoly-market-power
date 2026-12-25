@@ -47,7 +47,7 @@ CAST = {
         skin=dict(skin='#e2a886', lips='#b0604e', blush=1.0, nose_red=1.0, freckles=0.42, beard='#9a4a22',
             lines=[([(0.500, 7.335), (0.565, 7.365), (0.615, 7.372)], 0.012, 0.007), ([(0.500, 7.290), (0.568, 7.290), (0.620, 7.272)], 0.012, 0.007)],
             lines1=[([(-0.34, 7.790), (-0.16, 7.822), (0.16, 7.822), (0.34, 7.790)], 0.018, 0.006)], scars=[([(-0.300, 7.640), (-0.345, 7.440)], 0.012)]),
-        brow=dict(color='#8a3e18', width=0.050, path=[(0.105, 7.480), (0.27, 7.525), (0.43, 7.545), (0.610, 7.480)], profile=(0.80, 1.0, 1.0, 0.80, 0.10), long=1.9)),
+        brow=dict(color='#8a3e18', width=0.050, path=[(0.105, 7.480), (0.27, 7.525), (0.43, 7.545), (0.610, 7.480)], profile=(0.80, 1.0, 1.0, 0.80, 0.10), long=2.1, wild=0.35)),
     # Dr. Vik Ohm, about 40: inventor. The hair is load-bearing.
     'vik': dict(wide=1.1,
         macro=dict(gender=1.0, age=0.60, muscle=0.38, weight=0.34, height=0.72, proportions=0.74),
@@ -57,7 +57,7 @@ CAST = {
         form='vik', eyes=dict(iris='#2c5a24', inner='#9ad060'),
         lash=dict(line=0.15, flick=0.0, length=0.22, lower=0.0),
         skin=dict(skin='#bd8a62', lips='#96584a', blush=0.70, nose_red=0.7, stubble=0.8, stubble_color='#3a2e30', scalp='#1c1418'),
-        brow=dict(color='#1d1518', width=0.043, path=[(0.110, 7.540), (0.27, 7.606), (0.43, 7.628), (0.605, 7.540)], profile=(0.70, 1.0, 1.0, 0.78, 0.10), long=2.2)),
+        brow=dict(color='#1d1518', width=0.043, path=[(0.110, 7.540), (0.27, 7.606), (0.43, 7.628), (0.605, 7.540)], profile=(0.70, 1.0, 1.0, 0.78, 0.10), long=2.2, wild=0.6)),
     # Odile Frost, about 45: countess of compound interest. She has never once raised her voice.
     'odile': dict(
         macro=dict(gender=0.0, age=0.62, muscle=0.50, weight=0.42, height=0.68, proportions=0.92, cupsize=0.24, firmness=0.7),
@@ -78,7 +78,7 @@ CAST = {
         form='lucien', eyes=dict(iris='#2c4a2c', inner='#94b060'),
         lash=dict(line=0.35, flick=0.0, length=0.42, lower=0.15),
         skin=dict(skin='#d9a982', lips='#a3594c', blush=0.55, nose_red=0.3, stubble=0.35, stubble_color='#2a2022', scalp='#161214', liner=0.25),
-        brow=dict(color='#1c1517', width=0.040, path=[(0.108, 7.494), (0.28, 7.552), (0.44, 7.580), (0.610, 7.506)], profile=(0.70, 1.0, 0.95, 0.70, 0.06), long=2.1)),
+        brow=dict(color='#1c1517', width=0.040, path=[(0.108, 7.494), (0.28, 7.552), (0.44, 7.580), (0.610, 7.506)], profile=(0.70, 1.0, 0.95, 0.70, 0.06), long=1.9, wild=0.15)),
 }
 
 for _n, _low in (('zara', 0.10), ('ruby', 0.18), ('vik', -0.04), ('odile', 0.10), ('lucien', 0.14)):

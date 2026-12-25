@@ -316,7 +316,7 @@ class Head:
             r = np.hypot((xx - m['half'] * 1.02) / 1.15, yy - m['y'] - m['corner'])
             tuck = 0.010 * np.exp(-(r / 0.026) ** 2) - 0.006 * np.exp(-((r - 0.070) / 0.038) ** 2) * soft(0.75, 1.1, t)
             under = 0.016 * np.exp(-(xx / (m['half'] * 0.70)) ** 2 - ((yy - m['y'] + m['low'] + 0.050) / 0.034) ** 2)
-            groove = 0.007 * np.exp(-(xx / 0.032) ** 2) * soft(m['y'] + m['up'] - 0.01, m['y'] + m['up'] + 0.05, yy) * soft(m['y'] + m['up'] + 0.17, m['y'] + m['up'] + 0.07, yy)
+            groove = 0.006 * np.exp(-(xx / 0.046) ** 2) * soft(m['y'] + m['up'] - 0.01, m['y'] + m['up'] + 0.05, yy) * soft(m['y'] + m['up'] + 0.17, m['y'] + m['up'] + 0.07, yy)
             dd = d[near] - puff + part + tuck + under + groove
             d[near] = dd
         return d

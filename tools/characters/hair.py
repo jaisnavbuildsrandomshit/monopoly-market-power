@@ -471,9 +471,9 @@ STYLES = dict(zara=zara, ruby=ruby, brick=brick, vik=vik, odile=odile, lucien=lu
 COLORS = dict(zara=('#eadcb8', '#c9b484'), ruby=('#141014', '#8c1222'), brick=('#b04e1c', '#8a3410'), vik=('#2a1f26', '#e6e0dc'), odile=('#c3c6d2', '#9aa0b4'), lucien=('#1c1719', '#3a2a30'))
 
 
-def build(name, body, rng):
-    if body.design:  # hair for the designed heads (groom.py)
-        import groom
-        if name in groom.STYLES:
-            return groom.STYLES[name](body, rng)
+def build(name, body, rng, grade=1.0):
+    import importlib
+    import importlib.util
+    if importlib.util.find_spec(f'groom_{name}'):  # hair for the designed heads
+        return importlib.import_module(f'groom_{name}').build(body, rng, grade)
     return STYLES[name](Head(body, rng))

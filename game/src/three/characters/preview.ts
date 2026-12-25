@@ -231,7 +231,8 @@ for (let i = 0; i < jobs.length; i++) {
     const shared = rig.model?.shared;
     if (shared) {
       rig.root.updateWorldMatrix(true, true);
-      lightPerson(shared, rig.root, rig.bones.head.getWorldPosition(new Vector3()), Number(q.get('fill') ?? 0.25));
+      lightPerson(shared, rig.root, rig.bones.head.getWorldPosition(new Vector3()), Number(q.get('fill') ?? 0.32));
+      shared.uKeyColor.value.set('#ffe8d0').lerp(new Color('#ffffff'), 0.82); // as at the table (Characters.tsx)
       shared.uRim.value.set(...((q.get('rim') ?? '1,0.2,0.5').split(',').map(Number) as [number, number, number]), Number(q.get('neon') ?? 0.6));
     }
     pass.mainScene = scene;

@@ -320,6 +320,9 @@ def combed(p, t, head, much):
     c, r = head
     if p.name in ('beard', 'goatee', 'brows'):
         return own
+    if hasattr(p, 'lay'):  # new hair knows the big form each lock lies on
+        n = own * (1 - much) + p.lay * much
+        return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
     h = (p.v - c) / r
     out = np.stack([h[:, 0], np.clip(h[:, 1], 0, None), h[:, 2]], 1)
     m = much * (1 - 0.45 * soft(-0.5, -1.6, h[:, 1]))
