@@ -196,16 +196,16 @@ export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
     // The light that leaves again a little further on: past the edge of the shadow, reddest first.
     diffuse: /* glsl */ `{
       float ndl = dot(mpSoftN, directLight.direction), fine = dot(geometryNormal, directLight.direction);
-      vec3 w = vec3(0.36, 0.12, 0.06);
+      vec3 w = vec3(0.30, 0.16, 0.11);
       vec3 soft = clamp((vec3(ndl) + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
-      soft = mix(soft, vec3(clamp(fine, 0.0, 1.0)), vec3(0.18, 0.42, 0.55));
+      soft = mix(soft, vec3(clamp(fine, 0.0, 1.0)), vec3(0.20, 0.34, 0.40));
       reflectedLight.directDiffuse += soft * directLight.color * diffuseBRDF * (1.0 - F);
     }`,
   });
 }
 
 export function eyeMaterial(map: Texture, shared: Shared) {
-  const m = surface({ map, vertexColors: true, roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.32, specularIntensity: 0.3 });
+  const m = surface({ map, vertexColors: true, roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.22, specularIntensity: 0.3 });
   return patch(m, shared, {
     key: 'eye',
     cover: true,
@@ -270,8 +270,13 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
     key: 'hair',
     cover: true,
     uniforms: { uGloss: { value: gloss * (1.0 - 0.45 * Math.min(1, light * 2)) } },
-    vertexPars: 'attribute vec4 tangent;\nvarying vec3 vStrand;\nvarying vec2 vHairUv;',
-    vertex: /* glsl */ `{
+    vertexPars: 'attribute vec4 tangent;\nuniform vec4 uCover, uHead;\nvarying vec3 vStrand;\nvarying vec2 vHairUv;',
+    // Under a hat it lies close to the head from a hand's breadth below the brim, so that it comes out from under it.
+    vertex: /* glsl */ `if (dot(uCover.xyz, uCover.xyz) > 0.0) {
+      float under = smoothstep(-3.4, 0.0, dot(vBind, uCover.xyz) + uCover.w);
+      transformed.xz -= (vBind.xz - uHead.xz) * under * 0.17 / uUnpack.w;
+    }
+    {
       vec3 along = cross(normal, tangent.xyz) * tangent.w;
       #ifdef USE_SKINNING
         along = (skinMatrix * vec4(along, 0.0)).xyz;

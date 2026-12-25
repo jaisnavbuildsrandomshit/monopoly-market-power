@@ -81,11 +81,11 @@ def eyes(body):
 # Lashes
 # ---------------------------------------------------------------------------
 
-def _lid_point(head, s, t, upper, lift):
-    """A point on a lid's edge: t from −1 (nose) to 1 (temple); lift is how far in front of the ball."""
+def _lid_point(head, s, t, upper, lift, h=0.0):
+    """A point on a lid's edge: t from −1 (nose) to 1 (temple); lift is how far in front of the ball, h how far off the edge."""
     e = head.f['eye']
     x = np.clip(np.asarray(t, float), -1, 1) * e['half'] * 0.995
-    y = (head.lid_up if upper else head.lid_low)(x).astype(float)
+    y = (head.lid_up if upper else head.lid_low)(x).astype(float) + (h if upper else -h)
     z = np.sqrt(np.maximum((e['r'] + lift) ** 2 - x ** 2 - y ** 2, 1e-5))
     c, k = np.cos(e['tilt']), np.sin(e['tilt'])
     return np.stack([x * c - y * k, x * k + y * c, z], -1) * [s, 1, 1] + [s * e['x'], e['y'], e['z']]
@@ -112,11 +112,11 @@ def lashes(body, rng):
 
     for s in (1, -1):
         centre = np.array([s * e['x'], e['y'], e['z']])
-        lift = e['thick'] * 0.40
+        lift, off = e['thick'] * 1.02, 0.005
         # The line: a rounded bead lying on the edge.
         n = 40
         t = np.linspace(-0.94, 1.0, n)
-        root = _lid_point(head, s, t, True, lift)
+        root = _lid_point(head, s, t, True, lift, off)
         out = root - centre
         out /= np.linalg.norm(out, axis=1, keepdims=True)
         up = np.array([0, 1.0, 0]) - out * out[:, 1:2]
@@ -126,7 +126,7 @@ def lashes(body, rng):
         if look['flick']:  # drawn on past the corner, up and out
             k = soft(0.72, 1.0, t)[:, None] ** 2
             tip = root + k * look['flick'] * r * np.array([s * 0.36, 0.17, -0.12])
-        rows = [tip - out * r * 0.02 - up * w[:, None] * 0.15, tip + (out * w[:, None] * 0.75 + up * w[:, None] * 0.20) * (1 - 0.95 * soft(0.84, 1.0, t))[:, None], tip + up * w[:, None] * (1 - 0.96 * soft(0.84, 1.0, t))[:, None] + out * r * 0.004]
+        rows = [tip - out * r * 0.03 - up * w[:, None] * 0.28, tip + (out * w[:, None] * 0.75 + up * w[:, None] * 0.20) * (1 - 0.95 * soft(0.84, 1.0, t))[:, None], tip + up * w[:, None] * (1 - 0.96 * soft(0.84, 1.0, t))[:, None] + out * r * 0.004]
         v, f, uv = grid(np.stack(rows, 0))
         items.append((v, f if s > 0 else [x[::-1] for x in f], uv))
         moves.append((ride(v, np.tile(root, (3, 1)), 1, s, 0.0), len(v)))
@@ -136,7 +136,7 @@ def lashes(body, rng):
             for i in range(m if look['length'] > 0.15 else 0):
                 u = i / (m - 1)
                 tt = t0 + (t1 - t0) * u
-                q0 = _lid_point(head, s, np.array([tt]), True, lift)[0]
+                q0 = _lid_point(head, s, np.array([tt]), True, lift, off)[0]
                 o = (q0 - centre) / np.linalg.norm(q0 - centre)
                 fan = s * (0.10 + 0.85 * soft(-0.4, 1.0, tt)) + s * (0.5 - u) * 0.75
                 d = np.array([fan, 0.55, 0.0]) + o * 0.55
@@ -150,7 +150,7 @@ def lashes(body, rng):
                 moves.append((ride(v, np.repeat(q0[None], len(v), 0), 1, s, 0.75), len(v)))
         if look['lower']:
             t = np.linspace(-0.25, 0.99, 30)
-            root = _lid_point(head, s, t, False, lift)
+            root = _lid_point(head, s, t, False, lift * 0.55, 0.003)
             out = root - centre
             out /= np.linalg.norm(out, axis=1, keepdims=True)
             w = r * 0.026 * look['lower'] * np.sin(np.pi * np.clip((t + 0.25) / 1.35, 0, 1)) ** 0.7
