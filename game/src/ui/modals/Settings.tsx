@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useGame, type Quality } from '../../store/gameStore';
 import { IconClose } from '../icons';
+import { InstallLine } from './InstallLine';
 
 const QUALITIES: { id: Quality; label: string; note: string }[] = [
   { id: 'insane', label: 'Insane', note: 'Full-resolution light shafts, 8x MSAA, every effect' },
@@ -109,6 +110,7 @@ export function SettingsPanel() {
         <input id="set-motion" type="checkbox" checked={settings.reduceMotion} onChange={(e) => update({ reduceMotion: e.target.checked })} />
         <span>Reduce motion</span>
       </label>
+      <InstallLine />
       {inGame ? (
         confirm ? (
           <button className="btn danger" onClick={quit}>

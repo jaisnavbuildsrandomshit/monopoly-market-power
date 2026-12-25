@@ -1,11 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { offline } from './vite/offline.ts';
 
 // The build lands in ../play so GitHub Pages serves it at /play/ with no build step,
 // and the same folder is what gets published as the artifact.
 export default defineConfig({
   base: './',
-  plugins: [react()],
+  plugins: [react(), offline()],
   build: {
     outDir: '../play',
     emptyOutDir: true,

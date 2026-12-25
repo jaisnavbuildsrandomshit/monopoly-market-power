@@ -8,6 +8,7 @@ import { TokenIcon } from './icons';
 import { Portrait } from './Portrait';
 import { CAST } from '../three/characters/cast';
 import { openWardrobe } from '../cosmetics/nav';
+import { OfflineNote, useOffline } from './OfflineNote';
 
 const BOTS = Object.keys(PERSONALITIES) as PersonalityId[];
 const LENGTHS: [string, number | null][] = [
@@ -30,6 +31,7 @@ const kept = { name: '', code: '', length: 1 };
 export function OnlineLobby() {
   const o = useOnline();
   const goto = useGame((s) => s.goto);
+  const offline = useOffline();
   const [name, setName] = useState(kept.name);
   const [code, setCode] = useState(kept.code || joinCodeFromUrl);
   const [length, setLength] = useState(kept.length);
@@ -57,13 +59,14 @@ export function OnlineLobby() {
             <span>Your name</span>
             <input id="online-name" value={name} maxLength={14} placeholder="Name shown at the table" onChange={(e) => setName(e.target.value)} />
           </label>
+          <OfflineNote />
           <div className="online-choices">
             <div className="online-card">
               <h3>Host a game</h3>
               <p className="note">Open a room, share the code, fill empty seats with AI rivals.</p>
               <button
                 className="btn primary"
-                disabled={o.status === 'connecting'}
+                disabled={o.status === 'connecting' || offline}
                 onClick={() => {
                   sfx.unlock();
                   void o.host(name.trim() || 'Host');
@@ -80,7 +83,7 @@ export function OnlineLobby() {
               </label>
               <button
                 className="btn primary"
-                disabled={o.status === 'connecting' || code.trim().length !== 5}
+                disabled={o.status === 'connecting' || offline || code.trim().length !== 5}
                 onClick={() => {
                   sfx.unlock();
                   void o.join(code.trim(), name.trim() || 'Guest');

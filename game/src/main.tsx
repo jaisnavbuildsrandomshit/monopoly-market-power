@@ -3,6 +3,9 @@ import { App } from './App';
 import { isGameState } from './store/persist';
 import { useGame } from './store/gameStore';
 import { useOnline } from './net/online';
+import { watchInstall } from './pwa/install';
+import { startOffline } from './pwa/offline';
+import { returnAfterReload } from './pwa/recover';
 import { Rescue, Turbulence } from './ui/Rescue';
 import './styles/app.css';
 import './styles/portraits.css';
@@ -30,6 +33,7 @@ function start(data: unknown) {
   } catch {
     /* ignore */
   }
+  returnAfterReload();
   document.getElementById('boot')?.remove();
   createRoot(document.getElementById('root')!).render(
     <Rescue instead={<Turbulence />}>
@@ -40,6 +44,9 @@ function start(data: unknown) {
 
 // A handle for automated checks and the curious: window.marketPower.store.getState()
 (window as unknown as { marketPower: unknown }).marketPower = { store: useGame, online: useOnline };
+
+watchInstall();
+startOffline();
 
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ game: useGame.getState().game }));

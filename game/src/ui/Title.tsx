@@ -7,6 +7,7 @@ import { loadGame } from '../store/persist';
 import { TOKEN_KINDS, TOKEN_LABEL } from '../engine/tokens';
 import { CAST } from '../three/characters/cast';
 import { IconBook, IconHelp } from './icons';
+import { OfflineNote } from './OfflineNote';
 import { Portrait } from './Portrait';
 import { sfx } from '../audio/sfx';
 import './motion';
@@ -91,6 +92,7 @@ export function Title() {
           </button>
         </div>
         <p className="quick-note">Pick your character and your rivals, then play. A quick game takes about 6 to 8 minutes.</p>
+        <OfflineNote />
       </div>
     </main>
   );
