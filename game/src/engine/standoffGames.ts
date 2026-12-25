@@ -8,7 +8,7 @@
 import type { StandoffId, StandoffTable } from './types';
 
 /** The little picture on a card (ui/standoffMarks.ts draws them). */
-export type Mark = 'coin' | 'coins' | 'heap' | 'purse' | 'bowl' | 'number' | 'glass' | 'terrace' | 'cellar' | 'note' | 'shades' | 'pen' | 'umbrella' | 'hand' | 'paddle';
+export type Mark = 'coin' | 'coins' | 'heap' | 'purse' | 'bowl' | 'number' | 'glass' | 'terrace' | 'cellar' | 'note' | 'shades' | 'pen' | 'umbrella' | 'hand';
 
 export interface Choice {
   /** On the card, a few words. */
@@ -48,7 +48,7 @@ export interface StandoffDef {
   min: number;
 }
 
-export const money = (n: number) => `$${Math.round(n)}`;
+const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const count = (picks: number[], k: number) => picks.filter((p) => p === k).length;
 const share = (amount: number, heads: number) => Math.floor(amount / Math.max(1, heads));
@@ -294,7 +294,7 @@ export const STANDOFFS: Record<StandoffId, StandoffDef> = {
       BIDS.map((b, k) => ({
         label: b ? `Bid ${money(b * t.unit)}` : 'Stay out',
         face: b ? money(b * t.unit) : 'Out',
-        mark: b ? ('paddle' as const) : ('hand' as const),
+        mark: (['hand', 'coin', 'coins', 'heap'] as const)[k],
         note: b ? `${money((PRIZE - b) * t.unit)} up if you win alone. ${money(b * t.unit)} gone if you do not.` : 'Costs nothing, wins nothing.',
         pledge: [
           ['Not my kind of auction. I am out.', 'I will just watch.', 'No bid from me.', 'Keep your prize.'],

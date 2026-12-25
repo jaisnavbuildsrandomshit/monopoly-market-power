@@ -1,0 +1,704 @@
+/* Standoffs: the bell, the cards to choose from, and what came of it.
+   The cards are ivory with a brass line, whatever they lie on; --suit is the ink of one card. */
+
+/* ---------- The room goes quiet ---------- */
+.hud > .st-hush {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(95% 80% at 50% 46%, transparent 38%, rgba(6, 3, 4, 0.72) 100%);
+  transition: opacity 0.7s ease;
+}
+.hud > .st-hush.on {
+  opacity: 1;
+}
+
+/* ---------- The sheet ---------- */
+:root .modal-backdrop.sheet .st-sheet {
+  display: grid;
+  grid-template-columns: minmax(230px, 300px) minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  column-gap: 24px;
+  width: min(1040px, 100%);
+  max-height: calc(100% - 56px);
+  padding: 14px 20px 14px;
+}
+.st-sheet > .kicker,
+.st-sheet > h2,
+.st-brief {
+  grid-column: 1;
+}
+:root .st-sheet > h2 {
+  margin: 0 0 6px;
+  font-size: 30px;
+}
+.st-body {
+  display: contents;
+}
+.st-play {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+:root .st-rule {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.35;
+  outline: none;
+}
+
+/* What the others say, and how far to believe them. */
+.st-rivals {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.st-rivals li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.st-rivals .portrait {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--pc);
+  border-radius: 50%;
+  overflow: hidden;
+}
+.st-who {
+  display: grid;
+  line-height: 1.15;
+}
+.st-who strong {
+  font: 600 16px/1.15 var(--display);
+  letter-spacing: 0.03em;
+}
+.st-record {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.st-record svg,
+.st-word svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+.st-record.kept,
+.st-word.kept {
+  color: var(--mint);
+}
+.st-record.broke,
+.st-word.broke {
+  color: #ff8a7d;
+}
+.st-says {
+  position: relative;
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: #f1e7d0;
+  color: #231a14;
+  font: 600 14.5px/1.15 var(--display);
+  letter-spacing: 0.01em;
+}
+.st-says::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.st-says.quiet {
+  background: rgba(255, 236, 214, 0.1);
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+/* ---------- The cards ---------- */
+.st-hand {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  justify-content: center;
+  gap: 12px;
+}
+.cards-2 .st-hand {
+  grid-auto-columns: minmax(0, 210px);
+}
+.cards-3 .st-hand {
+  grid-auto-columns: minmax(0, 190px);
+}
+.st-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 204px;
+  padding: 18px 12px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: radial-gradient(120% 90% at 50% 20%, #fbf4e3, #efe3c8 78%, #e2d2b0);
+  color: #2a1f17;
+  font-family: var(--ui);
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 1px 0 #fff8e8 inset, 0 16px 24px -14px #000;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  animation: st-deal 0.32s ease-out backwards;
+}
+.st-card:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.st-card:nth-child(3) {
+  animation-delay: 0.1s;
+}
+.st-card:nth-child(4) {
+  animation-delay: 0.15s;
+}
+.st-card:nth-child(5) {
+  animation-delay: 0.2s;
+}
+@keyframes st-deal {
+  from {
+    opacity: 0;
+    transform: translateY(46px) rotate(4deg);
+  }
+}
+/* The line round the picture, as on every good card. */
+.st-card::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1.5px solid color-mix(in srgb, var(--suit) 62%, #c9a25a);
+  border-radius: 6px;
+  pointer-events: none;
+}
+.st-mark {
+  width: 52px;
+  height: 52px;
+  color: var(--suit);
+}
+.st-card strong {
+  color: var(--suit);
+  font: 700 25px/1.05 var(--display);
+  letter-spacing: 0.01em;
+}
+.st-card > span {
+  color: #4a3b2e;
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+.st-key {
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  color: var(--suit);
+  font: 700 15px/1 var(--display);
+  font-style: normal;
+}
+.cards-5 .st-card strong {
+  font-size: 40px;
+}
+:root .st-card:focus-visible {
+  outline: 3px solid var(--brass-2);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .st-card:hover {
+    transform: translateY(-7px);
+    box-shadow: 0 1px 0 #fff8e8 inset, 0 26px 30px -16px #000, 0 0 0 2px var(--brass);
+  }
+}
+.st-card:active {
+  transform: translateY(-2px) scale(0.98);
+}
+
+/* Promising is a thing you may do, not the thing to do. */
+.st-talk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 8px;
+  min-height: 44px;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+:root .st-talk p {
+  margin: 0;
+  color: var(--ink);
+}
+.st-talk .btn {
+  min-height: 40px;
+  padding: 6px 12px;
+}
+.st-talk .link {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+/* ---------- The bell and the result ---------- */
+.hud > .st-slot {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 64px);
+  z-index: 3;
+  width: min(560px, calc(100% - 16px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.st-panel {
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--brass);
+  border-radius: var(--radius);
+  background: rgba(16, 12, 10, 0.93);
+  color: var(--ink);
+  box-shadow: 0 24px 50px -24px #000;
+  text-align: center;
+  animation: st-up 0.24s ease-out;
+}
+@keyframes st-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.st-bell {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 20px 14px;
+}
+.st-bell svg {
+  width: 34px;
+  height: 34px;
+  color: var(--brass);
+  transform-origin: 50% 8%;
+  animation: st-ring 1.1s ease-out;
+}
+@keyframes st-ring {
+  0%,
+  100% {
+    transform: none;
+  }
+  12% {
+    transform: rotate(26deg);
+  }
+  28% {
+    transform: rotate(-22deg);
+  }
+  44% {
+    transform: rotate(16deg);
+  }
+  62% {
+    transform: rotate(-10deg);
+  }
+  80% {
+    transform: rotate(5deg);
+  }
+}
+.st-bell > strong {
+  font: 700 38px/1.05 var(--display);
+  letter-spacing: 0.02em;
+}
+.st-bell p {
+  margin: 4px 0 0;
+  max-width: 46ch;
+  font-size: 16px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.st-result {
+  padding: 10px 12px 12px;
+}
+.st-result ul {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-result li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  justify-items: center;
+  gap: 3px 4px;
+  padding: 5px 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+.st-result li.won {
+  border-color: rgba(240, 162, 58, 0.55);
+  background: rgba(240, 162, 58, 0.12);
+}
+.st-result .portrait {
+  justify-self: end;
+  width: 42px;
+  height: 42px;
+  border: 2px solid var(--pc);
+  border-radius: 50%;
+  overflow: hidden;
+}
+.st-result .lost .portrait {
+  filter: saturate(0.4) brightness(0.75);
+}
+/* The card beside each face turns when the one on the table does. */
+.st-flip {
+  position: relative;
+  justify-self: start;
+  min-width: 36px;
+  height: 46px;
+}
+.st-flip > * {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-width: 36px;
+  border-radius: 4px;
+  backface-visibility: hidden;
+  transition: transform 0.3s ease-in-out;
+}
+.st-flip b {
+  padding: 0 5px;
+  background: #f4ead4;
+  color: var(--suit);
+  font: 700 17px/1 var(--display);
+  white-space: nowrap;
+  transform: perspective(300px) rotateY(-180deg);
+}
+.st-back {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border: 1.5px solid #c99a4b;
+  background: repeating-linear-gradient(45deg, #4a2413 0 4px, #5c2f19 4px 8px);
+}
+.st-result .open .st-flip b {
+  transform: perspective(300px);
+}
+.st-result .open .st-back {
+  transform: perspective(300px) rotateY(180deg);
+}
+.st-gain,
+.st-word {
+  grid-column: 1 / -1;
+}
+.st-gain {
+  max-width: 100%;
+  overflow: hidden;
+  font: 700 20px/1.1 var(--display);
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-result li:not(.won, .lost, .even) .st-gain {
+  color: var(--ink-2);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.won .st-gain {
+  color: var(--brass-2);
+}
+.lost .st-gain {
+  color: #ff8a7d;
+}
+.st-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 15px;
+  font-size: 12.5px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+:root .st-line {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+:root .st-lesson {
+  margin: 1px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+/* While the result is up it has the space above the buttons to itself. */
+:root body:has(.st-panel) :is(.trick-sleeve, .skill-button, .roll-hint) {
+  visibility: hidden;
+}
+
+/* ---------- A tall screen ---------- */
+@media (max-width: 760px) and (max-aspect-ratio: 1/1) {
+  :root .modal-backdrop.sheet .st-sheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    padding: 9px 12px max(4px, env(safe-area-inset-bottom));
+  }
+  :root .st-sheet > h2 {
+    margin-bottom: 3px;
+    font-size: 25px;
+  }
+  .st-play {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 9px;
+    gap: 2px;
+  }
+  :root .st-rule {
+    font-size: 15px;
+    line-height: 1.3;
+  }
+  .st-rivals {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .st-rivals li {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 4px 6px;
+  }
+  .st-rivals .portrait {
+    width: 28px;
+    height: 28px;
+  }
+  .st-who strong {
+    font-size: 15px;
+  }
+  .st-record {
+    font-size: 12px;
+    letter-spacing: -0.01em;
+  }
+  .st-record.none {
+    display: none;
+  }
+  .st-says {
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding: 4px 8px;
+  }
+  .st-says::before {
+    left: 9px;
+    top: -4px;
+  }
+  .st-hand {
+    gap: 8px;
+  }
+  .st-card {
+    min-height: 146px;
+    padding: 13px 8px 11px;
+    gap: 5px;
+  }
+  .st-mark {
+    width: 38px;
+    height: 38px;
+  }
+  .st-card strong {
+    font-size: 21px;
+  }
+  .st-card > span {
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  /* Four or five cards lie on their side, one above the other. */
+  .cards-4 .st-hand,
+  .cards-5 .st-hand {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    justify-content: stretch;
+    gap: 5px;
+  }
+  .cards-4 .st-card,
+  .cards-5 .st-card {
+    display: grid;
+    grid-template-columns: 30px minmax(86px, auto) minmax(0, 1fr);
+    align-items: center;
+    justify-content: start;
+    gap: 9px;
+    min-height: 47px;
+    padding: 5px 13px;
+    border-radius: 7px;
+    text-align: left;
+  }
+  .cards-5 .st-card {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+  .cards-4 .st-card::before,
+  .cards-5 .st-card::before {
+    inset: 3px;
+    border-radius: 5px;
+  }
+  .cards-4 .st-mark {
+    width: 28px;
+    height: 28px;
+  }
+  .cards-4 .st-card strong {
+    font-size: 19px;
+  }
+  .cards-5 .st-card strong {
+    font-size: 26px;
+    text-align: center;
+  }
+  .hud > .st-slot {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px);
+  }
+  .hud:has(.actionbar.turn) > .st-slot {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 112px);
+  }
+  .st-bell > strong {
+    font-size: 32px;
+  }
+  .st-result .portrait {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .st-key {
+    display: none;
+  }
+}
+
+/* ---------- A phone held sideways ---------- */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root .modal-backdrop.sheet .st-sheet {
+    grid-template-columns: minmax(210px, 272px) minmax(0, 1fr);
+    column-gap: 14px;
+    max-height: calc(100% - 20px);
+    padding: 8px 12px 6px;
+  }
+  :root .st-sheet > .kicker {
+    font-size: 13px;
+  }
+  :root .st-sheet > h2 {
+    margin-bottom: 2px;
+    font-size: 22px;
+  }
+  :root .st-rule {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .st-rivals {
+    gap: 3px;
+    margin-top: 6px;
+  }
+  .st-rivals .portrait {
+    width: 26px;
+    height: 26px;
+  }
+  .st-rivals li {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+  }
+  .st-who strong {
+    font-size: 14px;
+  }
+  .st-record {
+    font-size: 12px;
+  }
+  .st-says {
+    font-size: 13.5px;
+    padding: 3px 8px;
+  }
+  .st-play {
+    gap: 2px;
+  }
+  .st-hand {
+    gap: 8px;
+  }
+  .st-card {
+    min-height: 158px;
+    padding: 12px 8px 10px;
+    gap: 4px;
+  }
+  .st-mark {
+    width: 36px;
+    height: 36px;
+  }
+  .st-card strong {
+    font-size: 20px;
+  }
+  .cards-5 .st-card strong {
+    font-size: 32px;
+  }
+  .st-card > span {
+    font-size: 12.5px;
+    line-height: 1.2;
+  }
+  .hud > .st-slot {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 58px);
+  }
+  .st-bell {
+    padding: 6px 16px 9px;
+  }
+  .st-bell svg {
+    display: none;
+  }
+  .st-bell > strong {
+    font-size: 27px;
+  }
+  .st-bell p {
+    margin-top: 1px;
+    font-size: 14.5px;
+  }
+  .st-result {
+    padding: 6px 10px 7px;
+  }
+  .st-result .portrait {
+    width: 32px;
+    height: 32px;
+  }
+  .st-flip {
+    height: 36px;
+  }
+  :root .st-line {
+    margin-top: 2px;
+    font-size: 14.5px;
+  }
+  :root .st-lesson {
+    font-size: 13px;
+  }
+}
+
+/* ---------- Without motion ---------- */
+:root.still-motion .hud > .st-hush {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud > .st-hush {
+    display: none;
+  }
+  .st-card,
+  .st-panel,
+  .st-bell svg {
+    animation: none;
+  }
+  .st-flip > * {
+    transition: none;
+  }
+}

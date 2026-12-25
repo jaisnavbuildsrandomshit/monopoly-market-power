@@ -6,6 +6,7 @@ import { rematchConfig } from '../engine/rematch';
 import { openingEvents } from '../engine/deal';
 import { applyAction, createGame } from '../engine/engine';
 import { insightFor } from '../engine/insights';
+import { STANDOFFS } from '../engine/standoffs';
 import type { Action, GameConfig, GameEvent, GameState } from '../engine/types';
 import { eventDuration, paceOf, RUSH, UNBROKEN } from './director';
 import { clearSave, loadGame, loadJSON, saveGame, saveJSON, SETTINGS_KEY } from './persist';
@@ -221,6 +222,8 @@ export interface GameStore {
 }
 
 let synced: GameState | undefined;
+/** The idea behind the standoff that has just ended: its result says it already. */
+let taught = '';
 
 const botDelay = (a: Action | null, speed: number) => {
   const base = a?.type === 'BID' ? 80 : a?.type === 'ACK_CARD' ? 950 : a?.type === 'RESPOND_TRADE' ? 480 : 185;
@@ -448,7 +451,7 @@ function beginEvent(e: GameEvent, now: number) {
       break;
     case 'concept': {
       const c = CONCEPTS[e.id];
-      if (c) st.toast({ kind: 'concept', title: `Concept unlocked: ${c.title}`, text: c.inGame, concept: e.id, ttl: 7000 });
+      if (c && e.id !== taught) st.toast({ kind: 'concept', title: `Concept unlocked: ${c.title}`, text: c.inGame, concept: e.id, ttl: 7000 });
       break;
     }
     case 'insight':
@@ -501,6 +504,12 @@ function finishEvent(e: GameEvent) {
     }
     case 'payday':
       useGame.setState({ visual: { ...v, cash: replace(v.cash, e.player, v.cash[e.player] + e.net) } });
+      break;
+    case 'reveal':
+      taught = STANDOFFS[e.id].concept;
+      break;
+    case 'turn':
+      taught = '';
       break;
     default:
       break;

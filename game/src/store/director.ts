@@ -1,4 +1,5 @@
 import type { GameEvent } from '../engine/types';
+import { BELL, revealSeconds } from './standoffBeats';
 
 /** Seconds per tile when a token walks. */
 export const HOP_SECONDS = 0.106;
@@ -93,10 +94,10 @@ export function eventDuration(e: GameEvent, speed: number): number {
       d = 1.1;
       break;
     case 'standoff':
-      d = 2.2; // the bell, the name of the game, and what everybody promises
+      d = BELL;
       break;
     case 'reveal':
-      d = 1.6 + 0.45 * e.seats.length; // the cards are turned over one by one, then the money moves
+      d = revealSeconds(e.seats.length); // the cards are turned over one by one, then the money moves
       break;
     case 'gameOver':
       d = 4.95; // the winner's moment, before the results

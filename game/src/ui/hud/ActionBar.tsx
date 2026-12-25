@@ -8,6 +8,7 @@ import { agree } from '../grammar';
 import { IconBuild, IconDice, IconFast, IconNext, IconScales, IconTrade } from '../icons';
 import { Portrait } from '../Portrait';
 import { skillLine, Sleeve } from '../Skills';
+import { StandoffNote, toChoose } from '../Standoff';
 import { trickLine } from '../Tricks';
 
 function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['playing']): string {
@@ -41,6 +42,10 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
       return `${e.flight ? 'Second flight' : 'Free lunch'}: ${name(e.player)} saves ${money(e.saved)}`;
     case 'finale':
       return 'The last round: rents are doubled';
+    case 'standoff':
+      return 'The bell rings: a standoff';
+    case 'reveal':
+      return 'Cards on the table';
     case 'bounty':
       return e.claimedBy !== null ? `${name(e.claimedBy)} claims the bounty` : e.grown ? `The bounty on ${name(e.player)} grows to ${money(e.amount)}` : `A bounty on ${name(e.player)}`;
     case 'auction':
@@ -106,6 +111,8 @@ export function ActionBar({ game }: { game: GameState }) {
       </div>
     );
   }
+  // The sheet has the floor while you choose; then it is up to the others.
+  if (game.pending?.kind === 'standoff') return toChoose(game) === null ? <StandoffNote game={game} /> : null;
   if (!controlsSeat(game, actor)) {
     return (
       <div className="actionbar status">

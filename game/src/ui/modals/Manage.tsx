@@ -25,7 +25,7 @@ import { useGame } from '../../store/gameStore';
 import { MarketChart, PayoffMatrix } from '../charts/Charts';
 import { hhiLabel, money, shortScreen, signed, STRUCTURE_LABEL, times } from '../format';
 import { IconClose } from '../icons';
-import { Modal } from './Decisions';
+import { Modal } from './Modal';
 
 const canManage = (g: GameState) => (g.phase === 'preRoll' || g.phase === 'postRoll' || g.phase === 'buy' || g.phase === 'debt') && controlsSeat(g, g.current);
 
