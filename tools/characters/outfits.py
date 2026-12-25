@@ -369,10 +369,10 @@ def beads(P, w, r, mat, every=1.0, name='beads', shape='bead', closed=True):
         if shape == 'bead':
             a, b, u = ellipsoid((0, 0, 0), (r, r, r), 12, 8)
         else:
-            th = np.linspace(0, 2 * np.pi, 14, endpoint=False)
+            th = np.linspace(0, 2 * np.pi, 10, endpoint=False)
             ring = np.stack([np.cos(th) * r * 1.25, np.sin(th) * r * 0.80, 0 * th], 1)
             rings = []
-            for q in np.linspace(0, 2 * np.pi, 6, endpoint=False):
+            for q in np.linspace(0, 2 * np.pi, 4, endpoint=False):
                 nrm = np.stack([np.cos(th), np.sin(th), 0 * th], 1)
                 rings.append(ring + nrm * np.cos(q) * r * 0.30 + np.array([0, 0, 1]) * np.sin(q) * r * 0.30)
             G = np.array(rings)

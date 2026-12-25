@@ -198,11 +198,11 @@ def pick(a, b, n, w, kind, names):
     ln = np.linalg.norm(d)
     d = d / ln
     s = np.cross(n, d)
-    t = np.linspace(0, 1, 26)
+    t = np.array([0, 0.03, 0.10, 0.28, 0.40, 0.46, 0.50, 0.70, 0.76, 0.82, 0.87, 0.91, 0.94, 0.97, 1.0])
     half = np.interp(t, [0, 0.03, 0.10, 0.28, 0.40, 0.46, 0.50, 1.0], [0.05, 0.15, 0.20, 0.15, 0.20, 0.12, 0.058, 0.050])
     bend = {0: 0.34 * soft(0.82, 1.0, t) ** 1.2, 1: 0.13 * np.maximum(0, 1 - np.abs(t - 0.93) / 0.07), 2: 0.085 * np.sin((t - 0.70) * 62) * (t > 0.70)}[kind]
     path = a + np.outer(t * ln, d) + np.outer(bend, s) + n * 0.10
-    v, f, uv = tube(path, half, 8, squash=0.32, side=s)
+    v, f, uv = tube(path, half, 6, squash=0.32, side=s)
     p = Part('pick', v, f, 'gold', uv, w=np.repeat(w[None], len(v), 0))
     p.bones = names
     return [p]

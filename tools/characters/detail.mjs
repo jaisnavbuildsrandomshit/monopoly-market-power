@@ -4,7 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { NodeIO, Logger } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
-import { simplifyPrimitive, prune } from '@gltf-transform/functions';
+import { joinPrimitives, simplifyPrimitive, prune } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 
 const out = '../../game/src/assets/characters';
@@ -16,8 +16,8 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 });
 
 // Preserve fine lid, lip and knuckle contours. Normal error matters on curls and polished accessories.
-// Skin is cut into regions (head, body, arms): their shared edges stay exactly as they were, or hairline cracks open between them.
 // Clothes have a picture laid on them: where its panels meet, both sides must keep their own place on it.
+// Skin is cut into regions (head, body, arms): their shared edges stay exactly as they were, or hairline cracks open between them.
 function reduce(p, budget, mini, shared, pictured) {
   const normal = p.getAttribute('NORMAL');
   const count = p.getIndices().getCount()/3;
@@ -37,54 +37,90 @@ function reduce(p, budget, mini, shared, pictured) {
   simplifyPrimitive(p, { simplifier, ratio: budget/count, error: 1 });
 }
 
+/** Two primitives as one. The packed file stores each piece as tightly as it can: where they differ, both go back to plain numbers. */
+function together(doc, a, b) {
+  for (const name of a.listSemantics()) {
+    const x = a.getAttribute(name), y = b.getAttribute(name);
+    if (!y) throw Error(`one part has no ${name}`);
+    if (x.getComponentType() === y.getComponentType() && x.getNormalized() === y.getNormalized()) continue;
+    for (const [p, at] of [[a, x], [b, y]]) {
+      const size = at.getElementSize(), flat = new Float32Array(at.getCount() * size), v = [];
+      for (let i = 0; i < at.getCount(); i++) flat.set(at.getElement(i, v), i * size);
+      p.setAttribute(name, doc.createAccessor().setType(at.getType()).setBuffer(at.getBuffer()).setArray(flat));
+    }
+  }
+  for (const s of b.listSemantics()) if (!a.getAttribute(s)) b.setAttribute(s, null);
+  for (const p of [a, b]) p.setIndices(doc.createAccessor().setType('SCALAR').setBuffer(p.getIndices().getBuffer()).setArray(new Uint32Array(p.getIndices().getArray())));
+  return joinPrimitives([a, b]);
+}
+
 for (const rig of rigs) {
   const id = rig.id;
   if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue;
   const gloved = ['zara', 'ruby', 'odile'].includes(id);
   for (const [suffix, whole, face, eyes, lashes, hands] of [
-    ['', 94000, 21000, 2000, 1500, 10400],
+    ['', 94000, 20000, 1900, 1500, 10000],
     ['.lite', 31500, 5700, 800, 560, 3100],
     ['.mini', 5600, 620, 96, 60, 300],
   ]) {
     const doc = await io.read(join(source,id+'.glb'));
     doc.setLogger(new Logger(Logger.Verbosity.ERROR));
     const root = doc.getRoot(), sk = root.listSkins()[0];
-    // Every body has hair of its own, made for it (export.py): the others' goes.
+    // Hair, garments and cords are made for each body on its own (export.py writes them as name~level): the others' go.
+    const made = new Map();
     for (const node of root.listNodes()) {
       const mesh = node.getMesh();
       if (!mesh) continue;
-      const [, name, level = ''] = mesh.getName().match(/^([^.]+)(\.\w+)?$/);
-      if (/^(hair|brow)/.test(name) ? level !== suffix : level) { mesh.dispose(); node.dispose(); }
-      else { mesh.setName(name); node.setName(name); }
+      const [name, level] = mesh.getName().split('~');
+      if (level === undefined) continue;
+      if (level === suffix) made.set(name, mesh);
+      else { mesh.dispose(); node.dispose(); }
     }
     const count = (m) => m.listPrimitives()[0].getIndices().getCount()/3;
-    const strips = Object.fromEntries(root.listMeshes().filter(m => /^(hair|brow)/.test(m.getName())).map(m => [m.getName(), count(m)]));
-    const fixed = {...strips, 'skin@head':face,'eye@head':eyes,'fuzz@head':lashes,'teeth@head':Math.round(eyes*0.6)};
+    // What is still too much for this body is thinned out after all: gloves first, then the big pieces.
+    for (const [name, mesh] of made) {
+      const most = name === 'glove@arm' ? hands : name === 'glove@body' ? hands / 3 : suffix ? suffix === '.lite' ? 5200 : 700 : 16000;
+      if (!/^(hair|brow)/.test(name) && count(mesh) > most) reduce(mesh.listPrimitives()[0], most, suffix === '.mini', false, true);
+    }
+    const done = [...made.values()].reduce((a, m) => a + count(m), 0);
+    const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':lashes,'teeth@head':Math.round(eyes*0.6)};
     fixed[gloved ? 'glove@arm' : 'skin@arm'] = hands;
-    // Cuffs are small and close to the hands: thinned out, their hems fray.
-    if (suffix !== '.mini') fixed['second@arm'] = suffix ? 1300 : 2600;
-    const parts = root.listMeshes().map(mesh => {
+    // Hardly ever seen: shoes, and skin that clothes leave bare on a trunk.
+    fixed['skin@body'] = suffix ? suffix === '.lite' ? 700 : 60 : 2200;
+    for (const shoe of ['gloss@body', ...(id === 'ruby' ? ['glove@body'] : [])]) fixed[shoe] = suffix ? suffix === '.lite' ? 500 : 60 : 1600;
+    const parts = root.listMeshes().filter(mesh => ![...made.values()].includes(mesh)).map(mesh => {
       const name = mesh.getName(), p = mesh.listPrimitives()[0];
       const n = count(mesh);
       // Spectacles, earrings, buttons and rings: round things stay round.
-      if (/^(glass|metal|gem|gloss|pearl)@/.test(name) && suffix !== '.mini') fixed[name] = Math.round(Math.min(n, Math.max(/head$/.test(name) ? 300 : 160, n * (suffix ? 0.30 : 0.85))));
+      if (/^(glass|metal|gem|pearl|gloss@head)/.test(name) && suffix !== '.mini') fixed[name] = Math.round(Math.min(n, Math.max(/head$/.test(name) ? 300 : 160, n * (suffix ? 0.30 : 0.85))));
       const weight = name in fixed ? 0 : Math.pow(n,0.82) * (/^(lapel|second|main)/.test(name) ? 1.35 : 0.78);
       return {name,p,n,weight};
     });
-    const pool = whole - parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
+    const pool = whole - done - parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
     const sum = parts.reduce((a,m)=>a+m.weight,0);
     for (const {name,p,weight} of parts) {
-      if (name in strips) continue;
-      reduce(p, fixed[name] ?? Math.max(8,Math.round(weight*pool/sum)), suffix === '.mini', suffix !== '.mini' && name.startsWith('skin@'), suffix !== '.mini' && !!rig.cloth && /^(main|second|lapel|accent|trousers|glove)@/.test(name));
+      reduce(p, fixed[name] ?? Math.max(8,Math.round(weight*pool/sum)), suffix === '.mini', suffix !== '.mini' && name.startsWith('skin@'));
+    }
+    // One mesh for each name again: the game draws every material of a region at once.
+    for (const [name, mesh] of made) {
+      const other = root.listMeshes().find(m => m.getName() === name);
+      if (other) {
+        const [a, b] = [mesh, other].map(m => m.listPrimitives()[0]);
+        mesh.addPrimitive(together(doc, a, b)).removePrimitive(a);
+        root.listNodes().find(n => n.getMesh() === other).dispose();
+        other.dispose();
+      }
+      mesh.setName(name);
+      root.listNodes().find(n => n.getMesh() === mesh).setName(name);
     }
     await doc.transform(prune({keepAttributes:true}));
     doc.createExtension(EXTMeshoptCompression).setRequired(true)
       .setEncoderOptions({method:EXTMeshoptCompression.EncoderMethod.QUANTIZE});
     const file = join(out,id+suffix+'.glb');
     await io.write(file,doc);
-    const check = (await io.read(file)).getRoot();
+    const check = (await io.read(file)).getRoot(), all = check.listMeshes().reduce((a, m) => a + count(m), 0);
     const head = check.listMeshes().find(m=>m.getName()==='skin@head');
     if (head.listPrimitives()[0].listTargets().length !== 14 || check.listSkins()[0].listJoints().length !== sk.listJoints().length) throw Error(file);
-    console.log(id+suffix, parts.reduce((a,m)=>a+m.p.getIndices().getCount()/3,0),statSync(file).size);
+    console.log(id+suffix, all, statSync(file).size);
   }
 }

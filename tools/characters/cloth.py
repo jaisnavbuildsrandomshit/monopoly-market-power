@@ -24,9 +24,12 @@ class Cloth:
     def __init__(self, v, f, n, w, names, tag=None):
         self.v, self.f, self.n, self.w, self.names = v, [tuple(int(i) for i in x) for x in f], n, w, names
         self.tag = np.zeros(len(self.f), int) if tag is None else np.asarray(tag, int)
+        self.coarse = []  # the faces it had before each subdivision, the latest first: simpler versions of the same cloth
 
     def copy(self):
-        return Cloth(self.v.copy(), list(self.f), self.n.copy(), self.w.copy(), self.names, self.tag.copy())
+        c = Cloth(self.v.copy(), list(self.f), self.n.copy(), self.w.copy(), self.names, self.tag.copy())
+        c.coarse = list(self.coarse)
+        return c
 
     # ---- Cutting -------------------------------------------------------------------------------------
 
@@ -98,6 +101,24 @@ class Cloth:
         m = len(keepid) + len(new)
         M = sparse.csr_matrix((vals, (rows, cols)), shape=(m, n))
         return self._map(M, f2, tag)
+
+    def keep(self, field):
+        """Drops what lies wholly where field(self) < 0, in whole faces of its simplest version, so that all its versions stay."""
+        d = np.asarray(field(self), float)
+        chain = [self.f, *self.coarse]
+        on = np.array([(d[list(f)] > 0).any() for f in chain[-1]])
+        levels = [on]
+        for k in range(len(chain) - 1, 0, -1):
+            on = np.repeat(on, [len(f) for f in chain[k]])
+            levels.insert(0, on)
+        faces = [[f for f, x in zip(q, on) if x] for q, on in zip(chain, levels)]
+        used = np.unique([i for f in faces[0] for i in f])
+        to = -np.ones(len(self.v), int)
+        to[used] = np.arange(len(used))
+        faces = [[tuple(int(i) for i in to[list(f)]) for f in q] for q in faces]
+        out = Cloth(self.v[used], faces[0], self.n[used], self.w[used], self.names, self.tag[levels[0]])
+        out.coarse = faces[1:]
+        return out
 
     def split(self, field, plus, minus, where=None):
         """Cuts faces along field = 0 without taking anything away, and numbers the two sides: a seam runs in a clean line."""
@@ -187,6 +208,13 @@ class Cloth:
         return c
 
     def _sub(self):
+        M, f, tag = self.divided()
+        out = self._map(M, f, tag)
+        out.coarse = [list(self.f), *self.coarse]
+        return out
+
+    def divided(self):
+        """One round of Catmull–Clark: the linear map from old points to new ones, the new faces, their panels."""
         n = len(self.v)
         E, cnt, inv, a, b = self.edges()
         nf, ne = len(self.f), len(E)
@@ -225,7 +253,7 @@ class Cloth:
             s, m = start[i], size[i]
             for j in range(m):
                 f2.append((f[j], n + inv[s + j], n + ne + i, n + inv[s + (j - 1) % m]))
-        return self._map(M, f2, np.repeat(self.tag, size))
+        return M, f2, np.repeat(self.tag, size)
 
     def lap(self, pin_edges=True):
         """A row-stochastic neighbour average; boundary vertices average along the boundary only."""

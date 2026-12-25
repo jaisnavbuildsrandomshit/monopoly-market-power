@@ -34,7 +34,7 @@ def normals(v, f):
 
 
 class Garment:
-    def __init__(self, name, mat, v, f, w, names, tag=None, form=None, calm=6, marks=None, grain=None, scale=1.0):
+    def __init__(self, name, mat, v, f, w, names, tag=None, form=None, calm=6, marks=None, grain=None, scale=1.0, simple=None):
         self.name, self.mat, self.names = name, mat, names
         self.v, self.f, self.w = np.asarray(v, float), [tuple(int(i) for i in x) for x in f], w
         self.tag = np.zeros(len(self.f), int) if tag is None else np.asarray(tag, int)
@@ -44,6 +44,8 @@ class Garment:
         self.grain = grain  # per vertex: how far down the cloth it lies; the pattern hangs that way
         self.scale = scale
         self.uv = self.fuv = None
+        # Simpler versions, finest first. Each is a list of (face, where its corners are found on the sheet: (dense face, corner)).
+        self.simple = simple or []
 
     @classmethod
     def of(cls, c, name, mat, edge=0.16, depth=0.5, calm=6, loops=None, **kw):
@@ -57,6 +59,14 @@ class Garment:
             for a, b in zip(face, (*face[1:], face[0])):
                 owner[(a, b)] = i
         off, marks = n0, []
+        # Simpler versions: the faces the cloth had one, two … subdivisions ago. Corner j of a face became the first corner of the
+        # j-th small face cut from it.
+        simple, first = [], np.arange(len(c.f))
+        for old in c.coarse:
+            start = np.r_[0, np.cumsum([len(x) for x in old])]
+            simple.append([(x, [(int(first[start[i] + j]), 0) for j in range(len(x))]) for i, x in enumerate(old)])
+            first = first[start[:-1]]
+        known = [max(max(x) for x in old) + 1 for old in c.coarse]  # the points each of them has
         for loop in L:
             P, nn = c.v[loop], N[loop]
             m = len(loop)
@@ -72,13 +82,19 @@ class Garment:
             for R in rings:
                 ids = np.arange(off, off + m)
                 v.append(R); w.append(c.w[loop]); g.append(c.n[loop][:, 1])
+                base = len(f)
                 for k in range(m):
                     j = (k + 1) % m
                     f.append((prev[j], prev[k], ids[k], ids[j]))
                     tag.append(tag[owner[(loop[k], loop[j])]] if (loop[k], loop[j]) in owner else 0)
+                for q, top in zip(simple, known):
+                    has = [k for k in range(m) if loop[k] < top]
+                    for k, j in zip(has, (*has[1:], *has[:1])):
+                        last = base + (j - 1) % m
+                        q.append(((prev[j], prev[k], ids[k], ids[j]), [(last, 0), (base + k, 1), (base + k, 2), (last, 3)]))
                 prev, off = ids, off + m
             marks.append(('edge', list(loop), True))
-        return cls(name, mat, np.concatenate(v), f, np.concatenate(w), c.names, tag, calm=calm, marks=marks, grain=np.concatenate(g), **kw)
+        return cls(name, mat, np.concatenate(v), f, np.concatenate(w), c.names, tag, calm=calm, marks=marks, grain=np.concatenate(g), simple=simple, **kw)
 
     def edges(self):
         a = np.concatenate([np.array(x) for x in self.f])
@@ -113,6 +129,13 @@ class Garment:
         """How many points belong to the cloth itself; the rest is the roll of its edges."""
         total = sum(len(ids) * 5 for k, ids, _ in self.marks if k == 'edge')
         return len(self.v) - total
+
+    def lod(self, k):
+        """Faces, and their corners on the sheet, of the k-th simpler version (or the simplest there is); 0 is the cloth itself."""
+        if k == 0 or not self.simple:
+            return self.f, self.fuv
+        q = self.simple[min(k, len(self.simple)) - 1]
+        return [tuple(int(i) for i in x) for x, _ in q], [tuple(self.fuv[a][b] for a, b in c) for _, c in q]
 
     def part(self):
         p = Part(self.name, self.v, self.f, self.mat, self.uv, self.fuv, w=self.w)

@@ -36,7 +36,21 @@ def sheet(name, mat, P, w, names, close=False, uv=None, calm=0, scale=1.0, flip=
             c = (i * nn + j, i * nn + j + 1, (i + 1) * nn + j + 1, (i + 1) * nn + j)
             fuv.append(c[::-1] if flip else c)
     g.uv, g.fuv = U, fuv
+    g.simple = [fewer_rows(m, n if close else n - 1, step, flip, f) for step in (2, 4)]
     return g
+
+
+def fewer_rows(m, cols, step, flip, f, keep=3):
+    """A simpler version of a grid (see Garment.simple): every so-many-th row, but all of the first and last few, where it is
+    rounded off."""
+    rows = sorted({*range(0, m, step), *range(min(keep, m)), *range(max(0, m - keep), m)})
+    out = []
+    for a, b in zip(rows, rows[1:]):
+        for j in range(cols):
+            x, y = a * cols + j, (b - 1) * cols + j  # the first and the last small face of the span
+            at = [(y, 0), (y, 1), (x, 2), (x, 3)] if flip else [(x, 0), (x, 1), (y, 2), (y, 3)]
+            out.append((tuple(f[c][k] for c, k in at), at))
+    return out
 
 
 def resample(P, n, closed=False):
@@ -161,6 +175,9 @@ def rolled_cuff(loop, w, names, axis, up=2.7, down=0.35, layers=(0.25, 0.62), wa
     if f[0][0] != 0 or f[0][1] != 1:
         fuv = [x[::-1] for x in fuv]
     g.uv, g.fuv = U, fuv
+    for step in (2, 4):  # simpler: fewer columns round the arm, but every fold across it stays
+        spans = [[(i * m + j, 0), (i * m + j + step - 1, 1), (i * m + j + step - 1, 2), (i * m + j, 3)] for i in range(k - 1) for j in range(0, m, step)]
+        g.simple.append([(tuple(f[c][z] for c, z in at), at) for at in spans])
     g.marks.append(('edge', [14 * m + j for j in range(m)], True))
     g.marks.append(('edge', [3 * m + j for j in range(m)], True))
     return g
@@ -200,17 +217,25 @@ def strap(P, N, w, names, half, thick=0.16, mat='lapel', name='strap', closed=Fa
     return g
 
 
-def cord(P, w, r, mat='trim', name='piping', sides=8, closed=False, names=None):
-    """A round cord: piping, braid."""
-    if closed:
-        P, w = np.concatenate([P, P[:1]]), np.concatenate([w, w[:1]])
-    v, f, uv = tube(P, r, sides, cap=not closed)
-    ww = np.repeat(w, sides, 0)
-    if not closed:
-        ww = np.concatenate([ww, w[:1], w[-1:]])
-    L = np.linalg.norm(np.diff(P, axis=0), axis=1).sum()
-    p = Part(name, v, f, mat, uv * [1, L], w=ww)
-    p.bones = names
+def cord(P, w, r, mat='trim', name='piping', sides=8, closed=False, names=None, step=0.5):
+    """A round cord: piping, braid. It has a point about every `step` units, and simpler versions of itself (`lod`)."""
+    along = np.linalg.norm(np.diff(np.concatenate([P, P[:1]]) if closed else P, axis=0), axis=1).sum()
+
+    def make(step, sides):
+        n = max(8 if closed else 4, int(np.ceil(along / step)) + 1)
+        Q = resample(np.concatenate([P, w], 1), n, closed)
+        if closed:
+            Q = np.concatenate([Q, Q[:1]])
+        v, f, uv = tube(Q[:, :3], r, sides, cap=not closed)
+        ww = np.repeat(Q[:, 3:], sides, 0)
+        if not closed:
+            ww = np.concatenate([ww, Q[:1, 3:], Q[-1:, 3:]])
+        p = Part(name, v, f, mat, uv * [1, along], w=ww)
+        p.bones = names
+        return p
+
+    p = make(min(step, max(0.12, r * 3.6)), min(sides, 6))
+    p.lod = {'.lite': make(max(0.7, step * 2.2), 4), '.mini': make(2.5, 3)}
     return p
 
 

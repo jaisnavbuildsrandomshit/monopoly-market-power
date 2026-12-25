@@ -59,11 +59,7 @@ def lin(h):
 
 def refine(p, names):
     """One round of Catmull–Clark on a skin part; texture coordinates split exactly along the old faces."""
-    c = Cloth(p.v, p.f, p.v, p.w, names)
-    grabbed = {}
-    c._map = lambda M, f, tag=None: grabbed.update(M=M, f=f)
-    c._sub()
-    M = grabbed['M']
+    M, faces, _ = Cloth(p.v, p.f, p.v, p.w, names).divided()
     fu, edges, out, uv = p.fuv, {}, [], [*p.uv]
     for f in fu:
         m = len(f)
@@ -78,7 +74,7 @@ def refine(p, names):
         uv.append(p.uv[list(f)].mean(0))
         for j in range(m):
             out.append((f[j], mid[j], ctr, mid[(j - 1) % m]))
-    return Part(p.name, M @ p.v, grabbed['f'], p.mat, np.array(uv), out, w=M @ p.w, morphs={k: M @ d for k, d in p.morphs.items()})
+    return Part(p.name, M @ p.v, faces, p.mat, np.array(uv), out, w=M @ p.w, morphs={k: M @ d for k, d in p.morphs.items()})
 
 
 # ---------------------------------------------------------------------------
@@ -159,6 +155,12 @@ def dug_out(a, f, rounds=40):
         a = np.where(new, s / np.maximum(n, 1e-9), a)
         know = np.where(new, 1.0, know)
     return np.where(know > 0, a, 0.5)
+
+
+def nearby(p, shade, q):
+    """The shade of one version of a part for the points of another."""
+    from scipy.spatial import cKDTree
+    return np.asarray(shade)[cKDTree(p.v).query(q.v)[1]]
 
 
 def is_arm(p):
@@ -333,7 +335,23 @@ def combed(p, t, head, much):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
 
-def flatten(parts, ao, joints, tint, skull, much, level=''):
+#: How many triangles a garment may have on each body: it wears the finest of its versions that keeps to it.
+ROOM = dict(jacket=13000, shirt=12000, vest=10000, gown=14000, trousers=1700, glove=7900, collar=2600, lapel=2600, cuff=2200, lining=1300)
+SHARE = {'': 1.0, '.lite': 0.30, '.mini': 0.055}
+
+
+def version(g, level):
+    room = ROOM.get(g.name, 700) * SHARE[level]
+    for k in range(len(g.simple) + 1):
+        f, fuv = g.lod(k)
+        if sum(len(x) - 2 for x in f) <= room:
+            break
+    return f, fuv
+
+
+def flatten(parts, ao, joints, tint, skull, much, level=None):
+    """Parts → one mesh for every material and region. What is made for one body in particular (hair, garments, cords) carries
+    `level` in its name; detail.mjs picks by it and thins out only the rest."""
     pale = float(lin(tint) @ [0.3, 0.6, 0.1])  # light hair scatters light between its locks
     idx = {k: i for i, k in enumerate(joints)}
     prims = {}
@@ -350,9 +368,10 @@ def flatten(parts, ao, joints, tint, skull, much, level=''):
             w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
         arm = w[:, [i for k, i in idx.items() if k.startswith(ARM)]].sum(1)
         head = w[:, [i for k, i in idx.items() if k == 'head' or k.startswith(('eye_', 'hair', 'ear_', 'beard'))]].sum(1)
-        t, tu = GL.triangulate(p.f, p.v, p.fuv)
-        hair = p.mat in ('hair', 'hair2', 'brow')
         g = getattr(p, 'garment', None)
+        worn = version(g, level) if g and level is not None else (p.f, p.fuv)
+        t, tu = GL.triangulate(worn[0], p.v, worn[1])
+        hair = p.mat in ('hair', 'hair2', 'brow')
         nc = SW.normals(g.calm_form(), g.f)[t] if g else combed(p, t, skull, much)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
         mat, col = MERGED.get(p.mat, (p.mat, None))
         sh = np.clip(sh, 0, 1)
@@ -393,7 +412,7 @@ def flatten(parts, ao, joints, tint, skull, much, level=''):
             key = np.concatenate([vi[:, None], ui[:, None], np.round(nn * 200).astype(int)], 1)
             _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
             a, u = vi[first], ui[first]
-            pr = prims.setdefault((mat, region), GL.Prim(mat, region + level))
+            pr = prims.setdefault((mat, region), GL.Prim(mat, region + ('' if level is None else '~' + level)))
             use = {k: (d[a], dn[a]) for k, (d, dn) in morphs.items()} if region == 'head' else {}
             tan = GL.tangents(p.v[a], nn[first], uv[u], inv.reshape(-1, 3)) if hair else None
             pr.add(p.v[a], nn[first], np.stack([uv[u][:, 0], 1 - uv[u][:, 1]], 1), c[a], j4[a], w4[a], inv.reshape(-1, 3), use, tan)
@@ -446,7 +465,7 @@ def paint(name, T, base):
 
 
 #: How much hair the simpler bodies have (detail.mjs picks by name).
-GRADES = {'.lite': 0.30, '.mini': 0.07}
+GRADES = {'': 1.0, '.lite': 0.30, '.mini': 0.07}
 
 
 def fur(name, body, much):
@@ -537,11 +556,18 @@ def export(name, T, repaint):
         joints[k] = sp['points'][0]
     hd = HR.Head(body)
     skull = (np.asarray(hd.c, float), float(hd.r))
-    prims = flatten(parts, ao, joints, HR.COLORS[name][0], skull, COMB[name])
-    # Hair cannot be thinned out by a machine without fraying: the simpler bodies get their own, of fewer and broader locks.
+    say = lambda ps, sh, level=None: flatten(ps, sh, joints, HR.COLORS[name][0], skull, COMB[name], level)
+    is_cloth = lambda p: hasattr(p, 'garment') or hasattr(p, 'lod')
+    shade_of = dict(zip(map(id, parts), ao))
+    is_hair = lambda p: p.mat in ('hair', 'hair2', 'brow')
+    rest = [p for p in parts if not is_cloth(p) and not is_hair(p)]
+    prims = say(rest, [shade_of[id(p)] for p in rest])
+    # Hair cannot be thinned out by a machine without fraying, nor cloth without its edges going ragged: every body gets its own.
     for level, much in GRADES.items():
-        own = fur(name, body, much)
-        prims += flatten(own, shade_head(own, [skin, *clothes], samples=8), joints, HR.COLORS[name][0], skull, COMB[name], level)
+        own = [p for p in (fur(name, body, much) if level else hair) if is_hair(p)]
+        prims += say(own, shade_head(own, [skin, *clothes], samples=8) if level else [shade_of[id(p)] for p in own], level)
+        cloth = [(p, p.lod.get(level, p) if hasattr(p, 'lod') else p) for p in clothes if is_cloth(p)]
+        prims += say([q for _, q in cloth], [shade_of[id(p)] if q is p else nearby(p, shade_of[id(p)], q) for p, q in cloth], level)
     GL.write(base + '.glb', prims, joints)
     with open(base + '_rig.json', 'w') as f:
         json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **({'cloth': dict(side=round(float(side), 2), scale={g.mat: g.scale for g in G_ if g.scale != 1})} if G_ else {}), **rig_data(body, joints)), f)
