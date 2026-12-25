@@ -82,7 +82,11 @@ if (uCut.w > 0.0 && distance(vec3(abs(vBind.x), vBind.yz), uCut.xyz) < uCut.w) d
   if (dot(vBind, uCover.xyz) + uCover.w > 0.0) discard;
 #endif
 `;
-/** The soft light and the neon edge, added to what the scene's own lights do. */
+/**
+ * What a portrait photographer would add to the room: a soft warm key in front and above, that falls off across a face
+ * and models it; a cool answer from the windows on the other side; the neon behind on every edge. MP_SHINE: the key is
+ * also seen in what is polished, so satin, leather and gold have a highlight on every setting.
+ */
 const PORTRAIT = /* glsl */ `
 {
   vec3 kn = normalize(normal), kv = normalize(vViewPosition);
@@ -90,8 +94,25 @@ const PORTRAIT = /* glsl */ `
   vec3 kup = viewMatrix[1].xyz;
   vec3 back = normalize(-kl - kup * dot(-kl, kup) + kup * 10.0);
   kl = normalize(kl);
-  float soft = clamp(dot(kn, kl) * 0.6 + 0.4, 0.0, 1.0);
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * uKeyColor * (soft * soft * uKeyAt.w * mix(0.35, 1.0, mpAO));
+  float ndk = dot(kn, kl);
+  float key = clamp((ndk + 0.22) / 1.22, 0.0, 1.0);
+  key *= key * (3.0 - 2.0 * key);
+  // The windows: opposite the key, a little from above.
+  vec3 fl = normalize(cross(kup, kl) * -sign(dot(cross(kup, kl), vec3(kl.x, 0.0, 0.0)) + 1e-4) + kup * 0.35 + kv * 0.6);
+  float fill = clamp(dot(kn, fl) * 0.5 + 0.5, 0.0, 1.0);
+  float in_ = mix(0.22, 1.0, mpAO);
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * uKeyAt.w * in_ * (uKeyColor * key * 1.25 + vec3(0.34, 0.47, 0.78) * (fill * fill * 0.30));
+  #ifdef MP_SHINE
+  {
+    float r = clamp(roughnessFactor, 0.12, 1.0), ndh = clamp(dot(kn, normalize(kl + kv)), 0.0, 1.0);
+    float tight = 2.0 / (r * r * r * r) , wide = 6.0;
+    float lit = clamp(ndk * 4.0, 0.0, 1.0) * mpAO * uKeyAt.w;
+    vec3 f0 = mix(vec3(0.045), diffuseColor.rgb, metalnessFactor);
+    reflectedLight.directSpecular += uKeyColor * f0 * lit * (pow(ndh, tight) * min(0.35 / (r * r * r * r), 9.0));
+    // Metal shows the whole lit side of the room, not only the lamp.
+    reflectedLight.indirectSpecular += f0 * metalnessFactor * uKeyAt.w * mpAO * (uKeyColor * (0.55 * pow(ndh, wide) + 0.22 * key) + vec3(0.34, 0.47, 0.78) * fill * 0.10);
+  }
+  #endif
   float edge = pow(1.0 - clamp(dot(kn, kv), 0.0, 1.0), 3.0) * smoothstep(-0.05, 0.7, dot(kn, back)) * mpAO;
   totalEmissiveRadiance += uRim.rgb * (edge * uRim.w) * (0.06 + diffuseColor.rgb);
 }
@@ -101,6 +122,8 @@ interface Patch {
   key: string;
   /** Clip against the cover plane. */
   cover?: boolean;
+  /** Polished things show the portrait light itself. */
+  shine?: boolean;
   /** The normal map also holds roughness (see bar/scan). */
   packed?: boolean;
   uniforms?: Record<string, { value: unknown }>;
@@ -138,7 +161,7 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
       .replace('#include <common>', `#include <common>\nuniform vec4 uUnpack;\nvarying vec3 vBind;\n${p.vertexPars ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBind = position * uUnpack.w + uUnpack.xyz;\n${p.vertex ?? ''}`)
       .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>\n${p.morphed ?? ''}`);
-    let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}${plain.on ? '#define MP_FEW\n' : ''}#include <common>\n${PARS}\n${p.pars ?? ''}`);
+    let f = s.fragmentShader.replace('#include <common>', `${p.shine ? '#define MP_SHINE\n' : ''}${p.cover ? '#define MP_COVER\n' : ''}${plain.on ? '#define MP_FEW\n' : ''}#include <common>\n${PARS}\n${p.pars ?? ''}`);
     f = f.replace('#include <alphahash_fragment>', FADE);
     if (p.map) f = f.replace('#include <map_fragment>', p.map);
     // Shade is baked into the vertex colours together with a tint: its strongest channel is the shade alone.
@@ -156,7 +179,7 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
     f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mpAO * mpAO;\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, mpAO);\nreflectedLight.directSpecular *= mix(0.25, 1.0, mpAO);\n${PORTRAIT}${p.end ?? ''}`);
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `mp-${p.key}-${p.cover ? 1 : 0}-${plain.on ? 1 : 0}`;
+  m.customProgramCacheKey = () => `mp-${p.key}-${p.shine ? 1 : 0}-${p.cover ? 1 : 0}-${plain.on ? 1 : 0}`;
   return m;
 }
 
@@ -366,6 +389,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}`,
     cover,
     packed: true,
+    shine: true,
     uniforms: {
       uFolds: { value: folds },
       ...(c.stripes ? { uStripe: { value: new Vector4(...new Color(c.stripes.color).toArray(), c.stripes.width / c.stripes.gap) }, uStripeGap: { value: c.stripes.gap } } : {}),
@@ -434,6 +458,7 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
   const m = surface({ vertexColors: true, ...P[kind] });
   return patch(m, shared, {
     key: `trinket-${kind === 'teeth' ? 'teeth' : kind === 'metal' ? 'metal' : 'any'}`,
+    shine: kind === 'metal' || kind === 'gem' || kind === 'gloss' || kind === 'pearl',
     // Jewels pinned in the hair go under a hat with it.
     cover: kind === 'fuzz' || kind === 'teeth' || kind === 'gem',
     ...(kind === 'teeth' ? { color: '#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.86, 0.80, 0.72);', end: 'float wet = smoothstep(0.5, 0.9, mpAO);\nreflectedLight.directSpecular *= wet;\nreflectedLight.indirectSpecular *= wet;\nreflectedLight.directDiffuse *= smoothstep(0.1, 0.8, mpAO);' } : {}),

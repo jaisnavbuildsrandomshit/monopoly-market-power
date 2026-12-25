@@ -25,7 +25,7 @@ def panels(mid, arm):
 def jacket(body, mo):
     c = S.standing(body, OF.top_region()).label(panels)
     c = c.clip(lambda c: np.minimum.reduce([OF.neck(c, 5.66, 0.9, 0.45), c.n[:, 1] - 1.30, hole(c), 0.55 - c.armw() + 9 * (c.n[:, 1] > 3.40)]))
-    c = WC.side_seams(c, back=(3, 4))
+    c = WC.side_seams(c, back=(3, 4), front=(1, 1))
     c = T.true_edges(c.subdivide(1), 4, 2).subdivide(1)
     c.push(0.26).relax(10, 0.5)
     OF.smooth_front(c, 1.0, mo.surface(0.0), 0.20, OF.shell(body, 3.0, 4.75))

@@ -12,11 +12,14 @@ def side_line(y):
     return np.interp(y, [2, 4, 5.4], [0.22, 0.10, -0.05])
 
 
-def side_seams(c, back=(3, 3)):
-    """Fronts 1 and 2, the back 3 (or 3 and 4, with a seam down the middle), sewn along clean lines."""
-    c = c.split(lambda c: c.n[:, 2] - side_line(c.n[:, 1]), 1, 3, lambda c: c.n[:, 1] < 5.45)
+def side_seams(c, back=(3, 3), front=(1, 2), middle=0.0):
+    """Fronts 1 and 2 (they meet at `middle`), the back 3 (or 3 and 4, with a seam down the middle), sewn along clean lines."""
+    c = c.split(lambda c: c.n[:, 2] - side_line(c.n[:, 1]), 1, 3)
+    if front[0] != front[1]:
+        c = c.split(lambda c: c.n[:, 0] - middle, 1, 2, lambda c: (c.n[:, 2] > 0.5) & (c.n[:, 1] < 5.0))
     mid = np.array([c.n[list(f)].mean(0) for f in c.f])
-    c.tag = np.where(c.tag == 1, np.where(mid[:, 0] > 0, 1, 2), np.where(mid[:, 0] > 0, *back))
+    fr = mid[:, 2] > side_line(mid[:, 1])
+    c.tag = np.where(fr, np.where(mid[:, 0] > middle, *front), np.where(mid[:, 0] > 0, *back))
     return c
 
 

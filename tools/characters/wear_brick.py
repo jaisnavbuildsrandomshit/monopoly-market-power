@@ -58,7 +58,7 @@ def vest(body, mo):
     gap = lambda c: np.where((c.n[:, 1] < 1.95) & (c.n[:, 2] > 0.3), np.abs(c.n[:, 0]) - 0.55 * np.clip(1.95 - c.n[:, 1], 0, 2), 9)
     c = S.standing(body, OF.top_region()).label(panels)
     c = c.clip(lambda c: np.minimum.reduce([OF.neck(c, 5.42, 0.55, 0.62), OF.vee(c, 3.95, 5.45, 0.80, 0.0, 0.66), c.n[:, 1] - low(c), gap(c), hole(c), 0.55 - c.armw() + 9 * (c.n[:, 1] > 3.45)]))
-    c = WC.side_seams(c)
+    c = WC.side_seams(c, middle=0.10)
     c = T.true_edges(c.subdivide(1), 3, 2).subdivide(1)
     c.push(0.75).relax(16, 0.5)
     OF.smooth_front(c, 1.0, mo.surface(0.0), 0.65, OF.shell(body, 1.8, 4.75))
