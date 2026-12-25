@@ -62,8 +62,9 @@ class Tress:
         F = np.repeat((N if form is None else np.broadcast_to(form, N.shape)).reshape(-1, 3), cross, 0)
         self.add(X.reshape(-1, 3), f, uv, shade, seed, np.repeat(np.broadcast_to(strands, (n,)), m * cross), F, moves(np.repeat(np.arange(n), m * cross), X.reshape(-1, 3)) if moves else None)
 
-    def skin(self, P, N, shade, strands, seed=0.3, inside=None, moves=None, close=False):
-        """A continuous surface (rows from root to tip × columns across), with an inner side when `inside` gives its points."""
+    def skin(self, P, N, shade, strands, seed=0.3, inside=None, moves=None, close=False, reach=1.0):
+        """A continuous surface (rows from root to tip × columns across), with an inner side when `inside` gives its points.
+        `reach`: how far toward the tips of the hair it goes (roots and tips may be dyed)."""
         m, n = P.shape[:2]
         G, S = P, np.broadcast_to(shade, (m, n))
         t = np.linspace(0, 1, m)
@@ -80,11 +81,12 @@ class Tress:
         q = f[(m // 3) * (n if close else n - 1) + n // 2]
         if np.cross(v[q[1]] - v[q[0]], v[q[3]] - v[q[0]]) @ N[m // 3, n // 2] < 0:
             f = f[:, ::-1]
-        uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, n)[None], t[:, None]), -1).reshape(-1, 2)
+        uv = np.stack(np.broadcast_arrays(np.linspace(0, 1, n)[None], t[:, None] * reach), -1).reshape(-1, 2)
         self.add(v, f, uv, S.ravel(), seed, strands, NN.reshape(-1, 3), moves(v) if moves else None)
 
     def part(self, body, name, mat='hair', bone='head'):
         v = np.concatenate(self.v)
+        assert np.isfinite(v).all(), f'{name}: a lock went astray'
         p = Part(name, body.to_game(v), [tuple(x) for x in np.concatenate(self.f).tolist()], mat, np.concatenate(self.uv), bone=bone, color=np.concatenate(self.col))
         p.lay = unit(body.to_game(np.concatenate(self.n), True))  # the big form's own normals (export.combed)
         names = {k for m, _ in self.moves for k in m}
@@ -198,3 +200,102 @@ def taper(t, root=0.10, tip=0.55, low=0.06, start=0.55):
     """How the breadth of a lock changes from root to tip."""
     t = np.asarray(t, float)
     return (start + (1 - start) * soft(0.0, root, t)) * (1 - (1 - low) * soft(tip, 1.0, t) ** 1.2)
+
+
+# ---------------------------------------------------------------------------
+# A form with everything on it.
+# ---------------------------------------------------------------------------
+
+def dress(tress, field, rng, grade, half, broad=24, medium=40, fine=30, stray=6, steps=16, lift=0.0, thick=0.05, shade=(0.62, 1.0), ends=0.10, starts=0.0, arch=0.30, rows=14, columns=18, body=True, tip=0.55, wander=0.02, moves=None, open_=False, dark=0.0):
+    """One form of a hairstyle: a solid surface, broad locks on it, then finer ones that end where they like, then loose hairs.
+
+    `field(q, t, lift)` gives points and normals for places across (q, 0 … 1) and along (t, 0 root … 1 tip) the form. `half`: half
+    the breadth of a broad lock, in decimetres (a number, or a function of t). `ends`: how far the tips stray from the end of
+    the form, `starts` how far the roots do. `wander`: how much a lock leaves its own q on the way."""
+    H = half if callable(half) else (lambda t: np.full(np.shape(t), half))
+    fewer = min(1.0, grade)
+    big = min(2.0, fewer ** -0.5)
+    if body:
+        q, t = np.linspace(0, 1, max(5, int(columns * fewer ** 0.7))), np.linspace(0, 1, max(5, int(rows * fewer ** 0.6)))
+        Q, T = np.meshgrid(q, t)
+        thin = thick * (0.25 + 0.75 * soft(0, 0.25, T)) * (1 - 0.75 * soft(0.75, 1.0, T))
+        P, N = field(Q, T * (1 - 0.6 * ends), lift - 0.010 * (1 + 2 * soft(0.85, 1.0, T)))
+        I = P - N * thin[..., None] * 2 if not open_ else None
+        tress.skin(P, N, shade[0] * (0.80 - 0.25 * dark) + (shade[1] - shade[0]) * 0.55 * soft(0.0, 0.8, T), 40, rng.random(), inside=I, moves=moves)
+
+    def layer(n, size, up, cross, strands, m, stray_, low, tone, a=arch, own=0.0):
+        n = int(np.ceil(n * fewer)) if n else 0
+        if n < 1:
+            return
+        q = spread(n, rng, 0.0, 1.0, 0.45 if n > 6 else 0.2)
+        t = np.linspace(0, 1, m)
+        t0 = rng.uniform(0, 1, (n, 1)) * (starts if own == 0 else max(starts, own))
+        t1 = 1 - rng.uniform(0, 1, (n, 1)) * stray_
+        tt = t0 + (t1 - t0) * t ** 0.95
+        drift = rng.normal(0, wander, (n, 1)) * t + rng.normal(0, wander * 0.5, (n, 1)) * np.sin(np.pi * 2 * t + rng.uniform(0, 6, (n, 1)))
+        P, N = field(np.clip(q[:, None] + drift, -0.02, 1.02), tt, lift + up + rng.uniform(-0.3, 0.6, (n, 1)) * up)
+        w = H(tt) * size * big * rng.uniform(0.75, 1.2, (n, 1)) * taper(t, 0.20, tip, low, 0.35)
+        c = (shade[0] + (shade[1] - shade[0]) * soft(0.0, 0.7, tt)) * tone * rng.uniform(0.84, 1.0, (n, 1))
+        tress.locks(P, N, w, rng, a, cross, shade=c, strands=strands, moves=moves)
+
+    fineness = grade > 0.6
+    layer(broad, 1.0, 0.010, 5 if fineness else 3, 10, steps if fineness else max(7, steps // 2), ends, 0.12, 0.92)
+    if grade > 0.2:
+        layer(medium, 0.52, 0.020, 3, 6, steps - 2 if fineness else max(6, steps // 2), ends * 1.8, 0.05, 1.0, own=0.25)
+    if fineness:
+        layer(fine, 0.24, 0.028, 3, 4, steps - 3, ends * 2.4, 0.04, 1.0, own=0.35)
+        if stray:
+            t = np.linspace(0, 1, 9)
+            q = rng.uniform(0, 1, stray)
+            a = rng.uniform(0.05, 0.5, (stray, 1))
+            tt = a + (rng.uniform(0.75, 1.0, (stray, 1)) - a) * t
+            out = 0.02 + rng.uniform(0.02, 0.06, (stray, 1)) * np.sin(np.pi * t * 0.8)
+            P, N = field(np.clip(q[:, None] + rng.normal(0, 0.05, (stray, 1)) * t, 0, 1), tt, lift + out)
+            tress.locks(P, N, 0.0045 * (1 - 0.85 * t), rng, 0.5, 3, strands=2, shade=shade[1] * 0.97, moves=moves)
+
+
+def ropes(tress, P, N, r, rng, turns=5.0, sides=6, shade=1.0, strands=2, moves=None):
+    """Twisted locks: round, soft at both ends, their strands winding from root to tip (the winding is in the texture coordinates;
+    the shader cuts it in). P (n, m, 3), r (n, m)."""
+    n, m = P.shape[:2]
+    T = along(P)
+    N = unit(N - (N * T).sum(-1, keepdims=True) * T)
+    S = np.cross(T, N)
+    a = np.linspace(0, 2 * np.pi, sides + 1)
+    ring = np.cos(a)[None, None, :, None] * S[:, :, None] + np.sin(a)[None, None, :, None] * N[:, :, None]
+    X = P[:, :, None] + ring * np.broadcast_to(r, (n, m))[..., None, None]
+    l, i, j = np.meshgrid(np.arange(n), np.arange(m - 1), np.arange(sides), indexing='ij')
+    c = sides + 1
+    k = ((l * m + i) * c + j).ravel()
+    f = np.stack([k, k + c, k + c + 1, k + 1], 1)
+    t = np.linspace(0, 1, m)
+    L = np.linalg.norm(np.diff(P, axis=1), axis=-1).sum(1)
+    way = rng.choice([-1.0, 1.0], n)
+    u = a[None, None] / (2 * np.pi) + (way * turns * L)[:, None, None] * t[None, :, None]
+    uv = np.stack(np.broadcast_arrays(u, t[None, :, None]), -1).reshape(-1, 2)
+    seed = np.repeat(rng.integers(1, 255, n) / 255, m * c)
+    sh = np.repeat(np.broadcast_to(shade, (n, m)).ravel(), c)
+    tress.add(X.reshape(-1, 3), f, uv, sh, seed, strands, ring.reshape(-1, 3), moves(np.repeat(np.arange(n), m * c), X.reshape(-1, 3)) if moves else None)
+
+
+def tuft(C, r, flat=0.75, lean=(0, 0, 1.0), wind=0.35):
+    """A bundle of hair round a middle line C (m, 3) with radius r(t): a field for `dress`, closed round (q is the angle)."""
+    C = np.asarray(C, float)
+    m = len(C)
+    T = unit(np.gradient(C, axis=0))
+    U = np.empty_like(C)
+    u = np.cross(T[0], lean)
+    for i in range(m):  # carried along without sudden turns
+        u = u - T[i] * (u @ T[i])
+        u = u / max(np.linalg.norm(u), 1e-9)
+        U[i] = u
+    V = np.cross(T, U)
+    tt = np.linspace(0, 1, m)
+
+    def field(q, t, lift):
+        q, t, lift = np.broadcast_arrays(np.asarray(q, float), np.asarray(t, float), np.asarray(lift, float))
+        at = lambda A: np.stack([np.interp(t, tt, A[:, k]) for k in range(3)], -1)
+        a = 2 * np.pi * (q + wind * t)
+        O = unit(at(U)) * np.cos(a)[..., None] + unit(at(V)) * (np.sin(a) * flat)[..., None]
+        return at(C) + O * (r(t) + lift * soft(1.05, 0.7, t))[..., None], unit(O)
+    return field

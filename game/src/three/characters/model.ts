@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import rigsJson from '../../assets/characters/rigs.json';
 import { DEFAULT_LOOK, HAIR_COLORS, type Look, SKIN_TONES } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
-import { clothMaterial, type ClothSpec, eyeMaterial, glassMaterial, hairMaterial, newShared, type Shared, skinMaterial, trinketMaterial } from './materials';
+import { clothMaterial, type ClothSpec, type Dye, eyeMaterial, glassMaterial, hairMaterial, newShared, type Shared, skinMaterial, trinketMaterial } from './materials';
 import { FLAT } from '../bar/scan';
 import { type Shape, SHAPES } from './hands';
 import { type BoneName, makeJiggle, type Rig } from './rig';
@@ -283,6 +283,13 @@ export function flatColor(token: TokenKind, look: Look, mat: string): Color {
   }
 }
 
+/** Zara's platinum has grown out dark; Vik's tips were bleached by the lightning. In any other colour it is the same story. */
+function dyeOf(id: string, color: Color): Dye {
+  if (id === 'zara') return { root: { color: color.clone().multiplyScalar(0.10).lerp(new Color('#2a1a12'), 0.5), reach: 0.42 } };
+  if (id === 'vik') return { tip: { color: color.clone().lerp(new Color('#e8cfae'), 0.42), reach: 0.55 } };
+  return {};
+}
+
 function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Shared): Map<string, Material> {
   const rig = RIGS[model.token];
   const way = rig.ways[look.outfit] ?? rig.ways[0];
@@ -314,7 +321,8 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
           // A streak stays a streak: it keeps its own colour.
           if (mat === 'hair2') c = own;
         }
-        m = hairMaterial(c, shared);
+        // (hers is polished)
+        m = hairMaterial(c, shared, rig.id === 'ruby' ? 1 : 0.75, mat === 'hair' ? dyeOf(rig.id, c) : {});
         break;
       }
       case 'brow':

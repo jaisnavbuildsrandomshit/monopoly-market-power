@@ -319,6 +319,7 @@ export function eyeMaterial(map: Texture, shared: Shared) {
 }
 
 const GROOVES = /* glsl */ `uniform float uGloss;
+uniform vec4 uRoot, uTip;
 varying vec3 vStrand;
 varying vec2 vHairUv;
 vec3 mpT;
@@ -336,14 +337,24 @@ float ridge(float x, float seed, float aa) {
 }
 `;
 
-/** Hair: solid locks (tools/characters/hair.py) with grooves cut along them here. */
-export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
+/** Hair that is another colour where it grows out of the head, or at its tips: how much of a lock that is, from its end. */
+export interface Dye {
+  root?: { color: Color; reach: number };
+  tip?: { color: Color; reach: number };
+}
+
+/** Hair: solid locks (tools/characters/locks.py) with grooves cut along them here. */
+export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye = {}) {
   const m = surface({ color, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.38, side: DoubleSide });
   const light = color.r * 0.3 + color.g * 0.6 + color.b * 0.1;
   return patch(m, shared, {
     key: 'hair',
     cover: true,
-    uniforms: { uGloss: { value: gloss * (1.0 - 0.45 * Math.min(1, light * 2)) } },
+    uniforms: {
+      uGloss: { value: gloss * (1.0 - 0.45 * Math.min(1, light * 2)) },
+      uRoot: { value: new Vector4(...(dye.root?.color ?? color).toArray(), dye.root?.reach ?? 0) },
+      uTip: { value: new Vector4(...(dye.tip?.color ?? color).toArray(), dye.tip?.reach ?? 0) },
+    },
     vertexPars: 'attribute vec4 tangent;\nuniform vec4 uCover, uHead;\nvarying vec3 vStrand;\nvarying vec2 vHairUv;',
     // Under a hat it lies close to the head from a hand's breadth below the brim, so that it comes out from under it.
     vertex: /* glsl */ `if (dot(uCover.xyz, uCover.xyz) > 0.0) {
@@ -368,6 +379,10 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
       float aa = max(fwidth(x), 1e-4), e = max(0.10, aa * 0.75);
       mpGroove = ridge(x, seed, aa);
       mpSlope = (ridge(x + e, seed, aa) - ridge(x - e, seed, aa)) * 0.12 / e;
+      // Grown out or bleached: no two locks change at quite the same place.
+      float at = vHairUv.y + (hh(seed + 3.0) - 0.5) * 0.12;
+      if (uRoot.w > 0.0) diffuseColor.rgb = mix(uRoot.rgb, diffuseColor.rgb, smoothstep(uRoot.w * 0.35, uRoot.w, at));
+      if (uTip.w > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, smoothstep(1.0 - uTip.w, 1.0, at) * 0.85);
       float tone = mix(0.70, 1.16, smoothstep(0.12, 0.88, mpGroove)) * mix(0.80, 1.06, smoothstep(0.0, 0.55, vHairUv.y));
       diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), vec3(1.05, 1.22, 1.30)) * tone;
     }`,

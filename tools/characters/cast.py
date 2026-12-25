@@ -81,6 +81,6 @@ CAST = {
         brow=dict(color='#1c1517', width=0.040, path=[(0.108, 7.494), (0.28, 7.552), (0.44, 7.580), (0.610, 7.506)], profile=(0.70, 1.0, 0.95, 0.70, 0.06), long=1.9, wild=0.15)),
 }
 
-for _n, _low in (('zara', 0.10), ('ruby', 0.18), ('vik', -0.04), ('odile', 0.10), ('lucien', 0.14)):
+for _n, _low in (('zara', 0.02), ('ruby', 0.18), ('vik', -0.04), ('odile', 0.02), ('lucien', 0.0)):
     CAST[_n]['skin']['hair_low'] = _low
     CAST[_n]['skin']['scalp_edge'] = (-0.020, 0.030)

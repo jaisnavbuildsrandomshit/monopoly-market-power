@@ -468,7 +468,7 @@ def brick(hd):
 
 
 STYLES = dict(zara=zara, ruby=ruby, brick=brick, vik=vik, odile=odile, lucien=lucien)
-COLORS = dict(zara=('#eadcb8', '#c9b484'), ruby=('#141014', '#8c1222'), brick=('#b04e1c', '#8a3410'), vik=('#2a1f26', '#e6e0dc'), odile=('#c3c6d2', '#9aa0b4'), lucien=('#1c1719', '#3a2a30'))
+COLORS = dict(zara=('#efe2c2', '#c9b484'), ruby=('#141014', '#8c1222'), brick=('#b04e1c', '#8a3410'), vik=('#33242a', '#e6e0dc'), odile=('#c3c6d2', '#9aa0b4'), lucien=('#37231a', '#4a3024'))
 
 
 def build(name, body, rng, grade=1.0):
