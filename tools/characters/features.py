@@ -181,7 +181,7 @@ def brows(body, rng):
     mid, half = brow_shape(spec)
     sh = FS.Shapes(head)
     items, cols, roots = [], [], []
-    n, rows = spec.get('hairs', 40), spec.get('rows', 5)
+    n, rows = spec.get('hairs', 32), spec.get('rows', 5)
     raise_ = spec.get('raise', 0.006)
     for s in (1, -1):
         for j in range(rows):
@@ -201,14 +201,14 @@ def brows(body, rng):
                 lean = stand - o * 0.42 * soft(0.1, 0.5, t) - 0.10 * soft(0.5, 1.0, t)
                 d = tan * np.cos(lean) + nor * np.sin(lean)
                 ln = spec['width'] * spec.get('long', 2.3) * (0.62 + 0.50 * np.sin(np.pi * np.clip(t * 0.9 + 0.08, 0, 1))) * rng.uniform(0.85, 1.12)
-                k = np.linspace(0, 1, 5)
+                k = np.linspace(0, 1, 4)
                 bend = nor * -o * 0.12
                 xy = c + (d[None] * k[:, None] + bend * k[:, None] ** 2) * ln
                 xy = xy * [s, 1]
                 z = FS.depth(head, xy[:, 0], xy[:, 1])
                 lift = raise_ * (0.35 + 1.0 * np.sin(np.pi * (0.10 + 0.75 * k))) * (0.9 + 0.35 * (j % 2))
                 P = np.stack([xy[:, 0], xy[:, 1], z + lift], 1)
-                wide = spec['width'] * spec.get('thick', 0.115) * np.array([0.75, 1.0, 0.90, 0.58, 0.05]) * rng.uniform(0.85, 1.1)
+                wide = spec['width'] * spec.get('thick', 0.115) * np.array([0.80, 1.0, 0.72, 0.06]) * rng.uniform(0.85, 1.1)
                 side = np.cross(np.gradient(P, axis=0), [0, 0, 1.0])
                 side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
                 top = np.array([0, 0, 1.0]) * (wide * 0.7)[:, None]

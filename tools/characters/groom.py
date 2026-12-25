@@ -89,11 +89,11 @@ def piece(body, name, items, mat='hair', bone='head', morphs=None):
     return p
 
 
-def shell(env, phis, s0, s_end, relief, thick, shade, sectors, strands, bevel, rows=30, start_lift=0.0):
+def shell(env, phis, s0, s_end, relief, thick, shade, sectors, strands, bevel, rows=22, start_lift=0.0):
     """One continuous surface over a range of directions, its lower edge at s_end(phi), rolled under by `bevel`, with an inner side."""
     phi = np.asarray(phis, float)
     e = np.asarray(s_end, float)
-    t = np.concatenate([np.linspace(0, 0.80, rows - 9, endpoint=False), np.linspace(0.80, 1, 9)])
+    t = np.concatenate([np.linspace(0, 0.82, rows - 7, endpoint=False), np.linspace(0.82, 1, 7)])
     Sg = s0 + (e[None] - s0) * t[:, None]
     Ph = np.broadcast_to(phi, Sg.shape)
     fall = np.maximum(Sg[-1] - Sg, 0)  # how far from the end, in decimetres (below the widest place)
@@ -107,7 +107,8 @@ def shell(env, phis, s0, s_end, relief, thick, shade, sectors, strands, bevel, r
     for k in range(sectors):
         a, b = cut[k], cut[k + 1] + 1
         w = b - a
-        g = np.concatenate([P[:, a:b], inner[::-1, a:b]], 0)
+        back = np.r_[np.arange(m - 1, m // 2, -1), np.arange(m // 2, -1, -4)]  # the inner side needs fewer
+        g = np.concatenate([P[:, a:b], inner[back, a:b]], 0)
         rows_ = len(g)
         i, j = np.meshgrid(np.arange(rows_ - 1), np.arange(w - 1), indexing='ij')
         q = (i * w + j).ravel()
@@ -116,8 +117,8 @@ def shell(env, phis, s0, s_end, relief, thick, shade, sectors, strands, bevel, r
         x = v[f[len(f) // 4]]
         if np.cross(x[1] - x[0], x[3] - x[0]) @ N[m // 4, (a + b) // 2] < 0:
             f = f[:, ::-1]
-        uv = np.stack([np.tile(np.linspace(0, 1, w), rows_), np.repeat(np.concatenate([t, t[::-1]]), w)], 1)
-        sh = np.concatenate([shade(Ph[:, a:b], t[:, None]).ravel(), np.full(m * w, 0.22)])
+        uv = np.stack([np.tile(np.linspace(0, 1, w), rows_), np.repeat(np.concatenate([t, t[back]]), w)], 1)
+        sh = np.concatenate([shade(Ph[:, a:b], t[:, None]).ravel(), np.full(len(back) * w, 0.22)])
         items.append(coloured(v, [tuple(x) for x in f], uv, sh, (17 + 37 * k) % 255 / 255, strands))
     return items
 
@@ -152,7 +153,7 @@ def ruby(body, rng):
     # that rises from the chin to the nape.
     line = HF.curve([0, 16, 32, 41, 47, 52, 57, 64, 90, 130, 180], [7.655, 7.640, 7.585, 7.50, 7.28, 6.86, 6.50, 6.360, 6.440, 6.560, 6.640])
     ends = lambda phi: line(np.abs(np.degrees(phi)))
-    phis = d2r(np.unique(np.concatenate([np.linspace(-180, 180, 145), np.linspace(-62, -36, 27), np.linspace(36, 62, 27), np.linspace(-36, 36, 61)])))
+    phis = d2r(np.unique(np.concatenate([np.linspace(-180, 180, 97), np.linspace(-62, -38, 15), np.linspace(38, 62, 15), np.linspace(-36, 36, 49)])))
     cut = d2r(np.sort(np.concatenate([[-180, 180], np.linspace(-36, 36, 15) + rng.uniform(-1.4, 1.4, 15), np.linspace(52, 172, 13) + rng.uniform(-2.5, 2.5, 13), -np.linspace(52, 172, 13) + rng.uniform(-2.5, 2.5, 13)])))
     short = clumps(phis, cut, 1.0, rng) * np.where(np.abs(phis) < d2r(40), 0.026, 0.012)
     s_end = np.array([float(env.s_of(y)) for y in ends(phis) + short])
@@ -169,7 +170,7 @@ def ruby(body, rng):
     main = shell(env, phis, 0.03, s_end, relief, 0.055, grey, 14, 26, 0.055)
     # Locks over it: broad ones first, then finer ones that let their tips stray from the line.
     streak = []
-    for layer, (n, w0, w1, up, stray) in enumerate(((58, 0.060, 0.085, 0.005, 0.010), (128, 0.014, 0.030, 0.010, 0.034))):
+    for layer, (n, w0, w1, up, stray) in enumerate(((58, 0.060, 0.085, 0.005, 0.010), (112, 0.014, 0.030, 0.010, 0.034))):
         for i in range(n):
             phi = -np.pi + 2 * np.pi * (i + rng.uniform(0.1, 0.9)) / n
             fr = abs(np.degrees(phi))
@@ -178,7 +179,7 @@ def ruby(body, rng):
             y1 = float(ends(phi)) + rng.uniform(-0.6, 1.0) * stray
             s1 = float(env.s_of(y1))
             s0 = rng.uniform(0.05, 0.30) if layer else rng.uniform(0.04, 0.12)
-            m = 15 if fr > 40 else 11
+            m = (14 if fr > 40 else 11) - 2 * layer
             t = np.linspace(0, 1, m) ** 0.92
             s = s0 + (s1 - s0) * t
             drift = rng.normal(0, 0.030) * (1 - t) ** 1.5 + 0.018 * np.sin(2.6 * t + rng.uniform(0, 6)) * t * (1 - t)
@@ -188,8 +189,8 @@ def ruby(body, rng):
             r = np.linalg.norm(P[:, [0, 2]] - [0, 0.36], axis=1)
             half = rng.uniform(w0, w1) * np.clip(r / 0.9, 0.18, 1.0)
             tip = 1 - 0.80 * soft(0.62, 1.0, t) if layer else 1 - 0.45 * soft(0.80, 1.0, t)
-            v, f, uv = ribbon(P, N, half * tip, 0.20, 5)
-            sh = np.repeat((0.80 + 0.20 * soft(0.0, 0.5, t)) * rng.uniform(0.92, 1.0), 5)
+            v, f, uv = ribbon(P, N, half * tip, 0.20, 3 if layer else 5)
+            sh = np.repeat((0.80 + 0.20 * soft(0.0, 0.5, t)) * rng.uniform(0.92, 1.0), 3 if layer else 5)
             item = coloured(v, f, uv, sh, rng.integers(1, 255) / 255, 5 if layer else 9)
             (streak if 0 and layer else main).append(item)
     # One dark red strand, from the parting down beside the left eye to the chin.

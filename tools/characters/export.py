@@ -402,7 +402,10 @@ def export(name, T, repaint):
     clothes, keep = OF.build(name, body, rng)
     hair = hair_rig(name, body, HR.build(name, body, rng), body.names)
     t2 = time.time()
-    parts = [refine(body.skin_part(keep), body.names), F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
+    skin = refine(body.skin_part(keep), body.names)
+    if body.design:  # its clean curves deserve another round; detail.mjs thins it out again where it is flat
+        skin = refine(skin, body.names)
+    parts = [skin, F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
     for p in parts:
         if not hasattr(p, 'bones'):
             p.bones = body.names
@@ -427,7 +430,8 @@ def export(name, T, repaint):
 
 
 def join_rigs():
-    out = {}
+    kept = os.path.join(GAME, 'rigs.json')
+    out = json.load(open(kept)) if os.path.exists(kept) else {}  # whoever was not built here stays as they are
     for n, tok in TOKEN.items():
         f = os.path.join(WORK, n + '_rig.json')
         if os.path.exists(f):
