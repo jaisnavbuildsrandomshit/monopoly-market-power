@@ -12,6 +12,7 @@ import { CAST } from './cast';
 import { buildChair } from '../bar/chair';
 import { addProps } from './furniture';
 import { addThings } from './things';
+import { FLAT } from '../bar/scan';
 import { surround } from '../bar/surround';
 import { FilmEffect } from '../film';
 import { lightPerson } from './materials';
@@ -95,6 +96,15 @@ composer.addPass(pass);
 composer.addPass(new EffectPass(camera, new BloomEffect({ mipmapBlur: true, intensity: 0.7, luminanceThreshold: 0.95, luminanceSmoothing: 0.4, radius: 0.7 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), ...(clear ? [] : [new FilmEffect({ vignette: 0.3 })]), new SMAAEffect()));
 composer.setSize(W, H);
 let errors = 0;
+/** Waits until every cloth on stage shows its real weave. */
+async function woven(scene: Scene) {
+  for (let tries = 0; tries < 100; tries++) {
+    let bare = false;
+    scene.traverse((o) => (bare ||= ((o as Mesh).material as MeshStandardMaterial | undefined)?.map === FLAT.grey));
+    if (!bare) return;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}
 
 /** A posed body as plain triangles, in the seat's frame: what a renderer that knows nothing of bones can use. */
 function grab(rig: Rig, seat: Group, token: TokenKind, look: Look) {
@@ -157,6 +167,7 @@ for (let i = 0; i < jobs.length; i++) {
       figures.set(key, { scene, rig, seat, home: { L: rig.bones.shoulderL.position.clone(), R: rig.bones.shoulderR.position.clone() } });
     }
     const { scene, rig, seat, home } = figures.get(key)!;
+    if (first) await woven(scene);
     rig.bones.shoulderL.position.copy(home.L);
     rig.bones.shoulderR.position.copy(home.R);
     if (first && q.get('chair') !== '0' && kind !== 'stand') scene.add(buildChair());
