@@ -55,51 +55,6 @@
 }
 
 /* The hand: tucked behind the action bar, up when it is your turn. The sleeve cuts it off at the bar's edge. */
-.trick-sleeve {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  height: 0;
-  clip-path: inset(-260px -40px 0 -40px);
-  pointer-events: none;
-}
-.trick-hand {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  display: flex;
-  transform: translateX(-50%);
-}
-.trick-hand button {
-  margin: 0 -9px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  pointer-events: auto;
-  transform: translateY(calc(78% + var(--k) * var(--k) * 5px)) rotate(calc(var(--k) * 7deg));
-  transform-origin: 50% 130%;
-  transition: transform 0.22s cubic-bezier(0.2, 1.3, 0.5, 1), filter 0.2s;
-  filter: brightness(0.55);
-  animation: trick-in 0.5s cubic-bezier(0.2, 1.3, 0.5, 1) backwards;
-}
-.trick-hand.live button {
-  transform: translateY(calc(40% + var(--k) * var(--k) * 5px)) rotate(calc(var(--k) * 7deg));
-  filter: none;
-}
-.trick-hand.live button:hover,
-.trick-hand.live button:focus-visible,
-.trick-hand.live button[aria-expanded='true'] {
-  z-index: 1;
-  transform: translateY(-4px) rotate(calc(var(--k) * 3deg)) scale(1.1);
-}
-.trick-hand button:disabled {
-  cursor: default;
-}
-@keyframes trick-in {
-  from { transform: translateY(-160px) rotate(24deg) scale(1.2); opacity: 0; }
-}
 
 .trick-sheet {
   position: fixed;
@@ -275,23 +230,17 @@
 }
 
 @media (max-width: 859px) {
-  .trick-hand .trick.small { width: 66px; min-height: 88px; padding: 8px 4px; }
-  .trick-hand .trick.small svg { width: 34px; height: 34px; padding: 6px; }
-  .trick-hand .trick.small strong { font-size: 11.5px; }
   .trick-sheet { grid-template-columns: 1fr; padding: 14px; gap: 12px; bottom: 10px; max-height: 64%; }
   .trick-sheet > .trick { display: none; }
   .te-trick .trick { width: 128px; min-height: 168px; }
   .te-trick .trick svg { width: 58px; height: 58px; }
 }
 @media (max-height: 520px) {
-  .trick-hand .trick.small { width: 62px; min-height: 80px; padding: 6px 4px; }
-  .trick-hand .trick.small svg { width: 32px; height: 32px; padding: 6px; }
-  .trick-hand .trick.small strong { font-size: 11px; }
   .trick-sheet { bottom: 8px; max-height: calc(100% - 16px); }
   .te-trick .trick { min-height: 0; width: 220px; padding: 8px 10px; gap: 4px; }
   .te-trick .trick svg { width: 40px; height: 40px; padding: 7px; }
   .te-trick-who { left: calc(50% + 116px); top: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .trick-hand button, .te-trick .trick, .te-trick .stamp, .trick-sheet { animation: none; }
+  .te-trick .trick, .te-trick .stamp, .trick-sheet { animation: none; }
 }

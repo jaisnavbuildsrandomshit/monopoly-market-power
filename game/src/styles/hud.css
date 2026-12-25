@@ -1,0 +1,1567 @@
+/* Everything on the glass between you and the table. One layout for each shape of screen (ui/hud/shape.ts):
+   tall (a phone upright), low (a phone on its side) and desk. Shared values are in tokens.css. */
+
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.hud > *,
+.hud .actionbar > *,
+.hud .bar-main > * {
+  pointer-events: auto;
+}
+/* Soft dark along the top and the bottom, so that words stay readable. */
+.hud::before,
+.hud::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.hud::before {
+  top: 0;
+  height: 96px;
+  background: linear-gradient(180deg, rgba(11, 8, 6, 0.78), transparent);
+}
+.hud::after {
+  bottom: 0;
+  height: 170px;
+  background: linear-gradient(0deg, rgba(11, 8, 6, 0.8), transparent);
+}
+/* What hangs from the top bar and the plates lies over everything below them. */
+.hud > :where(.actionbar) {
+  z-index: 1;
+}
+.hud > :where(.players) {
+  z-index: 2;
+}
+.hud > :where(.topbar) {
+  z-index: 3;
+}
+
+/* ---------- Top bar ---------- */
+.topbar {
+  position: absolute;
+  top: calc(var(--safe-t) + 10px);
+  left: calc(var(--safe-l) + 14px);
+  right: calc(var(--safe-r) + 14px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.topbar > * {
+  pointer-events: auto;
+}
+.top-left,
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.top-left {
+  min-width: 0;
+}
+.round,
+.pill,
+.room-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: 600 16px/1.2 var(--display);
+  letter-spacing: 0.04em;
+  text-shadow: var(--engraved);
+  white-space: nowrap;
+}
+.round {
+  gap: 0;
+  border-color: var(--brass-line);
+  background: var(--lacquer);
+  color: var(--ink-2);
+}
+.round b {
+  margin-left: 5px;
+  color: var(--brass-2);
+  font-size: 21px;
+}
+.round small {
+  font-size: 15px;
+}
+.round.finale {
+  border-color: var(--coral);
+  color: var(--ink);
+}
+.round.finale b {
+  color: var(--coral);
+}
+.pill.fund {
+  color: var(--brass-2);
+}
+.pill.bull {
+  color: var(--mint);
+}
+.pill.bear {
+  color: var(--ink-2);
+}
+.room-chip .live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+.hud .top-actions .icon-btn {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.hud .top-actions .icon-btn.on {
+  border-color: var(--brass);
+  color: var(--brass-2);
+}
+
+/* The wheel's word for this round. */
+.te-chip-wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.te-chip {
+  min-width: 0;
+  min-height: 38px;
+  border-bottom: 2px solid var(--wc);
+  cursor: pointer;
+}
+.te-chip i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--wc);
+}
+.te-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.te-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 12;
+  display: grid;
+  gap: 4px;
+  width: min(300px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--brass-line);
+  border-top: 2px solid var(--wc);
+  border-radius: var(--radius);
+  background: var(--lacquer);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+}
+.te-pop small {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+/* ---------- The menu ---------- */
+.game-menu,
+.player-sheet {
+  position: absolute;
+  z-index: 13;
+  border: 1px solid var(--brass-line);
+  border-radius: calc(var(--radius) + 3px);
+  background: var(--lacquer);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  pointer-events: auto;
+  animation: hang 0.2s ease-out;
+}
+@keyframes hang {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+  }
+}
+.game-menu {
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(372px, calc(100vw - 16px - var(--safe-l) - var(--safe-r)));
+  max-height: calc(100dvh - 76px - var(--safe-t) - var(--safe-b));
+  overflow-y: auto;
+  padding: 10px;
+}
+.menu-rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.menu-row,
+.menu-flip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--inlay);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.menu-row {
+  min-height: 60px;
+  padding: 8px 10px;
+}
+.menu-row svg {
+  flex: none;
+  color: var(--brass-2);
+}
+.menu-row span {
+  display: grid;
+  gap: 1px;
+}
+.menu-row strong {
+  font: 600 17px/1.15 var(--display);
+  letter-spacing: 0.03em;
+}
+.menu-row small {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.25;
+}
+.menu-flips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+.menu-flip {
+  justify-content: center;
+  min-height: 44px;
+  font: 600 16px/1 var(--display);
+  letter-spacing: 0.04em;
+}
+.menu-flip b {
+  color: var(--ink-3);
+}
+.menu-flip.on b {
+  color: var(--mint);
+}
+.menu-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.menu-facts .pill {
+  min-height: 32px;
+  background: none;
+  border-color: transparent;
+  padding: 0 6px;
+}
+:root[data-shape='desk'] .menu-facts {
+  display: none;
+}
+:is(.menu-row, .menu-flip, .player-sheet button, .stop, .player, .road-tab):active {
+  transform: translateY(1px);
+}
+@media (hover: hover) {
+  .menu-row:hover,
+  .menu-flip:hover {
+    border-color: var(--brass-line);
+    background: rgba(240, 162, 58, 0.12);
+  }
+}
+
+/* ---------- Name plates ---------- */
+.players {
+  position: absolute;
+  display: grid;
+  gap: 6px;
+  pointer-events: none;
+}
+.player {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  margin: 0;
+  padding: 4px 9px 4px 4px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--pc);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 10px 22px -14px #000;
+  color: var(--ink);
+  font-family: var(--display);
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.player-token {
+  position: relative;
+  display: block;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-small);
+  background: radial-gradient(120% 90% at 50% 18%, #4a382b, var(--panel-2) 60%, var(--panel-solid));
+}
+.player-id,
+.player-cash {
+  display: grid;
+  line-height: 1.1;
+}
+.player-id strong {
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-cash {
+  text-align: right;
+}
+.player-cash strong {
+  font-size: 19px;
+  font-weight: 700;
+}
+.player small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font: 500 12.5px/1.25 var(--ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.player .player-tags {
+  grid-column: 2 / -1;
+}
+.player-tags:empty {
+  display: none;
+}
+.player-tags span {
+  padding: 1px 7px 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  color: var(--ink-2);
+  font: 500 12px/1.3 var(--ui);
+}
+.player-tags .tag-mono {
+  border-color: rgba(240, 162, 58, 0.5);
+  color: var(--brass-2);
+}
+.player-tags .tag-court {
+  border-color: rgba(255, 115, 98, 0.55);
+  color: var(--coral);
+}
+/* Whose turn it is: their plate is polished brass, and a pointer stands out of it. */
+.player.active {
+  border-color: #ffdf9f;
+  border-left-color: var(--pc);
+  background: var(--plate);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 26px -4px rgba(255, 190, 90, 0.75);
+  color: var(--on-brass);
+}
+.player.active small {
+  color: #3d2609;
+}
+.player.active .player-tags span {
+  border-color: #6b430f;
+  color: #2c1905;
+}
+.player.active::after {
+  content: '';
+  position: absolute;
+  background: #ffcf83;
+}
+.player.out {
+  opacity: 0.72;
+}
+.player.out .player-token img {
+  filter: grayscale(1) brightness(0.7);
+}
+.cash-flash {
+  position: absolute;
+  right: 8px;
+  top: 2px;
+  padding: 0 7px;
+  border-radius: var(--radius-small);
+  background: rgba(12, 8, 6, 0.92);
+  font: 700 17px/1.4 var(--display);
+  pointer-events: none;
+  animation: cash 1.5s ease-out forwards;
+}
+.cash-flash.up {
+  color: var(--mint);
+}
+.cash-flash.down {
+  color: var(--coral);
+}
+@keyframes cash {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.8);
+  }
+  14%,
+  60% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}
+/* What somebody just said (online), over their plate. */
+.player .bubble {
+  position: absolute;
+  inset: 3px 3px 3px 6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-small);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: 600 15px/1.1 var(--display);
+  text-align: center;
+  animation: speech 3.4s ease forwards;
+}
+.skill-mark {
+  position: absolute;
+  left: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, #f0cf86, #a87428 74%);
+  box-shadow: 0 0 0 2px var(--panel-solid);
+}
+.skill-mark svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: #2a190a;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.te-bounty {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 0 1px;
+  border-radius: var(--radius-small) var(--radius-small) 0 0;
+  background: #b8262f;
+  color: #fff;
+  font: 700 12px/1.25 var(--ui);
+}
+.te-bounty svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* All about one of them. */
+.player-sheet {
+  display: grid;
+  gap: 10px;
+  width: min(340px, calc(100vw - 16px));
+  padding: 12px;
+  border-top: 3px solid var(--pc);
+}
+.player-sheet header {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.player-sheet header .player-token {
+  width: 56px;
+  height: 56px;
+}
+.player-sheet header div {
+  display: grid;
+}
+.player-sheet header strong {
+  font: 700 22px/1.1 var(--display);
+}
+.player-sheet header small {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.about-worth {
+  text-align: right;
+}
+.player-sheet p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.player-sheet p b {
+  color: var(--ink);
+}
+.player-sheet p em {
+  color: var(--brass-2);
+  font-style: normal;
+}
+.about-firms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 156px;
+  overflow-y: auto;
+}
+.about-firms button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--band);
+  border-radius: var(--radius-small);
+  background: var(--inlay);
+  color: var(--ink);
+  font: 500 14px/1.2 var(--ui);
+  cursor: pointer;
+}
+.about-firms b {
+  margin-left: 5px;
+  color: var(--brass-2);
+}
+
+/* ---------- The buttons, and what stands on them ---------- */
+.actionbar {
+  position: absolute;
+  color: var(--ink);
+}
+.actionbar.status {
+  left: 50%;
+  bottom: calc(14px + var(--safe-b));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(480px, calc(100vw - 24px));
+  min-height: 54px;
+  padding: 5px 6px 5px 16px;
+  border: 1px solid var(--brass-line);
+  border-radius: var(--radius);
+  background: var(--lacquer);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+  text-shadow: var(--engraved);
+  transform: translateX(-50%);
+}
+.actionbar.status > span {
+  flex: 1;
+  min-width: 0;
+  font: 600 18px/1.2 var(--display);
+  letter-spacing: 0.02em;
+}
+.thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.thinking .portrait {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  box-shadow: 0 0 0 2px var(--pc);
+}
+.dots::after {
+  content: '';
+  display: inline-block;
+  width: 1.4em;
+  text-align: left;
+  animation: dots 1.2s steps(4) infinite;
+}
+@keyframes dots {
+  0% {
+    content: '';
+  }
+  25% {
+    content: '.';
+  }
+  50% {
+    content: '..';
+  }
+  75% {
+    content: '...';
+  }
+}
+.btn.speedup {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+.bar-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 14px;
+  text-shadow: 0 1px 3px #000;
+}
+.bar-note svg {
+  flex: none;
+  color: var(--brass-2);
+}
+.hud .btn {
+  gap: 8px;
+}
+.hud .btn svg {
+  flex: none;
+}
+.hud .btn.charter {
+  border-color: var(--brass-line);
+  color: var(--brass-2);
+}
+
+/* The road ahead. */
+.road {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--brass-line);
+  border-radius: var(--radius);
+  background: var(--lacquer);
+  box-shadow: var(--shadow);
+}
+.road ol {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.road li {
+  flex: 1 0 45px;
+}
+.stop {
+  position: relative;
+  display: grid;
+  grid-template-rows: 21px 15px 16px;
+  align-items: center;
+  justify-items: center;
+  width: 100%;
+  height: 60px;
+  padding: 0 1px 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--ink);
+  font: 600 13px/1 var(--display);
+  cursor: pointer;
+}
+/* The industry, along the foot of it. */
+.stop::after {
+  content: '';
+  position: absolute;
+  inset: auto 3px 1px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--band);
+}
+/* How likely: a small bar that grows with the odds, and the number on it. */
+.stop-odds {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  align-self: stretch;
+  justify-self: stretch;
+  font-style: normal;
+}
+.stop-odds::before {
+  content: '';
+  position: absolute;
+  inset: 1px 6px 0;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, rgba(240, 162, 58, 0.85), rgba(240, 162, 58, 0.32));
+  transform: scaleY(var(--odds));
+  transform-origin: 50% 100%;
+}
+.stop-odds b {
+  position: relative;
+  font-size: 15px;
+  line-height: 17px;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+}
+.stop-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  letter-spacing: 0;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+.stop-cost {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* Whose it is: their piece, in their colour. */
+.stop-owner {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--pc);
+  color: #14100c;
+}
+.stop-owner svg {
+  stroke-width: 2.4;
+}
+.stop.pay .stop-cost {
+  color: var(--coral);
+}
+.stop.gain .stop-cost,
+.stop.mine .stop-cost {
+  color: var(--mint);
+}
+.stop.safe .stop-cost {
+  color: var(--ink-3);
+  font-weight: 600;
+}
+.stop.on {
+  background: rgba(240, 162, 58, 0.24);
+}
+@media (hover: hover) {
+  .stop:hover {
+    background: rgba(255, 226, 184, 0.1);
+  }
+}
+.road-fold {
+  position: absolute;
+  right: -1px;
+  bottom: 100%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 26px;
+  border: 1px solid var(--brass-line);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--panel-solid);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+/* The tab is small; what a thumb hits is not. */
+.road-fold::after {
+  content: '';
+  position: absolute;
+  inset: -18px 0 0 -8px;
+}
+.road-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink-2);
+  font: 600 15px/1 var(--display);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+/* Your cards, tucked behind the buttons; up when it is your turn. */
+.trick-sleeve {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 0;
+  clip-path: inset(-260px -40px 0 -40px);
+}
+.hud .trick-sleeve {
+  pointer-events: none;
+}
+.trick-hand {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  display: flex;
+  transform: translateX(-50%);
+}
+.trick-hand button {
+  margin: 0 -9px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateY(calc(66% + var(--k) * var(--k) * 5px)) rotate(calc(var(--k) * 7deg));
+  transform-origin: 50% 130%;
+  transition: transform var(--spring);
+  animation: trick-in 0.5s cubic-bezier(0.2, 1.3, 0.5, 1) backwards;
+}
+.trick-hand:not(.live) .trick {
+  filter: brightness(0.62);
+}
+.trick-hand.live button {
+  transform: translateY(calc(42% + var(--k) * var(--k) * 5px)) rotate(calc(var(--k) * 7deg));
+}
+.trick-hand.live button:is(:focus-visible, [aria-expanded='true']) {
+  z-index: 1;
+  transform: translateY(-4px) rotate(calc(var(--k) * 3deg)) scale(1.1);
+}
+@media (hover: hover) {
+  .trick-hand.live button:hover {
+    z-index: 1;
+    transform: translateY(-4px) rotate(calc(var(--k) * 3deg)) scale(1.1);
+  }
+}
+@keyframes trick-in {
+  from {
+    opacity: 0;
+    transform: translateY(-160px) rotate(24deg) scale(1.2);
+  }
+}
+.skill-button {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.skill-button > span:last-child {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--panel);
+  font: 600 13px/1.25 var(--display);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.skill-button .skill-medal {
+  transition: transform var(--fade);
+}
+.skill-button.charging .skill-art {
+  opacity: 0.5;
+}
+.skill-button.ready {
+  color: var(--ink);
+}
+.skill-button.ready .skill-medal {
+  background: radial-gradient(circle at 34% 26%, #f0cf86, #a87428 74%);
+  box-shadow: 0 0 0 2px var(--panel-solid), 0 0 22px 2px rgba(240, 190, 96, 0.5);
+}
+.skill-button.ready .skill-art {
+  stroke: #2a190a;
+}
+@media (hover: hover) {
+  .skill-button:hover .skill-medal {
+    transform: translateY(-2px);
+  }
+}
+
+/* ---------- One voice at a time: subtitles, news, tips ---------- */
+.te-banner-slot {
+  position: absolute;
+  left: 50%;
+  bottom: var(--zone);
+  z-index: 9;
+  width: min(440px, calc(100vw - 16px));
+  transform: translateX(-50%);
+}
+.hud > .te-banner-slot {
+  pointer-events: none;
+}
+.toasts {
+  position: absolute;
+  z-index: 8;
+  width: min(340px, calc(100vw - 16px));
+  pointer-events: none;
+}
+.toast,
+.coach {
+  border: 1px solid var(--brass-line);
+  border-radius: var(--radius);
+  background: var(--lacquer);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 6px 10px 14px;
+  border-left: 4px solid var(--tc, var(--brass));
+  pointer-events: auto;
+  animation: rise 0.22s ease-out;
+}
+.toast.concept {
+  --tc: var(--brass-2);
+}
+.toast.insight {
+  --tc: var(--mint);
+}
+.toast.error {
+  --tc: var(--coral);
+}
+.toast-body {
+  flex: 1;
+  min-width: 0;
+}
+.toast strong {
+  display: block;
+  font: 600 18px/1.2 var(--display);
+  letter-spacing: 0.02em;
+}
+.toast p {
+  margin: 3px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.toast .link {
+  padding: 6px 0 2px;
+  font-size: 14px;
+}
+.coach {
+  position: fixed;
+  left: 50%;
+  bottom: var(--zone);
+  z-index: 30;
+  display: grid;
+  gap: 4px;
+  width: min(360px, calc(100vw - 16px));
+  padding: 12px 14px;
+  transform: translateX(-50%);
+  animation: rise 0.22s ease-out;
+}
+/* Placed next to what it talks about (ui/hud/usePointAt.ts), with its tail on it. */
+.coach[data-side] {
+  bottom: auto;
+  transform: none;
+}
+.coach[data-side]::after {
+  content: '';
+  position: absolute;
+  left: var(--tail);
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: solid var(--brass-line);
+  background: var(--panel-solid);
+  transform: rotate(45deg);
+}
+.coach[data-side='above']::after {
+  bottom: -8px;
+  border-width: 0 1px 1px 0;
+}
+.coach[data-side='below']::after {
+  top: -8px;
+  border-width: 1px 0 0 1px;
+}
+.coach-badge {
+  color: var(--brass-2);
+  font: 600 14px/1.3 var(--display);
+  letter-spacing: 0.08em;
+}
+.coach strong {
+  font: 700 20px/1.15 var(--display);
+}
+.coach p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.coach-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+/* What the tip means glows. */
+[data-pointed] {
+  position: relative;
+}
+[data-pointed]::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  z-index: 3;
+  border: 2px solid var(--brass-2);
+  border-radius: calc(var(--radius) + 5px);
+  pointer-events: none;
+  animation: point 1.3s ease-in-out infinite alternate;
+}
+.players[data-pointed],
+.trick-hand[data-pointed],
+.skill-button[data-pointed],
+.modal[data-pointed] {
+  position: absolute;
+}
+.modal[data-pointed] {
+  position: relative;
+}
+@keyframes point {
+  from {
+    opacity: 0.35;
+  }
+}
+.roll-hint {
+  position: absolute;
+  z-index: 3;
+  padding: 7px 13px 8px;
+  border: 1px solid var(--brass-line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font: 600 16px/1.1 var(--display);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: bob 1.8s ease-in-out infinite;
+}
+@keyframes bob {
+  50% {
+    transform: translate(-50%, -5px);
+  }
+}
+
+/* What people say, over their heads. */
+.speech {
+  position: relative;
+  padding: 7px 13px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: rgba(18, 12, 9, 0.94);
+  box-shadow: 0 8px 20px -10px #000;
+  color: var(--ink);
+  font: 600 17px/1.2 var(--display);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: speech 3.6s ease forwards;
+}
+.speech::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  border-right: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--panel-solid);
+  transform: translateX(-50%) rotate(45deg);
+}
+@keyframes speech {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  6%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   desk
+   ========================================================================== */
+[data-shape='desk'] .players {
+  left: 14px;
+  bottom: 14px;
+  width: 256px;
+}
+[data-shape='desk'] .player.active::after {
+  right: -6px;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  transform: translateY(-50%) rotate(45deg);
+}
+[data-shape='desk'] .player-sheet {
+  left: calc(100% + 14px);
+  bottom: 0;
+}
+[data-shape='desk'] .actionbar.turn,
+[data-shape='desk'] .actionbar.court {
+  left: 284px;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  pointer-events: none;
+}
+[data-shape='desk'] .bar-main {
+  position: relative;
+  flex: none;
+}
+[data-shape='desk'] .bar-buttons {
+  display: flex;
+  gap: 8px;
+}
+[data-shape='desk'] .bar-note {
+  margin-bottom: 8px;
+}
+[data-shape='desk'] .bar-main .btn {
+  min-height: 54px;
+}
+[data-shape='desk'] .actionbar .btn.primary {
+  min-width: 150px;
+}
+[data-shape='desk'] .actionbar .charter {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 34px);
+}
+[data-shape='desk'] .actionbar:not(:has(.road)) .charter {
+  bottom: 0;
+}
+[data-shape='desk'] .road-tab {
+  margin-left: auto;
+}
+[data-shape='desk'] .skill-button {
+  left: calc(100% + 14px);
+  bottom: 0;
+}
+[data-shape='desk'] .actionbar.status .skill-button {
+  bottom: -4px;
+}
+[data-shape='desk'] .toasts {
+  right: 14px;
+  bottom: 176px;
+}
+
+/* ==========================================================================
+   tall: a phone upright
+   ========================================================================== */
+[data-shape='tall'] .hud::before {
+  height: calc(var(--safe-t) + 128px);
+}
+[data-shape='tall'] .topbar {
+  top: calc(var(--safe-t) + 6px);
+  left: 8px;
+  right: 8px;
+}
+[data-shape='tall'] .round,
+[data-shape='tall'] .te-chip {
+  min-height: 44px;
+}
+[data-shape='tall'] .players {
+  top: calc(var(--safe-t) + 56px);
+  left: 8px;
+  right: 8px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+[data-shape='tall'] .player {
+  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  column-gap: 5px;
+  height: 46px;
+  padding: 4px 4px 4px 3px;
+}
+[data-shape='tall'] .player-token {
+  grid-row: 1 / 3;
+  width: 30px;
+  height: 36px;
+}
+[data-shape='tall'] .player .player-id {
+  align-self: end;
+}
+/* A large sum grows to the left, over the edge of the portrait. */
+[data-shape='tall'] .player .player-cash {
+  align-self: start;
+  display: flex;
+  justify-content: flex-end;
+  text-shadow: 0 0 3px rgba(12, 8, 6, 0.9), 0 1px 2px rgba(12, 8, 6, 0.9);
+}
+[data-shape='tall'] .player.active .player-cash {
+  text-shadow: 0 0 3px #ffcf83, 0 0 3px #ffcf83;
+}
+[data-shape='tall'] .player-id strong {
+  font-size: 13.5px;
+  letter-spacing: 0.01em;
+}
+[data-shape='tall'] .player-cash strong {
+  font-size: 16.5px;
+}
+[data-shape='tall'] .player :is(small, .player-tags, .portrait-badge) {
+  display: none;
+}
+[data-shape='tall'] .player.active::after {
+  left: 50%;
+  bottom: -6px;
+  width: 11px;
+  height: 11px;
+  transform: translateX(-50%) rotate(45deg);
+}
+[data-shape='tall'] .player .cash-flash {
+  right: 2px;
+  top: auto;
+  bottom: -26px;
+}
+[data-shape='tall'] .player .te-bounty {
+  inset: auto 0 0;
+  border-radius: 0 0 var(--radius-small) var(--radius-small);
+}
+[data-shape='tall'] .player .skill-mark {
+  left: -4px;
+  top: -4px;
+  bottom: auto;
+  width: 17px;
+  height: 17px;
+  box-shadow: 0 0 0 1.5px var(--panel-solid);
+}
+[data-shape='tall'] .player .skill-mark svg {
+  width: 12px;
+  height: 12px;
+}
+[data-shape='tall'] .player-sheet {
+  top: calc(100% + 10px);
+  left: 0;
+  right: 0;
+  width: auto;
+}
+[data-shape='tall'] .actionbar.status {
+  bottom: var(--foot);
+  width: calc(100vw - 16px);
+}
+[data-shape='tall'] .actionbar:is(.turn, .court) {
+  left: 8px;
+  right: 8px;
+  bottom: var(--foot);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-shape='tall'] .actionbar .road,
+[data-shape='tall'] .actionbar .road-tab {
+  order: -1;
+}
+[data-shape='tall'] .road-tab {
+  align-self: flex-start;
+}
+[data-shape='tall'] .bar-main {
+  display: contents;
+}
+[data-shape='tall'] .bar-note {
+  justify-content: center;
+}
+[data-shape='tall'] .bar-buttons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 8px;
+}
+[data-shape='tall'] .court .bar-buttons {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+[data-shape='tall'] .bar-buttons .btn {
+  min-height: 54px;
+  padding: 0 6px;
+  gap: 6px;
+}
+[data-shape='tall'] .skill-button {
+  right: 0;
+  bottom: calc(100% + 8px);
+}
+[data-shape='tall'] :has(.road-fold) .skill-button {
+  right: 52px;
+}
+[data-shape='tall'] .skill-button .skill-medal {
+  width: 52px;
+  height: 52px;
+}
+[data-shape='tall'] .skill-button > span:last-child {
+  display: none;
+}
+[data-shape='tall'] .toasts {
+  left: 8px;
+  right: 8px;
+  bottom: var(--zone);
+  width: auto;
+}
+/* On a phone a notice is its headline, or two lines at most: the board stays in view. */
+[data-shape='tall'] .toast p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+[data-shape='tall'] .toast.concept .toast-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+[data-shape='tall'] .toast.concept p {
+  display: none;
+}
+
+/* ==========================================================================
+   low: a phone on its side
+   ========================================================================== */
+[data-shape='low'] .topbar {
+  top: calc(var(--safe-t) + 6px);
+  left: calc(var(--safe-l) + 8px);
+  right: calc(var(--safe-r) + 8px);
+}
+[data-shape='low'] .top-left {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 124px;
+}
+[data-shape='low'] .round,
+[data-shape='low'] .te-chip {
+  justify-content: center;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+[data-shape='low'] .round b {
+  font-size: 18px;
+}
+[data-shape='low'] .te-chip {
+  min-height: 34px;
+}
+[data-shape='low'] .te-chip-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+  pointer-events: none;
+}
+[data-shape='low'] .players {
+  top: calc(var(--safe-t) + 78px);
+  left: calc(var(--safe-l) + 8px);
+  width: 124px;
+  gap: 3px;
+}
+[data-shape='low'] .player {
+  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  column-gap: 6px;
+  height: 44px;
+  padding: 3px 5px 3px 3px;
+}
+[data-shape='low'] .player-token {
+  grid-row: 1 / 3;
+  width: 34px;
+  height: 36px;
+}
+[data-shape='low'] .player .player-id {
+  align-self: end;
+}
+[data-shape='low'] .player .player-cash {
+  align-self: start;
+  text-align: left;
+}
+[data-shape='low'] .player-id strong {
+  font-size: 13.5px;
+}
+[data-shape='low'] .player-cash strong {
+  font-size: 17px;
+}
+[data-shape='low'] .player :is(small, .player-tags, .portrait-badge) {
+  display: none;
+}
+[data-shape='low'] .player.active::after {
+  right: -6px;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  transform: translateY(-50%) rotate(45deg);
+}
+[data-shape='low'] .player .skill-mark {
+  width: 17px;
+  height: 17px;
+}
+[data-shape='low'] .player-sheet {
+  top: -70px;
+  left: calc(100% + 10px);
+  width: 330px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+[data-shape='low'] .actionbar.status {
+  bottom: calc(var(--safe-b) + 6px);
+  width: min(400px, calc(100vw - 430px));
+  min-width: 250px;
+  min-height: 48px;
+}
+[data-shape='low'] .game-menu {
+  width: min(560px, calc(100vw - 16px));
+  max-height: calc(100dvh - 70px);
+}
+[data-shape='low'] .menu-rows {
+  grid-template-columns: repeat(3, 1fr);
+}
+[data-shape='low'] .menu-row {
+  min-height: 56px;
+}
+/* The thumbs are at the two sides: the buttons stand on the right, the cards and the medal on the left. */
+[data-shape='low'] .actionbar:is(.turn, .court) {
+  inset: 0;
+  pointer-events: none;
+}
+[data-shape='low'] .bar-main {
+  position: absolute;
+  right: calc(var(--safe-r) + 8px);
+  bottom: calc(var(--safe-b) + 8px);
+  width: 132px;
+}
+[data-shape='low'] .bar-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+[data-shape='low'] .bar-buttons .btn {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 50px;
+  padding: 2px 4px;
+  font-size: 14px;
+  line-height: 1.1;
+  white-space: normal;
+}
+[data-shape='low'] .bar-buttons .btn.primary {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  gap: 8px;
+  min-height: 58px;
+  font-size: 19px;
+}
+[data-shape='low'] .court .bar-buttons {
+  grid-template-columns: 1fr;
+}
+[data-shape='low'] .court .bar-buttons .btn {
+  flex-direction: row;
+  min-height: 46px;
+}
+[data-shape='low'] .bar-note {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 74px);
+  transform: translateX(-50%);
+  font-size: 13px;
+  white-space: nowrap;
+}
+[data-shape='low'] .court .bar-note {
+  bottom: calc(var(--safe-b) + 14px);
+}
+[data-shape='low'] .actionbar .charter {
+  position: absolute;
+  right: calc(var(--safe-r) + 8px);
+  bottom: calc(var(--safe-b) + 142px);
+  width: 132px;
+  min-height: 46px;
+  padding: 2px 6px;
+  font-size: 14px;
+  line-height: 1.15;
+  white-space: normal;
+}
+[data-shape='low'] .road {
+  position: absolute;
+  left: calc(var(--safe-l) + 196px);
+  right: calc(var(--safe-r) + 150px);
+  bottom: calc(var(--safe-b) + 6px);
+}
+[data-shape='low'] .road-tab {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 6px);
+  transform: translateX(-50%);
+}
+[data-shape='low'] .hud .trick-sleeve {
+  position: fixed;
+  left: calc(var(--safe-l) + 62px);
+  right: auto;
+  bottom: 0;
+  width: 130px;
+}
+[data-shape='low'] .skill-button {
+  position: fixed;
+  left: calc(var(--safe-l) + 8px);
+  bottom: calc(var(--safe-b) + 8px);
+}
+[data-shape='low'] .skill-button .skill-medal {
+  width: 50px;
+  height: 50px;
+}
+[data-shape='low'] .skill-button > span:last-child {
+  display: none;
+}
+[data-shape='low'] .toasts {
+  left: 50%;
+  bottom: var(--zone);
+  transform: translateX(-50%);
+}
+[data-shape='low'] .toast.concept p {
+  display: none;
+}
+[data-shape='low'] .coach {
+  gap: 2px;
+  padding: 8px 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speech,
+  .player .bubble,
+  .roll-hint,
+  .trick-hand button {
+    animation: none;
+  }
+  .cash-flash {
+    animation: cash 1.5s steps(1) forwards !important;
+  }
+}
+:root.still-motion :is(.speech, .bubble, .roll-hint) {
+  animation: none;
+}

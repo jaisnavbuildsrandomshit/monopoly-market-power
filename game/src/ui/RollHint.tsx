@@ -1,3 +1,4 @@
+import { claim, useFloor } from './hud/floor';
 import '../styles/dice.css';
 
 // A small hint beside the dice, shown the first two times a player could throw them and never again
@@ -41,12 +42,13 @@ export function createRollHint(parent: HTMLElement) {
   const el = document.createElement('div');
   el.className = 'roll-hint';
   el.setAttribute('role', 'note');
-  el.textContent = 'Grab the dice and throw them';
+  el.textContent = 'Grab the dice and throw';
   el.style.display = 'none';
   parent.appendChild(el);
   let wasActive = false;
   let half = 0; // half its width, measured once: it never runs off the side of a phone
   let show = false;
+  let release: (() => void) | null = null;
   return {
     update(active: boolean, held: boolean, x: number | null, y: number | null) {
       if (active && !wasActive) {
@@ -57,7 +59,13 @@ export function createRollHint(parent: HTMLElement) {
       }
       if (!active) show = false;
       wasActive = active;
-      const visible = show && active && !held && x !== null && y !== null;
+      const wants = show && active && !held && x !== null && y !== null;
+      if (wants && !release) release = claim('hint');
+      else if (!wants && release) {
+        release();
+        release = null;
+      }
+      const visible = wants && useFloor.getState().voice === 'hint';
       el.style.display = visible ? '' : 'none';
       if (visible) {
         half ||= el.offsetWidth / 2 + 8;
@@ -66,6 +74,7 @@ export function createRollHint(parent: HTMLElement) {
       }
     },
     dispose() {
+      release?.();
       el.remove();
     },
   };

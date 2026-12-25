@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { skillBlock } from '../engine/skills';
 import { handOf } from '../engine/tricks';
 import type { GameEvent, GameState } from '../engine/types';
 import { controlsSeat } from '../net/online';
 import { actorOf, isBusy, onGameEvent, useGame } from '../store/gameStore';
 import { loadJSON, saveJSON } from '../store/persist';
+import { useVoice } from './hud/floor';
+import { usePointAt } from './hud/usePointAt';
 
 // The first-game coach: a short, friendly tip the first time each thing happens to you (your first roll,
 // your first chance to buy, the first rent you pay or collect...). Each tip shows once, ever.
@@ -15,23 +17,25 @@ interface Tip {
   id: string;
   title: string;
   text: string;
+  /** What it talks about: it stands next to it, and that glows. */
+  at?: string;
 }
 
 const TIPS: Record<string, Tip> = {
-  roll: { id: 'roll', title: 'Your turn', text: 'Roll to move. Buy firms to collect rent. Highest net worth wins.' },
-  trick: { id: 'trick', title: 'Tricks up your sleeve', text: 'The cards above the buttons are yours to play, one a turn. Every payday brings another. A rival with a good lawyer can stop you.' },
-  skill: { id: 'skill', title: 'Your signature skill is charged', text: 'The gold medal next to your cards is your character’s big move. Tap it to use it. Then it needs a few rounds to recharge. Your rivals have theirs too.' },
-  buy: { id: 'buy', title: 'Buy it?', text: 'Own this firm and everyone who lands here pays you rent. Cheap firms pay for themselves fastest. Pass, and it goes to auction.' },
-  auction: { id: 'auction', title: 'Sealed-bid auction', text: 'Everyone bids in secret. The highest bid wins, but only pays the second-highest bid, so bid what it is really worth to you.' },
+  roll: { id: 'roll', at: '.actionbar .btn.primary', title: 'Your turn', text: 'Roll to move. Buy firms to collect rent. Highest net worth wins.' },
+  trick: { id: 'trick', at: '.trick-hand', title: 'Tricks up your sleeve', text: 'These cards are yours to play, one a turn. Every payday brings another. A rival with a good lawyer can stop you.' },
+  skill: { id: 'skill', at: '.skill-button', title: 'Your signature skill is charged', text: 'This gold medal is your character’s big move. Tap it to use it. Then it needs a few rounds to recharge. Your rivals have theirs too.' },
+  buy: { id: 'buy', at: '.modal-backdrop.sheet .modal', title: 'Buy it?', text: 'Own this firm and everyone who lands here pays you rent. Cheap firms pay for themselves fastest. Pass, and it goes to auction.' },
+  auction: { id: 'auction', at: '.modal-backdrop.sheet .modal', title: 'Sealed-bid auction', text: 'Everyone bids in secret. The highest bid wins, but only pays the second-highest bid, so bid what it is really worth to you.' },
   card: { id: 'card', title: 'A card', text: 'Market shocks and policy cards shake up the economy. Some help you, some hurt everyone.' },
-  end: { id: 'end', title: 'Done?', text: 'End your turn or open Manage to build and set prices.' },
-  rentPaid: { id: 'rentPaid', title: 'You paid rent', text: 'Someone else owns that firm. Own every firm in a colour set and you get a monopoly: then you set the price.' },
-  rentGot: { id: 'rentGot', title: 'Rent collected', text: 'A rival landed on your firm and paid you rent. More firms, more rent.' },
-  monopoly: { id: 'monopoly', title: 'A monopoly', text: 'You own the whole set. Open Manage to set your price: higher prices earn more per visit, but too high and customers stay away.' },
-  wheel: { id: 'wheel', title: 'The Market Wheel', text: 'It spins at the start of every round and changes one thing until the round ends. Tap the chip at the top to read it again.' },
-  bounty: { id: 'bounty', title: 'A price on the leader', text: 'Whoever is far ahead gets a bounty. The first rival to collect any rent from them wins it from the bank, and it grows every round nobody does.' },
-  finale: { id: 'finale', title: 'The last round', text: 'Every rent counts double now, so one landing can still turn the game. When the round ends, the highest net worth wins: cash, firms and plants together.' },
-  court: { id: 'court', title: 'Antitrust court', text: 'Pay the fine to get out now, or try to roll doubles. Too much market power draws the regulator.' },
+  end: { id: 'end', at: '.actionbar .btn.primary', title: 'Done?', text: 'End your turn or open Manage to build and set prices.' },
+  rentPaid: { id: 'rentPaid', at: '.players', title: 'You paid rent', text: 'Someone else owns that firm. Own every firm in a colour set and you get a monopoly: then you set the price.' },
+  rentGot: { id: 'rentGot', at: '.players', title: 'Rent collected', text: 'A rival landed on your firm and paid you rent. More firms, more rent.' },
+  monopoly: { id: 'monopoly', at: '.actionbar .bar-buttons .btn', title: 'A monopoly', text: 'You own the whole set. Open Manage to set your price: higher prices earn more per visit, but too high and customers stay away.' },
+  wheel: { id: 'wheel', at: '.te-chip', title: 'The Market Wheel', text: 'It spins at the start of every round and changes one thing until the round ends. Tap this to read it again.' },
+  bounty: { id: 'bounty', at: '.te-bounty', title: 'A price on the leader', text: 'Whoever is far ahead gets a bounty. The first rival to collect any rent from them wins it from the bank, and it grows every round nobody does.' },
+  finale: { id: 'finale', at: '.round', title: 'The last round', text: 'Every rent counts double now, so one landing can still turn the game. When the round ends, the highest net worth wins: cash, firms and plants together.' },
+  court: { id: 'court', at: '.actionbar .bar-buttons', title: 'Antitrust court', text: 'Pay the fine to get out now, or try to roll doubles. Too much market power draws the regulator.' },
 };
 
 function useSeen(): [Set<string>, (id: string) => void] {
@@ -89,18 +93,20 @@ export function Coach() {
     [],
   );
 
-  if (!on || !game || reading) return null;
-  const state = tipForState(game, busy);
-  const charged = (state === 'roll' || state === 'end') && seen.has('roll') && skillBlock(game, game.current) === null;
-  const now = charged && !seen.has('skill') ? 'skill' : state === 'roll' && seen.has('roll') && handOf(game, game.current).length ? 'trick' : state;
+  const state = game ? tipForState(game, busy) : null;
+  const charged = !!game && (state === 'roll' || state === 'end') && seen.has('roll') && skillBlock(game, game.current) === null;
+  const now = charged && !seen.has('skill') ? 'skill' : game && state === 'roll' && seen.has('roll') && handOf(game, game.current).length ? 'trick' : state;
   const waiting = eventTips.find((id) => !seen.has(id));
   const pick = waiting ?? now;
-  const tip = pick && !seen.has(pick) ? TIPS[pick] : null;
-  if (!tip) return null;
+  const tip = on && game && !reading && pick && !seen.has(pick) ? TIPS[pick] : null;
+  const box = useRef<HTMLElement>(null);
+  const speaks = useVoice('tip', tip !== null);
+  usePointAt(box, speaks ? tip?.at : undefined, `${tip?.id} ${speaks}`);
+  if (!tip || !speaks) return null;
   const close = () => mark(tip.id);
   return (
-    <aside className="coach" role="note" aria-live="polite">
-      <span className="coach-badge">Dealer's tip</span>
+    <aside className="coach" role="note" aria-live="polite" ref={box}>
+      <span className="coach-badge">Dealer’s tip</span>
       <strong>{tip.title}</strong>
       <p>{tip.text}</p>
       <div className="coach-actions">

@@ -9,6 +9,7 @@ import { controlsSeat } from '../net/online';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { sfx } from '../audio/sfx';
 import { money } from './format';
+import { useVoice } from './hud/floor';
 import { Portrait } from './Portrait';
 import '../styles/tricks.css';
 
@@ -94,7 +95,9 @@ export function TrickHand({ game }: { game: GameState }) {
   const seat = handSeat(game);
   const hand = seat === null ? [] : handOf(game, seat);
   const mine = seat !== null && !busy && actorOf(game) === seat && game.current === seat && !game.pending;
-  const shown = open && hand.includes(open) && mine && !panel ? open : null;
+  // A card can be read at any time, and makes way for a decision of your own.
+  const asked = !busy && !!game.pending && controlsSeat(game, actorOf(game));
+  const shown = open && hand.includes(open) && !asked && !panel ? open : null;
   useEffect(() => {
     if (open && !shown) setOpen(null);
   }, [open, shown]);
@@ -105,7 +108,7 @@ export function TrickHand({ game }: { game: GameState }) {
       <div className="trick-sleeve">
       <div className={`trick-hand ${mine ? 'live' : ''} ${ready ? 'ready' : ''}`} aria-label="Your tricks">
         {hand.map((id, k) => (
-          <button key={`${id}${hand.slice(0, k).filter((x) => x === id).length}`} style={{ ['--k' as string]: k - (hand.length - 1) / 2 }} disabled={!mine} aria-expanded={shown === id} title={TRICKS[id].text} onClick={() => setOpen(shown === id ? null : id)}>
+          <button key={`${id}${hand.slice(0, k).filter((x) => x === id).length}`} style={{ ['--k' as string]: k - (hand.length - 1) / 2 }} aria-expanded={shown === id} title={TRICKS[id].text} onClick={() => setOpen(shown === id ? null : id)}>
             <TrickCard id={id} small />
           </button>
         ))}
@@ -134,6 +137,7 @@ function TrickSheet({ game, seat, id, close, play }: { game: GameState; seat: nu
   const no = trickBlock(game, seat, id);
   const choices = useMemo(() => (no ? [] : choicesFor(game, seat, id)), [game, seat, id, no]);
   const ref = useRef<HTMLDivElement>(null);
+  useVoice('panel', true);
   useEffect(() => {
     sfx.play('card');
     ref.current?.querySelector<HTMLElement>('.trick-choices button, .primary, .btn')?.focus({ preventScroll: true });

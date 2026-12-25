@@ -4,7 +4,7 @@ import { SPACES } from '../src/engine/board';
 import { applyAction, createGame } from '../src/engine/engine';
 import type { GameState } from '../src/engine/types';
 import { actorOf } from '../src/store/gameStore';
-import { oddsOf, roadAhead, SHORT } from '../src/ui/hud/road';
+import { oddsOf, roadAhead, SHORT } from '../src/ui/hud/ahead';
 import { seat } from './helpers';
 import { TOKENS } from './botgame';
 

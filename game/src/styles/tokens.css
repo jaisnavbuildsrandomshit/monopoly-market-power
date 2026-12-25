@@ -1,0 +1,83 @@
+/* Every shared value of the interface, and nothing else. Dark lacquered walnut, a brass hairline, one amber light. */
+:root {
+  color-scheme: dark;
+
+  /* Grounds */
+  --ground: #0b0908;
+  --panel: rgba(18, 13, 10, 0.86);
+  --panel-solid: #16100c;
+  --panel-2: #241a13;
+  --wood: url(../assets/ui/walnut.webp) 0 0 / 512px;
+  /** A lacquered board: light on its upper edge, the grain under it. */
+  --lacquer: linear-gradient(180deg, rgba(255, 214, 150, 0.08), transparent 44px), var(--wood);
+  /** The same, let in: for what lies inside a panel. */
+  --inlay: rgba(0, 0, 0, 0.26);
+
+  /* Lines */
+  --line: rgba(255, 226, 184, 0.16);
+  --line-2: rgba(255, 226, 184, 0.1);
+  --line-strong: rgba(255, 226, 184, 0.34);
+  --brass-line: rgba(226, 178, 104, 0.46);
+  --core: var(--line);
+
+  /* Ink */
+  --ink: #f6eee3;
+  --ink-2: #c6b8a8;
+  --ink-3: #b3a494;
+
+  /* Metal and lights */
+  --brass: #f0a23a;
+  --brass-2: #ffc778;
+  --on-brass: #1a1109;
+  /** A brass plate, polished, and the shadow of its edge. */
+  --plate: linear-gradient(180deg, #ffd590, #f3ab48 52%, #dd9029);
+  --plate-edge: #7a4a12;
+  --mint: #6fdcab;
+  --coral: #ff7362;
+  --sky: #ffc778;
+
+  /* Shape and depth */
+  --radius: 7px;
+  --radius-small: 4px;
+  /** What a panel throws on the table, and the light along its rim. */
+  --shadow: 0 18px 40px -18px #000, inset 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 1px 0 1px rgba(255, 224, 178, 0.09);
+  /** How far a button stands out, and what is seen of its side. */
+  --lift: 3px;
+  --side: #0d0805;
+
+  /* Letters */
+  --display: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --ui: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /** Cut into the wood. */
+  --engraved: 0 1px 0 rgba(0, 0, 0, 0.75);
+
+  /* Time */
+  --fade: 0.18s ease;
+  --spring: 0.32s cubic-bezier(0.2, 1.3, 0.4, 1);
+
+  /* The edges of the screen (the notch, the bar along the bottom of a phone) */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  /** Where a subtitle stands: right above the buttons, whatever they are now (ui/hud/ActionBar.tsx says which). */
+  --zone: 92px;
+
+  font-synthesis: none;
+}
+:root[data-shape='tall'] {
+  --foot: max(8px, var(--safe-b));
+  --zone: calc(var(--foot) + 92px);
+}
+:root[data-shape='tall'][data-bar='turn'] {
+  --zone: calc(var(--foot) + 112px);
+}
+:root[data-shape='tall'][data-bar='road'] {
+  --zone: calc(var(--foot) + 186px);
+}
+:root[data-shape='low'] {
+  --zone: calc(var(--safe-b) + 62px);
+}
+:root[data-shape='low'][data-bar='road'] {
+  --zone: calc(var(--safe-b) + 82px);
+}

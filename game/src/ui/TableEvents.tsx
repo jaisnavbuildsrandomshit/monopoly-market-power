@@ -8,6 +8,7 @@ import { controlsSeat } from '../net/online';
 import { eventDuration, paceOf } from '../store/director';
 import { actorOf, isBusy, onGameEvent, useGame, type GameStore } from '../store/gameStore';
 import { money } from './format';
+import { useVoice } from './hud/floor';
 import { IconTarget } from './icons';
 import { SkillBanner } from './Skills';
 import { TrickBanner } from './Tricks';
@@ -82,6 +83,7 @@ export function TableEventBanner() {
 
   const e = live ?? held;
   const result = !live || done;
+  useVoice('banner', !!e && !(e.t === 'deal' && dealt > DEAL_TITLE));
   return (
     <div className="te-banner-slot" role="status">
       {!game || !e ? null : e.t === 'wheel' ? <WheelBanner e={e} result={result} /> : e.t === 'trick' ? <TrickBanner game={game} e={e} name={(id) => nameFor(game, id)} /> : e.t === 'skill' ? <SkillBanner game={game} e={e} name={(id) => nameFor(game, id)} /> : e.t === 'finale' ? <FinaleBanner /> : e.t === 'deal' ? dealt > DEAL_TITLE ? null : <DealBanner /> : <WinnerBanner game={game} e={e} />}
@@ -172,7 +174,7 @@ export function WheelChip({ game }: { game: GameState }) {
     <span className="te-chip-wrap" ref={ref} style={{ ['--wc' as string]: info.color }}>
       <button className="pill te-chip" title={`${text} ${info.idea}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <i aria-hidden="true" />
-        {label}
+        <span>{label}</span>
       </button>
       {open ? (
         <span className="te-pop">

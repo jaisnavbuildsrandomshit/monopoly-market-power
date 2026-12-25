@@ -34,7 +34,8 @@ export interface Stop {
 }
 
 const PLAIN = '#a99a86';
-const cash = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+/** Short enough for a narrow strip: $640, $1.2k. */
+const cash = (n: number) => (n < 1000 ? `$${Math.round(n)}` : `$${(n / 1000).toFixed(1)}k`);
 
 function stopAt(g: GameState, me: number, total: number): Stop {
   const space = (g.players[me].pos + total) % SPACES.length;
