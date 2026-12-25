@@ -192,6 +192,8 @@ def shade(parts, distance=9.0, samples=40):
         k = soft(0.35, 0.65, a)
         own = t * (1 - k) + m * k
         both = np.minimum(own, 0.28 * x + 0.72 * own)
+        if p.mat == 'trousers':  # hands lie on the thighs only sometimes, and a lap is not always a lap
+            both = np.maximum(own, 0.45)
         out.append(finish(p, both))
     return out
 

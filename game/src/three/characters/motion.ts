@@ -1,5 +1,5 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from 'three';
-import type { CastMember } from './cast';
+import type { CastMember, CharId } from './cast';
 import { ACTS } from './acts';
 import { type Clip, type Cue, type Ease, type Expr, FACE, type Key, type LookKind, REST_L, REST_R, type V3 } from './clip';
 import { spawn } from './fx';
@@ -31,8 +31,13 @@ interface Face {
   pupil: number;
 }
 
+/** The face each of them comes back to when nothing happens. */
+const HOME: Partial<Record<CharId, Expr>> = { ruby: 'poise', odile: 'poise', vik: 'bright', lucien: 'suave' };
+
 const EXPR: Record<Expr, Face> = {
   neutral: { lid: 0.12, browY: 0, browTilt: 0, browAsym: 0, mouthOpen: 0, mouthW: 1, smile: 0.25, teeth: 0, pupil: 1 },
+  bright: { lid: 0.05, browY: 0.26, browTilt: -0.05, browAsym: 0.1, mouthOpen: 0, mouthW: 1.03, smile: 0.62, teeth: 0, pupil: 1.1 },
+  suave: { lid: 0.20, browY: 0.08, browTilt: 0, browAsym: 0.5, mouthOpen: 0, mouthW: 1, smile: 0.6, teeth: 0, pupil: 1 },
   poise: { lid: 0.24, browY: 0.12, browTilt: 0, browAsym: 0.25, mouthOpen: 0, mouthW: 1, smile: 0.42, teeth: 0, pupil: 1.15 },
   talk: { lid: 0.12, browY: 0.15, browTilt: 0, browAsym: 0, mouthOpen: 0, mouthW: 1, smile: 0.35, teeth: 0, pupil: 1 },
   sultry: { lid: 0.42, browY: 0.25, browTilt: -0.15, browAsym: 0.45, mouthOpen: 0.04, mouthW: 0.95, smile: 0.6, teeth: 0, pupil: 1.12 },
@@ -261,7 +266,7 @@ export class Actor {
     this.rig = rig;
     this.member = member;
     this.seat = seat;
-    if (member.id === 'ruby' || member.id === 'odile') this.baseExpr = 'poise';
+    this.baseExpr = HOME[member.id] ?? 'neutral';
   }
 
   get busy() {

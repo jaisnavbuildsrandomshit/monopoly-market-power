@@ -326,10 +326,9 @@ export function flatColor(token: TokenKind, look: Look, mat: string): Color {
 /** Ruby's hair is polished, Odile's is set and brushed to a shine. */
 const POLISH: Record<string, number> = { ruby: 1, odile: 1.35 };
 
-/** Zara's platinum has grown out dark; Vik's tips were bleached by the lightning. In any other colour it is the same story. */
+/** Zara's platinum has grown out dark. In any other colour it is the same story. */
 function dyeOf(id: string, color: Color): Dye {
   if (id === 'zara') return { root: { color: color.clone().multiplyScalar(0.10).lerp(new Color('#2a1a12'), 0.5), reach: 0.42 } };
-  if (id === 'vik') return { tip: { color: color.clone().lerp(new Color('#e8cfae'), 0.42), reach: 0.55 } };
   return {};
 }
 

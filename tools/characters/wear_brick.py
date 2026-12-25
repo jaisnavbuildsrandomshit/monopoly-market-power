@@ -71,7 +71,7 @@ def build(body, rng):
     parts = []
 
     # The shirt shows at the sleeves and in the opening of the waistcoat.
-    show = lambda c: np.maximum.reduce([np.where(c.n[:, 1] > 2.0, 0.80 - hole(c) * (c.n[:, 1] >= 3.45) - 9 * (c.n[:, 1] < 3.45) * (c.armw() < 0.4), -1), np.minimum.reduce([0.30 - vee(c), c.n[:, 1] - 3.6, c.n[:, 2] - 0.2]), np.minimum(c.n[:, 1] - 5.05, 1.05 - np.abs(c.n[:, 0]))])
+    show = lambda c: np.maximum.reduce([np.where(c.n[:, 1] > 2.0, 0.80 - np.interp(c.n[:, 1], *ARMHOLE) + np.abs(c.n[:, 0]) - 9 * (c.n[:, 1] < 2.85) * (c.armw() < 0.4), -1), np.minimum.reduce([0.30 - vee(c), c.n[:, 1] - 3.6, c.n[:, 2] - 0.2]), np.minimum(c.n[:, 1] - 5.05, 1.05 - np.abs(c.n[:, 0]))])
     seen = H.keep(show)
     # Where the waistcoat covers it, it stays underneath.
     cover = soft(0.0, 0.35, np.minimum.reduce([hole(seen), vee(seen), 5.42 - seen.n[:, 1] + 0.55 * np.maximum(0, np.abs(seen.n[:, 0]) - 0.62)])) * (seen.armw() < 0.7)

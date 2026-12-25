@@ -103,9 +103,11 @@ class Garment:
 
     def eased(self, k):
         """Points for the k-th simpler version: with so few of them a crease would only turn faces inside out, so they lie on the
-        calm surface, and the picture keeps the creases. Trousers, bent sharply at the knee, are eased further."""
+        calm surface, and the picture keeps the creases. Trousers, bent sharply at the knee, are eased further. The finest one gives
+        up part of its creases' depth, most on the sleeves: or its outline, once it has been thinned out, is a saw."""
         if k == 0:
-            return self.v
+            arm = self.w[:, [i for i, b in enumerate(self.names) if b.startswith(('upperarm', 'armtw', 'lowerarm', 'foretw'))]].sum(1)
+            return self.v + (self.calm_form() - self.v) * (0.25 + 0.40 * arm)[:, None]
         return self.calm_form() if self.name != 'trousers' else self._ease(self.calm_form(), 24)
 
     def calm_form(self):

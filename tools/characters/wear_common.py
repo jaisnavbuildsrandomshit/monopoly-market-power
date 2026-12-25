@@ -42,9 +42,30 @@ def trousers(body, mo, mat='trousers', ease=0.42, top=1.95, hem=-7.15):
     pin = np.maximum.reduce([soft(1.0, 1.7, y), 0.6 * soft(hem + 0.55, hem + 0.05, y), 0.04 * np.ones(len(y))])
     out = S.sit(c, mo, pin, shrink=-0.05, bend=1.4, stiff=20.0, gravity=0.7, mass=0.3, thickness=0.12)
     out.tag = c.tag
+    # In the lap the cloth is squeezed into more folds than it has points for: there it is smoothed to one soft valley.
+    lap = soft(-1.1, -0.3, y) * soft(2.3, 1.7, y) * soft(-0.35, 0.15, c.n[:, 2])
+    out.relax(26, 0.5, lap)
+    out.outside(body.surface, 0.14)
+    out.relax(4, 0.4, 0.3 + 0.7 * lap)
     out = out.subdivide(1)
-    parts = [Garment.of(out, 'trousers', mat, 0.10, 0.4, calm=8, scale=0.5).part()]
-    return parts
+    return [Garment.of(out, 'trousers', mat, 0.10, 0.4, calm=8, scale=0.5).part()]
+
+
+def belt(trousers, y, names, mat='glove', metal='brass', half=0.50):
+    """A leather belt round the trousers at the neutral height y, its buckle in front."""
+    g = trousers.garment
+    c = Cloth(g.v, g.f, np.stack([0 * g.grain, g.grain, 0 * g.grain], 1), g.w, names)
+    P, N, w = T.ring_of(c, g.grain, y, n=64)
+    band = T.strap(P, N, w, names, half, 0.15, mat, 'belt', True, 0.05, 0.05, over=[trousers.garment_tree()])
+    k = int(np.argmin(P[:, 2]))
+    p, n = P[k] + N[k] * 0.36, N[k]
+    x = T.unit((P[(k + 1) % 64] - P[k - 1])[None])[0]
+    u = np.cross(n, x)
+    ring = np.array([(-1, -1), (0, -1.04), (1, -1), (1.04, 0), (1, 1), (0, 1.04), (-1, 1), (-1.04, 0)]) * [0.62, half * 1.32]
+    one = np.repeat(w[k][None], 8, 0)
+    frame = T.cord(p + ring[:, :1] * x + ring[:, 1:] * u, one, 0.10, metal, 'buckle', 6, True, names, 0.4)
+    pin = T.cord(np.stack([p - x * 0.60, p + n * 0.05, p + x * 0.62]), one[:3], 0.07, metal, 'buckle', 5, False, names, 0.6)
+    return [band.part(), frame, pin]
 
 
 def under(parts, tree, where, deep=0.35):

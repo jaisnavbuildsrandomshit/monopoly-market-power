@@ -327,7 +327,7 @@ export function eyeMaterial(map: Texture, shared: Shared) {
 }
 
 const GROOVES = /* glsl */ `uniform float uGloss, uPale;
-uniform vec4 uRoot, uTip;
+uniform vec4 uRoot;
 uniform vec3 uDeep;
 varying vec3 vStrand;
 varying vec2 vHairUv;
@@ -346,10 +346,9 @@ float ridge(float x, float seed, float aa) {
 }
 `;
 
-/** Hair that is another colour where it grows out of the head, or at its tips: how much of a lock that is, from its end. */
+/** Hair that is another colour where it grows out of the head: how much of a lock that is. */
 export interface Dye {
   root?: { color: Color; reach: number };
-  tip?: { color: Color; reach: number };
 }
 
 /** Hair: solid locks (tools/characters/locks.py) with grooves cut along them here. */
@@ -366,7 +365,6 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye =
       // Between the locks warm hair turns warmer, silver hair cooler.
       uDeep: { value: color.b > color.r * 0.98 ? new Vector3(1.30, 1.16, 1.0) : new Vector3(1.05, 1.22, 1.30) },
       uRoot: { value: new Vector4(...(dye.root?.color ?? color).toArray(), dye.root?.reach ?? 0) },
-      uTip: { value: new Vector4(...(dye.tip?.color ?? color).toArray(), dye.tip?.reach ?? 0) },
     },
     vertexPars: 'attribute vec4 tangent;\nuniform vec4 uCover, uHead;\nvarying vec3 vStrand;\nvarying vec2 vHairUv;',
     // Under a hat it lies close to the head from a hand's breadth below the brim, so that it comes out from under it.
@@ -392,10 +390,9 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye =
       float aa = max(fwidth(x), 1e-4), e = max(0.10, aa * 0.75);
       mpGroove = ridge(x, seed, aa);
       mpSlope = (ridge(x + e, seed, aa) - ridge(x - e, seed, aa)) * 0.12 / e;
-      // Grown out or bleached: no two locks change at quite the same place.
+      // Grown out: no two locks change at quite the same place.
       float at = vHairUv.y + (hh(seed + 3.0) - 0.5) * 0.12;
       if (uRoot.w > 0.0) diffuseColor.rgb = mix(uRoot.rgb, diffuseColor.rgb, smoothstep(uRoot.w * 0.35, uRoot.w, at));
-      if (uTip.w > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, smoothstep(1.0 - uTip.w, 1.0, at) * 0.85);
       float tone = mix(0.70, 1.16, smoothstep(0.12, 0.88, mpGroove)) * mix(0.80, 1.06, smoothstep(0.0, 0.55, vHairUv.y));
       diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), uDeep * (1.0 - 0.30 * uPale)) * mix(tone, 1.04, 0.35 * uPale);
     }`,

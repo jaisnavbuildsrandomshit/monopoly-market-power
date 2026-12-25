@@ -71,7 +71,7 @@ def build(body, rng):
     for side in ('l', 'r'):
         parts += WC.glove(body, side, top=1.70, hem=0.09, wrinkles=0.8, open_at=0.66)[0]
     parts += OF.watch(body, 'l') + OF.earrings(body, 'hoop', L=2.6)
-    parts += legs + FW.shoes('zara', body, legs)
+    parts += legs + WC.belt(legs[0], 1.78, nm) + FW.shoes('zara', body, legs)
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or (n[1] > 4.9 and abs(n[0]) < 0.7 and n[2] > 0.2)
     keep.also = np.zeros(len(body.v), bool)  # fingers and knuckles look out of the gloves
     for side in ('l', 'r'):
