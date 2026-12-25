@@ -11,6 +11,7 @@ import { useOnline } from '../../net/online';
 import { faceoffOf } from '../../store/faceoff';
 import { isBusy, onGameEvent, stageHooks, useGame } from '../../store/gameStore';
 import { EMOTES } from '../../store/socialRules';
+import { onSay, say } from '../../store/talk';
 import { clipQueue } from '../pranksShared';
 import { camSeat, diceWorld, headWorld, tokenWorld } from '../CameraRig';
 import { SEAT_ANGLE, sideOf } from '../seating';
@@ -253,12 +254,22 @@ export function Characters() {
   const speak = (seat: number, moment: Moment, chance = 1) => {
     const a = runtime[seat % 4]?.actor;
     if (!a || a.gone || seat % 4 === camSeat.seat || Math.random() > chance) return;
-    const line = { text: lineFor(a.member.id, moment), key: performance.now() };
-    setBubbles((prev) => prev.map((b, i) => (i === seat % 4 ? line : b)));
-    // (Automated visual checks can hold bubbles longer with window.__mpBubbleMs.)
-    const ms = (window as unknown as { __mpBubbleMs?: number }).__mpBubbleMs ?? 3600;
-    window.setTimeout(() => setBubbles((prev) => prev.map((b, i) => (i === seat % 4 && b?.key === line.key ? null : b))), ms);
+    say(seat, lineFor(a.member.id, moment), 3600);
   };
+  // Whatever is said at the table, by whichever part of the game, goes up over the right head. Not over your own.
+  useEffect(
+    () =>
+      onSay(({ seat, text, key, ms }) => {
+        const at = seat % 4;
+        const a = runtime[at]?.actor;
+        if (!a || a.gone || at === camSeat.seat) return;
+        setBubbles((prev) => prev.map((b, i) => (i === at ? { text, key } : b)));
+        // (Automated visual checks can hold bubbles longer with window.__mpBubbleMs.)
+        const held = (window as unknown as { __mpBubbleMs?: number }).__mpBubbleMs ?? ms;
+        window.setTimeout(() => setBubbles((prev) => prev.map((b, i) => (i === at && b?.key === key ? null : b))), held);
+      }),
+    [runtime],
+  );
   /** Someone at the table (not the one it happened to) grumbles about it. */
   const grumble = (except: number, chance = 0.4) => {
     const others = runtime.map((r, i) => (r.actor && !r.actor.gone && i !== except % 4 ? i : -1)).filter((i) => i >= 0);
