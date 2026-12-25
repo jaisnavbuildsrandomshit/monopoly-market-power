@@ -1,7 +1,7 @@
 .flat-board {
   position: absolute;
-  top: 48%; left: calc(50% + 100px);
-  width: min(100vw - 330px, 100dvh - 205px);
+  top: calc(50% + (var(--room-top) - var(--room-bottom)) / 2); left: calc(50% + 100px);
+  width: min(100vw - 330px, 100dvh - 190px);
   aspect-ratio: 1;
   transform: translate(-50%,-50%);
   display: grid; grid-template: repeat(10,1fr) / repeat(10,1fr);
@@ -33,9 +33,5 @@
   .flat-board button span { display: none; }
   .flat-board button b { display: block; font-size: 3.4cqw; }
 }
-@media(max-width:900px),(max-height:520px) {
-  .flat-board { width: min(97vw, 100dvh - 265px); top: 51%; left: 50%; }
-}
-@media(max-height:520px) and (orientation:landscape) {
-  .flat-board { width: min(64vw, 100dvh - 125px); top: 50%; left: 55%; }
-}
+[data-shape='tall'] .flat-board { left: 50%; width: min(100vw - 10px, 100dvh - var(--room-top) - var(--room-bottom) - 12px); }
+[data-shape='low'] .flat-board { left: 50%; width: min(100vw - 290px, 100dvh - var(--room-bottom) - 14px); }

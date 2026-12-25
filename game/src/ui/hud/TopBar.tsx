@@ -5,75 +5,88 @@ import { FINALE_MULT, isFinale } from '../../engine/wheel';
 import { useOnline } from '../../net/online';
 import { useGame } from '../../store/gameStore';
 import { money } from '../format';
-import { IconBook, IconEye, IconGear, IconLog, IconOverhead, IconTarget, IconTrendDown, IconTrendUp, IconVault } from '../icons';
+import { IconBook, IconEye, IconOverhead, IconTarget, IconTrendDown, IconTrendUp, IconVault } from '../icons';
 import { SocialButton } from '../SocialWheel';
 import { WheelChip } from '../TableEvents';
+import { GameMenu } from './GameMenu';
 import { useAnimatedNumber } from './useAnimatedNumber';
+import { useShape } from './useShape';
 
 export function TopBar({ game }: { game: GameState }) {
-  const openPanel = useGame((s) => s.openPanel);
-  const panel = useGame((s) => s.panel);
-  const view = useGame((s) => s.settings.view);
-  const updateSettings = useGame((s) => s.updateSettings);
-  const fund = useAnimatedNumber(useGame((s) => s.visual.fund));
-  const mood = moodOf(game);
-  const bull = mood >= 0.6;
+  const roomy = useShape() === 'desk';
   return (
     <header className="topbar">
-      <div className="brand">
-        <span className="brand-mark">Market Power</span>
-        {isFinale(game) ? (
-          <span className="round finale" title="Every rent is doubled until the game ends">
-            Last round · rents ×{FINALE_MULT}
-          </span>
-        ) : (
-          <span className="round">
-            Round {Math.min(game.round, game.maxRounds ?? game.round)}
-            {game.maxRounds ? ` of ${game.maxRounds}` : ''}
-          </span>
-        )}
-      </div>
-      <div className="top-stats">
-        <span className={`pill ${bull ? 'bull' : 'bear'}`} title="Market mood follows the active shocks">
-          {bull ? <IconTrendUp size={16} /> : <IconTrendDown size={16} />}
-          {bull ? 'Bull market' : 'Bear market'}
-        </span>
-        <span className="pill fund" title="Taxes and fines collect here; Public Park pays it to everyone">
-          <IconVault size={16} /> Public Fund {money(fund)}
-        </span>
+      <div className="top-left">
+        <Round game={game} />
         <WheelChip game={game} />
+        {roomy ? <TableFacts game={game} /> : null}
       </div>
       <nav className="top-actions" aria-label="Game menu">
-        <OnlineControls />
+        <RoomChip />
         <SocialButton />
-        <button
-          className="icon-btn"
-          onClick={() => updateSettings({ view: view === 'top' ? 'fpv' : 'top' })}
-          aria-label={view === 'top' ? 'Sit down at your seat' : 'Stand over the table'}
-          title={view === 'top' ? 'Sit down at your seat (V)' : 'Stand over the table (V)'}
-        >
-          {view === 'top' ? <IconEye /> : <IconOverhead />}
-        </button>
-        <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('mp:recenter'))} aria-label="Look back at the board" title="Look back at the board (R)">
-          <IconTarget />
-        </button>
-        <button className={`icon-btn ${panel === 'codex' ? 'on' : ''}`} onClick={() => openPanel(panel === 'codex' ? null : 'codex')} aria-label="Econ codex" title="Econ codex (C)">
-          <IconBook />
-          <span className="badge">{game.concepts.length}</span>
-        </button>
-        <button className={`icon-btn ${panel === 'log' ? 'on' : ''}`} onClick={() => openPanel(panel === 'log' ? null : 'log')} aria-label="Game log" title="Game log">
-          <IconLog />
-        </button>
-        <button className={`icon-btn ${panel === 'settings' ? 'on' : ''}`} onClick={() => openPanel(panel === 'settings' ? null : 'settings')} aria-label="Settings" title="Settings">
-          <IconGear />
-        </button>
+        {roomy ? <Shortcuts /> : null}
+        <GameMenu game={game} />
       </nav>
     </header>
   );
 }
 
+function Round({ game }: { game: GameState }) {
+  if (isFinale(game))
+    return (
+      <span className="round finale" title="Every rent is doubled until the game ends">
+        Last round <b>×{FINALE_MULT}</b>
+      </span>
+    );
+  const now = Math.min(game.round, game.maxRounds ?? game.round);
+  return (
+    <span className="round" aria-label={`Round ${now}${game.maxRounds ? ` of ${game.maxRounds}` : ''}`}>
+      Round <b>{now}</b>
+      {game.maxRounds ? <small>/{game.maxRounds}</small> : null}
+    </span>
+  );
+}
+
+/** The fund and the mood of the market: on the glass where there is room, in the menu where there is not. */
+export function TableFacts({ game }: { game: GameState }) {
+  const fund = useAnimatedNumber(useGame((s) => s.visual.fund));
+  const bull = moodOf(game) >= 0.6;
+  return (
+    <>
+      <span className="pill fund" title="Taxes and fines collect here. Whoever lands on Public Park shares it with everybody.">
+        <IconVault size={16} /> Public Fund {money(fund)}
+      </span>
+      <span className={`pill ${bull ? 'bull' : 'bear'}`} title={bull ? 'Business is good: demand is up' : 'Business is slow: demand is down'}>
+        {bull ? <IconTrendUp size={16} /> : <IconTrendDown size={16} />}
+        {bull ? 'Good times' : 'Hard times'}
+      </span>
+    </>
+  );
+}
+
+/** What a mouse reaches for most, without opening the menu. */
+function Shortcuts() {
+  const openPanel = useGame((s) => s.openPanel);
+  const codex = useGame((s) => s.panel === 'codex');
+  const top = useGame((s) => s.settings.view === 'top');
+  const updateSettings = useGame((s) => s.updateSettings);
+  return (
+    <>
+      <button className="icon-btn" onClick={() => updateSettings({ view: top ? 'fpv' : 'top' })} aria-label={top ? 'Sit down at your seat' : 'Stand over the table'} title={top ? 'Sit down (V)' : 'Stand over the table (V)'}>
+        {top ? <IconEye /> : <IconOverhead />}
+      </button>
+      <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('mp:recenter'))} aria-label="Look back at the board" title="Look back at the board (R)">
+        <IconTarget />
+      </button>
+      <button className={`icon-btn ${codex ? 'on' : ''}`} onClick={() => openPanel(codex ? null : 'codex')} aria-label="Econ codex" title="Econ codex (C)">
+        <IconBook />
+      </button>
+    </>
+  );
+}
+
 /** Online games: the room code. (Reactions and throws live on the social wheel, in every kind of game.) */
-function OnlineControls() {
+export function RoomChip() {
   const role = useOnline((s) => s.role);
   const status = useOnline((s) => s.status);
   const code = useOnline((s) => s.code);

@@ -6,10 +6,12 @@ import { rentFor } from '../engine/engine';
 import { COLLECTION_MULT, frozenBy, frozenTargets, hasSkills, isFlying, prototypeCost, prototypeTargets, rechargeOf, skillBlock, type SkillDef, skillOf, SKILLS, skillWait, SLEIGHT_CASH, sleightTakesCard, sleightTargets } from '../engine/skills';
 import { handOf, TRICKS } from '../engine/tricks';
 import type { Action, GameEvent, GameState, SkillId } from '../engine/types';
+import { controlsSeat } from '../net/online';
 import { actorOf, isBusy, useGame } from '../store/gameStore';
 import { CAST } from '../three/characters/cast';
 import { LINES } from '../three/characters/lines';
 import { money } from './format';
+import { useVoice } from './hud/floor';
 import { Portrait } from './Portrait';
 import { handSeat, TrickHand } from './Tricks';
 import '../styles/skills.css';
@@ -94,13 +96,14 @@ export function SkillButton({ game }: { game: GameState }) {
   const busy = useGame((s) => isBusy(s));
   const panel = useGame((s) => s.panel);
   const dispatch = useGame((s) => s.dispatch);
-  // Whose turn it was when the sheet was opened: it closes when the turn moves on or a decision comes up.
-  const [at, setAt] = useState<number | null>(null);
-  const open = at === game.current && !game.pending && !panel;
+  // It can be read at any time, and makes way for a decision of your own.
+  const [wanted, setWanted] = useState(false);
+  const asked = !busy && !!game.pending && controlsSeat(game, actorOf(game));
+  const open = wanted && !asked && !panel;
   const seat = handSeat(game);
   useEffect(() => {
-    if (at !== null && !open) setAt(null);
-  }, [at, open]);
+    if (wanted && !open) setWanted(false);
+  }, [wanted, open]);
   if (seat === null || !hasSkills(game) || game.phase === 'gameOver') return null;
   const def = skillOf(game, seat);
   const wait = skillWait(game, seat);
@@ -109,7 +112,7 @@ export function SkillButton({ game }: { game: GameState }) {
   const state = wait ? `ready in ${inRounds(wait)}` : ready ? 'ready' : 'charged';
   return (
     <>
-      <button className={`skill-button ${ready ? 'ready' : ''} ${wait ? 'charging' : ''}`} aria-expanded={open} aria-label={`Your signature skill, ${def.name}: ${state}`} title={`${def.name} (${state}): ${def.text}`} onClick={() => setAt(open ? null : game.current)}>
+      <button className={`skill-button ${ready ? 'ready' : ''} ${wait ? 'charging' : ''}`} aria-expanded={open} aria-label={`Your signature skill, ${def.name}: ${state}`} title={`${def.name} (${state}): ${def.text}`} onClick={() => setWanted(!open)}>
         <SkillMedal def={def} wait={wait} recharge={rechargeOf(game, seat)} />
         <span>{def.name}</span>
       </button>
@@ -121,9 +124,9 @@ export function SkillButton({ game }: { game: GameState }) {
               def={def}
               wait={wait}
               no={no}
-              close={() => setAt(null)}
+              close={() => setWanted(false)}
               use={(a) => {
-                setAt(null);
+                setWanted(false);
                 dispatch(a);
               }}
             />,
@@ -147,6 +150,7 @@ export function Sleeve({ game }: { game: GameState }) {
 function SkillSheet({ game, seat, def, wait, no, close, use }: { game: GameState; seat: number; def: SkillDef; wait: number; no: string | null; close(): void; use(a: Action): void }) {
   const choices = useMemo(() => (no ? [] : choicesFor(game, seat, def.id)), [game, seat, def.id, no]);
   const ref = useRef<HTMLDivElement>(null);
+  useVoice('panel', true);
   useEffect(() => {
     sfx.play('card');
     ref.current?.querySelector<HTMLElement>('.trick-choices button, .primary, .btn')?.focus({ preventScroll: true });

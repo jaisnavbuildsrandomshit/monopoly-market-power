@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BAIL, GROUPS, SPACES } from '../../engine/board';
 import { contractProgress, expansionFor } from '../../engine/engine';
 import type { GameState } from '../../engine/types';
@@ -10,6 +11,7 @@ import { Portrait } from '../Portrait';
 import { skillLine, Sleeve } from '../Skills';
 import { StandoffNote, toChoose } from '../Standoff';
 import { trickLine } from '../Tricks';
+import { Road } from './Road';
 
 function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['playing']): string {
   const e = ev?.event;
@@ -63,6 +65,21 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
   }
 }
 
+/** Tells the styles what stands along the bottom right now and how high it is, so that subtitles go right above it. */
+function useBar(kind: 'status' | 'turn' | 'road') {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.bar = kind;
+    const bar = document.querySelector<HTMLElement>('.actionbar');
+    if (!bar) return;
+    const measure = () => root.style.setProperty('--bar-h', `${bar.offsetHeight}px`);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(bar);
+    return () => watch.disconnect();
+  }, [kind]);
+}
+
 /** Hurries the table along until a person has to act. Only where nobody else is watching at their own pace. */
 function SpeedUp() {
   const rush = useGame((s) => s.rush);
@@ -84,6 +101,8 @@ export function ActionBar({ game }: { game: GameState }) {
   const local = useOnline((s) => s.role === 'local');
   const dispatch = useGame((s) => s.dispatch);
   const openPanel = useGame((s) => s.openPanel);
+  const mine = !busy && game.current === actorOf(game) && controlsSeat(game, game.current);
+  useBar(!mine ? 'status' : game.phase === 'preRoll' && !game.players[game.current].inCourt ? 'road' : 'turn');
   if (game.phase === 'gameOver') return null;
   if (local && everybodyOut(game) && playing?.event.t !== 'bankrupt') {
     return (
@@ -129,23 +148,25 @@ export function ActionBar({ game }: { game: GameState }) {
 
   if (game.phase === 'preRoll' && me.inCourt) {
     return (
-      <div className="actionbar">
-        <Sleeve game={game} />
-        <div className="bar-note">
-          <IconScales size={18} /> Under antitrust review: roll doubles to leave, or settle. Try {me.courtTries + 1} of 3.
-        </div>
-        <div className="bar-buttons">
-          <button className="btn" disabled={me.cash < BAIL} onClick={() => dispatch({ type: 'PAY_BAIL' })}>
-            Pay {money(BAIL)} settlement
-          </button>
-          {me.legal ? (
-            <button className="btn" onClick={() => dispatch({ type: 'USE_LEGAL' })}>
-              Use Legal Team
+      <div className="actionbar court">
+        <div className="bar-main">
+          <Sleeve game={game} />
+          <div className="bar-note">
+            <IconScales size={18} /> In court. Roll doubles to walk free, or settle. Try {me.courtTries + 1} of 3.
+          </div>
+          <div className="bar-buttons">
+            <button className="btn" disabled={me.cash < BAIL} onClick={() => dispatch({ type: 'PAY_BAIL' })}>
+              Settle for {money(BAIL)}
             </button>
-          ) : null}
-          <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'ROLL' })}>
-            <IconDice /> Roll for doubles
-          </button>
+            {me.legal ? (
+              <button className="btn" onClick={() => dispatch({ type: 'USE_LEGAL' })}>
+                Call your lawyers
+              </button>
+            ) : null}
+            <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'ROLL' })}>
+              <IconDice /> Try doubles
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -156,41 +177,42 @@ export function ActionBar({ game }: { game: GameState }) {
     const industries = contractProgress(game, me.id);
     return (
       <div className="actionbar turn">
-        <Sleeve game={game} />
-        <div className="bar-note" style={{ ['--pc' as string]: me.color }}>
-          <Portrait kind={me.token} />
-          <span>
-            {industries !== null ? (
-              <strong title="Hold active firms in three industries at round end">
-                $60 contract · {industries >= 3 ? 'Ready' : industries + '/3 industries'}
-              </strong>
-            ) : <><strong>{me.name}</strong>, {roll ? (game.extraRoll ? 'doubles: roll again' : 'your turn') : 'manage your firms or end your turn'}</>}
-          </span>
-        </div>
-        <div className="bar-buttons">
-          <button className="btn" onClick={() => openPanel('manage')}>
-            <IconBuild /> Manage
-          </button>
-          <button className="btn" onClick={() => openPanel('trade')}>
-            <IconTrade /> Trade
-          </button>
-          {expansion ? (
-            <button className="btn charter" disabled={me.cash < expansion.price}
-              title="One expansion in rounds 2–4. Buy before a rival takes it."
-              onClick={() => dispatch({ type: 'EXPAND' })}>
-              {expansion.completes ? 'Complete' : 'Expand'} · {SPACES[expansion.space].name} {money(expansion.price)}
-            </button>
+        <div className="bar-main">
+          <Sleeve game={game} />
+          {industries !== null ? (
+            <div className="bar-note" title="Own working firms in three industries when the round ends and the city pays you $60.">
+              City contract, $60: {industries >= 3 ? 'yours when the round ends' : `${industries} of 3 industries`}
+            </div>
           ) : null}
-          {roll ? (
-            <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'ROLL' })}>
-              <IconDice /> Roll dice
+          <div className="bar-buttons">
+            <button className="btn" onClick={() => openPanel('manage')}>
+              <IconBuild /> Manage
             </button>
-          ) : (
-            <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'END_TURN' })}>
-              End turn <IconNext />
+            <button className="btn" onClick={() => openPanel('trade')}>
+              <IconTrade /> Trade
             </button>
-          )}
+            {roll ? (
+              <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'ROLL' })}>
+                <IconDice /> {game.extraRoll ? 'Roll again' : 'Roll dice'}
+              </button>
+            ) : (
+              <button className="btn primary" data-hotkey="space" onClick={() => dispatch({ type: 'END_TURN' })}>
+                End turn <IconNext />
+              </button>
+            )}
+          </div>
         </div>
+        {expansion ? (
+          <button
+            className="btn charter"
+            disabled={me.cash < expansion.price}
+            title="One expansion in rounds 2 to 4. Buy before a rival takes it."
+            onClick={() => dispatch({ type: 'EXPAND' })}
+          >
+            <IconBuild /> {expansion.completes ? 'Complete' : 'Expand'}: {SPACES[expansion.space].name}, {money(expansion.price)}
+          </button>
+        ) : null}
+        {roll ? <Road game={game} /> : null}
       </div>
     );
   }

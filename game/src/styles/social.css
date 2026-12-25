@@ -1,7 +1,4 @@
 /* The social wheel (emotes and throws) and the splat on your own screen. */
-.social-btn {
-  flex: none;
-}
 .social-backdrop {
   position: fixed;
   inset: 0;

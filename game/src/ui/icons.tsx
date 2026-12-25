@@ -130,6 +130,29 @@ export const IconHelp = ({ size, ...p }: P) => (
   </svg>
 );
 
+export const IconMenu = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4 7h16M4 12h16M4 17h16" strokeWidth={2.2} />
+  </svg>
+);
+export const IconSound = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4 10v4h3l5 4V6L7 10zM16 9c1.4 1.8 1.4 4.2 0 6M18.6 6.6c2.6 3.2 2.6 7.6 0 10.8" />
+  </svg>
+);
+export const IconMusic = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M9 18V6l10-2v11" />
+    <circle cx="6.8" cy="18" r="2.4" />
+    <circle cx="16.8" cy="15.4" r="2.4" />
+  </svg>
+);
+export const IconRoad = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}>
+    <path d="M4 20v-4M8 20v-8M12 20V6M16 20v-8M20 20v-4" strokeWidth={2.4} />
+  </svg>
+);
+
 const TOKEN_PATHS: Record<TokenKind, ReactNode> = {
   rocket: (
     <>

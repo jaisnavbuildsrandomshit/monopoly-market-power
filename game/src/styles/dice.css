@@ -1,37 +1,4 @@
 /* Hint beside the dice before a throw. */
-.roll-hint {
-  position: absolute;
-  z-index: 20;
-  transform: translateX(-50%);
-  pointer-events: none;
-  white-space: nowrap;
-  padding: 6px 12px;
-  border-radius: 3px;
-  font-family: var(--core, system-ui, sans-serif);
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  color: var(--ink);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  animation: roll-hint-bob 1.8s ease-in-out infinite;
-  font: 600 16px/1.2 var(--display);
-  text-transform: uppercase;
-  border-bottom: 2px solid var(--brass);
-}
-@keyframes roll-hint-bob {
-  0%,
-  100% {
-    transform: translate(-50%, 0);
-  }
-  50% {
-    transform: translate(-50%, -5px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .roll-hint {
-    animation: none;
-  }
-}
 /* While the dice are in the hand the table is the only thing that moves. */
 body[data-holding='1'] {
   cursor: grabbing;

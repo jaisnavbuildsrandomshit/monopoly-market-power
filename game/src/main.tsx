@@ -7,6 +7,8 @@ import { watchInstall } from './pwa/install';
 import { startOffline } from './pwa/offline';
 import { returnAfterReload } from './pwa/recover';
 import { Rescue, Turbulence } from './ui/Rescue';
+import './styles/tokens.css';
+import './ui/hud/shape';
 import './styles/app.css';
 import './styles/portraits.css';
 import './styles/noir.css';

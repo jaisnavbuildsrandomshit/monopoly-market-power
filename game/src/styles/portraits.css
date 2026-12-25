@@ -35,7 +35,6 @@
 }
 
 /* Each frame is a dim panel; the player's colour stays in a thin edge. */
-.player-token,
 .seat-token,
 .standings .portrait,
 .gameover h2 .portrait,
@@ -44,25 +43,8 @@
 }
 
 /* Player cards. */
-.player-token {
-  width: 42px;
-  height: 42px;
-  border-radius: 3px;
-}
-.player.out .player-token img {
-  filter: grayscale(1) brightness(0.7);
-}
 
 /* The bar at the bottom: a round face beside the words. */
-.bar-note > .portrait,
-.thinking > .portrait {
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--panel-2);
-  box-shadow: 0 0 0 1px var(--pc);
-}
 
 /* New game and lobby. */
 .seat {
@@ -180,69 +162,8 @@
 }
 
 /* Wide screens: the face fills the left side of the card from top to bottom. */
-@media (min-width: 1120px) and (min-aspect-ratio: 5/4) {
-  .players {
-    width: 254px;
-  }
-  .player {
-    min-height: 66px;
-    padding-left: 70px;
-    overflow: hidden;
-  }
-  .player-token {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 60px;
-    height: auto;
-    border-radius: 0;
-  }
-  .player-token .portrait-badge {
-    right: auto;
-    left: 3px;
-    bottom: 3px;
-  }
-  .player.active {
-    background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 30%, transparent), transparent 80%), var(--panel);
-  }
-  .player-id span,
-  .player-cash span {
-    font-size: 11.2px;
-  }
-  .actionbar {
-    width: min(740px, calc(100% - 556px));
-  }
-}
 
 /* A price on somebody's head: a ribbon across the portrait. */
-.player-token .te-bounty {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  margin: 0;
-  padding: 1px 0 2px;
-  border: 0;
-  border-radius: 3px 3px 0 0;
-  background: #b8262f;
-  color: #fff;
-  font: 700 11.5px/1.25 var(--ui);
-  letter-spacing: 0;
-}
-.player-token .te-bounty svg {
-  width: 11px;
-  height: 11px;
-  color: inherit;
-}
-.player-tags span {
-  background: rgba(255, 236, 214, 0.08);
-}
 
 /* Charts on the dark panels. */
 .chart {
@@ -322,13 +243,7 @@
 
 @media (max-width: 760px) {
   /* The name of the game steps aside for the round, the market and the fund. */
-  .topbar .brand-mark {
-    display: none;
-  }
   /* Tips sit above both rows of buttons. */
-  .coach {
-    bottom: calc(136px + env(safe-area-inset-bottom));
-  }
   .picker {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -368,21 +283,6 @@
   flex: 1 1 220px;
   align-self: center;
   margin: 0;
-}
-
-@media (max-width: 760px) {
-  .coach {
-    bottom: calc(174px + env(safe-area-inset-bottom));
-  }
-  /* The ring round the card marks whose turn it is; a badge would cover the money. */
-  .player.active::after {
-    display: none;
-  }
-  .player.active {
-    background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 34%, transparent), transparent 85%), var(--panel);
-    border-color: var(--brass);
-    border-left-color: var(--pc);
-  }
 }
 
 /* Decisions: the deed on the left, faces in their own colours, odds drawn to scale. */
@@ -711,63 +611,39 @@
   }
 }
 
-.reel {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border-block: 1px solid var(--line);
-  padding: 12px 0;
-  margin: 14px 0;
-}
-.reel .portrait { width: 56px; height: 56px; flex: none; }
-.reel div { display: grid; flex: 1; font-size: 14px; }
-.reel strong { font-size: 18px; }
-.reel small { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
-.reel button { padding-inline: 10px; min-height: 44px; }
-.actionbar .bar-buttons:has(.charter) { flex-wrap: wrap; }
-.actionbar .charter { color: var(--brass-2); border-color: var(--line-strong); white-space: normal; }
-@media (max-width: 780px) {
-  .actionbar .bar-buttons:has(.charter) { display: flex; }
-  .actionbar .charter { order: -1; flex-basis: 100%; }
-  .reel { flex-wrap: wrap; gap: 7px; }
-  .reel div { min-width: calc(100% - 68px); }
-}
-
 .preparing { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); font: 600 20px var(--display); letter-spacing: .06em; }
 
 /* Keep the sight line across the table open, even on narrow phones. */
-@media (max-width: 760px) and (orientation: portrait) {
-  .hud .players {
-    display: grid; grid-template-columns: 94px 94px; justify-content: space-between;
-    gap: 5px; padding: 2px 7px; pointer-events: none; overflow: visible;
-  }
-  .players .player { padding: 4px; border-radius: 3px; pointer-events: auto; }
-  .player-top { display: grid; grid-template-columns: 25px minmax(0,1fr); gap: 0 4px; }
-  .player .player-token { grid-row: 1/3; width: 25px; height: 31px; border-radius: 3px; }
-  .player-id strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-  .player .player-id span, .player .heat, .player-token .portrait-badge { display: none; }
-  .player-cash { text-align: left; }
-  .player .player-cash strong { font-size: 12px; }
-  .player-token .te-bounty { top: -10px; }
-  .topbar .top-stats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .top-stats .pill { flex: none; }
+
+/* Results: the moments of the game, one after another. */
+.reel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
 }
-@media (min-width: 761px) and (max-width: 1119px), (orientation: landscape) and (max-height: 520px) {
-  .hud .brand-mark, .hud .player-tags, .hud .player.active::after,
-  .hud .player-id span, .hud .player-cash span, .hud .player-token .portrait-badge { display: none; }
-  .hud .topbar { display: flex; gap: 5px; padding-block: 3px; }
-  .topbar .round, .topbar .pill { font-size: 12px; padding: 4px 8px; white-space: nowrap; }
-  .topbar .top-stats { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
-  .hud .players {
-    display: grid; gap: 4px; top: auto; bottom: 84px; left: 8px; right: auto;
-    width: 158px; padding: 2px; max-height: calc(100% - 142px);
-  }
-  .players .player { padding: 4px 7px 4px 4px; border-radius: 3px; min-height: auto; }
-  .player .player-token { position: static; width: 28px; height: 30px; border-radius: 3px; }
-  .player .player-top { gap: 5px; font-size: 13px; }
-  .player .player-id { min-width: 0; }
-  .player-id strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .player .player-cash strong { font-size: 13px; }
-  .hud .actionbar { width: max-content; max-width: 97%; }
-  .coach { width: 248px; left: auto; right: 8px; bottom: 86px; transform: none; animation: none; }
+.reel .portrait {
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+.reel div {
+  display: grid;
+  flex: 1 1 160px;
+  font-size: 14px;
+}
+.reel strong {
+  font: 700 22px/1.2 var(--display);
+}
+.reel small {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.reel button {
+  min-height: 44px;
+  padding-inline: 10px;
 }
