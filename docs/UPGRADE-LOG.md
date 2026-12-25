@@ -116,3 +116,14 @@ Those two are what the balance test holds between 20% and 30%. Other lengths and
 | Medium | 439 | 251 | 217 |
 
 So both are still slower than the live page. The machine's noise is 10 to 20 percent. After these runs a small correction to Low's shadows went in; the one pair measured since (312 against 246 live) was taken while the machine was slow and settles nothing.
+
+## The season edition
+
+**The six people, made anew.** Same names, same characters, same gestures; every shape is new. `docs/superpowers/specs/2026-12-25-people-art-bible.md` says who they are and what they have to look like.
+
+- *Heads* are designs first: a few dozen numbers per person describe a soft solid (`headform.py`), which is looked at as a picture before there is any mesh. The common mesh is then laid onto it (`headfit.py`), the fourteen face shapes are formulas in the design's own terms (`faceshapes.py`), eyes, lids, lashes, brows, teeth and the hollow of the mouth fit by construction (`features.py`), and the skin is painted by the same curves (`complexion.py`).
+- *Hair* is made of a few large forms, hundreds of tapering locks that follow them and a tenth that stray (`locks.py`, one `groom_<name>.py` each). Every detail level gets hair made for it.
+- *Clothes* are cut on the standing body with real seams, then solved as cloth while their wearer sits down, so the creases are where sitting puts them (`wear_<name>.py`, `solve.py`). All of a person's clothes lie flat on one picture with their fine folds, stitches, shade and needlework (`sew.py`, `bake.py`, `needle.py`). The cloth itself, from herringbone to lamb's wool, is woven thread by thread in `weaves.py`; the scans it replaces are gone.
+- *In the game*: satin carries light along its threads, silver thread is metal, lamb's wool has no hard outline, stones throw the lamp back, pale hair lets light through. Everything small that shines shares one draw, so nobody needs more draws than before. `detail.mjs` holds each body to its budget: 94,500, 31,500 and 5,600 triangles.
+
+Build: `python export.py [names]` (steps that did not change come out of a cache), then `node pack.mjs [names] && node detail.mjs [names]`; `python anchors.py` after a head has changed; `node tools/checks/portraits.cjs` for the portraits.

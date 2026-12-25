@@ -8,7 +8,7 @@ A 3D property-trading board game where every rule is a microeconomics lesson, fi
 
 You sit in your own chair at the high rollers' table of **the High Demand**, a casino on the top floor of a tower, on a gallery over the gaming floor. In front of you are roulette, blackjack and rows of machines, and behind them a wall of glass with the whole strip below. Six original characters play here, up to three of them across the table from you and the rest at the bar: Captain Zara Quill, stunt pilot; Ruby Kwan, jewel thief (retired); Brick Hollister, bullion baron; Dr. Vik Ohm, inventor; Odile Frost, countess of compound interest; and Prince Lucien Vale, who used to have a country.
 
-- **It looks like a film**: crystal chandeliers, gold, red carpet, a crowd at the tables. The hall is path traced, and its light falls on everybody at the table. Skin has pores, eyes are wet, hair is drawn strand by strand and clothes are scanned cloth.
+- **It looks like a film**: crystal chandeliers, gold, red carpet, a crowd at the tables. The hall is path traced, and its light falls on everybody at the table. Skin has pores, eyes are wet, hair lies in locks, and clothes are cut from patterns, sewn and draped, down to the stitches.
 - **The city is alive**: cars run along the avenues, the big wheels play with their lights, beams sweep the sky. A clear night in a boom, rain and lightning in a slump, fireworks when somebody completes a set or wins.
 - **The board** is lacquer, gold foil and brass on walnut. Firms are an architect's model that grows floor by floor, with lit windows and your colour glowing along the edge. A news ticker runs round the **Market Wheel**, a real roulette wheel in the middle.
 - **The opening deal**: everybody starts with two firms on the house. The cards fly across the table and land on the board, so there is rent to pay from the very first roll.
@@ -26,8 +26,8 @@ On a computer your head follows the mouse like a seated first-person game (drag 
 It is an original game with its own casino, people and rules. None of the people is a real person.
 
 **Made with**
-- People: our own Blender scripts, starting from the public-domain (CC0) [MakeHuman](http://www.makehumancommunity.org/) body and skins. Fine skin detail was added with an image model run on our own machine.
-- The casino: built, lit and path traced by our own scripts, with furniture, wood, marble and cloth scanned by [Poly Haven](https://polyhaven.com/) (CC0). The guests on the gaming floor are our own six in other clothes, posed by the game.
+- People: our own Blender scripts. The mesh underneath is the public-domain (CC0) [MakeHuman](http://www.makehumancommunity.org/) body; the heads, faces, hair, clothes, cloth and skin are ours, worked out in code.
+- The casino: built, lit and path traced by our own scripts, with furniture, wood, marble and upholstery scanned by [Poly Haven](https://polyhaven.com/) (CC0). The guests on the gaming floor are our own six in other clothes, posed by the game.
 - The city outside: a picture made with an image model on our own machine, brought to life in code.
 - Board, buildings, pieces, notes, cards and every sound: made in code.
 - Lettering: Barlow, Barlow Condensed, and on the signs Limelight, Oswald, Playfair Display SC and Yellowtail (all SIL Open Font License).

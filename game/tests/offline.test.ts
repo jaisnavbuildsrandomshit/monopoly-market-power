@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { bootFiles, type FileInfo, levelOf, plainName, UNWORN, versionOf } from '../vite/files';
+import { bootFiles, type FileInfo, levelOf, plainName, versionOf } from '../vite/files';
 import { mayFetchAhead, mayReload } from '../src/pwa/rules';
 
-const sources = import.meta.glob<string>(['../src/**/*.{ts,tsx}', '!../src/three/bar/scan.ts'], { query: '?raw', import: 'default', eager: true });
+/** Every picture of a cloth or a wood, and all the code that could ask for one. */
+const pictures = Object.keys(import.meta.glob(['../src/assets/scan/*.d.webp', '../src/assets/weave/*.d.webp'], { query: '?url' })).map((path) => path.split('/').pop()!.split('.')[0]);
+const sources = import.meta.glob<string>(['../src/**/*.{ts,tsx}', '!../src/three/bar/scan.ts', '!../src/three/characters/weave.ts'], { query: '?raw', import: 'default', eager: true });
 
 describe('which files a device fetches ahead', () => {
   it('reads the plain name behind the hash, dashes and all', () => {
@@ -22,12 +24,13 @@ describe('which files a device fetches ahead', () => {
     expect(levelOf('assets/0-C_xwQHUW.webp')).toBe(3);
   });
 
-  it('leaves the other chairs’ views, unworn cloth and the link picture until they are used', () => {
-    for (const path of ['og.jpg', 'assets/1-1wqTF0xY.webp', 'assets/2.lite-B2NYCNCr.webp', 'assets/3.mask-x75AdhXW.webp', 'assets/damask.d-BJUQlVFW.webp']) expect(levelOf(path), path).toBe(0);
+  it('leaves the other chairs’ views and the link picture until they are used', () => {
+    for (const path of ['og.jpg', 'assets/1-1wqTF0xY.webp', 'assets/2.lite-B2NYCNCr.webp', 'assets/3.mask-x75AdhXW.webp']) expect(levelOf(path), path).toBe(0);
   });
 
-  it('only calls cloth unworn while no code names it', () => {
-    for (const [file, text] of Object.entries(sources)) for (const scan of UNWORN) expect(text.includes(`'${scan}'`), `${file} wears ${scan}`).toBe(false);
+  it('carries no picture of a cloth or a wood that nothing is made of', () => {
+    const code = Object.values(sources).join('\n');
+    for (const name of new Set(pictures)) expect(code.includes(`'${name}'`) || code.includes(`/${name}.d.webp`), `${name} is used`).toBe(true);
   });
 });
 
