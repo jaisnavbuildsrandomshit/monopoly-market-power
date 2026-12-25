@@ -21,8 +21,6 @@ export interface Shared {
   uCover: { value: Vector4 };
   /** For the viewer's own arms: whatever lies this near (w) to either shoulder (xyz, x ≥ 0) is not drawn. */
   uCut: { value: Vector4 };
-  /** The crease of the lap in the bind pose, and its size. */
-  uHip: { value: Vector4 };
   /** Turns stored vertex positions back into bind-pose positions: xyz offset, w scale. */
   uUnpack: { value: Vector4 };
   /** A soft light that keeps a face readable: a world position (xyz) and how bright it is (w). */
@@ -44,7 +42,6 @@ export const newShared = (): Shared => ({
   uFade: { value: 1 },
   uCover: { value: new Vector4(0, 0, 0, 0) },
   uCut: { value: new Vector4(0, 0, 0, 0) },
-  uHip: { value: new Vector4(0, 0, 0, 0) },
   uUnpack: { value: new Vector4(0, 0, 0, 1) },
   uKeyAt: { value: new Vector4(-30, 90, 60, 0) },
   uKeyColor: { value: new Color('#ffd9ae') },
@@ -400,7 +397,7 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye =
       if (uRoot.w > 0.0) diffuseColor.rgb = mix(uRoot.rgb, diffuseColor.rgb, smoothstep(uRoot.w * 0.35, uRoot.w, at));
       if (uTip.w > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, smoothstep(1.0 - uTip.w, 1.0, at) * 0.85);
       float tone = mix(0.70, 1.16, smoothstep(0.12, 0.88, mpGroove)) * mix(0.80, 1.06, smoothstep(0.0, 0.55, vHairUv.y));
-      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), uDeep * (1.0 - 0.35 * uPale)) * mix(tone, 1.04, 0.5 * uPale);
+      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), uDeep * (1.0 - 0.30 * uPale)) * mix(tone, 1.04, 0.35 * uPale);
     }`,
     normal: /* glsl */ `
     mpT = normalize(vStrand);
@@ -431,18 +428,12 @@ export interface ClothSpec {
   scale?: number;
   rough?: number;
   metal?: number;
-  /** How much it creases where it bends: 0 pressed … 1 slept in. */
-  folds?: number;
   /** Threads that lie one way and carry the light along (satin, silk). */
   satin?: boolean;
   /** A pale glow at grazing angles (velvet, wool). */
   sheen?: number;
   sheenTint?: string;
   coat?: number;
-  /** Chalk stripes: spacing and width in decimetres, colour. */
-  stripes?: { gap: number; width: number; color: string };
-  /** Sequins: how far apart (game units), colour. */
-  stars?: { gap: number; color: string };
   /** Polka dots: how far apart and how big (game units), colour. */
   spots?: { gap: number; size: number; color: string };
 }
@@ -454,25 +445,6 @@ export interface Sheet {
   /** The colour of embroidery (the picture's fourth channel says where it is). */
   thread: Color;
 }
-
-/** Soft creases, a few centimetres apart, bent into the surface normal by how their height changes across the screen. */
-const FOLDS = /* glsl */ `uniform float uFolds;
-float ch(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(ch(i), ch(i + vec2(1, 0)), f.x), mix(ch(i + vec2(0, 1)), ch(i + vec2(1, 1)), f.x), f.y); }
-vec3 creased(vec3 n, vec2 uv) {
-  vec2 p = uv * vec2(1.3, 2.1);
-  p += (vec2(cn(p * 0.7 + 3.0), cn(p * 0.7 + 11.0)) - 0.5) * 1.8;
-  float a = cn(p), b = cn(p * 2.1 + 7.0);
-  a = 1.0 - smoothstep(0.0, 0.34, abs(a - 0.5));
-  b = 1.0 - smoothstep(0.0, 0.40, abs(b - 0.5));
-  float h = (a * 0.20 + b * 0.07) * uFolds * smoothstep(0.35, 0.75, cn(uv * 0.45 + 5.0));
-  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
-  vec3 r1 = cross(dy, n), r2 = cross(n, dx);
-  float det = dot(dx, r1);
-  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-  return normalize(abs(det) * n - g * 1.1);
-}
-`;
 
 /** Cloth. Without a sheet, a texture unit is ten centimetres of it. */
 export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover = false, sheet?: Sheet) {
@@ -489,25 +461,37 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
   // A little of a thread's own colour is in what satin throws back.
   if (c.satin) m.specularColor.copy(color).lerp(new Color('#ffffff'), 0.30);
   weave(m, c.weave ?? 'twill', sheet ? sheet.units : 5, c.scale);
-  const folds = c.folds ?? 0.35;
+  const wool = c.weave === 'shearling';
   return patch(m, shared, {
-    key: `cloth${c.weave === 'shearling' ? '-w' : ''}${c.metal ? '-m' : ''}${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}${c.satin ? '-l' : ''}`,
+    key: `cloth${wool ? '-w' : ''}${c.metal ? '-m' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}${c.satin ? '-l' : ''}`,
     cover,
     packed: true,
     shine: true,
     uniforms: {
-      uFolds: { value: folds },
-      ...(c.stripes ? { uStripe: { value: new Vector4(...new Color(c.stripes.color).toArray(), c.stripes.width / c.stripes.gap) }, uStripeGap: { value: c.stripes.gap } } : {}),
       ...(sheet ? { uSheet: { value: sheet.map }, uThread: { value: sheet.thread } } : {}),
-      ...(c.spots ? { uSpot: { value: new Vector4(...new Color(c.spots.color).toArray(), (c.spots.size / c.spots.gap)) }, uSpots: { value: sheet ? sheet.units / c.spots.gap : 5 / c.spots.gap } } : {}),
-      ...(c.stars ? { uStar: { value: new Vector4(...new Color(c.stars.color).toArray(), 1 / c.stars.gap) } } : {}),
+      ...(c.spots ? { uSpot: { value: new Vector4(...new Color(c.spots.color).toArray(), c.spots.size / c.spots.gap) }, uSpots: { value: (sheet ? sheet.units : 5) / c.spots.gap } } : {}),
     },
     vertexPars: 'varying vec2 vClothUv;',
     vertex: 'vClothUv = uv;',
-    pars: `${c.satin ? '#define MP_SATIN\n' : ''}${sheet ? 'uniform vec3 uThread;\nfloat mpThread = 0.0;\n' : ''}varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}${sheet ? 'uniform sampler2D uSheet;\nvec3 mpSheet;\n' : ''}${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;\n' : ''}`,
-    map: `${sheet ? 'vec4 page = texture2D(uSheet, vClothUv);\nmpSheet = page.xyz;\nmpThread = clamp((1.0 - page.a) * 2.0, 0.0, 1.0);\n#ifdef USE_COLOR\n// Cords have no place on the sheet: their shade is in their points, and so is a little blue.\nif (vColor.b > 0.002) { mpSheet = vec3(0.5, 0.5, vColor.r); mpThread = 0.0; }\n#endif\n' : ''}diffuseColor.rgb *= texture2D(map, vMapUv).rgb;${sheet ? '\n// Embroidery is metal thread: it has its own colour and shine.\ndiffuseColor.rgb = mix(diffuseColor.rgb, uThread, mpThread);' : ''}`,
+    pars: `varying vec2 vClothUv;
+${c.satin ? '#define MP_SATIN' : ''}
+${sheet ? 'uniform sampler2D uSheet;\nuniform vec3 uThread;\nvec3 mpSheet;\nfloat mpThread = 0.0;' : ''}
+${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;' : ''}`,
+    map: sheet
+      ? /* glsl */ `vec4 page = texture2D(uSheet, vClothUv);
+    mpSheet = page.xyz;
+    mpThread = clamp((1.0 - page.a) * 2.0, 0.0, 1.0);
+    #ifdef USE_COLOR
+      // Cords have no place on the sheet: their shade is in their points, and so is a little blue.
+      if (vColor.b > 0.002) { mpSheet = vec3(0.5, 0.5, vColor.r); mpThread = 0.0; }
+    #endif
+    diffuseColor.rgb *= texture2D(map, vMapUv).rgb;
+    // Embroidery is metal thread: it has its own colour and shine.
+    diffuseColor.rgb = mix(diffuseColor.rgb, uThread, mpThread);`
+      : 'diffuseColor.rgb *= texture2D(map, vMapUv).rgb;',
     // Shade comes from the picture, finer than any point of the body could hold it.
-    color: `${sheet ? 'mpAO = mpSheet.z;\ndiffuseColor.rgb *= mpAO;' : '#include <color_fragment>'}\n${
+    color: `${sheet ? 'mpAO = mpSheet.z;\ndiffuseColor.rgb *= mpAO;' : '#include <color_fragment>'}
+    ${
       c.spots
         ? /* glsl */ `{
       vec2 p = vClothUv * uSpots;
@@ -516,37 +500,12 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
       diffuseColor.rgb = mix(diffuseColor.rgb, uSpot.rgb * mpAO, 1.0 - smoothstep(uSpot.w - aa, uSpot.w + aa, d));
     }`
         : ''
-    }${
-      c.stripes
-        ? /* glsl */ `{
-      float u = vClothUv.x / uStripeGap, aa = fwidth(u);
-      float line = 1.0 - smoothstep(uStripe.w * 0.5 - aa * 0.5, uStripe.w * 0.5 + aa, abs(fract(u) - 0.5));
-      diffuseColor.rgb = mix(diffuseColor.rgb, uStripe.rgb * mpAO, line * 0.7);
-    }`
-        : ''
-    }${
-      c.stars
-        ? /* glsl */ `{
-      // Sequins: discs where the cloth passes close to points scattered through space, so they never stretch.
-      vec3 p = vBind * uStar.w, cell = floor(p);
-      vec3 r = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(419.2, 371.9, 155.3)))) * 43758.5453);
-      float size = 0.055 + 0.055 * r.y, d = length(fract(p) - (0.24 + 0.52 * r)) / size;
-      float aa = length(fwidth(vBind)) * uStar.w * 0.6 / size; // from the cloth, not from d: that jumps where one cell ends
-      mpGem = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, d)) / max(1.0, aa);
-      mpCut = (r.xy - 0.5) * 0.9;
-      diffuseColor.rgb = mix(diffuseColor.rgb, uStar.rgb * 0.8, mpGem);
-    }`
-        : ''
     }`,
-    rough: `${sheet ? '\nroughnessFactor = mix(roughnessFactor, 0.34, mpThread);' : ''}${c.stars ? '\nroughnessFactor = mix(roughnessFactor, 0.16, mpGem);' : ''}`,
-    metal: sheet ? '\nmetalnessFactor = mix(metalnessFactor, 0.92, mpThread);' : undefined,
+    rough: sheet ? 'roughnessFactor = mix(roughnessFactor, 0.34, mpThread);' : undefined,
+    metal: sheet ? 'metalnessFactor = mix(metalnessFactor, 0.92, mpThread);' : undefined,
     ...(c.metal ? { end: CEILING } : {}),
-    normal: `${c.weave === 'shearling' ? '// Wool has no outline: at its edge one looks through between the tufts.\nif (abs(dot(nonPerturbedNormal, normalize(vViewPosition))) < (0.50 - texture2D(map, vMapUv).g) * 1.2) discard;\n' : ''}${sheet ? 'vec2 bent = mpSheet.xy * 2.0 - 1.0;\nnormal = normalize(normal * sqrt(max(0.05, 1.0 - dot(bent, bent))) + tbn[0] * bent.x + tbn[1] * bent.y);' : ''}${folds ? 'normal = creased(normal, vClothUv);' : ''}${
-      c.stars
-        ? /* glsl */ `
-    if (mpGem > 0.0) { vec3 gt = normalize(cross(nonPerturbedNormal, vec3(0.13, 0.98, 0.17))); normal = normalize(mix(normal, normalize(nonPerturbedNormal + gt * mpCut.x + cross(nonPerturbedNormal, gt) * mpCut.y), mpGem)); }`
-        : ''
-    }`,
+    normal: `${wool ? '// Wool has no outline: at its edge one looks through between the tufts.\nif (abs(dot(nonPerturbedNormal, normalize(vViewPosition))) < (0.50 - texture2D(map, vMapUv).g) * 1.2) discard;' : ''}
+    ${sheet ? 'vec2 bent = mpSheet.xy * 2.0 - 1.0;\nnormal = normalize(normal * sqrt(max(0.05, 1.0 - dot(bent, bent))) + tbn[0] * bent.x + tbn[1] * bent.y);' : ''}`,
   });
 }
 

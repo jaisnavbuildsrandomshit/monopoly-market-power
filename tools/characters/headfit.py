@@ -407,6 +407,10 @@ def _fit(head, rounds):
         c = np.maximum(c, k)
     for _ in range(14):
         v += (W @ v - v) * (0.55 * c)[:, None]
+    # Under the chin the designed head meets a neck that is the body's own: between the two the skin simply spans.
+    c = HF.soft(5.62, 5.90, n[:, 1]) * HF.soft(6.180, 6.135, n[:, 1]) * HF.soft(0.20, 0.50, n[:, 2]) * z['body'] * ~z['lining']
+    for _ in range(90):
+        v += (W @ v - v) * (0.6 * c)[:, None]
     # Where the skin still laps over itself (tight corners, the wings of a big nose) it is combed flat.
     exact = np.zeros(len(n), bool)
     for i in [EYE[k] for k in (-1, 0, 1, 2)]:

@@ -249,46 +249,46 @@ function boiled(model: Model, look: Look): MeshPart[] {
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
   zara: {
-    main: { weave: 'leather', depth: 0.6, rough: 0.98, coat: 0.12, folds: 0 },
-    second: { weave: 'satin', rough: 0.95, satin: true, folds: 0 },
-    lapel: { weave: 'shearling', sheen: 0.5, folds: 0 },
-    accent: { weave: 'knit', sheen: 0.2, folds: 0 },
-    trousers: { weave: 'twill', sheen: 0.2, folds: 0 },
-    glove: { weave: 'leather', depth: 0.5, scale: 0.7, rough: 1, coat: 0.14, folds: 0 },
+    main: { weave: 'leather', depth: 0.6, rough: 0.98, coat: 0.12 },
+    second: { weave: 'satin', rough: 0.95, satin: true },
+    lapel: { weave: 'shearling', sheen: 0.5 },
+    accent: { weave: 'knit', sheen: 0.2 },
+    trousers: { weave: 'twill', sheen: 0.2 },
+    glove: { weave: 'leather', depth: 0.5, scale: 0.7, rough: 1, coat: 0.14 },
   },
   ruby: {
-    main: { weave: 'satin', rough: 1, satin: true, folds: 0 },
-    lapel: { weave: 'velvet', sheen: 0.7, sheenTint: '#6b6470', folds: 0 },
-    trousers: { weave: 'twill', sheen: 0.25, folds: 0 },
-    glove: { weave: 'leather', depth: 0.35, scale: 0.62, rough: 0.9, coat: 0.2, folds: 0 },
+    main: { weave: 'satin', rough: 1, satin: true },
+    lapel: { weave: 'velvet', sheen: 0.7, sheenTint: '#6b6470' },
+    trousers: { weave: 'twill', sheen: 0.25 },
+    glove: { weave: 'leather', depth: 0.35, scale: 0.62, rough: 0.9, coat: 0.2 },
   },
   brick: {
-    main: { weave: 'herringbone', sheen: 0.3, folds: 0 },
-    second: { weave: 'linen', sheen: 0.12, folds: 0 },
-    lapel: { weave: 'leather', depth: 0.6, scale: 0.7, rough: 1, coat: 0.12, folds: 0 },
-    accent: { weave: 'satin', rough: 1, satin: true, folds: 0, spots: { gap: 0.62, size: 0.17, color: '#f4ecda' } },
-    trousers: { weave: 'twill', sheen: 0.3, folds: 0 },
+    main: { weave: 'herringbone', sheen: 0.3 },
+    second: { weave: 'linen', sheen: 0.12 },
+    lapel: { weave: 'leather', depth: 0.6, scale: 0.7, rough: 1, coat: 0.12 },
+    accent: { weave: 'satin', rough: 1, satin: true, spots: { gap: 0.62, size: 0.17, color: '#f4ecda' } },
+    trousers: { weave: 'twill', sheen: 0.3 },
   },
   vik: {
-    main: { weave: 'corduroy', scale: 0.85, sheen: 0.28, folds: 0 },
-    second: { weave: 'linen', depth: 0.7, folds: 0 },
-    lapel: { weave: 'corduroy', scale: 0.85, sheen: 0.28, folds: 0 },
-    accent: { weave: 'satin', rough: 1, folds: 0 },
-    trousers: { weave: 'twill', folds: 0 },
-    glove: { weave: 'leather', depth: 0.6, scale: 0.8, rough: 1.1, folds: 0 },
+    main: { weave: 'corduroy', scale: 0.85, sheen: 0.28 },
+    second: { weave: 'linen', depth: 0.7 },
+    lapel: { weave: 'corduroy', scale: 0.85, sheen: 0.28 },
+    accent: { weave: 'satin', rough: 1 },
+    trousers: { weave: 'twill' },
+    glove: { weave: 'leather', depth: 0.6, scale: 0.8, rough: 1.1 },
   },
   odile: {
-    main: { weave: 'velvet', depth: 0.35, rough: 1.15, sheen: 1, sheenTint: '#6a88dc', folds: 0 },
-    lapel: { weave: 'satin', rough: 1, satin: true, folds: 0 },
-    trousers: { weave: 'velvet', depth: 0.35, rough: 1.15, sheen: 1, sheenTint: '#6a88dc', folds: 0 },
-    glove: { weave: 'satin', rough: 1.1, sheen: 0.3, folds: 0 },
+    main: { weave: 'velvet', depth: 0.35, rough: 1.15, sheen: 1, sheenTint: '#6a88dc' },
+    lapel: { weave: 'satin', rough: 1, satin: true },
+    trousers: { weave: 'velvet', depth: 0.35, rough: 1.15, sheen: 1, sheenTint: '#6a88dc' },
+    glove: { weave: 'satin', rough: 1.1, sheen: 0.3 },
   },
   lucien: {
-    main: { weave: 'twill', sheen: 0.35, folds: 0 },
-    second: { weave: 'linen', depth: 0.5, scale: 0.7, folds: 0 },
-    lapel: { weave: 'velvet', sheen: 0.7, folds: 0 },
-    accent: { weave: 'satin', rough: 1, satin: true, folds: 0 },
-    trousers: { weave: 'twill', sheen: 0.3, folds: 0 },
+    main: { weave: 'twill', sheen: 0.35 },
+    second: { weave: 'linen', depth: 0.5, scale: 0.7 },
+    lapel: { weave: 'velvet', sheen: 0.7 },
+    accent: { weave: 'satin', rough: 1, satin: true },
+    trousers: { weave: 'twill', sheen: 0.3 },
   },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {
@@ -296,7 +296,7 @@ const CLOTH_ANY: Record<string, ClothSpec> = {
   second: { weave: 'linen' },
   lapel: { weave: 'satin' },
   accent: { weave: 'satin' },
-  trim: { weave: 'satin', metal: 0.9, rough: 1.3, folds: 0 },
+  trim: { weave: 'satin', metal: 0.9, rough: 1.3 },
   trousers: { weave: 'twill' },
   glove: { weave: 'leather', depth: 0.6, coat: 0.16 },
 };
@@ -322,6 +322,9 @@ export function flatColor(token: TokenKind, look: Look, mat: string): Color {
       return new Color('#ffffff');
   }
 }
+
+/** Ruby's hair is polished, Odile's is set and brushed to a shine. */
+const POLISH: Record<string, number> = { ruby: 1, odile: 1.35 };
 
 /** Zara's platinum has grown out dark; Vik's tips were bleached by the lightning. In any other colour it is the same story. */
 function dyeOf(id: string, color: Color): Dye {
@@ -361,8 +364,7 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
           // A streak stays a streak: it keeps its own colour.
           if (mat === 'hair2') c = own;
         }
-        // (hers is polished)
-        m = hairMaterial(c, shared, rig.id === 'ruby' ? 1 : 0.75, mat === 'hair' ? dyeOf(rig.id, c) : {});
+        m = hairMaterial(c, shared, POLISH[rig.id] ?? 0.75, mat === 'hair' ? dyeOf(rig.id, c) : {});
         break;
       }
       case 'brow':
@@ -389,7 +391,9 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
         const slot = WAY[mat as keyof typeof WAY];
         const color = new Color(slot !== undefined ? way[slot] : '#888888');
         const sheet = model.maps.cloth && rig.cloth ? { map: model.maps.cloth, units: rig.cloth.side / (rig.cloth.scale[mat] ?? 1), thread: new Color(way[WAY.trim]) } : undefined;
-        m = clothMaterial(color, CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {}, shared, false, sheet);
+        const spec = CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {};
+        // The nap's own tint was chosen for the outfit they arrived in; in other colours it follows the cloth.
+        m = clothMaterial(color, look.outfit ? { ...spec, sheenTint: undefined } : spec, shared, false, sheet);
       }
     }
     m.name = mat;
@@ -603,7 +607,6 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK, cu
   mA.makeTranslation(J[model.joints[0]]).multiply(model.inverses[0]);
   shared.uUnpack.value.set(mA.elements[12], mA.elements[13], mA.elements[14], mA.elements[0]);
 
-  shared.uHip.value.set(0, J.pelvis.y + 2.2, J.pelvis.z - 4.5, Math.abs(J.calf_l.z - J.thigh_l.z) * 0.44);
   shared.uHead.value.set(J.head.x, J.head.y, J.head.z - 0.9, J.head.y - 3.2);
   for (const [u, e] of [[shared.uEyeL, d.eyes.l], [shared.uEyeR, d.eyes.r]] as const) u.value.set(...e.c, e.r);
   shared.uHead2.value.set(J.eye_l.y - J.head.y - 0.3, J.eye_l.z - J.head.z, Math.abs(J.eye_l.x) * 2);

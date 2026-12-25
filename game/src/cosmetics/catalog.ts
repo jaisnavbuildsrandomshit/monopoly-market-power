@@ -115,13 +115,13 @@ const way = (name: string, swatch: [string, string, string], price: number, rari
 
 export const OUTFIT_WAYS: Record<TokenKind, Colourway[]> = {
   rocket: [
-    way('Cream and signal orange', ['#f0dfb8', '#ff6f2c', '#5a3322'], 0),
-    way('Night flight', ['#2f3f6e', '#ffd23f', '#f4ead6'], 60),
-    way('Red baroness', ['#8f2f2a', '#f4ead6', '#e8b04a'], 90),
-    way('Jungle runway', ['#3f7a5a', '#ff5aa0', '#fff3dc'], 380, 'rare'),
+    way('Cognac and shearling', ['#8a4a24', '#e6d3ae', '#1b7a8a'], 0),
+    way('Night flight', ['#2f4a80', '#ead9b8', '#e8b42e'], 60),
+    way('Red baroness', ['#8f2f2a', '#e4cfa8', '#f0e4ce'], 90),
+    way('Jungle runway', ['#406c4c', '#ead9b8', '#dc5480'], 380, 'rare'),
   ],
   diamond: [
-    way('Caught red-handed', ['#d4152f', '#1a1420', '#f2b93c'], 0),
+    way('Caught red-handed', ['#b8122e', '#1a1420', '#f2b93c'], 0),
     way('Lights out', ['#17131f', '#d4152f', '#f2b93c'], 70),
     way('Jade alibi', ['#0f7a6a', '#1a1420', '#f2b93c'], 100),
     way('White gloves', ['#f4ecd8', '#d4152f', '#d4152f'], 420, 'rare'),
@@ -133,19 +133,19 @@ export const OUTFIT_WAYS: Record<TokenKind, Colourway[]> = {
     way('Title night', ['#33343f', '#7fb4d8', '#d9dde8'], 400, 'rare'),
   ],
   gear: [
-    way('Teal lab coat', ['#128a86', '#fbf3df', '#e0288c'], 0),
-    way('Clean room', ['#f3f0e6', '#ffd23f', '#2f6fe0'], 60),
+    way('Teal corduroy', ['#1c7a74', '#f3e9d4', '#ce327a'], 0),
+    way('Clean room', ['#ddd3bd', '#414852', '#3068c6'], 60),
     way('Tesla violet', ['#5a3a9a', '#fbf3df', '#7dff6a'], 90),
-    way('Slightly on fire', ['#d8582a', '#f3efe2', '#128a86'], 360, 'rare'),
+    way('Slightly on fire', ['#b8562a', '#f2ebda', '#1e827b'], 360, 'rare'),
   ],
   piggy: [
-    way('Midnight frost', ['#1b2a6b', '#cfdcf4', '#d6e0f2'], 0),
+    way('Midnight frost', ['#1c2766', '#a9c1e8', '#d4dcea'], 0),
     way('First snow', ['#e9eef8', '#1b2a6b', '#8fa0c4'], 60),
     way('Frozen plum', ['#4a1a4e', '#f0d6e6', '#b0509c'], 80),
     way('Black ice', ['#121420', '#c9a24a', '#8a1f36'], 390, 'rare'),
   ],
   crown: [
-    way('Royal violet', ['#5a2a96', '#f4ecd8', '#f2b93c'], 0),
+    way('Royal aubergine', ['#54284f', '#f1e5c8', '#f2b93c'], 0),
     way('Crimson guard', ['#a01c30', '#f4ecd8', '#f2b93c'], 70),
     way('Summer palace', ['#f3ecdc', '#2f6a8a', '#f2b93c'], 100),
     way('Government in exile', ['#1b3a34', '#c8402f', '#d6e0f2'], 440, 'rare'),

@@ -51,6 +51,10 @@ def build(body, rng, grade=1.0):
     # One lock falls forward on his left; short hairs at the temple run back over the ear.
     g = stream(env, 1, 56, 66, lambda q: 6.42 + 0.2 * q)
     dress(hair, lambda q, t, lift: g(q * 0.25, t, lift + 0.012), rng, grade, wide, broad=4, medium=6, fine=4, stray=2, steps=17, shade=(0.60, 1.0), ends=0.10, body=False)
+    # Short ones where the parting begins, so that it ends in hair and not in a notch.
+    for side, near, low in ((1, 66, left_low), (-1, 112, right_low)):
+        g = stream(env, side, near, 186, low)
+        dress(hair, lambda q, t, lift, g=g: g(q * 0.07, t * 0.34, lift + 0.004), rng, grade, 0.034, broad=0, medium=8, fine=16, stray=5, steps=10, shade=(0.50, 0.95), ends=0.30, starts=0.10, body=False)
     parts = [hair.part(body, 'hair')]
     return parts + whiskers(body, rng, grade)
 
@@ -125,5 +129,6 @@ def whiskers(body, rng, grade):
 
 def scalp(P):
     """How far above the hairline a point of the head lies."""
-    turn = np.degrees(np.arctan2(np.abs(P[:, 0]), P[:, 2] - 0.35))
-    return P[:, 1] - np.interp(turn, [0, 18, 36, 50, 62, 78, 100, 138, 180], [8.06, 8.03, 7.95, 7.72, 7.42, 7.20, 7.05, 6.72, 6.60])
+    turn = np.degrees(np.arctan2(P[:, 0], P[:, 2] - 0.35))
+    line = np.interp(np.abs(turn), [0, 18, 36, 50, 62, 78, 100, 138, 180], [8.06, 8.03, 7.95, 7.72, 7.42, 7.20, 7.05, 6.72, 6.60])
+    return P[:, 1] - line + 0.085 * np.exp(-((turn - PART) / 6.5) ** 2)  # it comes to a small point where it is parted

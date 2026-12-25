@@ -249,6 +249,16 @@ def brows(body, rng, grade=1.0):
 # Teeth and tongue
 # ---------------------------------------------------------------------------
 
+def within(head, v, deep=0.040):
+    """Points moved to lie at least so far under the skin: nothing of a mouth may look out under a slender jaw."""
+    p = np.asarray(v, np.float32).copy()
+    for _ in range(8):
+        g = head.grad(p)
+        g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
+        p -= g * np.clip(head(p) + deep, 0, 0.2)[:, None]
+    return p.astype(float)
+
+
 def teeth(body, gold=()):
     """One clean row above, its edge a gentle curve that follows the smile, a lower one behind the lip, gums and a tongue."""
     head = body.design
@@ -318,10 +328,12 @@ def teeth(body, gold=()):
     if np.cross(b_ - a_, c_ - a_) @ (v[f[3 * 32 + 8][0]] - [0, m['y'], front - 0.1]) > 0:
         f = [x[::-1] for x in f]
     parts = []
+    v = within(head, v)
     p = _part(body, 'hollow', v, f, 'gum', np.zeros((len(v), 2)), {'open': sh.swing(v, soft(0.030, -0.045, v[:, 1] - m['y']))})
     p.shade, p.hollow = np.repeat(0.66 * (1 - s) ** 1.25 + 0.05, 33), True
     parts.append(p)
     for v, f, mat, upper in out:
+        v = within(head, v)
         # Shut lips keep the light out while the shade is baked: here it is set by depth instead.
         shade = 1.0 - 0.80 * np.clip((front - v[:, 2]) / (deep * 1.1), 0, 1) ** 0.8
         moves = {} if upper else {'open': sh.swing(v, np.full(len(v), 1.0 if mat != 'tongue' else 0.86))}
