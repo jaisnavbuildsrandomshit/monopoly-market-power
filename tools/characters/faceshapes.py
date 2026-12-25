@@ -180,6 +180,7 @@ class Shapes:
         k = soft(m['half'] * 0.95, m['half'] + 0.16, x)
         # Both lips meet halfway in the corners, so that the opening is round.
         c = np.sqrt(np.clip(1 - np.minimum(x / m['half'], 1) ** 2.6, 0, 1))
+        c = 1 - (1 - c) * soft(0.20, 0.0, self._mouth(p)[2]) * soft(0.85, 1.15, z)
         w = (0.5 + (low - 0.5) * c) * (1 - k) + cheek * (0.35 + 0.65 * low) * k
         chin = self.h.f['chin'][0][1] - self.h.f['chin'][1][1]
         throat = soft(chin - 0.42, chin - 0.02, y)

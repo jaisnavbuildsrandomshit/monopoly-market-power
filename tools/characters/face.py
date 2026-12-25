@@ -6,9 +6,11 @@ from mathutils.bvhtree import BVHTree
 from PIL import Image
 from scipy import ndimage
 
+import headfit as HT
 import human as H
 import pose as P
 import sculpt as S
+import features as FT
 import skin as K
 from parts import Part, grid, merge, spline, tube
 
@@ -24,7 +26,13 @@ class Body:
         self.neutral, self.faces, self.fuv, self.g = base, faces, fuv, g
         self.vg = H.vertex_groups()
         v = H.shape(dict(**spec['macro'], race=spec['race']), spec['details'])
-        if 'style' in spec:
+        self.design = None
+        if 'form' in spec:  # a designed head on this body's neck
+            fitted, self.design = HT.fit(spec['form'])
+            shift = H.joints(v)['head'][0] - H.joints(base)['head'][0]
+            up = K.smoothstep(5.74, 6.16, base[:, 1])[:, None] * (np.abs(base[:, :1]) < 1.2)
+            v = v * (1 - up) + (fitted + shift) * up
+        elif 'style' in spec:
             v = S.stylise(v, **spec['style'])
         # Clothes are cut over the chest, so it is smoothed out first.
         flat = np.zeros(len(v))
@@ -41,13 +49,24 @@ class Body:
         self.v = self.seat.v
         self.names, self.w = self.seat.names, self.seat.w
         self.head = self.w[:, self.names.index('head')]
+        if self.design:  # from the design's space to the seated figure's
+            on = (self.head > 0.9999) & (base[:, 1] > 6.4)
+            self._lay = np.linalg.lstsq(np.concatenate([fitted[on], np.ones((on.sum(), 1))], 1), self.v[on], rcond=None)[0]
+            self._fitted = fitted
         self.body_faces = [i for i, x in enumerate(g) if x == 'body']
         head_faces = [i for i in self.body_faces if base[list(faces[i])][:, 1].min() > 5.6 and np.abs(base[list(faces[i])][:, 0]).max() < 1.2]
         self._hf = [faces[i] for i in head_faces]
         self.front = BVHTree.FromPolygons([tuple(x) for x in base], self._hf)
         self.surface = BVHTree.FromPolygons([tuple(x) for x in self.v], [faces[i] for i in self.body_faces])
-        self.morphs = self._morphs()
-        self._rest(spec.get('rest', {}))
+        if self.design:
+            self.morphs = {k: self.to_game(d, True) * self.head[:, None] for k, d in HT.shapes(fitted, self.design).items()}
+        else:
+            self.morphs = self._morphs()
+            self._rest(spec.get('rest', {}))
+
+    def to_game(self, p, direction=False):
+        """Points (or offsets) of the head's design in game space."""
+        return np.asarray(p, float) @ self._lay[:3] + (0 if direction else self._lay[3])
 
     def _rest(self, rest):
         """The resting look (relaxed lids, a hint of a smile) becomes the bind face; closing still closes fully."""
@@ -264,6 +283,9 @@ class Body:
     # ---- Eyes ----------------------------------------------------------------------------------------
 
     def eye_ball(self, s):
+        if self.design:
+            e = self.design.f['eye']
+            return self.to_game([[e['x'] * (1 if s == 'l' else -1), e['y'], e['z']]])[0], e['r'] * float(np.linalg.norm(self._lay[0]))
         ids = self.vg[f'helper-{s}-eye']
         q = self.v[ids]
         r = np.ptp(q[:, 0]) / 2
@@ -276,6 +298,8 @@ PUPIL, IRIS = 0.250, 0.620  # radians from the axis: large, soft irises suit the
 
 
 def eyes(body):
+    if body.design:
+        return FT.eyes(body)
     out = []
     for s, bone in (('l', 'eye_l'), ('r', 'eye_r')):
         c, r = body.eye_ball(s)
@@ -370,6 +394,8 @@ def _collect(name, items, mat):
 
 
 def brows(body, rng):
+    if body.design:
+        return FT.brows(body, rng)
     """Each brow is one solid sculpted shape, slightly raised; a scar may cut it in two."""
     b = body.spec['brow']
     path = spline(b['path'], 40)
@@ -430,6 +456,8 @@ def _turn(v, axis, angle):
 
 
 def lashes(body, rng):
+    if body.design:
+        return FT.lashes(body, rng)
     """A solid line along each lid that swells toward the outer corner, and a few thick lashes that curl out of it."""
     amt = body.spec.get('lashes', 0.5)
     items, deltas = [], {k: [] for k in ('blinkL', 'blinkR', 'wide', 'squint')}
@@ -500,6 +528,8 @@ def lashes(body, rng):
 # ---------------------------------------------------------------------------
 
 def teeth(body, gold=()):
+    if body.design:
+        return FT.teeth(body, gold)
     out = []
     for which, upper in (('upper', True), ('lower', False)):
         q = body.v[body.vg[f'helper-{which}-teeth']]

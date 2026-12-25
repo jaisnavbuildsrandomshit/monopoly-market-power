@@ -40,8 +40,8 @@ CAST = {
         rest=dict(smile=0.06, smirk=0.16, open=-0.03, blinkL=0.12, blinkR=0.12),
         props={'head': 1.27, 'hand_l': 1.02, 'hand_r': 1.02}, scale=1.0, eyes=dict(iris='#4a1f0c', inner='#b0602a'),
         skin=dict(skin='#ecc0a0', lipstick=('#c0142a', 0.95), blush=0.60, shadow=('#b0402e', 0.55), liner=1.0, wing=1.0, nails='#c0142a', scalp='#121014', mole=[0.255, 6.80, 1.46], gloss=0.6),
-        brow=dict(color='#1a1416', width=0.041, path=[(0.110, 7.475), (0.26, 7.515), (0.42, 7.545), (0.595, 7.495)], thick=0.36, front=0.52),
-        lashes=1.0),
+        form='ruby', lash=dict(line=1.0, flick=1.0, length=0.62, lower=0.35),
+        brow=dict(color='#1a1416', width=0.028, path=[(0.125, 7.520), (0.27, 7.566), (0.42, 7.590), (0.600, 7.535)])),
     # Brick Hollister, about 46: eleven rounds with the champ, now eleven vaults of gold.
     'brick': dict(wide=0.8,
         macro=dict(gender=1.0, age=0.645, muscle=1.0, weight=0.84, height=0.74, proportions=0.60),
@@ -53,8 +53,8 @@ CAST = {
         rest=dict(squint=0.10, smile=0.10, open=-0.03, blinkL=0.08, blinkR=0.08),
         props={'head': 1.19, 'hand_l': 1.24, 'hand_r': 1.24, 'lowerarm_l': 1.08, 'lowerarm_r': 1.08}, scale=1.07, eyes=dict(iris='#235a78', inner='#86c4dc'),
         skin=dict(skin='#d99670', lips='#a8584a', blush=1.0, nose_red=1.0, age=0.75, frown=0.8, freckles=0.45, stubble=0.7, stubble_color='#9a4a22', scar2=True),
-        brow=dict(color='#8a3e18', width=0.056, path=[(0.092, 7.418), (0.27, 7.465), (0.43, 7.493), (0.580, 7.425)], thick=0.65, front=0.78),
-        lashes=0.10),
+        form='brick', lash=dict(line=0.0, flick=0.0, length=0.10, lower=0.0),
+        brow=dict(color='#8a3e18', width=0.050, path=[(0.105, 7.480), (0.27, 7.525), (0.43, 7.545), (0.610, 7.480)], profile=(0.80, 1.0, 1.0, 0.80, 0.10), long=1.9, raise_=0.02)),
     # Dr. Vik Ohm, about 40: inventor. The hair is load-bearing.
     'vik': dict(wide=1.1,
         macro=dict(gender=1.0, age=0.60, muscle=0.38, weight=0.34, height=0.72, proportions=0.74),
