@@ -402,9 +402,7 @@ def export(name, T, repaint):
     clothes, keep = OF.build(name, body, rng)
     hair = hair_rig(name, body, HR.build(name, body, rng), body.names)
     t2 = time.time()
-    skin = refine(body.skin_part(keep), body.names)
-    if body.design:  # its clean curves deserve another round; detail.mjs thins it out again where it is flat
-        skin = refine(skin, body.names)
+    skin = F.fine_skin(body, keep, refine) if body.design else refine(body.skin_part(keep), body.names)
     parts = [skin, F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
     for p in parts:
         if not hasattr(p, 'bones'):

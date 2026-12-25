@@ -41,7 +41,7 @@ for (const rig of rigs) {
   if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue;
   const gloved = ['zara', 'ruby', 'odile'].includes(id);
   for (const [suffix, base, face, eyes, brows, hands] of [
-    ['', 83800, 20600, 2300, 5200, 11700],
+    ['', 83800, 26500, 2300, 5200, 11700],
     ['.lite', 24200, 5900, 800, 1450, 3250],
     ['.mini', 2760, 450, 96, 92, 260],
   ]) {

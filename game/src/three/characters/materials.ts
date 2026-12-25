@@ -190,7 +190,7 @@ export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
     pars: 'vec3 mpSoftN;\n',
     // Blood shows in the creases: shade turns red before it turns dark.
     color: /* glsl */ `#ifdef USE_COLOR
-      diffuseColor.rgb *= pow(vec3(max(vColor.r, 0.03)), vec3(0.42, 0.80, 0.95));
+      diffuseColor.rgb *= mix(vec3(1.0), pow(vec3(max(vColor.r, 0.03)), vec3(0.45, 0.80, 0.92)), 0.82);
     #endif`,
     normal: '\nmpSoftN = normalize(mix(normal, nonPerturbedNormal, 0.72));',
     // The light that leaves again a little further on: past the edge of the shadow, reddest first.
@@ -205,10 +205,26 @@ export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
 }
 
 export function eyeMaterial(map: Texture, shared: Shared) {
-  const m = surface({ map, vertexColors: true, roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1, specularIntensity: 0.4 });
+  const m = surface({ map, vertexColors: true, roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.32, specularIntensity: 0.3 });
   return patch(m, shared, {
     key: 'eye',
     cover: true,
+    // The iris lies behind its clear dome: the line of sight is bent and followed inward to where it meets it.
+    map: /* glsl */ `{
+      vec2 at = vMapUv - 0.5;
+      float rim = length(at) / 0.19340;
+      if (rim < 1.0) {
+        vec3 N = normalize(vNormal), V = normalize(vViewPosition), P = -vViewPosition;
+        vec3 R = refract(-V, N, 0.75);
+        float deep = 0.30 * (1.0 - rim * rim);
+        vec3 O = R * (deep / max(0.35, -dot(R, N))) + N * deep;
+        vec3 px = dFdx(P), py = dFdy(P);
+        float xx = dot(px, px), xy = dot(px, py), yy = dot(py, py), ox = dot(O, px), oy = dot(O, py);
+        float det = max(xx * yy - xy * xy, 1e-9);
+        at += (dFdx(vMapUv) * (ox * yy - oy * xy) + dFdy(vMapUv) * (oy * xx - ox * xy)) / det;
+      }
+      diffuseColor *= texture2D(map, at + 0.5);
+    }`,
     // The lids keep the lamp off the upper white.
     color: '#ifdef USE_COLOR\ndiffuseColor.rgb *= mix(vec3(0.16, 0.10, 0.09), vec3(0.92, 0.90, 0.88), smoothstep(0.02, 0.85, vColor.r));\n#endif',
     end: /* glsl */ `{
@@ -248,7 +264,7 @@ float ridge(float x, float seed, float aa) {
 
 /** Hair: solid locks (tools/characters/hair.py) with grooves cut along them here. */
 export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
-  const m = surface({ color, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.55, side: DoubleSide });
+  const m = surface({ color, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.38, side: DoubleSide });
   const light = color.r * 0.3 + color.g * 0.6 + color.b * 0.1;
   return patch(m, shared, {
     key: 'hair',
@@ -289,10 +305,10 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
       vec3 t1 = normalize(mpT + geometryNormal * (0.08 + (mpGroove - 0.5) * 0.22));
       vec3 t2 = normalize(mpT + geometryNormal * (-0.18 + (mpGroove - 0.5) * 0.22));
       float a = dot(t1, h), b = dot(t2, h);
-      float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 70.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 14.0);
+      float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 110.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 22.0);
       float seen = smoothstep(-0.05, 0.55, dot(geometryNormal, directLight.direction));
       vec3 tinted = sqrt(max(material.diffuseColor, vec3(0.0)));
-      reflectedLight.directSpecular += directLight.color * seen * uGloss * mpAO * smoothstep(0.1, 0.7, mpGroove) * (s1 * 0.11 * mix(vec3(1.0), tinted, 0.35) + s2 * 0.06 * tinted);
+      reflectedLight.directSpecular += directLight.color * seen * uGloss * mpAO * smoothstep(0.1, 0.7, mpGroove) * (s1 * 0.16 * mix(vec3(1.0), tinted, 0.35) + s2 * 0.07 * tinted);
     }`,
     end: 'reflectedLight.indirectSpecular *= mpAO * mix(0.35, 1.0, mpGroove);',
   });
