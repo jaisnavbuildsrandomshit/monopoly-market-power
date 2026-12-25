@@ -99,6 +99,55 @@ class Cloth:
         M = sparse.csr_matrix((vals, (rows, cols)), shape=(m, n))
         return self._map(M, f2, tag)
 
+    def split(self, field, plus, minus, where=None):
+        """Cuts faces along field = 0 without taking anything away, and numbers the two sides: a seam runs in a clean line."""
+        d = np.asarray(field(self), float)
+        d = np.where(np.abs(d) < 1e-6, 1e-6, d)
+        on = np.ones(len(self.v), bool) if where is None else np.asarray(where(self), bool)
+        n = len(self.v)
+        rows, cols, vals = list(range(n)), list(range(n)), [1.0] * n
+        new, f2, tag = {}, [], []
+
+        def cut(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in new:
+                t = np.clip(d[k[0]] / (d[k[0]] - d[k[1]]), 0.04, 0.96)
+                new[k] = n + len(new)
+                rows.extend([new[k]] * 2); cols.extend(k); vals.extend([1 - t, t])
+            return new[k]
+
+        for f, tg in zip(self.f, self.tag):
+            if not all(on[i] for i in f):
+                f2.append(f); tag.append(tg)
+                continue
+            s = [d[i] > 0 for i in f]
+            if all(s) or not any(s):
+                f2.append(f); tag.append(plus if s[0] else minus)
+                continue
+            sides = {True: [], False: []}
+            for k, i in enumerate(f):
+                j = f[(k + 1) % len(f)]
+                sides[s[k]].append(i)
+                if s[k] != (d[j] > 0):
+                    c = cut(i, j)
+                    sides[True].append(c); sides[False].append(c)
+            for side, tg2 in ((True, plus), (False, minus)):
+                if len(sides[side]) >= 3:
+                    f2.append(tuple(sides[side])); tag.append(tg2)
+        # Neighbours of a cut edge that were left whole take the new point into their outline.
+        out = []
+        for f in f2:
+            g = []
+            for k, i in enumerate(f):
+                g.append(i)
+                j = f[(k + 1) % len(f)]
+                c = new.get((min(i, j), max(i, j)))
+                if c is not None:
+                    g.append(c)
+            out.append(tuple(g))
+        M = sparse.csr_matrix((vals, (rows, cols)), shape=(n + len(new), n))
+        return self._map(M, out, tag)
+
     # ---- Topology --------------------------------------------------------------------------------------
 
     def edges(self):

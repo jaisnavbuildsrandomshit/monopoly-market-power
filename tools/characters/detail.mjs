@@ -17,7 +17,8 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 
 // Preserve fine lid, lip and knuckle contours. Normal error matters on curls and polished accessories.
 // Skin is cut into regions (head, body, arms): their shared edges stay exactly as they were, or hairline cracks open between them.
-function reduce(p, budget, mini, shared) {
+// Clothes have a picture laid on them: where its panels meet, both sides must keep their own place on it.
+function reduce(p, budget, mini, shared, pictured) {
   const normal = p.getAttribute('NORMAL');
   const count = p.getIndices().getCount()/3;
   if (count <= budget) return;
@@ -29,7 +30,7 @@ function reduce(p, budget, mini, shared) {
       for (let i=0; i<normal.getCount(); ++i) ns.set(normal.getElement(i,v),i*3);
       const w = mini ? 0.002 : 0.009;
       const result = MeshoptSimplifier.simplifyWithAttributes(indices,pos,stride,ns,3,[w,w,w],null,
-        target,1,shared ? ['Permissive','LockBorder','RegularizeLight'] : ['Permissive','Prune','RegularizeLight']);
+        target,1,pictured ? ['Prune','RegularizeLight'] : shared ? ['Permissive','LockBorder','RegularizeLight'] : ['Permissive','Prune','RegularizeLight']);
       return result[0].length ? result : MeshoptSimplifier.simplify(indices,pos,stride,target,1,["Permissive"]);
     },
   };
@@ -70,7 +71,7 @@ for (const rig of rigs) {
     const pool = budget - parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
     const sum = parts.reduce((a,m)=>a+m.weight,0);
     for (const {name,p,weight} of parts) {
-      reduce(p, fixed[name] ?? Math.max(8,Math.round(weight*pool/sum)), suffix === '.mini', suffix !== '.mini' && name.startsWith('skin@'));
+      reduce(p, fixed[name] ?? Math.max(8,Math.round(weight*pool/sum)), suffix === '.mini', suffix !== '.mini' && name.startsWith('skin@'), suffix !== '.mini' && !!rig.cloth && /^(main|second|lapel|accent|trousers|glove)@/.test(name));
     }
     await doc.transform(prune({keepAttributes:true}));
     doc.createExtension(EXTMeshoptCompression).setRequired(true)

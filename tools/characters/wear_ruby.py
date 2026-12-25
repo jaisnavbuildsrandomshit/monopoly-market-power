@@ -5,7 +5,8 @@ import numpy as np
 import outfits as OF
 import solve as S
 import trims as T
-from cloth import Cloth, soft
+import wear_common as WC
+from cloth import soft
 from parts import Part, ellipsoid, spline, tube
 from sew import Garment
 
@@ -17,13 +18,14 @@ EDGE = [(0.62, 5.52), (0.56, 5.25), (0.40, 4.80), (0.10, 4.20), (-0.28, 3.60), (
 
 
 def panels(mid, arm):
-    front = mid[:, 2] > np.interp(mid[:, 1], [2, 4, 5.4], [0.20, 0.10, -0.05])
+    front = mid[:, 2] > WC.side_line(mid[:, 1])
     return np.where(front, np.where(mid[:, 0] > 0, 1, 2), np.where(mid[:, 0] > 0, 3, 4))
 
 
 def jacket(body, mo):
     c = S.standing(body, OF.top_region()).label(panels)
     c = c.clip(lambda c: np.minimum.reduce([OF.neck(c, 5.66, 0.9, 0.45), c.n[:, 1] - 1.30, hole(c), 0.55 - c.armw() + 9 * (c.n[:, 1] > 3.40)]))
+    c = WC.side_seams(c, back=(3, 4))
     c = T.true_edges(c.subdivide(1), 4, 2).subdivide(1)
     c.push(0.26).relax(10, 0.5)
     OF.smooth_front(c, 1.0, mo.surface(0.0), 0.20, OF.shell(body, 3.0, 4.75))
@@ -37,31 +39,14 @@ def jacket(body, mo):
     return OF.even(out, 24)
 
 
-def glove(body, mo, side):
-    """Leather up over the elbow, creased where the arm bends."""
-    s_ = 1 if side == 'l' else -1  # the base mesh faces the other way
-    c = S.standing(body, lambda n: (np.abs(n[:, 0]) > 1.9) & (np.sign(n[:, 0]) == s_), 'body')
-    c = c.clip(lambda c: c.arm()[0] - 0.52).subdivide(1)
-    s, ang = c.arm()
-    c.tag = np.zeros(len(c.f), int)
-    c.push(0.10)
-    c.push(0.04).relax(9, 0.55, soft(1.95, 2.1, s))  # no fingernails under leather
-    fine = c.subdivide(1)
-    s, ang = fine.arm()
-    m = [np.arctan2(np.sin(ang[list(f)]).mean(), np.cos(ang[list(f)]).mean()) for f in fine.f]
-    where = np.array([s[list(f)].mean() for f in fine.f])
-    fine.tag = np.where(where < 1.92, (np.array(m) > 0).astype(int), 2)
-    pin = np.maximum(soft(1.70, 1.95, s), 0.16 + 0.5 * soft(0.62, 0.54, s))
-    out = S.sit(fine, mo, pin, shrink=-0.10, bend=0.5, stiff=25.0, shear=8.0, gravity=0.1, mass=0.15, thickness=0.07, frames=40, rest=10)
-    out.tag = fine.tag
-    return out
-
-
 def build(body, rng):
     mo = S.Motion(body)
     nm = body.names
     J = jacket(body, mo)
+    # Snug where it is cut away at the shoulder.
+    T.press(J, body.surface, soft(0.45, 0.05, hole(J)), 0.13)
     T.true_edges(J, 8, 4)
+    J.relax(2, 0.5)
     tree = J.tree()
     parts = [Garment.of(J, 'jacket', 'main', 0.09, 0.6, calm=9).part()]
     N = J.normals()
@@ -92,13 +77,9 @@ def build(body, rng):
     parts += collar(J, body, nm, tree)
     parts += belt(J, body, nm, tree)
     for side in ('l', 'r'):
-        g = glove(body, mo, side)
-        G = Garment.of(g, 'glove', 'glove', 0.09, 0.4, calm=5)
-        parts.append(G.part())
-        L = max(g.loops(), key=len)
-        parts.append(T.cord(T.smooth_closed(g.v[L] + g.normals()[L] * 0.03, 8), g.w[L], 0.12, 'glove', 'hem', 8, True, nm))
+        parts += WC.glove(body, side)[0]
     parts += OF.earrings(body, 'drop', 'ruby', 3.4) + OF.rings_on(body, [('l', 'middle', 'ruby')], gloved=True)
-    parts += OF.trousers(body, 'trousers', 0.35, 'glove')
+    parts += WC.trousers(body, mo, 'trousers', 0.34) + WC.shoes(body, 'glove')
     edge = lambda y: np.interp(y, *ARMHOLE) - 0.22
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or (abs(n[0]) > edge(n[1]) and abs(n[0]) < 3.05 and n[1] > 3.2)
     return parts, keep

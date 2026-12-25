@@ -315,6 +315,14 @@ export interface ClothSpec {
   stripes?: { gap: number; width: number; color: string };
   /** Sequins: how far apart (game units), colour. */
   stars?: { gap: number; color: string };
+  /** Polka dots: how far apart and how big (game units), colour. */
+  spots?: { gap: number; size: number; color: string };
+}
+
+/** The picture all clothes of a person lie flat on (tools/characters/bake.py), and how many game units it is wide for this cloth. */
+export interface Sheet {
+  map: Texture;
+  units: number;
 }
 
 /** Soft creases, a few centimetres apart, bent into the surface normal by how their height changes across the screen. */
@@ -337,7 +345,7 @@ vec3 creased(vec3 n, vec2 uv) {
 `;
 
 /** Cloth. A texture unit is ten centimetres of it. */
-export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover = false) {
+export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover = false, sheet?: Sheet) {
   const m = surface({
     vertexColors: true,
     roughness: c.rough ?? 1,
@@ -349,25 +357,38 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
   const scan = c.scan ?? 'cotton';
   if (SCANS[scan].dye) m.color.multiplyScalar(2);
   const { cm, long = cm } = SCANS[scan];
-  const k = 10 / (c.scale ?? 1);
+  // Laid out flat, cloth is measured by its picture; five units are ten centimetres.
+  const k = (10 / (c.scale ?? 1)) * (sheet ? sheet.units / 5 : 1);
   m.normalScale.setScalar(c.depth ?? 1);
   wear(m, scan, [k / cm, k / long]);
   const folds = c.folds ?? 0.35;
   return patch(m, shared, {
-    key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}`,
+    key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}`,
     cover,
     packed: true,
     uniforms: {
       uFolds: { value: folds },
       ...(c.stripes ? { uStripe: { value: new Vector4(...new Color(c.stripes.color).toArray(), c.stripes.width / c.stripes.gap) }, uStripeGap: { value: c.stripes.gap } } : {}),
+      ...(sheet ? { uSheet: { value: sheet.map } } : {}),
+      ...(c.spots ? { uSpot: { value: new Vector4(...new Color(c.spots.color).toArray(), (c.spots.size / c.spots.gap)) }, uSpots: { value: sheet ? sheet.units / c.spots.gap : 5 / c.spots.gap } } : {}),
       ...(c.stars ? { uStar: { value: new Vector4(...new Color(c.stars.color).toArray(), 1 / c.stars.gap) } } : {}),
     },
     vertexPars: 'varying vec2 vClothUv;',
     vertex: 'vClothUv = uv;',
-    pars: `varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}`,
+    pars: `varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}${sheet ? 'uniform sampler2D uSheet;\nvec3 mpSheet;\n' : ''}${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;\n' : ''}`,
     // The scan is only a hint: it keeps a large plain surface from looking like plastic.
-    map: 'vec4 weave = texture2D(map, vMapUv);\ndiffuseColor.rgb *= mix(vec3(0.5), weave.rgb, 0.38);',
-    color: `#include <color_fragment>\n${
+    map: `${sheet ? 'mpSheet = texture2D(uSheet, vClothUv).xyz;\n' : ''}vec4 weave = texture2D(map, vMapUv);\ndiffuseColor.rgb *= mix(vec3(0.5), weave.rgb, 0.38);`,
+    // Shade comes from the picture, finer than any point of the body could hold it.
+    color: `${sheet ? 'mpAO = mpSheet.z;\ndiffuseColor.rgb *= mpAO;' : '#include <color_fragment>'}\n${
+      c.spots
+        ? /* glsl */ `{
+      vec2 p = vClothUv * uSpots;
+      p.x += 0.5 * mod(floor(p.y), 2.0);
+      float d = length(fract(p) - 0.5), aa = length(fwidth(p)) * 0.7;
+      diffuseColor.rgb = mix(diffuseColor.rgb, uSpot.rgb * mpAO, 1.0 - smoothstep(uSpot.w - aa, uSpot.w + aa, d));
+    }`
+        : ''
+    }${
       c.stripes
         ? /* glsl */ `{
       float u = vClothUv.x / uStripeGap, aa = fwidth(u);
@@ -390,7 +411,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
         : ''
     }`,
     rough: c.stars ? '\nroughnessFactor = mix(roughnessFactor, 0.16, mpGem);' : '',
-    normal: `${folds ? 'normal = creased(normal, vClothUv);' : ''}${
+    normal: `${sheet ? 'vec2 bent = mpSheet.xy * 2.0 - 1.0;\nnormal = normalize(normal * sqrt(max(0.05, 1.0 - dot(bent, bent))) + tbn[0] * bent.x + tbn[1] * bent.y);' : ''}${folds ? 'normal = creased(normal, vClothUv);' : ''}${
       c.stars
         ? /* glsl */ `
     if (mpGem > 0.0) { vec3 gt = normalize(cross(nonPerturbedNormal, vec3(0.13, 0.98, 0.17))); normal = normalize(mix(normal, normalize(nonPerturbedNormal + gt * mpCut.x + cross(nonPerturbedNormal, gt) * mpCut.y), mpGem)); }`
