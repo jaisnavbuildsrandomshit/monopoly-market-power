@@ -63,7 +63,7 @@ def build(body, rng):
         k = int(np.argmax(N @ T.unit((T.unit(np.cross(d, DOWN)[None])[0] * (1 if side == 'l' else -1) + [0, 0.6, 0])[None])[0]))
         parts.append(T.button(P[k] + d * 0.62 - N[k] * 0.18, N[k], w[k], 0.17, 'brass', nm))
     parts += glasses(body) + tool_ring(body) + OF.watch(body, 'l', 'brass')
-    parts += WC.trousers(body, mo, 'trousers', 0.40) + WC.shoes(body)
+    parts += WC.under(WC.trousers(body, mo, 'trousers', 0.40), tree, lambda y: soft(1.6, 2.0, y)) + WC.shoes(body)
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or abs(n[0]) > 3.70
     return parts, keep
 

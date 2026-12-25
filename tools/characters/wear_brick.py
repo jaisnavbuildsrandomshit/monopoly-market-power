@@ -139,7 +139,7 @@ def build(body, rng):
     parts += square(V, nm)
     parts += chain(V, body, nm)
     parts += OF.rings_on(body, [('r', 'middle', None), ('r', 'pinky', 'ruby'), ('l', 'ring', None)]) + OF.watch(body, 'l')
-    parts += legs + WC.shoes(body)
+    parts += WC.under(legs, vtree, lambda y: soft(1.0, 1.4, y), 0.35) + WC.shoes(body)
     edge = lambda y: np.interp(y, *ARMHOLE)  # noqa: F841
     keep = lambda n, q: (n[1] > 5.0 and abs(n[0]) < 1.0) or (n[1] > 4.5 and abs(n[0]) < 0.8 and n[2] > 0.4) or abs(n[0]) > 2.30
     return parts, keep

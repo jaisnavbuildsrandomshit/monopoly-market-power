@@ -278,9 +278,9 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
     glove: { weave: 'leather', depth: 0.6, scale: 0.8, rough: 1.1, folds: 0 },
   },
   odile: {
-    main: { weave: 'velvet', depth: 0.35, sheen: 0.9, sheenTint: '#5f7ed0', folds: 0 },
+    main: { weave: 'velvet', depth: 0.35, rough: 1.15, sheen: 1, sheenTint: '#6a88dc', folds: 0 },
     lapel: { weave: 'satin', rough: 1, satin: true, folds: 0 },
-    trousers: { weave: 'velvet', depth: 0.35, sheen: 0.9, sheenTint: '#5f7ed0', folds: 0 },
+    trousers: { weave: 'velvet', depth: 0.35, rough: 1.15, sheen: 1, sheenTint: '#6a88dc', folds: 0 },
     glove: { weave: 'satin', rough: 1.1, sheen: 0.3, folds: 0 },
   },
   lucien: {

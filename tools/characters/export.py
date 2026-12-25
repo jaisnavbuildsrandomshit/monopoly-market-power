@@ -8,6 +8,7 @@ of the last run, which takes seconds instead of minutes.
 Writes raw .glb geometry and .png textures to the work folder (pack.mjs compresses them into
 game/src/assets/characters) and merges each character's rig measurements into rigs.json there.
 """
+import importlib
 import json
 import os
 import pickle
@@ -483,6 +484,8 @@ def fur(name, body, much):
     """Hair, beard and brows."""
     rng = np.random.default_rng(7)
     parts = hair_rig(name, body, HR.build(name, body, rng, much), body.names) + [FT.brows(body, rng, much)]
+    if name == 'brick':
+        parts += importlib.import_module('groom_brick').forearms(body, rng, much)
     for p in parts:
         if not hasattr(p, 'bones'):
             p.bones = body.names

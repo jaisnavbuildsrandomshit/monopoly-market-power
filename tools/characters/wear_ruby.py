@@ -70,9 +70,9 @@ def build(body, rng):
     J = J.subdivide(1)
     drapery(J).relax(3, 0.4)
     legs = WC.trousers(body, mo, 'trousers', 0.30, top=1.50)
-    J.outside(legs[0].garment_tree(), 0.22, J.n[:, 1] < 2.45)
-    J.relax(3, 0.4, (J.n[:, 1] < 2.45).astype(float))
-    J.outside(legs[0].garment_tree(), 0.26, J.n[:, 1] < 2.45)
+    J.outside(body.surface, 0.60, J.n[:, 1] < 2.45)  # it lies on the lap; the trousers stay under it (below)
+    J.relax(4, 0.4, (J.n[:, 1] < 2.45).astype(float))
+    J.outside(body.surface, 0.55, J.n[:, 1] < 2.45)
     tree = J.tree()
     parts = [Garment.of(J, 'jacket', 'main', 0.09, 0.6, calm=9).part()]
     N = J.normals()
@@ -107,7 +107,7 @@ def build(body, rng):
     for side in ('l', 'r'):
         parts += WC.glove(body, side)[0]
     parts += OF.earrings(body, 'drop', 'ruby', 3.4) + OF.rings_on(body, [('l', 'middle', 'ruby')], gloved=True)
-    parts += legs + WC.shoes(body, 'glove')
+    parts += WC.under(legs, tree, lambda y: soft(0.55, 0.95, y), 0.45) + WC.shoes(body, 'glove')
     edge = lambda y: np.interp(y, *ARMHOLE) - 0.22
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or (abs(n[0]) > edge(n[1]) and abs(n[0]) < 3.05 and n[1] > 3.2)
     return parts, keep

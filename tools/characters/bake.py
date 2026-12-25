@@ -23,7 +23,7 @@ SEWN = dict(
     jacket=dict(seam=0.045, wide=0.06, stitch=0.0, thread=0.0, pucker=0.012, beside=0.0),
     lapel=dict(seam=0.0, wide=0.06, stitch=0.0, thread=0.0, pucker=0.0, beside=0.0),
     glove=dict(seam=0.045, wide=0.055, stitch=0.0, thread=0.018, pucker=0.014, beside=0.11),
-    silk=dict(seam=0.012, wide=0.035, stitch=0.0, thread=0.0, pucker=0.006, beside=0.0),
+    silk=dict(seam=0.005, wide=0.06, stitch=0.0, thread=0.0, pucker=0.003, beside=0.0),
     garter=dict(seam=0.0, wide=0.06, stitch=0.14, thread=0.026, pucker=0.0, beside=0.0),
     placket=dict(seam=0.0, wide=0.06, stitch=0.10, thread=0.018, pucker=0.008, beside=0.0),
     patch=dict(seam=0.0, wide=0.06, stitch=0.17, thread=0.030, pucker=0.012, beside=0.0),
@@ -124,18 +124,18 @@ def sheet(garments, shade, size=2048):
         per[weight > before] = size / g.side * g.scale
         who[weight > before] = gi + 1
         # Its seams and edges as lines on the sheet.
-        first, pairs = {}, []
+        first, pairs, quiet = {}, [], getattr(g, 'quiet', ())
         for fi, (f, u) in enumerate(zip(g.f, g.fuv)):
             for j in range(len(f)):
                 a, c = f[j], f[(j + 1) % len(f)]
                 k = (a, c) if a < c else (c, a)
                 e = (u[j], u[(j + 1) % len(f)]) if a < c else (u[(j + 1) % len(f)], u[j])
                 if k in first:
-                    o = first.pop(k)
-                    if o != e:
+                    o, was = first.pop(k)
+                    if o != e and tuple(sorted((int(g.tag[was]), int(g.tag[fi])))) not in quiet:
                         pairs += [o, e]
                 else:
-                    first[k] = e
+                    first[k] = (e, fi)
         style = SEWN.get(g.name, SEWN['default'])
         if style['seam'] or style['beside']:
             for a, c in pairs:
@@ -206,7 +206,7 @@ def sheet(garments, shade, size=2048):
     ln = np.sqrt(nx ** 2 + ny ** 2 + nz ** 2)
     nx, ny = nx / ln, ny / ln
     low = ndimage.gaussian_filter(h, 3.0) - h
-    sh = np.clip(img[..., 3] * np.clip(1 - 7.0 * np.maximum(low, 0) + 2.0 * np.minimum(low, 0) * -1, 0.35, 1.12), 0, 1)
+    sh = np.clip(img[..., 3] * np.clip(1 - 7.0 * np.maximum(low, 0) + 2.0 * np.minimum(low, 0) * -1, 0.35, 1.12), 0.20, 1)  # nothing on a lit figure is black
     sh = sh * page.shade
     out = np.stack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, sh], -1)
     if page.thread.any():  # never quite clear, or a picture would forget what is under it

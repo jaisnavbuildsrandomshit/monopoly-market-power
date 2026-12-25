@@ -175,3 +175,39 @@ def build(body, rng, grade=1.0):
     bead = Part('bead', body.to_game(v), f, 'gold', uv, bone='beard')
     bead.morphs = {'open': body.to_game(sh.swing(v, np.ones(len(v))), True)}
     return [hair.part(body, 'beard'), bead]
+
+
+def forearms(body, rng, grade=1.0):
+    """The same copper on his forearms, sparse and soft, lying towards the outer side; none on the smallest bodies."""
+    if grade < 0.2:
+        return []
+    from cloth import Cloth
+    from parts import Part
+    c = Cloth.of(body, lambda n: np.abs(n[:, 0]) > 2.2, 'body')
+    s, ang = c.arm()
+    N = c.normals()
+    f = np.array([x for x in c.f if len(x) == 4])
+    m, a = s[f].mean(1), np.arctan2(np.sin(ang[f]).mean(1), np.cos(ang[f]).mean(1))
+    size = np.linalg.norm(np.cross(c.v[f[:, 2]] - c.v[f[:, 0]], c.v[f[:, 3]] - c.v[f[:, 1]]), axis=1)
+    much = size * soft(0.98, 1.12, m) * soft(2.06, 1.80, m) * (0.12 + 0.88 * soft(-0.35, 0.65, np.cos(a + 1.9)))
+    n, wide = (380, 0.030) if grade > 0.6 else (130, 0.052)
+    pick = rng.choice(len(f), n, p=much / much.sum())
+    share = rng.dirichlet(np.ones(4), n)
+    root = np.einsum('ij,ijk->ik', share, c.v[f[pick]])
+    up = unit(np.einsum('ij,ijk->ik', share, N[f[pick]]))
+    w = np.einsum('ij,ijk->ik', share, c.w[f[pick]])
+    P = body.seat.P
+    d = np.array([unit(P[f'hand_{k}'] - P[f'lowerarm_{k}']) for k in ('r', 'l')])[(root[:, 0] < 0).astype(int)]
+    side = np.cross(d, up) * np.where(root[:, :1] > 0, 1, -1)
+    way = unit(d + side * rng.uniform(0.25, 0.95, (n, 1)) + rng.normal(0, 0.16, (n, 3)))
+    way = unit(way - up * (way * up).sum(1, keepdims=True))
+    k = 5 if grade > 0.6 else 4
+    t = np.linspace(0, 1, k)
+    long = rng.uniform(0.55, 1.05, n)
+    line = root[:, None] + way[:, None] * (long[:, None] * t)[..., None] + up[:, None] * (0.01 + long[:, None] * (0.16 * np.sin(np.pi * 0.72 * t)))[..., None]
+    hair = Tress()
+    hair.locks(line, np.repeat(up[:, None], k, 1), wide * (1 - 0.85 * t) * rng.uniform(0.8, 1.2, (n, 1)), rng, 0.4, 3, shade=(0.72 + 0.28 * t) * rng.uniform(0.85, 1.0, (n, 1)), strands=3)
+    v, col = np.concatenate(hair.v), np.concatenate(hair.col)
+    p = Part('forearm', v, [tuple(x) for x in np.concatenate(hair.f).tolist()], 'hair', np.concatenate(hair.uv), w=np.repeat(w, k * 3, 0), color=col)
+    p.lay, p.bones = unit(np.concatenate(hair.n)), body.names
+    return [p]

@@ -293,10 +293,22 @@ def body_skin(T, c):
         palm = smoothstep(0.02, -0.10, side) * (np.linalg.norm(p - b, axis=-1) < 1.3) * hand
         mul(palm * (0.75 if dark else 0.35), [1.55, 1.50, 1.45] if dark else [1.06, 0.92, 0.90])
         for f in ('thumb', 'index', 'middle', 'ring', 'pinky'):
-            for k, r, much in ((1, 0.16, 0.50), (2, 0.10, 0.55), (3, 0.08, 0.40)):
-                q = J[f'{f}_0{k}_{s_}'][0]
+            for k, r, much in ((1, 0.17, 0.66), (2, 0.11, 0.70), (3, 0.09, 0.50)):
+                q, on = J[f'{f}_0{k}_{s_}']
                 d = np.linalg.norm(p - q, axis=-1)
                 mul(np.exp(-(d / r) ** 2) * much * (1 - 0.6 * palm), red)
+                if k > 1:  # the skin over a joint lies in a few fine folds, and stands up a little between them
+                    on = (on - q) / np.linalg.norm(on - q)
+                    t = (p - q) @ on.astype(np.float32)
+                    top = smoothstep(-0.02, 0.05, (p - q) @ back.astype(np.float32)) * np.exp(-(d / (r * 1.25)) ** 4)
+                    height = height + top * (0.004 * np.exp(-(t / 0.05) ** 2) - 0.0042 * sum(np.exp(-((t - o) / 0.011) ** 2) for o in (-0.036, 0.0, 0.034)))
+            if f != 'thumb':  # tendons fan out over the back of the hand
+                e = J[f'{f}_01_{s_}'][0] - a
+                L = np.linalg.norm(e)
+                t = (p - a) @ (e / L).astype(np.float32)
+                off = np.linalg.norm(p - a - t[..., None] * (e / L).astype(np.float32), axis=-1)
+                run = smoothstep(0.15 * L, 0.45 * L, t) * smoothstep(1.02 * L, 0.90 * L, t) * smoothstep(0.0, 0.08, (p - a) @ back.astype(np.float32))
+                height = height + 0.0085 * run * np.exp(-(off / 0.16) ** 4) * np.exp(-(((p - a - t[..., None] * (e / L).astype(np.float32)) @ np.cross(back, e / L).astype(np.float32)) / 0.045) ** 2)
             tip = J[f'{f}_03_{s_}'][1]
             mul(np.exp(-(np.linalg.norm(p - tip, axis=-1) / 0.13) ** 2) * 0.45, red)
         mul(np.exp(-(np.linalg.norm(p - J[f'lowerarm_{s_}'][0] - [0, 0, -0.35], axis=-1) / 0.38) ** 2) * 0.45, red)

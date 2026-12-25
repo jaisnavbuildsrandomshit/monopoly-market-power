@@ -2,6 +2,7 @@
 shearling; a petrol silk scarf loosely knotted over a charcoal ribbed top; driving gloves, a pilot's watch, small gold hoops."""
 import numpy as np
 
+import needle
 import outfits as OF
 import solve as S
 import trims as T
@@ -33,10 +34,6 @@ def build(body, rng):
     fur = T.revers(P, N, w, nm, axis, lambda u: 0.20 + 1.45 * neck(u), lambda u: float(np.interp(u, at, wide)), tree, 'lapel', 'fleece', 0.90, 0.85, 0.08, 11)
     parts.append(T.lumpy(fur, 0.24, 0.85).part())
 
-    # Zips down both edges, just outside the fleece.
-    for sd in (1, -1):
-        Z, ZN, zw = T.follow(J, [(sd * (opening(y) + np.interp(y, [2.9, 3.4, 3.9, 4.4], [0.20, 0.26, 0.33, 0.42])), y) for y in (4.40, 3.9, 3.4, 2.92)], 40, 8)
-        parts += T.zipper(Z + ZN * 0.02, ZN, zw, nm, 0.17, 0.10 if sd > 0 else 0.82)
     # One slanting pocket, zipped shut.
     Z, ZN, zw = T.follow(J, [(-1.10, 3.98), (-1.22, 3.72), (-1.34, 3.44)], 24, 4)
     parts += T.zipper(Z + ZN * 0.02, ZN, zw, nm, 0.15, 0.12)
@@ -46,7 +43,10 @@ def build(body, rng):
     a = J.armw()
     for sd in (1, -1):
         parts.append(T.patch(J, lambda c, sd=sd: np.where((c.armw() > 0.5) & (np.sign(c.n[:, 0]) == sd), 1 - np.hypot((c.arm()[0] - 1.02) / 0.17, np.arctan2(np.sin(c.arm()[1] - 2.75 * sd), np.cos(c.arm()[1] - 2.75 * sd)) / 0.72) ** 1.0, -1), 'glove').part())
-    parts.append(T.patch(J, lambda c: np.where((c.armw() > 0.5) & (c.n[:, 0] < 0), 1 - np.hypot((c.arm()[0] - 0.40) / 0.105, np.arctan2(np.sin(c.arm()[1] + 1.35), np.cos(c.arm()[1] + 1.35)) / 0.46), -1), 'second', 'badge', 0.10, 0.06).part())
+    spot = lambda c: np.hypot((c.arm()[0] - 0.40) / 0.105, np.arctan2(np.sin(c.arm()[1] + 1.35), np.cos(c.arm()[1] + 1.35)) / 0.46)
+    badge = T.patch(J, lambda c: np.where((c.armw() > 0.5) & (c.n[:, 0] < 0), 1 - spot(c), -1), 'second', 'badge', 0.10, 0.06)
+    badge.work = [(needle.wings, (int(np.argmin(np.linalg.norm(badge.v - badge.v.mean(0), axis=1))), 0.78))]
+    parts.append(badge.part())
     parts += wings(J, nm)
 
     # Knitted cuffs and waistband.
@@ -69,7 +69,7 @@ def build(body, rng):
     for side in ('l', 'r'):
         parts += WC.glove(body, side, top=1.70, hem=0.09, wrinkles=0.8, open_at=0.66)[0]
     parts += OF.watch(body, 'l') + OF.earrings(body, 'hoop', L=2.6)
-    parts += WC.trousers(body, mo, 'trousers', 0.40) + WC.shoes(body)
+    parts += WC.under(WC.trousers(body, mo, 'trousers', 0.40), tree, lambda y: soft(1.6, 2.0, y)) + WC.shoes(body)
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or (n[1] > 4.9 and abs(n[0]) < 0.7 and n[2] > 0.2)
     keep.also = np.zeros(len(body.v), bool)  # fingers and knuckles look out of the gloves
     for side in ('l', 'r'):

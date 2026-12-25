@@ -46,6 +46,23 @@ def trousers(body, mo, mat='trousers', ease=0.42, top=1.95, crease=0.0, taper=0.
     return parts
 
 
+def under(parts, tree, where, deep=0.35):
+    """What another garment (`tree`) covers stays beneath it, in its simpler versions too: `where(neutral height)` 0 … 1."""
+    for p in parts:
+        g = p.garment
+        m = where(g.grain)
+        for i in np.flatnonzero(m > 0.01):
+            hit, n, _, d = tree.find_nearest(tuple(g.v[i]))
+            if hit is None or d > 3:
+                continue
+            n = np.array(n)
+            h = (g.v[i] - np.array(hit)) @ n
+            if h > -deep * m[i]:
+                g.v[i] -= n * (h + deep * m[i])
+        p.v = g.v
+    return parts
+
+
 def shoes(body, mat='shoe'):
     import outfits as OF
     return OF.shoes(body, mat)
@@ -101,7 +118,7 @@ def glove(body, side, top=0.52, mat='glove', gap=0.11, seed=2, wrinkles=1.0, hem
     wob = 0.10 * np.sin(ang * 1.0 + ph[0]) + 0.05 * np.sin(ang * 2 + ph[1])
     ridge = lambda x: (1 - np.abs(np.sin(x))) ** 1.6
     h = 0.17 * ridge((s + wob * 0.6) * 21 + ph[2]) * np.exp(-((s - 1.0) / 0.17) ** 2) * crook
-    h += 0.07 * ridge((s + wob) * 33 + ph[3]) * np.exp(-((s - 1.86) / 0.13) ** 2) * (0.45 + 0.55 * np.sin(ang + ph[4]) ** 2)
+    h += 0.030 * np.sin((s + wob * 1.5) * 26 + ph[3]) * np.exp(-((s - 1.84) / 0.10) ** 2) * np.sin(ang * 0.5 + ph[4]) ** 2
     h += 0.06 * ridge((s + wob * 1.4) * 17 + ph[5]) * np.exp(-((s - 0.70) / 0.14) ** 2) * (0.3 + 0.7 * np.sin(ang * 0.5 + ph[6]) ** 2)
     h += 0.045 * ridge((s * 9 + np.sin(ang + ph[7]) * 1.2 + ang * 0.8)) * np.exp(-((s - 1.42) / 0.22) ** 2) * np.sin(ang * 0.5 + ph[8]) ** 4
     c.push(h * wrinkles)
@@ -113,10 +130,16 @@ def glove(body, side, top=0.52, mat='glove', gap=0.11, seed=2, wrinkles=1.0, hem
     if open_at:
         L = [q for q in c.loops() if len(q) > 5]
         g = Garment.of(c, 'glove', mat, 0.05, 0.12, calm=3, loops=L, scale=0.8)
+        g.quiet = CROSS
         return [g.part()], c
     L = max(c.loops(), key=len)
     g = Garment.of(c, name, mat, 0.08, 0.4, calm=5, loops=[L], scale=0.8)
+    g.quiet = CROSS
     return [g.part(), T.cord(T.smooth_closed(c.v[L] + N[L] * 0.03, 8), c.w[L], hem, mat, 'hem', 8, True, body.names)], c
+
+
+#: Forearm (0, 1) and hand (2, 3) are one piece of leather; they only lie apart on the sheet.
+CROSS = {(0, 2), (0, 3), (1, 2), (1, 3)}
 
 
 def palm(c, body, side):

@@ -145,6 +145,24 @@ def burn(page, g, a, r, dark):
     page.stain(p, r, k, dark)
 
 
+def wings(page, g, a, size, angle=0.0):
+    """A squadron's badge: a star between two wings of three feathers, inside a corded ring."""
+    at, k = page.at(g, a)
+    island = page.lab_near[tuple(np.clip(at[::-1].astype(int), 0, page.size - 1))]
+    lay = lambda pts, w: page.stitch(at + turn(np.asarray(pts) * size, angle) * k, np.asarray(w) * size, k, island=island)
+    t = np.linspace(0, 2 * np.pi, 60)
+    lay(np.stack([np.cos(t), np.sin(t)], 1), 0.09)
+    r = np.where(np.arange(11) % 2 == 0, 0.30, 0.13)
+    b = np.pi / 2 + np.arange(11) * np.pi / 5
+    lay(np.stack([np.cos(b) * r, np.sin(b) * r + 0.06], 1), 0.075)
+    for s in (1, -1):
+        for j in range(3):
+            u = np.linspace(0, 1, 9)
+            x = s * (0.36 + (0.48 - 0.13 * j) * u)
+            y = 0.18 - 0.19 * j + 0.13 * np.sin(u * 1.9)
+            lay(np.stack([x, y], 1), 0.115 * (1 - 0.6 * u))
+
+
 def circuit(page, g, a, pitch=0.30, width=0.045, seed=1):
     """Conductor paths all over the piece that point `a` lies on: they run straight, turn by half a right angle and end in round
     pads, as on a board."""

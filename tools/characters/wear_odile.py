@@ -10,10 +10,10 @@ import solve as S
 import trims as T
 import wear_common as WC
 from cloth import soft
-from parts import Part, ellipsoid
+from parts import Part, ellipsoid, spline
 from sew import Garment
 
-CUFF, HEM = 1.80, 1.75
+CUFF, HEM = 1.80, 1.55
 #: Half the width of the opening in front, by height.
 gape = lambda y: np.interp(y, [4.86, 5.05, 5.30, 5.60], [0.0, 0.17, 0.40, 0.60])
 
@@ -109,33 +109,43 @@ def frost(G, ends):
     far = cKDTree(np.array(taken)).query(G.v)[0]
     s, _ = G.arm()
     a, n = G.armw(), G.n
-    much = np.clip(np.maximum(1.15 * np.exp(-far / 2.6), 0.05), 0, 1)
-    pick = scatter(G.v, np.where(far > 0.75, np.clip(much * 0.9, 0.02, 1), 0), lambda x: 1.05 + 2.4 * (1 - x) ** 1.5, 5)
+    much = np.clip(np.maximum(1.10 * np.exp(-far / 2.0), 0.03), 0, 1)
+    pick = scatter(G.v, np.where(far > 0.75, np.clip(much * 0.9, 0.02, 1), 0), lambda x: 0.95 + 2.3 * (1 - x) ** 1.5, 5)
     for i in pick:
-        z = (0.26 + 0.44 * much[i]) * r.uniform(0.75, 1.25)
-        out.append((needle.crystal, (i, z, r.uniform(0, np.pi / 3), 0.036 + 0.014 * z, 6, 3 if z > 0.45 else 2)))
+        z = (0.17 + 0.36 * much[i]) * r.uniform(0.7, 1.35)
+        out.append((needle.crystal, (i, z, r.uniform(0, np.pi / 3), 0.030 + 0.012 * z, 6, 3 if z > 0.45 else 2 if z > 0.25 else 1)))
     # Fine snow between them.
     q = np.random.default_rng(3).permutation(len(much))
-    q = q[np.random.default_rng(4).random(len(q)) < np.clip(0.001 + 0.012 * much[q], 0, 1)][:800]
-    return out + [(needle.snow, (i, r.uniform(0.025, 0.045))) for i in q]
+    q = q[np.random.default_rng(4).random(len(q)) < np.clip(0.0015 + 0.030 * np.exp(-far[q] / 3.2), 0, 1)][:2200]
+    return out + [(needle.snow, (i, r.uniform(0.018, 0.042))) for i in q]
 
 
 def skirt(body, hemline=1.0):
     """It lies over the lap and falls from the knees in deep, uneven folds."""
-    old = OF.gown_skirt(body, hemline=hemline)
-    m, k = 30, 64
-    P, w = old.v[:m * k].reshape(m, k, 3), old.w[:m * k].reshape(m, k, -1)
-    fine = 3
-    a = np.linspace(0, 2 * np.pi, k * fine, endpoint=False)
-    j = np.arange(k * fine) / fine
-    i0, f = j.astype(int) % k, (j % 1)[None, :, None]
-    Q = P[:, i0] * (1 - f) + P[:, (i0 + 1) % k] * f
-    W = w[:, i0] * (1 - f) + w[:, (i0 + 1) % k] * f
-    fall = soft(0.42, 0.9, np.linspace(0, 1, m))[:, None]
-    out = T.unit(Q - Q.mean(1, keepdims=True))
+    P = body.seat.P
+    hip, knee, foot = P['pelvis'], (P['calf_l'] + P['calf_r']) / 2, (P['foot_l'] + P['foot_r']) / 2
+    kx = abs(P['calf_l'][0])
+    m = 30
+    k = np.linspace(0, 1, m)
+    path = spline([hip + [0, 6.2, 0.6], hip + [0, 1.5, -1.0], hip + [0, 1.0, -6.0], knee + [0, 0.6, 3.5], knee + [0, -1.5, -2.6], knee + [0, -9, -2.2], [0, hemline, foot[2] - 2.0]], m)
+    wx = np.interp(k, [0, 0.12, 0.3, 0.5, 0.65, 1], [4.6, 6.8, kx + 3.7, kx + 3.3, kx + 3.4, kx + 4.8])
+    wz = np.interp(k, [0, 0.12, 0.3, 0.5, 0.65, 1], [3.9, 4.9, 4.0, 3.5, 3.7, 4.8])
+    along = T.unit(np.gradient(path, axis=0))
+    X = np.array([1.0, 0, 0])
+    a = np.linspace(0, 2 * np.pi, 168, endpoint=False)
+    sq = lambda c: np.sign(c) * np.abs(c) ** 0.85
+    up = np.cross(along, X)
+    Q = path[:, None] + (sq(np.cos(a))[None] * wx[:, None])[..., None] * X + (sq(np.sin(a))[None] * wz[:, None])[..., None] * up[:, None]
     fold = np.cos(a * 15 + 1.7 * np.sin(a * 3 + 1)) * (0.65 + 0.35 * np.sin(a * 4 + 2))
-    Q = Q + out * (fold[None] * fall * 0.75)[..., None]
-    return T.sheet('skirt', 'trousers', Q, W.reshape(m * k * fine, -1), body.names, close=True, calm=6, scale=0.5).part()
+    Q = Q + T.unit(Q - path[:, None]) * (fold[None] * soft(0.42, 0.9, k)[:, None] * 0.75)[..., None]
+    v = Q.reshape(-1, 3)
+    w = body.skin_weights(*body.nearest(v))
+    # The lap follows both thighs evenly, so that the skirt never tears between the knees.
+    for q in ('thigh', 'calf', 'foot', 'ball'):
+        l, r = body.names.index(f'{q}_l'), body.names.index(f'{q}_r')
+        s, t = w[:, l] + w[:, r], soft(-5, 5, v[:, 0])
+        w[:, r], w[:, l] = s * t, s * (1 - t)
+    return T.sheet('skirt', 'trousers', Q, w, body.names, close=True, calm=6, scale=0.5).part()
 
 
 def collar(P, n, w, body, names):

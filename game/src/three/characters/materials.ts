@@ -122,6 +122,10 @@ const PORTRAIT = /* glsl */ `
     #endif
     // Metal shows the whole lit side of the room, not only the lamp.
     reflectedLight.indirectSpecular += f0 * metalnessFactor * uKeyAt.w * mpAO * (uKeyColor * (0.55 * pow(ndh, wide) + 0.22 * key) + vec3(0.34, 0.47, 0.78) * fill * 0.10);
+    #ifdef MP_FEW
+      // Without a picture of the room to mirror, metal would be black wherever the lamp does not reach.
+      reflectedLight.indirectSpecular += diffuseColor.rgb * metalnessFactor * mpAO * (0.22 + 0.16 * dot(kn, kup));
+    #endif
   }
   #endif
   float edge = pow(1.0 - clamp(dot(kn, kv), 0.0, 1.0), 3.0) * smoothstep(-0.05, 0.7, dot(kn, back)) * mpAO;
@@ -543,6 +547,8 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
   });
 }
 
+/** A thin cord or a small button that happens to mirror a neon tube would be one blazing point: the room's reflection has a ceiling. */
+const CEILING = 'reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular, vec3(1.3));\n';
 /** A stone burns where the portrait light comes back out of it. */
 const FIRE = 'vec3 gn = normalize(normal), gv = normalize(vViewPosition), gl = normalize((viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition);\nfloat fire = pow(clamp(dot(refract(-gv, gn, 0.55), gl) * 0.5 + 0.5, 0.0, 1.0), 5.0);\ntotalEmissiveRadiance += mpStone * (fire * 1.5 + 0.10) * uKeyAt.w;';
 
@@ -563,8 +569,9 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
     // A stone is dark where you look into it and burns where light comes back out.
     ...(kind === 'gem' ? { color: '#include <color_fragment>\nvec3 mpStone = diffuseColor.rgb;\ndiffuseColor.rgb *= 0.30;', end: FIRE } : {}),
     shine: kind === 'metal' || kind === 'gem' || kind === 'gloss' || kind === 'pearl',
+    ...(kind === 'metal' ? { end: CEILING } : {}),
     // Jewels pinned in the hair go under a hat with it.
-    cover: kind === 'fuzz' || kind === 'teeth' || kind === 'gem',
+    cover: kind === 'fuzz' || kind === 'teeth' || kind === 'gem' || kind === 'pearl',
     ...(kind === 'teeth' ? { color: '#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.86, 0.80, 0.72);', end: 'float wet = smoothstep(0.5, 0.9, mpAO);\nreflectedLight.directSpecular *= wet;\nreflectedLight.indirectSpecular *= wet;\nreflectedLight.directDiffuse *= smoothstep(0.1, 0.8, mpAO);' } : {}),
   });
 }
@@ -588,7 +595,7 @@ export function trinketsMaterial(trim: Color, units: number, shared: Shared) {
     mpPearl = step(2.5, vKind) * step(vKind, 3.5);
     mpCord = step(3.5, vKind);
     #ifdef USE_COLOR
-      diffuseColor.rgb = mix(diffuseColor.rgb * vColor.rgb, uTrim * vColor.r, mpCord);
+      diffuseColor.rgb = mix(diffuseColor.rgb * vColor.rgb, uTrim * (0.35 + 0.65 * vColor.r), mpCord);
     #endif
     // Cord is twisted: slanting strands, as long as there is room to see them.
     float strand = vCord.x * 3.0 + vCord.y * uUnits * 2.6;
@@ -597,10 +604,10 @@ export function trinketsMaterial(trim: Color, units: number, shared: Shared) {
     diffuseColor.rgb *= mix(1.0, 0.62 + 0.46 * sqrt(max(0.0, 1.0 - groove * groove)), close);
     mpStone = diffuseColor.rgb;
     diffuseColor.rgb *= 1.0 - 0.70 * mpGem;`,
-    rough: 'roughnessFactor = mix(mix(roughnessFactor, 0.10, mpGem), 0.36, mpCord);',
+    rough: 'roughnessFactor = mix(mix(roughnessFactor, 0.10, mpGem), 0.46, mpCord);',
     metal: 'metalnessFactor = mpMetal + 0.35 * mpGem + 0.92 * mpCord;',
-    made: 'material.clearcoat *= 1.0 - mpMetal - mpCord;',
-    end: `if (mpGem > 0.5) { ${FIRE} }`,
+    made: '#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - mpMetal - mpCord;\n#endif',
+    end: `${CEILING}if (mpGem > 0.5) { ${FIRE} }`,
   });
 }
 
