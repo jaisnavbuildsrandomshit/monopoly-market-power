@@ -472,4 +472,8 @@ COLORS = dict(zara=('#eadcb8', '#c9b484'), ruby=('#1a1518', '#c4162c'), brick=('
 
 
 def build(name, body, rng):
+    if body.design:  # hair for the designed heads (groom.py)
+        import groom
+        if name in groom.STYLES:
+            return groom.STYLES[name](body, rng)
     return STYLES[name](Head(body, rng))

@@ -38,8 +38,8 @@ CAST = {
                  ('neck/neck-scale-vert-incr', 0.65), ('neck/neck-scale-horiz-decr', 0.45), ('torso/measure-waist-circ-decr', 0.45), *SOFT],
         style=dict(eye=1.32, tilt=0.105, spread=0.0, nose=0.84, mouth=(0.98, 1.04), jaw=0.94, chin=0.86, lips=0.013, lift=(0.026, 0.026, 0.008), hollow=0.018, bone=0.014, cheek=0.018, width=0.955, clean=1.0),
         rest=dict(smile=0.06, smirk=0.16, open=-0.03, blinkL=0.12, blinkR=0.12),
-        props={'head': 1.27, 'hand_l': 1.02, 'hand_r': 1.02}, scale=1.0, eyes=dict(deep=True, iris='#2e130a', inner='#8a4a20'),
-        skin=dict(skin='#ecc0a0', lipstick=('#c0142a', 0.95), blush=0.60, shadow=('#b0402e', 0.55), liner=1.0, wing=1.0, nails='#c0142a', scalp='#121014', mole=[-0.262, 6.835], gloss=0.6),
+        props={'head': 1.27, 'hand_l': 1.02, 'hand_r': 1.02}, scale=1.0, eyes=dict(deep=True, iris='#1c0c07', inner='#64301a'),
+        skin=dict(skin='#efc9b0', lipstick=('#b8142a', 0.95), blush=0.55, shadow=('#a8504a', 0.42), liner=1.0, wing=1.0, nails='#c0142a', scalp='#121014', mole=[-0.262, 6.835], gloss=0.6),
         form='ruby', lash=dict(line=1.0, flick=1.0, length=0.62, lower=0.35),
         brow=dict(color='#1a1416', width=0.028, path=[(0.125, 7.520), (0.27, 7.566), (0.42, 7.590), (0.600, 7.535)])),
     # Brick Hollister, about 46: eleven rounds with the champ, now eleven vaults of gold.
