@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import rigsJson from '../../assets/characters/rigs.json';
 import { DEFAULT_LOOK, HAIR_COLORS, type Look, SKIN_TONES } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
-import { clothMaterial, type ClothSpec, type Dye, eyeMaterial, glassMaterial, hairMaterial, newShared, type Shared, skinMaterial, trinketMaterial } from './materials';
+import { clothMaterial, type ClothSpec, type Dye, eyeMaterial, glassMaterial, hairMaterial, KINDS, newShared, type Shared, skinMaterial, trinketMaterial, trinketsMaterial } from './materials';
 import { FLAT } from '../bar/scan';
 import { type Shape, SHAPES } from './hands';
 import { type BoneName, makeJiggle, type Rig } from './rig';
@@ -196,6 +196,21 @@ function wholeParts(model: Model): MeshPart[] {
     if (Object.keys(p.morphs).length) out.push(p);
     else by.set(p.mat, [...(by.get(p.mat) ?? []), p]);
   }
+  // Everything small that shines goes into one draw, whatever it is made of.
+  const small = [...by].filter(([mat]) => mat in KINDS);
+  if (small.length > 1) {
+    const list = small.flatMap(([mat, ps]) =>
+      ps.map((p) => {
+        const g = p.geometry.clone();
+        const n = g.getAttribute('position').count;
+        g.setAttribute('kind', new Float32BufferAttribute(new Float32Array(n).fill(KINDS[mat as keyof typeof KINDS]), 1));
+        if (!g.hasAttribute('uv')) g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(n * 2), 2));
+        return g;
+      }),
+    );
+    out.push({ mat: 'trinkets', region: 'body', geometry: join(list, [...BASIC, 'uv', 'kind']), morphs: {} });
+    for (const [mat] of small) by.delete(mat);
+  }
   for (const [mat, list] of by) {
     if (list.length === 1) out.push(list[0]);
     else {
@@ -255,9 +270,9 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
     trousers: { weave: 'twill', sheen: 0.3, folds: 0 },
   },
   vik: {
-    main: { weave: 'corduroy', sheen: 0.45, folds: 0 },
+    main: { weave: 'corduroy', scale: 0.85, sheen: 0.28, folds: 0 },
     second: { weave: 'linen', depth: 0.7, folds: 0 },
-    lapel: { weave: 'corduroy', sheen: 0.4, folds: 0 },
+    lapel: { weave: 'corduroy', scale: 0.85, sheen: 0.28, folds: 0 },
     accent: { weave: 'satin', rough: 1, folds: 0 },
     trousers: { weave: 'twill', folds: 0 },
     glove: { weave: 'leather', depth: 0.6, scale: 0.8, rough: 1.1, folds: 0 },
@@ -269,7 +284,7 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
     glove: { weave: 'satin', rough: 1.1, sheen: 0.3, folds: 0 },
   },
   lucien: {
-    main: { weave: 'twill', sheen: 0.5, folds: 0 },
+    main: { weave: 'twill', sheen: 0.35, folds: 0 },
     second: { weave: 'linen', depth: 0.5, scale: 0.7, folds: 0 },
     lapel: { weave: 'velvet', sheen: 0.7, folds: 0 },
     accent: { weave: 'satin', rough: 1, satin: true, folds: 0 },
@@ -363,6 +378,9 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
         break;
       case 'dyed':
         m = trinketMaterial('dyed', shared);
+        break;
+      case 'trinkets':
+        m = trinketsMaterial(new Color(way[WAY.trim]), rig.cloth?.side ?? 1, shared);
         break;
       case 'glass':
         m = glassMaterial(new Color('#7a4410'), shared);

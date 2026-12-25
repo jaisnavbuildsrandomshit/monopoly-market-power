@@ -15,30 +15,9 @@ ARMHOLE = ([3.50, 3.85, 4.20, 4.70, 5.20, 5.60], [2.05, 1.62, 1.45, 1.36, 1.42, 
 hole = lambda c: np.interp(c.n[:, 1], *ARMHOLE) - np.abs(c.n[:, 0]) + 9 * (c.n[:, 1] < 3.45)
 
 
-def panels(mid, arm):
-    """1 and 2 the fronts, 3 the back, 4 the sleeves (with a seam under the arm)."""
-    front = mid[:, 2] > WC.side_line(mid[:, 1])
-    t = np.where(front, np.where(mid[:, 0] > 0, 1, 2), 3)
-    return np.where(arm > 0.5, np.where(mid[:, 0] > 0, 4, 5), t)
-
-
-def under_arm(c):
-    """Splits each sleeve along its underside, so that it can be laid flat."""
-    s, ang = c.arm()
-    out = c.tag.copy()
-    for i, f in enumerate(c.f):
-        if out[i] in (4, 5):
-            a = ang[list(f)]
-            m = np.arctan2(np.sin(a).mean(), np.cos(a).mean())
-            out[i] += 2 * (m > 0)
-    c.tag = out
-    return c
-
-
 def shirt(body, mo):
-    c = S.standing(body, OF.top_region()).label(panels)
-    c = c.clip(lambda c: np.minimum.reduce([OF.neck(c, 5.62, 0.9, 0.45), OF.vee(c, 4.72, 5.6, 0.42, 0.0, 0.8), OF.hem(c, 1.4), OF.sleeve(c, CUFF)]))
-    c = under_arm(c).subdivide(2)
+    c = S.standing(body, OF.top_region()).clip(lambda c: np.minimum.reduce([OF.neck(c, 5.62, 0.9, 0.45), OF.vee(c, 4.72, 5.6, 0.42, 0.0, 0.8), OF.hem(c, 1.4), OF.sleeve(c, CUFF)]))
+    c = WC.panelled(c).subdivide(2)
     s, _ = c.arm()
     a = c.armw()
     cuff = soft(GARTER + 0.10, GARTER, np.abs(s - GARTER) + GARTER) * (a > 0.5)
@@ -56,7 +35,7 @@ def shirt(body, mo):
 def vest(body, mo):
     low = lambda c: 1.55 - 0.75 * np.exp(-((np.abs(c.n[:, 0]) - 0.42) / 0.30) ** 2) * (c.n[:, 2] > 0.3)
     gap = lambda c: np.where((c.n[:, 1] < 1.95) & (c.n[:, 2] > 0.3), np.abs(c.n[:, 0]) - 0.55 * np.clip(1.95 - c.n[:, 1], 0, 2), 9)
-    c = S.standing(body, OF.top_region()).label(panels)
+    c = S.standing(body, OF.top_region())
     c = c.clip(lambda c: np.minimum.reduce([OF.neck(c, 5.42, 0.55, 0.62), OF.vee(c, 3.95, 5.45, 0.80, 0.0, 0.66), c.n[:, 1] - low(c), gap(c), hole(c), 0.55 - c.armw() + 9 * (c.n[:, 1] > 3.45)]))
     c = WC.side_seams(c, middle=0.10)
     c = T.true_edges(c.subdivide(1), 3, 2).subdivide(1)
@@ -131,8 +110,8 @@ def build(body, rng):
     i = np.nonzero(nt[:, 1] > 5.12)[0]
     q = T.resample(np.concatenate([line, lw], 1)[i[0]:i[-1] + 1], 84)
     e = lambda u: min(u, 1 - u)
-    parts.append(T.collar(q[:, :3], q[:, 3:], nm, axis, lambda u: np.interp(e(u), [0, 0.10, 0.25, 0.5], [0.55, 0.95, 1.45, 1.70]), lambda u: np.interp(e(u), [0, 0.05, 0.16, 0.30, 0.5], [3.1, 3.2, 2.75, 2.4, 2.35]), [vtree, H.tree()], 'second', 'collar', 0.26, 0.34, 0.24,
-                          lambda u: (-1 if u < 0.5 else 1) * 1.7 * soft(0.13, 0.0, e(u)), 0.20, 11, 0.42).part())
+    parts.append(T.collar(q[:, :3], q[:, 3:], nm, axis, lambda u: np.interp(e(u), [0, 0.10, 0.25, 0.5], [0.55, 0.95, 1.45, 1.70]), lambda u: np.interp(e(u), [0, 0.05, 0.16, 0.30, 0.5], [2.75, 2.8, 2.45, 2.25, 2.25]), [vtree, H.tree()], 'second', 'collar', 0.26, 0.34, 0.24,
+                          lambda u: (-1 if u < 0.5 else 1) * 0.75 * soft(0.14, 0.0, e(u)), 0.20, 11, 0.42, lambda u: 1.25 * soft(0.20, 0.0, e(u))).part())
     for piece in (slice(0, i[0] + 6), slice(i[-1] - 5, len(line))):
         P, N, w = line[piece], T.unit(T.smooth_open(nn[piece], 6)), lw[piece]
         if len(P) > 6:
@@ -145,9 +124,9 @@ def build(body, rng):
     N = V.normals()
     for L in vl:
         P = V.v[L] + N[L] * 0.04
-        parts.append(T.cord(T.smooth_closed(P, 5), V.w[L], 0.15, 'trim', 'piping', 8, True, nm))
+        parts.append(T.cord(T.smooth_closed(P, 5), V.w[L], 0.125, 'trim', 'piping', 6, True, nm))
     front = T.follow(V, [(0.10, 3.98), (0.10, 3.4), (0.10, 2.6), (0.10, 1.96)], 50, 4)
-    parts.append(T.cord(front[0] + front[1] * 0.06, front[2], 0.13, 'trim', 'piping', 8, False, nm))
+    parts.append(T.cord(front[0] + front[1] * 0.06, front[2], 0.115, 'trim', 'piping', 6, False, nm))
     for y in (3.72, 3.32, 2.92, 2.52, 2.12):
         P, NN, w = T.follow(V, [(-0.13, y + 0.02), (-0.13, y), (-0.13, y - 0.02)], 5, 0)
         parts.append(T.button(P[2], NN[2], w[2], 0.50, 'gold', nm))

@@ -150,10 +150,10 @@ def panelled(c, princess=None, middle=True):
 
 
 def coat(body, mo, opening, hem=2.75, cuff=1.90, neck=(5.62, 0.9, 0.45), ease=(0.55, 0.60), pads=0.35, stiff=32.0, bend=5.0, shrink=-0.045, over=0.42, princess=None):
-    """A jacket with sleeves, cut open in front (`opening(y)`: how far each front edge stands from the middle), solved while its
-    wearer sits down. See `panelled` for its seams."""
+    """A jacket with sleeves, cut open in front (`opening(y)`: how far each front edge stands from the middle) or closed, solved
+    while its wearer sits down. See `panelled` for its seams."""
     import outfits as OF
-    front = lambda c: np.where((c.n[:, 2] > 0.25) & (c.armw() < 0.5), np.abs(c.n[:, 0]) - opening(c.n[:, 1]), 9)
+    front = lambda c: np.where((c.n[:, 2] > 0.25) & (c.armw() < 0.5), np.abs(c.n[:, 0]) - opening(c.n[:, 1]), 9) if opening else np.full(len(c.v), 9.0)
     c = S.standing(body, OF.top_region()).clip(lambda c: np.minimum.reduce([OF.neck(c, *neck), front(c), OF.hem(c, hem), OF.sleeve(c, cuff)]))
     c = T.true_edges(panelled(c, princess).subdivide(1), 5, 2).subdivide(1)
     s, _ = c.arm()
@@ -172,6 +172,24 @@ def coat(body, mo, opening, hem=2.75, cuff=1.90, neck=(5.62, 0.9, 0.45), ease=(0
     out = S.sit(c, mo, pin, shrink=shrink, bend=bend, stiff=stiff, shear=stiff * 0.4, gravity=0.5, mass=0.4, thickness=0.30)
     out.tag = c.tag
     return OF.even(out, 24)
+
+
+def throat(body, low=0.6, tilt=0.6, gap=0.2, n=90):
+    """A ring round the neck itself, starting in front: `low` units above the neck's joint, `tilt` lower in front and higher
+    behind. Points and weights."""
+    J = body.seat.P['neck_01']
+    up = T.unit((body.seat.P['head'] - J)[None])[0]
+    fwd = T.unit((np.array([0, 0, -1.0]) + up * up[2])[None])[0]
+    sd = np.cross(up, fwd)
+    out = []
+    for a in np.linspace(0, 2 * np.pi, n, endpoint=False):
+        d = np.cos(a) * fwd + np.sin(a) * sd
+        o = J + up * (low - tilt * np.cos(a))
+        hit, _, _, _ = body.surface.ray_cast(tuple(o), tuple(d))
+        out.append((np.array(hit) if hit is not None else o + d * 2.2) + d * gap)
+    P = T.smooth_closed(np.array(out), 6)
+    ids, ws = body.nearest(P)
+    return P, body.skin_weights(ids, ws)
 
 
 def wrist(c, body, side, at=0.02, cuff=1.90, n=60):

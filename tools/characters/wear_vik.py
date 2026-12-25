@@ -174,7 +174,7 @@ def springs(P, N, w, M, names):
     out = []
     for x, long, r, turns, lean, bend, mat in ((0.22, 2.5, 0.30, 9, 0.34, 0.75, 'steel'), (0.50, 1.9, 0.23, 9, -0.04, -0.15, 'brass'), (0.74, 2.9, 0.34, 8, -0.22, -0.95, 'steel')):
         i = int(round(x * 24))
-        p = P[i] * 0.45 + M[i] * 0.55 + DOWN * 0.9
+        p = P[i] * 0.45 + M[i] * 0.55 + DOWN * 0.7
         up = T.unit((-DOWN + side * lean + n * 0.16)[None])[0]
         out.append(coil(p, up, n, long, r, 0.062, turns, side * bend * 0.8 + n * abs(bend) * 0.35, w[i], names, mat))
     return out
@@ -198,32 +198,33 @@ def cog(p, n, w, r, names):
 def shirt(body, names, axis, J):
     """What shows of the shirt: its front, a collar with soft points, and the tie."""
     c = Cloth.of(body, OF.top_region(), 'helper-tights')
-    c = c.clip(lambda c: np.minimum.reduce([OF.neck(c, 5.58, 0.7, 0.42), 1.02 - np.abs(c.n[:, 0]), c.n[:, 2] - 0.05, c.n[:, 1] - 2.6, 0.4 - c.armw()])).subdivide(2)
+    c = c.clip(lambda c: np.minimum.reduce([OF.neck(c, 5.86, 0.5, 0.40), 1.02 - np.abs(c.n[:, 0]), c.n[:, 2] - 0.05, c.n[:, 1] - 1.8, 0.4 - c.armw()])).subdivide(2)
     c.push(0.20).relax(14, 0.5)
     OF.smooth_front(c, 1.0, body.surface, 0.18, OF.shell(body, 2.6, 4.75))
     c.outside(body.surface, 0.16)
     tree = c.tree()
     parts = [Garment.of(c, 'shirt', 'second', 0.08, 0.3, calm=6).part()]
-    ring, rw = OF.neck_path(body, 0.10, drop_back=0.0, gap=0.24, rx=0.54, n=90, y0=5.45)
-    ring = T.smooth_closed(ring, 8)
-    k = int(np.argmin(ring[:, 2]))
-    line, lw = np.roll(ring, -k, 0), np.roll(rw, -k, 0)
-    line, lw = np.concatenate([line, line[:1]])[1:-1], np.concatenate([lw, lw[:1]])[1:-1]
+    line, lw = WC.throat(body, 0.75, 0.75, 0.26, 96)
+    line, lw = np.concatenate([line, line[:1]])[2:-2], np.concatenate([lw, lw[:1]])[2:-2]
     e = lambda u: min(u, 1 - u)
-    parts.append(T.collar(line, lw, names, axis, lambda u: np.interp(e(u), [0, 0.08, 0.25, 0.5], [0.95, 1.15, 1.45, 1.65]), lambda u: np.interp(e(u), [0, 0.04, 0.12, 0.25, 0.5], [2.7, 2.65, 2.15, 1.95, 1.95]), [tree], 'second', 'collar', 0.22, 0.30, 0.18,
-                          lambda u: (-1 if u < 0.5 else 1) * -0.30 * soft(0.12, 0.0, e(u)), 0.14, 10, 0.30, lambda u: 0.95 * soft(0.16, 0.0, e(u))).part())
+    parts.append(T.collar(line, lw, names, axis, lambda u: np.interp(e(u), [0, 0.08, 0.25, 0.5], [0.85, 1.05, 1.40, 1.60]), lambda u: np.interp(e(u), [0, 0.04, 0.12, 0.25, 0.5], [2.45, 2.40, 1.95, 1.80, 1.85]), [tree, body.surface], 'second', 'collar', 0.16, 0.28, 0.17,
+                          lambda u: (-1 if u < 0.5 else 1) * -0.30 * soft(0.12, 0.0, e(u)), 0.14, 10, 0.34, lambda u: 0.70 * soft(0.16, 0.0, e(u))).part())
     parts += tie(line, c, tree, names, axis)
     return parts
 
 
 def tie(line, c, tree, names, axis):
     """Tied in a hurry: the knot sits askew under the collar, the blade swings off to one side."""
-    P, N, w = T.follow(c, [(0.03, 5.06), (0.10, 4.62), (0.18, 4.05), (0.17, 3.45), (0.08, 2.75)], 44, 6)
-    m = len(P)
-    t = np.linspace(0, 1, m)
+    P, N, w = T.follow(c, [(0.02, 5.56), (0.07, 5.05), (0.16, 4.3), (0.17, 3.5), (0.08, 2.75)], 50, 6)
     top = (line[0] + line[-1]) / 2
     n0 = T.unit((T.unit(N[:4].mean(0)[None])[0] + [0, 0.25, 0])[None])[0]
     P = P + N * 0.36
+    # The blade comes out of the knot.
+    A = np.concatenate([P, N, w], 1)
+    A = T.resample(np.concatenate([[np.concatenate([top + n0 * 0.42 + DOWN * 0.7, n0, w[0]])], A]), 50)
+    P, N, w = T.smooth_open(A[:, :3], 3), T.unit(A[:, 3:6]), A[:, 6:]
+    m = len(P)
+    t = np.linspace(0, 1, m)
     side = T.unit(np.cross(N, T.unit(np.gradient(P, axis=0))))
     x = np.linspace(-1, 1, 13)
     half = np.interp(t, [0, 0.12, 0.6, 1.0], [0.50, 0.66, 1.05, 1.18])
@@ -315,7 +316,7 @@ def tool_ring(body):
     B = np.stack([v[:, 0], v[:, 2], v[:, 1]], 1)
     p0 = c + up * (r + 0.02)
     out.append(Part('hub', OF.place(B, p0, up), [q[::-1] for q in f], 'brass', uv, bone='index_01_r'))
-    for ang, long, tip in ((0.25, 0.95, 'blade'), (1.05, 0.80, 'hook'), (-0.62, 0.85, 'fork')):
+    for ang, long, tip in ((0.25, 0.75, 'blade'), (1.05, 0.62, 'hook'), (-0.62, 0.66, 'fork')):
         e = d * np.cos(ang) + sd * np.sin(ang)
         q = p0 + up * 0.09
         pts = {'blade': [q, q + e * long * 0.7, q + e * long], 'hook': [q, q + e * long * 0.8, q + e * long + up * 0.12, q + e * long * 0.9 + up * 0.22], 'fork': [q, q + e * long * 0.75, q + e * long]}[tip]

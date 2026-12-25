@@ -191,13 +191,28 @@ def circuit(page, g, a, pitch=0.30, width=0.045, seed=1):
                 page.dot(e, width * 1.9, k, island=island)
 
 
-def along(page, g, ids, make):
-    """Work that follows a line of points on a garment: `make(points on the sheet, pixels a unit)` for each piece of it that lies
-    on one panel."""
-    pts, k = zip(*(page.at(g, a) for a in ids))
-    pts = np.array(pts)
-    lab = np.array([page.lab_near[tuple(np.clip(p[::-1].astype(int), 0, page.size - 1))] for p in pts])
-    cut = np.flatnonzero(np.r_[True, (lab[1:] != lab[:-1]) | (np.linalg.norm(np.diff(pts, axis=0), axis=1) > 3 * np.mean(k)), True])
+def braid(page, g, I, W, width, raised=0.10):
+    """A braid sewn on along a line (`I`, `W`: see trims.trace), in as many pieces as there are panels under it."""
+    pts, lab, ks = [], [], []
+    for ids, w in zip(I, W):
+        q, k = zip(*(page.at(g, a) for a in ids))
+        on = [page.lab_near[tuple(np.clip(p[::-1].astype(int), 0, page.size - 1))] for p in q]
+        same = np.array([x == on[0] for x in on]) * w
+        pts.append((same / same.sum()) @ np.array(q)); lab.append(on[0]); ks.append(k[0])
+    pts, lab, k = np.array(pts), np.array(lab), float(np.mean(ks))
+    cut = np.flatnonzero(np.r_[True, (lab[1:] != lab[:-1]) | (np.linalg.norm(np.diff(pts, axis=0), axis=1) > 2.5 * k), True])
     for a, b in zip(cut[:-1], cut[1:]):
         if b - a > 1:
-            make(pts[a:b], float(np.mean(k)))
+            page.stitch(pts[a:b], width, k, raised, lab[a])
+
+
+def lace(page, g, a, rows, cols, edge=1.0):
+    """Lace over the whole of a ruffle that is a grid of `rows` along and `cols` across, point `a` its first: little holes in
+    waves, closer towards the free edge, and a corded scallop along it."""
+    for j in range(cols):
+        t = j / (cols - 1)
+        if t < 0.35:
+            continue
+        for i in range(j % 2, rows, 2):
+            p, k = page.at(g, a + i * cols + j)
+            page.stain(p, 0.055 + 0.03 * t, k, 0.45)

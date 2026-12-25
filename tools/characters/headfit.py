@@ -214,7 +214,8 @@ def mouth_targets(head):
             nx, ny = -(y1 - y0), x1 - x0
             f = np.where(upper, 1, -1) / np.maximum(np.hypot(nx, ny), 1e-6)
             turn = HF.soft(0.80, 1.0, np.abs(t))  # round the corner of the mouth
-            nx, ny = nx * f * (1 - turn) + np.sign(t) * turn, ny * f * (1 - turn)
+            # Over the dip in the middle of the lip they would all crowd together: there they go straight up.
+            nx, ny = nx * f * (1 - turn) * HF.soft(0.0, 0.34, np.abs(t)) + np.sign(t) * turn, ny * f * (1 - turn)
             ln = np.maximum(np.hypot(nx, ny), 1e-6)
             x, y = x + nx / ln * beyond[k], y + ny / ln * beyond[k]
         z = _depth(head, x, y)

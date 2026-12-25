@@ -74,7 +74,7 @@ for (const rig of rigs) {
   if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue;
   const bare = BARE[id] ?? 1;
   for (const [suffix, whole, face, eyes, lashes, hands] of [
-    ['', 94500, 20000, 1900, 1500, 10000],
+    ['', 94500, 20000, 1900, 1500, 9000],
     ['.lite', 31500, 5700, 800, 560, 3100],
     ['.mini', 5600, 620, 96, 60, 300],
   ]) {
@@ -95,11 +95,11 @@ for (const rig of rigs) {
     const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':lashes,'teeth@head':Math.round(eyes*0.6), 'skin@arm': hands * bare};
     // Hardly ever seen: shoes, and skin that clothes leave bare on a trunk.
     fixed['skin@body'] = suffix ? suffix === '.lite' ? 700 : 60 : 2200;
-    for (const shoe of ['gloss@body', ...(id === 'ruby' ? ['glove@body'] : [])]) fixed[shoe] = suffix ? suffix === '.lite' ? 400 : 60 : 1200;
+    for (const shoe of ['gloss@body', ...(id === 'ruby' ? ['glove@body'] : [])]) fixed[shoe] = suffix ? suffix === '.lite' ? 300 : 60 : 700;
     // Gloves are never cut simpler, they are thinned; a hand needs its points.
     for (const [name, most] of [['glove@arm', hands * (1 - bare)], ['glove@body', hands / 3]]) {
       const mesh = made.get(name);
-      if (mesh && count(mesh) > most) reduce(mesh.listPrimitives()[0], most, suffix === '.mini', false, true);
+      if (mesh && id in BARE && count(mesh) > most) reduce(mesh.listPrimitives()[0], most, suffix === '.mini', false, true);
     }
     const parts = root.listMeshes().filter(mesh => ![...made.values()].includes(mesh)).map(mesh => {
       const name = mesh.getName(), p = mesh.listPrimitives()[0];
@@ -111,11 +111,13 @@ for (const rig of rigs) {
     });
     const rest = parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
     const total = (list) => list.reduce((a, m) => a + count(m), 0);
-    // What the clothes may have together. If they come to more, each gives up some, small pieces with a large surface the least.
+    // What the clothes may have together. If they come to more, each gives up some, small pieces with a large surface the least;
+    // cords have nothing to give, except on the smallest bodies.
     const hair = [...made].filter(([n]) => /^(hair|brow)/.test(n)).map(([, m]) => m);
-    const cloth = [...made].filter(([n]) => !/^(hair|brow|glove@arm)/.test(n)).map(([, m]) => m);
+    const kept = ([n]) => /^(hair|brow)/.test(n) || (id in BARE && n === 'glove@arm') || (suffix !== '.mini' && /^(trim|metal|gloss)/.test(n));
+    const cloth = [...made].filter((x) => !kept(x)).map(([, m]) => m), cords = [...made].filter((x) => kept(x) && !/^(hair|brow)/.test(x[0])).map(([, m]) => m);
     const loose = parts.filter(m => !(m.name in fixed)).reduce((a, m) => a + Math.min(m.n, suffix ? suffix === '.lite' ? 150 : 24 : 500), 0);
-    const room = whole - rest - loose - total(hair) - (made.has('glove@arm') ? count(made.get('glove@arm')) : 0);
+    const room = whole - rest - loose - total(hair) - total(cords);
     if (total(cloth) > room) {
       const size = cloth.map(m => area(m.listPrimitives()[0]) ** 0.6 * (/^trousers/.test([...made].find(([, x]) => x === m)[0]) ? 0.35 : 1)), n = cloth.map(count);
       let lo = 0, hi = 1e9;

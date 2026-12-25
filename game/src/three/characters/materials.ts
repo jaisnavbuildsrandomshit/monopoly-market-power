@@ -153,6 +153,8 @@ interface Patch {
   rough?: string;
   /** Runs after it is known how much of a metal the surface is. */
   metal?: string;
+  /** Runs once the lighting model has its surface (`material`). */
+  made?: string;
   /** Replaces the direct diffuse and direct specular lines of the lighting model. */
   diffuse?: string;
   specular?: string;
@@ -190,6 +192,7 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
     }
     if (p.metal) f = f.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${p.metal}`);
     f = f.replace('#include <lights_fragment_maps>', LIT_BY_SHAPE);
+    if (p.made) f = f.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${p.made}`);
     let lit = ShaderChunk.lights_physical_pars_fragment;
     if (p.diffuse) lit = swap(lit, DIFFUSE_LINE, p.diffuse);
     if (p.specular) lit = swap(lit, SPECULAR_LINE, p.specular);
@@ -496,7 +499,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     vertexPars: 'varying vec2 vClothUv;',
     vertex: 'vClothUv = uv;',
     pars: `${c.satin ? '#define MP_SATIN\n' : ''}${sheet ? 'uniform vec3 uThread;\nfloat mpThread = 0.0;\n' : ''}varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}${sheet ? 'uniform sampler2D uSheet;\nvec3 mpSheet;\n' : ''}${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;\n' : ''}`,
-    map: `${sheet ? 'vec4 page = texture2D(uSheet, vClothUv);\nmpSheet = page.xyz;\nmpThread = clamp((1.0 - page.a) * 2.0, 0.0, 1.0);\n' : ''}diffuseColor.rgb *= texture2D(map, vMapUv).rgb;${sheet ? '\n// Embroidery is metal thread: it has its own colour and shine.\ndiffuseColor.rgb = mix(diffuseColor.rgb, uThread, mpThread);' : ''}`,
+    map: `${sheet ? 'vec4 page = texture2D(uSheet, vClothUv);\nmpSheet = page.xyz;\nmpThread = clamp((1.0 - page.a) * 2.0, 0.0, 1.0);\n#ifdef USE_COLOR\n// Cords have no place on the sheet: their shade is in their points, and so is a little blue.\nif (vColor.b > 0.002) { mpSheet = vec3(0.5, 0.5, vColor.r); mpThread = 0.0; }\n#endif\n' : ''}diffuseColor.rgb *= texture2D(map, vMapUv).rgb;${sheet ? '\n// Embroidery is metal thread: it has its own colour and shine.\ndiffuseColor.rgb = mix(diffuseColor.rgb, uThread, mpThread);' : ''}`,
     // Shade comes from the picture, finer than any point of the body could hold it.
     color: `${sheet ? 'mpAO = mpSheet.z;\ndiffuseColor.rgb *= mpAO;' : '#include <color_fragment>'}\n${
       c.spots
@@ -540,6 +543,9 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
   });
 }
 
+/** A stone burns where the portrait light comes back out of it. */
+const FIRE = 'vec3 gn = normalize(normal), gv = normalize(vViewPosition), gl = normalize((viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition);\nfloat fire = pow(clamp(dot(refract(-gv, gn, 0.55), gl) * 0.5 + 0.5, 0.0, 1.0), 5.0);\ntotalEmissiveRadiance += mpStone * (fire * 1.5 + 0.10) * uKeyAt.w;';
+
 /** Jewellery, buttons, teeth, brows: the colour is in the vertices. */
 export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz' | 'dyed', shared: Shared) {
   const P: Record<typeof kind, MeshPhysicalMaterialParameters> = {
@@ -555,11 +561,46 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
   return patch(m, shared, {
     key: `trinket-${kind === 'teeth' || kind === 'metal' || kind === 'gem' ? kind : 'any'}`,
     // A stone is dark where you look into it and burns where light comes back out.
-    ...(kind === 'gem' ? { color: '#include <color_fragment>\nvec3 mpStone = diffuseColor.rgb;\ndiffuseColor.rgb *= 0.30;', end: 'vec3 gn = normalize(normal), gv = normalize(vViewPosition), gl = normalize((viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition);\nfloat fire = pow(clamp(dot(refract(-gv, gn, 0.55), gl) * 0.5 + 0.5, 0.0, 1.0), 5.0);\ntotalEmissiveRadiance += mpStone * (fire * 1.5 + 0.10) * uKeyAt.w;' } : {}),
+    ...(kind === 'gem' ? { color: '#include <color_fragment>\nvec3 mpStone = diffuseColor.rgb;\ndiffuseColor.rgb *= 0.30;', end: FIRE } : {}),
     shine: kind === 'metal' || kind === 'gem' || kind === 'gloss' || kind === 'pearl',
     // Jewels pinned in the hair go under a hat with it.
     cover: kind === 'fuzz' || kind === 'teeth' || kind === 'gem',
     ...(kind === 'teeth' ? { color: '#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.86, 0.80, 0.72);', end: 'float wet = smoothstep(0.5, 0.9, mpAO);\nreflectedLight.directSpecular *= wet;\nreflectedLight.indirectSpecular *= wet;\nreflectedLight.directDiffuse *= smoothstep(0.1, 0.8, mpAO);' } : {}),
+  });
+}
+
+/** What a point of the joined-up small things is made of (`kind`). Cord takes the colour of the outfit's trimming. */
+export const KINDS = { gloss: 0, metal: 1, gem: 2, pearl: 3, trim: 4 } as const;
+
+/** Buttons, jewellery and gold cord of one person in a single draw: every point says what it is made of. */
+export function trinketsMaterial(trim: Color, units: number, shared: Shared) {
+  const m = surface({ vertexColors: true, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.2 });
+  return patch(m, shared, {
+    key: 'trinkets',
+    shine: true,
+    cover: true,
+    uniforms: { uTrim: { value: trim }, uUnits: { value: units } },
+    vertexPars: 'attribute float kind;\nvarying float vKind;\nvarying vec2 vCord;',
+    vertex: 'vKind = kind;\nvCord = uv;',
+    pars: 'uniform vec3 uTrim;\nuniform float uUnits;\nvarying float vKind;\nvarying vec2 vCord;\nfloat mpMetal, mpGem, mpPearl, mpCord;\nvec3 mpStone;',
+    color: /* glsl */ `mpMetal = step(0.5, vKind) * step(vKind, 1.5);
+    mpGem = step(1.5, vKind) * step(vKind, 2.5);
+    mpPearl = step(2.5, vKind) * step(vKind, 3.5);
+    mpCord = step(3.5, vKind);
+    #ifdef USE_COLOR
+      diffuseColor.rgb = mix(diffuseColor.rgb * vColor.rgb, uTrim * vColor.r, mpCord);
+    #endif
+    // Cord is twisted: slanting strands, as long as there is room to see them.
+    float strand = vCord.x * 3.0 + vCord.y * uUnits * 2.6;
+    float close = (1.0 - smoothstep(0.25, 0.7, fwidth(vCord.y) * uUnits * 2.6)) * mpCord;
+    float groove = abs(fract(strand) * 2.0 - 1.0);
+    diffuseColor.rgb *= mix(1.0, 0.62 + 0.46 * sqrt(max(0.0, 1.0 - groove * groove)), close);
+    mpStone = diffuseColor.rgb;
+    diffuseColor.rgb *= 1.0 - 0.70 * mpGem;`,
+    rough: 'roughnessFactor = mix(mix(roughnessFactor, 0.10, mpGem), 0.36, mpCord);',
+    metal: 'metalnessFactor = mpMetal + 0.35 * mpGem + 0.92 * mpCord;',
+    made: 'material.clearcoat *= 1.0 - mpMetal - mpCord;',
+    end: `if (mpGem > 0.5) { ${FIRE} }`,
   });
 }
 

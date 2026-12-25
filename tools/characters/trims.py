@@ -239,7 +239,7 @@ def cord(P, w, r, mat='trim', name='piping', sides=8, closed=False, names=None, 
         if not closed:
             ww = np.concatenate([ww, Q[:1, 3:], Q[-1:, 3:]])
         p = Part(name, v, f, mat, uv * [1, along], w=ww)
-        p.bones = names
+        p.bones, p.girth = names, 2 * np.pi * float(np.max(r))
         return p
 
     p = make(min(step, max(0.12, r * 3.6)), min(sides, 6))
@@ -296,6 +296,16 @@ def follow(c, pts, n=60, smooth=8, front=True):
         i = ok[k]
         P.append(ww @ c.v[i]); NN.append(ww @ N[i]); W.append(ww @ c.w[i])
     return smooth_open(np.array(P), smooth), unit(smooth_open(np.array(NN), smooth)), np.array(W)
+
+
+def trace(at, ok, pts, k=4):
+    """Where a drawn line lies among points: `at` are the points' own two coordinates, `ok` which of them count. Returns the
+    neighbours of every step and their shares, for needle.braid."""
+    from scipy.spatial import cKDTree
+    ids = np.flatnonzero(ok)
+    d, i = cKDTree(at[ids]).query(pts, k=k)
+    w = 1 / np.maximum(d, 1e-4) ** 1.6
+    return ids[i], w / w.sum(1, keepdims=True)
 
 
 def true_edges(c, times=14, reach=6):

@@ -350,7 +350,7 @@ def version(g, level):
     return f, fuv
 
 
-def flatten(parts, ao, joints, tint, skull, much, level=None):
+def flatten(parts, ao, joints, tint, skull, much, level=None, side=0):
     """Parts → one mesh for every material and region. What is made for one body in particular (hair, garments, cords) carries
     `level` in its name; detail.mjs picks by it and thins out only the rest."""
     pale = float(lin(tint) @ [0.3, 0.6, 0.1])  # light hair scatters light between its locks
@@ -405,6 +405,12 @@ def flatten(parts, ao, joints, tint, skull, much, level=None):
         uv = p.uv if p.uv is not None else np.zeros((n, 2))
         if p.uv is None:
             tu = np.zeros_like(tu)
+        if side and (p.mat in CLOTHS or p.mat == 'trim') and not g:
+            # Cords and the like have no place on the clothes' sheet; their threads are as large as anybody's. Gold cord keeps how
+            # far round it a point lies.
+            uv = np.stack([uv[:, 0] * (1 if p.mat == 'trim' else getattr(p, 'girth', 1.0) / side), (uv[:, 1] / side) % 1.0], 1)
+        elif side and g and level != '.mini':
+            c = c * [1, 1, 0]  # no blue: the shade is on the sheet (materials.ts)
         j4, w4 = four(w)
         for region, s in (('arm', tri_arm), ('head', tri_head), ('body', ~tri_arm & ~tri_head)):
             if not s.any():
@@ -469,6 +475,10 @@ def paint(name, T, base):
 GRADES = {'': 1.0, '.lite': 0.30, '.mini': 0.07}
 
 
+#: The two with long hair keep something back for their clothes.
+FULL = {'lucien': 0.78, 'odile': 0.85}
+
+
 def fur(name, body, much):
     """Hair, beard and brows."""
     rng = np.random.default_rng(7)
@@ -525,7 +535,7 @@ def export(name, T, repaint):
         paint(name, T(), base)
     t1 = time.time()
     clothes, shown, side, body.springs = wardrobe(name, body, quick)
-    hair = fur(name, body, 1.0)
+    hair = fur(name, body, FULL.get(name, 1.0))
     t2 = time.time()
     skin = F.fine_skin(body, shown, refine)
     head = [skin, FT.eyes(body), FT.lashes(body, rng), *FT.teeth(body, {(1, -1)} if name == 'brick' else ())] + hair
@@ -557,7 +567,7 @@ def export(name, T, repaint):
         joints[k] = sp['points'][0]
     hd = HR.Head(body)
     skull = (np.asarray(hd.c, float), float(hd.r))
-    say = lambda ps, sh, level=None: flatten(ps, sh, joints, HR.COLORS[name][0], skull, COMB[name], level)
+    say = lambda ps, sh, level=None: flatten(ps, sh, joints, HR.COLORS[name][0], skull, COMB[name], level, side)
     is_cloth = lambda p: hasattr(p, 'garment') or hasattr(p, 'lod')
     shade_of = dict(zip(map(id, parts), ao))
     is_hair = lambda p: p.mat in ('hair', 'hair2', 'brow')

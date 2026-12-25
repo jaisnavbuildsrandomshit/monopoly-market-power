@@ -69,7 +69,7 @@ def build(body, rng):
     T.true_edges(J, 8, 4)
     J = J.subdivide(1)
     drapery(J).relax(3, 0.4)
-    legs = WC.trousers(body, mo, 'trousers', 0.34)
+    legs = WC.trousers(body, mo, 'trousers', 0.30, top=1.50)
     J.outside(legs[0].garment_tree(), 0.22, J.n[:, 1] < 2.45)
     J.relax(3, 0.4, (J.n[:, 1] < 2.45).astype(float))
     J.outside(legs[0].garment_tree(), 0.26, J.n[:, 1] < 2.45)
