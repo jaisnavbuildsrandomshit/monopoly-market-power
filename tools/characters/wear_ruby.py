@@ -1,6 +1,7 @@
 """Ruby's evening: a sleeveless jacket of ruby satin with a high wrapped collar and one long black lapel edged in gold, cinched by
 a fine chain whose links are lock picks; long black gloves with one big ring over the left; slim black trousers."""
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 import outfits as OF
 import solve as S
@@ -40,22 +41,21 @@ def jacket(body, mo):
 
 
 def drapery(c):
-    """Folds a tailor would pin: they fan out from the waist on her left, where the wrap is fastened, across the front."""
-    knot = np.array([-0.86, 2.66])
+    """Folds a tailor would pin: a few long, soft ones that fan out from the waist where the wrap is fastened, deep there and gone
+    before they reach the shoulder; below the belt the skirt falls straight."""
+    knot = np.array([-0.88, 2.66])
     d = np.stack([c.n[:, 0], c.n[:, 1]], 1) - knot
     r, a = np.linalg.norm(d, axis=1), np.arctan2(d[:, 1], d[:, 0])
-    front = soft(0.35, 0.75, c.n[:, 2])
-    r_ = np.random.default_rng(4)
+    front = soft(0.30, 0.75, c.n[:, 2])
     h = np.zeros(len(c.v))
     # Each fold: its direction, how wide it is, how far it runs, how deep.
-    for ang, wide, reach, deep in ((0.10, 0.050, 1.5, 0.16), (0.27, 0.060, 1.9, 0.24), (0.47, 0.055, 1.6, 0.17), (0.66, 0.070, 2.2, 0.26), (0.88, 0.060, 1.9, 0.18), (1.10, 0.075, 2.3, 0.22), (1.33, 0.065, 1.7, 0.14)):
-        bend = 0.10 * np.sin(r * 1.6 + r_.uniform(0, 6)) * r
-        x = (a - ang - 0.14 * r * (0.9 - ang) - bend * 0.25) / (wide * (1 + 0.45 * r))
-        ridge = np.exp(-x ** 2) - 0.42 * np.exp(-((x - 1.7) / 0.9) ** 2)
-        h += deep * ridge * soft(0.05, 0.40, r) * soft(reach, reach * 0.45, r)
-    # Below the belt they fall straight.
+    for ang, wide, reach, deep in ((0.16, 0.110, 1.7, 0.26), (0.46, 0.120, 2.2, 0.34), (0.80, 0.130, 2.6, 0.32), (1.16, 0.130, 2.4, 0.24)):
+        x = (a - ang - 0.16 * r * (0.9 - ang)) / (wide * (1 + 0.30 * r))
+        ridge = np.exp(-x ** 2) - 0.50 * np.exp(-((x - 1.55) / 0.95) ** 2)
+        h += deep * ridge * soft(0.05, 0.45, r) * soft(reach, reach * 0.30, r)
     y = c.n[:, 1]
-    h += 0.13 * np.sin(np.arctan2(c.n[:, 0], c.n[:, 2] - 0.3) * 15 + 0.8 * np.sin(y * 3)) * soft(2.55, 2.0, y) * soft(2.62, 2.5, y)
+    turn = np.arctan2(c.n[:, 0], c.n[:, 2] - 0.3)
+    h += 0.20 * np.sin(turn * 9 + 0.7 * np.sin(y * 2)) * soft(2.55, 1.9, y) * soft(2.62, 2.5, y)
     c.push(h * np.where(y > 2.6, front, 1.0))
     return c
 
@@ -68,7 +68,10 @@ def build(body, rng):
     T.press(J, body.surface, soft(0.45, 0.05, hole(J)), 0.13)
     T.true_edges(J, 8, 4)
     J = J.subdivide(1)
-    drapery(J).relax(2, 0.4)
+    drapery(J).relax(3, 0.4)
+    legs = WC.trousers(body, mo, 'trousers', 0.34)
+    J.outside(legs[0].garment_tree(), 0.22, J.n[:, 1] < 2.45)
+    J.relax(2, 0.4, (J.n[:, 1] < 2.45).astype(float))
     tree = J.tree()
     parts = [Garment.of(J, 'jacket', 'main', 0.09, 0.6, calm=9).part()]
     N = J.normals()
@@ -76,73 +79,80 @@ def build(body, rng):
         if np.abs(J.n[L][:, 0]).min() > 0.8:  # the armholes, bound in satin of their own
             parts.append(T.cord(T.smooth_closed(J.v[L] + N[L] * 0.02, 8), J.w[L], 0.13, 'main', 'binding', 8, True, nm))
 
-    # The lapel: narrow at the waist, broad over the chest, and it goes on round the neck as the collar.
-    E, En, Ew = T.follow(J, EDGE, 60, 10)
-    u = np.linspace(0, 1, 60)
-    width = np.interp(u, [0, 0.10, 0.28, 0.45, 0.75, 1.0], [3.1, 3.5, 3.9, 3.5, 2.2, 0.8])
-    Tn = T.unit(np.gradient(E, axis=0))
+    # The lapel, a falling blade: tucked under the collar, broad and pointed over the chest, down to nothing at the waist. It is
+    # turned back along the opening, so it rolls there and lies ever flatter toward its free edge.
+    E, En, Ew = T.follow(J, EDGE, 72, 14)
+    u = np.linspace(0, 1, 72)
+    width = np.interp(u, [0, 0.08, 0.17, 0.205, 0.30, 0.60, 0.88, 1.0], [2.6, 3.7, 4.9, 4.75, 4.0, 2.7, 1.2, 0.35])
+    lean = np.interp(u, [0, 0.10, 0.18, 0.30, 1.0], [0.0, -0.5, -1.5, -0.2, 0.0])  # the point looks up toward the shoulder
+    Tn = T.unit(T.smooth_open(np.gradient(E, axis=0), 6))
+    En = T.unit(T.smooth_open(En, 10))
     out = T.unit(np.cross(Tn, En))
-    if out[20] @ np.array([1.0, 0.2, 0]) < 0:
+    if out[30] @ np.array([1.0, 0.2, 0]) < 0:
         out = -out  # towards her right arm, away from the opening
-    rows = []
-    for k in (0.0, 0.05, 0.12, 0.3, 0.5, 0.7, 0.88, 1.0):
-        rows.append(E + out * (width * k)[:, None] + En * (0.10 + 0.42 * np.sin(np.pi * min(k * 1.15 + 0.10, 1)) * (0.6 + 0.4 * np.sin(np.pi * u)))[:, None])
-    M = np.stack(rows, 1)
-    for _ in range(3):
-        M = T.lay(M, [tree], np.array([0.10, 0.26, 0.40, 0.42, 0.36, 0.28, 0.22, 0.20]))
-        M[1:-1] = M[1:-1] * 0.5 + (M[2:] + M[:-2]) * 0.25
-    lap = T._two_sided('lapel', 'lapel', M, Ew, nm, 0.20)
-    parts.append(lap.part())
-    parts.append(T.cord(M[:, -1] + out * 0.10 + En * 0.05, Ew, 0.12, 'trim', 'edge', 8, False, nm))
-    parts.append(T.cord(M[:, 0] - out * 0.04 + En * 0.12, Ew, 0.10, 'trim', 'edge', 8, False, nm))
+    k = np.array([0.0, 0.03, 0.08, 0.16, 0.30, 0.46, 0.62, 0.78, 0.90, 1.0])
+    M = E[:, None] + out[:, None] * (width[:, None] * k)[..., None] + Tn[:, None] * (lean[:, None] * k ** 2)[..., None]
+    lift = np.interp(k, [0, 0.03, 0.08, 0.16, 0.30, 0.6, 1.0], [0.14, 0.36, 0.52, 0.56, 0.48, 0.36, 0.26])
+    M = M + En[:, None] * lift[None, :, None]
+    for _ in range(4):
+        M = T.lay(M, [tree], lift * 0.9 + 0.03)
+        M[1:-1, 1:] = M[1:-1, 1:] * 0.6 + (M[2:, 1:] + M[:-2, 1:]) * 0.2
+    M = T.lay(M, [tree], lift * 0.8 + 0.03)
+    parts.append(T._two_sided('lapel', 'lapel', M, Ew, nm, 0.20).part())
+    parts.append(T.cord(M[:, -1] + out * 0.09 + En * 0.03, Ew, 0.095, 'trim', 'edge', 8, False, nm))
 
     parts += collar(J, body, nm, tree)
     parts += belt(J, body, nm, tree)
     for side in ('l', 'r'):
         parts += WC.glove(body, side)[0]
     parts += OF.earrings(body, 'drop', 'ruby', 3.4) + OF.rings_on(body, [('l', 'middle', 'ruby')], gloved=True)
-    parts += WC.trousers(body, mo, 'trousers', 0.34) + WC.shoes(body, 'glove')
+    parts += legs + WC.shoes(body, 'glove')
     edge = lambda y: np.interp(y, *ARMHOLE) - 0.22
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or (abs(n[0]) > edge(n[1]) and abs(n[0]) < 3.05 and n[1] > 3.2)
     return parts, keep
 
 
 def collar(J, body, names, tree):
-    """Tall, leaning away from the neck, its left end wrapped over the right: satin outside, black within, gold on the rim."""
+    """Tall, standing away from the neck, her left end wrapped over the right: satin outside, black within, gold on the rim."""
     line = max((L for L in J.loops() if np.abs(J.n[L][:, 0]).max() < 1.0 and J.n[L][:, 1].mean() > 5), key=len)
-    P = T.smooth_closed(J.v[line], 12)
+    P = T.smooth_closed(J.v[line], 16)
     W = J.w[line]
     k = int(np.argmin(P[:, 2] - 0.8 * P[:, 0]))  # starts in front, a little to one side
     P, W = np.roll(P, -k, 0), np.roll(W, -k, 0)
-    Q = T.resample(np.concatenate([P, W], 1), 80, True)
-    Q = np.concatenate([Q, Q[:12]])  # it wraps
+    Q = T.resample(np.concatenate([P, W], 1), 88, True)
+    Q = np.concatenate([Q, Q[:14]])  # it wraps
     P, W = Q[:, :3], Q[:, 3:]
     m = len(P)
     u = np.linspace(0, 1, m)
     up = T.unit((body.seat.P['head'] - body.seat.P['neck_01'])[None])[0]
-    mid = P[:80].mean(0)
+    mid = P[:88].mean(0)
     O = P - mid
     O = T.unit(O - np.outer(O @ up, up))
-    front = soft(0.0, -0.9, O[:, 2])
-    h = 3.5 - 0.9 * front + 0.5 * soft(0.16, 0.0, u) - 1.1 * soft(0.90, 1.0, u)
-    lift = 0.02 + 0.30 * soft(0.84, 0.90, u)  # the end that lies on top
-    t = np.linspace(0, 1, 11)
-    lean = 0.10 + 0.85 * t ** 1.8
-    M = P[:, None] - up * 0.25 + up * (h[:, None] * t[None])[..., None] + O[:, None] * (lift[:, None] + 0.05 + lean[None] * (0.55 + 0.45 * front[:, None]))[..., None]
-    M = np.maximum(M, -1e9)
-    M = T.lay(M, [body.surface], 0.22)
-    M[1:-1] = M[1:-1] * 0.5 + (M[2:] + M[:-2]) * 0.25
-    # The skin of a neck moves with neck and head; a stiff collar mostly with the chest.
+    front = soft(0.1, -0.95, O[:, 2])
+    # The neck alone (without the chin above it) keeps the cloth off the skin.
+    n = body.neutral
+    skin = BVHTree.FromPolygons([tuple(x) for x in body.v], [body.faces[i] for i in body.body_faces if n[list(body.faces[i])][:, 1].max() < 6.22])
+    h = (3.7 - 1.35 * front) * (1 - 0.55 * soft(0.93, 1.0, u) - 0.10 * soft(0.05, 0.0, u))
+    over = 0.30 * soft(0.80, 0.88, u)  # the end that lies on top
+    t = np.linspace(0, 1, 12)
+    stand = 0.10 + 0.50 * t + 0.55 * t ** 2.2 * (0.6 + 0.6 * front[:, None])
+    M = P[:, None] - up * 0.30 + up * (h[:, None] * t[None])[..., None] + O[:, None] * (over[:, None] + 0.05 + stand)[..., None]
+    M = T.lay(M, [skin], 0.24 + over[:, None])
+    for _ in range(6):
+        M[1:-1] = M[1:-1] * 0.5 + (M[2:] + M[:-2]) * 0.25
+        M[:, 1:-1] = M[:, 1:-1] * 0.6 + (M[:, 2:] + M[:, :-2]) * 0.2
     out = [T._two_sided('collar', 'main', M, W, names, 0.20).part()]
     I = M[:, 1:] - O[:, None] * 0.15
     out.append(T._two_sided('lining', 'lapel', I, W, names, 0.08).part())
-    out.append(T.cord(M[:, -1] + up * 0.10, W, 0.11, 'trim', 'edge', 8, False, names))
-    p, n = M[4, 2] + O[4] * 0.45, O[4]
-    v, f, uv = ellipsoid((0, 0, 0.05), (0.42, 0.42, 0.26), 12, 7)
-    out.append(Part('stud', OF.place(v, p, n), f, 'ruby', uv, w=np.repeat(W[4][None], len(v), 0), smooth=False))
-    a = np.linspace(0, 2 * np.pi, 25)
-    ring = p + (np.outer(np.cos(a), OF.basis(n)[:, 0]) + np.outer(np.sin(a), OF.basis(n)[:, 1])) * 0.46
-    out.append(T.cord(ring, np.repeat(W[4][None], 25, 0), 0.075, 'gold', 'stud', 7, False, names))
+    out.append(T.cord(M[:, -1] + up * 0.10, W, 0.10, 'trim', 'edge', 8, False, names))
+    end = M[-1] + (M[-1] - M[-2]) * 0.25
+    out.append(T.cord(end, np.repeat(W[-1:], len(end), 0), 0.10, 'trim', 'edge', 8, False, names))
+    p, n_ = M[-7, 4] + O[-7] * 0.20, O[-7]
+    v, f, uv = ellipsoid((0, 0, 0.05), (0.40, 0.40, 0.24), 14, 7)
+    out.append(Part('stud', OF.place(v, p, n_), f, 'ruby', uv, w=np.repeat(W[-7][None], len(v), 0), smooth=False))
+    a = np.linspace(0, 2 * np.pi, 29)
+    ring = p + (np.outer(np.cos(a), OF.basis(n_)[:, 0]) + np.outer(np.sin(a), OF.basis(n_)[:, 1])) * 0.44
+    out.append(T.cord(ring, np.repeat(W[-7][None], 29, 0), 0.075, 'gold', 'stud', 7, False, names))
     return out
 
 

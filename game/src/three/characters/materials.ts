@@ -1,6 +1,7 @@
 import { Color, DoubleSide, MeshPhysicalMaterial, type MeshPhysicalMaterialParameters, type Object3D, ShaderChunk, type Texture, Vector2, Vector3, Vector4 } from 'three';
 import { plain } from '../plain';
-import { PACKED_NORMAL, PACKED_ROUGH, type Scan, SCANS, wear } from '../bar/scan';
+import { PACKED_NORMAL, PACKED_ROUGH } from '../bar/scan';
+import { weave, type Weave } from './weave';
 
 // Surfaces for the people at the table: physically based and lit by the lamp over the table and by the room's own
 // traced light, but clean, the way an animated film does it: smooth tones, broad highlights, no scanned grime.
@@ -412,8 +413,8 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye =
 }
 
 export interface ClothSpec {
-  /** Which scanned cloth, how deep its weave reads, and how much bigger than life it is laid on. */
-  scan?: Scan;
+  /** Which weave, how deep it reads, and how much bigger than drawn it is laid on. */
+  weave?: Weave;
   depth?: number;
   scale?: number;
   rough?: number;
@@ -459,7 +460,7 @@ vec3 creased(vec3 n, vec2 uv) {
 }
 `;
 
-/** Cloth. A texture unit is ten centimetres of it. */
+/** Cloth. Without a sheet, a texture unit is ten centimetres of it. */
 export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover = false, sheet?: Sheet) {
   const m = surface({
     vertexColors: true,
@@ -469,13 +470,11 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     ...(c.coat ? { clearcoat: c.coat, clearcoatRoughness: 0.28 } : {}),
   });
   m.color.copy(color);
-  const scan = c.scan ?? 'cotton';
-  if (SCANS[scan].dye) m.color.multiplyScalar(2);
-  const { cm, long = cm } = SCANS[scan];
-  // Laid out flat, cloth is measured by its picture; five units are ten centimetres.
-  const k = (10 / (c.scale ?? 1)) * (sheet ? sheet.units / 5 : 1);
+  m.color.multiplyScalar(2); // a weave's picture is one half on average
   m.normalScale.setScalar(c.depth ?? 1);
-  wear(m, scan, [k / cm, k / long]);
+  // A little of a thread's own colour is in what satin throws back.
+  if (c.satin) m.specularColor.copy(color).lerp(new Color('#ffffff'), 0.30);
+  weave(m, c.weave ?? 'twill', sheet ? sheet.units : 5, c.scale);
   const folds = c.folds ?? 0.35;
   return patch(m, shared, {
     key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}${c.satin ? '-l' : ''}`,
@@ -492,8 +491,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     vertexPars: 'varying vec2 vClothUv;',
     vertex: 'vClothUv = uv;',
     pars: `${c.satin ? '#define MP_SATIN\n' : ''}varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}${sheet ? 'uniform sampler2D uSheet;\nvec3 mpSheet;\n' : ''}${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;\n' : ''}`,
-    // The scan is only a hint: it keeps a large plain surface from looking like plastic.
-    map: `${sheet ? 'mpSheet = texture2D(uSheet, vClothUv).xyz;\n' : ''}vec4 weave = texture2D(map, vMapUv);\ndiffuseColor.rgb *= mix(vec3(0.5), weave.rgb, 0.38);`,
+    map: `${sheet ? 'mpSheet = texture2D(uSheet, vClothUv).xyz;\n' : ''}diffuseColor.rgb *= texture2D(map, vMapUv).rgb;`,
     // Shade comes from the picture, finer than any point of the body could hold it.
     color: `${sheet ? 'mpAO = mpSheet.z;\ndiffuseColor.rgb *= mpAO;' : '#include <color_fragment>'}\n${
       c.spots

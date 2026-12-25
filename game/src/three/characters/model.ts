@@ -233,32 +233,56 @@ function boiled(model: Model, look: Look): MeshPart[] {
 // ---------------------------------------------------------------------------
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
-  zara: { main: { scan: 'leather', depth: 0.35, rough: 0.72, coat: 0.18, folds: 0.6 }, second: { scan: 'satin', depth: 0.3, rough: 0.85, sheen: 0.4, folds: 0.6 }, lapel: { scan: 'shearling', depth: 1.1, sheen: 0.7, folds: 0 }, accent: { scan: 'wool', depth: 0.5 }, trousers: { scan: 'cotton', depth: 0.4, folds: 0.4 }, glove: { scan: 'leather', depth: 0.35, rough: 0.72, coat: 0.16, folds: 0.2 } },
+  zara: {
+    main: { weave: 'leather', depth: 0.6, rough: 0.95, coat: 0.16, folds: 0 },
+    second: { weave: 'satin', rough: 0.95, satin: true, folds: 0 },
+    lapel: { weave: 'shearling', sheen: 0.5, folds: 0 },
+    accent: { weave: 'knit', sheen: 0.2, folds: 0 },
+    trousers: { weave: 'twill', sheen: 0.2, folds: 0 },
+    glove: { weave: 'leather', depth: 0.5, scale: 0.7, rough: 1, coat: 0.14, folds: 0 },
+  },
   ruby: {
-    main: { scan: 'satin', depth: 0.18, rough: 0.85, satin: true, folds: 0 },
-    lapel: { scan: 'velvet', depth: 0.4, rough: 1, sheen: 0.8, sheenTint: '#6b6470', folds: 0 },
-    trousers: { scan: 'wool', depth: 0.35, sheen: 0.25, folds: 0 },
-    glove: { scan: 'leather', depth: 0.4, rough: 0.7, coat: 0.22, folds: 0 },
+    main: { weave: 'satin', rough: 1, satin: true, folds: 0 },
+    lapel: { weave: 'velvet', sheen: 0.7, sheenTint: '#6b6470', folds: 0 },
+    trousers: { weave: 'twill', sheen: 0.25, folds: 0 },
+    glove: { weave: 'leather', depth: 0.35, scale: 0.62, rough: 0.9, coat: 0.2, folds: 0 },
   },
   brick: {
-    main: { scan: 'herringbone', depth: 1.2, scale: 2.4, sheen: 0.35, folds: 0 },
-    second: { scan: 'linen', depth: 0.7, scale: 1.4, sheen: 0.15, folds: 0 },
-    lapel: { scan: 'leather', depth: 0.5, rough: 0.8, coat: 0.12, folds: 0 },
-    accent: { scan: 'satin', depth: 0.2, rough: 0.8, satin: true, folds: 0, spots: { gap: 0.62, size: 0.17, color: '#f4ecda' } },
-    trousers: { scan: 'wool', depth: 0.5, sheen: 0.3, folds: 0 },
+    main: { weave: 'herringbone', sheen: 0.3, folds: 0 },
+    second: { weave: 'linen', sheen: 0.12, folds: 0 },
+    lapel: { weave: 'leather', depth: 0.6, scale: 0.7, rough: 1, coat: 0.12, folds: 0 },
+    accent: { weave: 'satin', rough: 1, satin: true, folds: 0, spots: { gap: 0.62, size: 0.17, color: '#f4ecda' } },
+    trousers: { weave: 'twill', sheen: 0.3, folds: 0 },
   },
-  vik: { main: { scan: 'wool', depth: 0.45, sheen: 0.45, folds: 0.5 }, second: { scan: 'linen', depth: 0.3, folds: 0.4 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.7, folds: 0.1 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.4 }, trousers: { scan: 'wool', depth: 0.4 } },
-  odile: { main: { scan: 'velvet', depth: 0.4, sheen: 1, sheenTint: '#6f8ee0', stars: { gap: 1.7, color: '#eaf2ff' }, folds: 0.3 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.9, sheenTint: '#86a4ee', folds: 0 }, glove: { scan: 'satin', depth: 0.25, rough: 0.66, sheen: 0.3, folds: 0.4 } },
-  lucien: { main: { scan: 'wool', depth: 0.4, sheen: 0.6, folds: 0.3 }, second: { scan: 'satin', depth: 0.3, rough: 0.7 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.8, folds: 0 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.3 }, trousers: { scan: 'wool', depth: 0.4, sheen: 0.3 } },
+  vik: {
+    main: { weave: 'corduroy', sheen: 0.45, folds: 0 },
+    second: { weave: 'linen', depth: 0.7, folds: 0 },
+    lapel: { weave: 'corduroy', sheen: 0.4, folds: 0 },
+    accent: { weave: 'satin', rough: 1, folds: 0 },
+    trousers: { weave: 'twill', folds: 0 },
+    glove: { weave: 'leather', depth: 0.6, scale: 0.8, rough: 1.1, folds: 0 },
+  },
+  odile: {
+    main: { weave: 'velvet', sheen: 0.9, sheenTint: '#6f8ee0', folds: 0 },
+    lapel: { weave: 'satin', rough: 1, satin: true, folds: 0 },
+    glove: { weave: 'satin', rough: 1.1, sheen: 0.3, folds: 0 },
+  },
+  lucien: {
+    main: { weave: 'twill', sheen: 0.5, folds: 0 },
+    second: { weave: 'linen', depth: 0.5, scale: 0.7, folds: 0 },
+    lapel: { weave: 'velvet', sheen: 0.7, folds: 0 },
+    accent: { weave: 'satin', rough: 1, satin: true, folds: 0 },
+    trousers: { weave: 'twill', sheen: 0.3, folds: 0 },
+  },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {
-  main: { scan: 'wool', depth: 0.4, sheen: 0.3 },
-  second: { scan: 'linen', depth: 0.35 },
-  lapel: { scan: 'satin', depth: 0.3, rough: 0.8 },
-  accent: { scan: 'satin', depth: 0.3, rough: 0.75 },
-  trim: { scan: 'satin', depth: 0.3, metal: 0.9, rough: 0.55, folds: 0 },
-  trousers: { scan: 'wool', depth: 0.4 },
-  glove: { scan: 'leather', depth: 0.35, rough: 0.75, coat: 0.16 },
+  main: { weave: 'twill', sheen: 0.3 },
+  second: { weave: 'linen' },
+  lapel: { weave: 'satin' },
+  accent: { weave: 'satin' },
+  trim: { weave: 'satin', metal: 0.9, rough: 1.3, folds: 0 },
+  trousers: { weave: 'twill' },
+  glove: { weave: 'leather', depth: 0.6, coat: 0.16 },
 };
 const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5, glove: 6 } as const;
 
