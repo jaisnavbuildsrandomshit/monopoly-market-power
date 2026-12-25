@@ -385,6 +385,10 @@ def fit(name_or_form, rounds=70):
             q = n[L] - c0
             q = q / np.linalg.norm(q, axis=1, keepdims=True)
             v[L] = c + q * e['r'] * (1.05 if k < 5 else 1.0)
+    if head.f['nose'].get('bend'):  # a nose that was broken once: its bridge leans over and comes back
+        amount, at, over = head.f['nose']['bend']
+        w = HF.soft(0.36, 0.04, np.abs(v[:, 0])) * HF.soft(1.20, 1.45, v[:, 2]) * np.exp(-((v[:, 1] - at) / over) ** 2)
+        v[:, 0] += amount * w * z['body']
     return v, head
 
 

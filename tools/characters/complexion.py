@@ -6,6 +6,7 @@ import numpy as np
 from scipy import ndimage
 
 import features as FT
+import groom
 import headfit as HT
 import headform as HF
 import skin as K
@@ -93,9 +94,11 @@ def paint(T, c, col, rough, height):
     occ = np.ones(len(P), np.float32)
     idx = np.where(skin & (z > 0.2))[0]
     q = P[idx].astype(np.float32)
-    nn = head.grad(q)
-    nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-6)
-    occ[idx] = hidden(head, q, nn, 0.075)
+    for _ in range(2):  # the texture's points lie on flat faces: onto the round surface first
+        nn = head.grad(q)
+        nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-6)
+        q = q - nn * np.clip(head(q), -0.05, 0.05)[:, None]
+    occ[idx] = 1 - (1 - hidden(head, q, nn, 0.075)) * soft(0.2, 0.5, q[:, 2])
     C *= np.clip(occ, 0.05, 1)[:, None] ** np.array([0.40, 0.85, 0.95], np.float32)
     nostril = f['nose']['wing']
     mul(g2(ax, y, nostril[0] * 0.56, nostril[1] - f['nose']['wr'][1] * 0.95, nostril[0] * 0.30, 0.030) * front * (nn_down(P, idx, nn, len(P)) > 0.2), [0.36, 0.20, 0.19])
@@ -184,7 +187,7 @@ def paint(T, c, col, rough, height):
         tint(mk, '#2a1510', 0.92)
         Hh += mk * 0.004
 
-    def groove(pts, width, deep, both=True, stain_=0.45):
+    def groove(pts, width, deep, both=True, stain_=0.28):
         """One clean line, cut soft."""
         nonlocal Hh
         pts = np.asarray(pts, float)
@@ -231,12 +234,11 @@ def paint(T, c, col, rough, height):
         tint(s * (1 - np.clip(ear, 0, 1)), c['scalp'], c.get('scalp_amt', 0.96))
         R += s * 0.14
     if c.get('beard'):  # the skin under a beard, and the short hairs that thin out round it
-        d = head_beard(P, m, e)
+        d = groom.beard_edge(head, P)
         s = soft(-0.05, 0.045, d + 0.030 * grain) * (1 - lips)
         stain(s, c['beard'], 0.85)
         R += 0.12 * s
 
-    import groom
     if c['form'] in groom.UNDER:
         s = np.clip(groom.UNDER[c['form']](P), 0, 1) * (1 - np.clip(ear, 0, 1) * 0.5)
         C *= 1 - s[:, None] * (1 - np.array([0.74, 0.58, 0.56], np.float32))
@@ -261,10 +263,3 @@ def nn_down(P, idx, nn, n):
     out[idx] = -nn[:, 1]
     return out
 
-
-def head_beard(P, m, e):
-    """Above zero where a full beard grows: up the jaw to the ears, along the cheek, over the lip."""
-    ax, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
-    top = np.interp(ax, [0, 0.10, 0.22, 0.34, 0.50, 0.62, 0.74], [m['y'] + 0.155, m['y'] + 0.15, m['y'] + 0.10, m['y'] + 0.06, m['y'] + 0.22, m['y'] + 0.42, m['y'] + 0.52])
-    behind = soft(0.30, 0.46, z) - 0.5
-    return np.minimum(np.minimum(top - y, y - (m['y'] - 0.75)), behind * 0.3)

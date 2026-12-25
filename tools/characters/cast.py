@@ -52,9 +52,9 @@ CAST = {
         style=dict(eye=1.20, tilt=-0.015, nose=1.12, mouth=(1.05, 1.0), jaw=1.04, hollow=0.010, bone=0.012, brow=-0.024, clean=0.6),
         rest=dict(squint=0.10, smile=0.10, open=-0.03, blinkL=0.08, blinkR=0.08),
         props={'head': 1.19, 'hand_l': 1.24, 'hand_r': 1.24, 'lowerarm_l': 1.08, 'lowerarm_r': 1.08}, scale=1.07, eyes=dict(deep=True, iris='#1d5f92', inner='#8fd0ee'),
-        skin=dict(skin='#dc9a74', lips='#b0604e', blush=1.0, nose_red=1.0, freckles=0.42, beard='#9a4a22',
-            lines=[([(0.500, 7.335), (0.565, 7.365), (0.615, 7.372)], 0.010, 0.012), ([(0.500, 7.290), (0.568, 7.290), (0.620, 7.272)], 0.010, 0.012)],
-            lines1=[([(-0.34, 7.790), (-0.16, 7.822), (0.16, 7.822), (0.34, 7.790)], 0.014, 0.010)], scars=[([(-0.300, 7.640), (-0.345, 7.440)], 0.012)]),
+        skin=dict(skin='#e2a886', lips='#b0604e', blush=1.0, nose_red=1.0, freckles=0.42, beard='#9a4a22',
+            lines=[([(0.500, 7.335), (0.565, 7.365), (0.615, 7.372)], 0.012, 0.007), ([(0.500, 7.290), (0.568, 7.290), (0.620, 7.272)], 0.012, 0.007)],
+            lines1=[([(-0.34, 7.790), (-0.16, 7.822), (0.16, 7.822), (0.34, 7.790)], 0.018, 0.006)], scars=[([(-0.300, 7.640), (-0.345, 7.440)], 0.012)]),
         form='brick', lash=dict(line=0.0, flick=0.0, length=0.10, lower=0.0),
         brow=dict(color='#8a3e18', width=0.050, path=[(0.105, 7.480), (0.27, 7.525), (0.43, 7.545), (0.610, 7.480)], profile=(0.80, 1.0, 1.0, 0.80, 0.10), long=1.9, raise_=0.02)),
     # Dr. Vik Ohm, about 40: inventor. The hair is load-bearing.

@@ -224,10 +224,25 @@ STYLES = {'ruby': ruby}
 def beard_env(p):
     q = p.copy()
     q[..., 0] = np.abs(q[..., 0])
-    d = HF.ell(q, (0, 6.42, 1.00), (0.655, 0.46, 0.560))
-    d = HF.smin(d, HF.ell(q, (0, 6.02, 1.10), (0.430, 0.50, 0.430)), 0.30)
-    d = HF.smin(d, HF.ell(q, (0.615, 6.83, 0.690), (0.105, 0.40, 0.200)), 0.22)
+    d = HF.ell(q, (0, 6.42, 0.98), (0.725, 0.48, 0.590))
+    d = HF.smin(d, HF.ell(q, (0.17, 6.05, 1.08), (0.400, 0.50, 0.430)), 0.30)
+    d = HF.smin(d, HF.ell(q, (0.655, 6.83, 0.670), (0.115, 0.42, 0.230)), 0.24)
     return d
+
+
+def beard_line(head):
+    """Where a full beard starts, from under the lower lip along the cheek up to the ear: how far along, x, y, z."""
+    y = head.f['mouth']['y']
+    return np.array([[0, 0.16, 0.32, 0.48, 0.64, 0.80, 0.92, 1.0], [0.0, 0.18, 0.33, 0.48, 0.60, 0.69, 0.73, 0.74], [y - 0.100, y - 0.075, y + 0.040, y + 0.120, y + 0.215, y + 0.340, y + 0.450, y + 0.520], [1.55, 1.48, 1.32, 1.14, 0.96, 0.78, 0.66, 0.60]])
+
+
+def beard_edge(head, P):
+    """Above zero where it grows: how far inside that line a point lies."""
+    _, x, y, z = beard_line(head)
+    turn = np.degrees(np.arctan2(np.abs(P[:, 0]), P[:, 2] - 0.40))
+    at = np.degrees(np.arctan2(x, z - 0.40))
+    near = 0.05 - beard_env(np.asarray(P, np.float32))
+    return np.minimum(np.minimum(np.interp(turn, at, y) - P[:, 1], (P[:, 2] - 0.52) * 0.8), near)
 
 
 def surface(f, p, level=0.0, rounds=8):
@@ -264,15 +279,14 @@ def brick(body, rng):
         out['open'] = sh.swing(v, np.full(len(v), float(w[0]))) + (d['open'] - sh.swing(root, w))
         return out
 
-    # Where it starts: down in front of the ear, along the cheek, under the lower lip.
-    edge = HF.curve([0.0, 0.12, 0.22, 0.32, 0.44, 0.56, 0.66, 0.74], [m['y'] - 0.105, m['y'] - 0.095, m['y'] - 0.035, m['y'] + 0.040, m['y'] + 0.115, m['y'] + 0.250, m['y'] + 0.420, m['y'] + 0.560])
+    edge = beard_line(head)
 
     def flow(p, n, phase):
         """Down, in toward the tip, and in long waves that neighbours share."""
         x, y = p[0], p[1]
         low = soft(6.55, 5.75, y)
         d = np.array([-x * (0.30 + 1.25 * low), -1.0, 0.16 * soft(6.4, 5.9, y)])
-        d[0] += 0.62 * np.cos((y * 2 * np.pi / 0.46) + 2.2 * abs(x) + phase) * (1 if x >= 0 else -1) * soft(0.02, 0.20, abs(x) + 0.10)
+        d[0] += 0.62 * np.cos((y * 2 * np.pi / 0.46) + 2.2 * abs(x) + phase) * np.clip(x / 0.16, -1, 1)
         d -= n * (d @ n)
         return d / np.linalg.norm(d)
 
@@ -286,7 +300,7 @@ def brick(body, rng):
     for _ in range(40):
         t -= np.clip(whole((C + dirs * t[:, None]).astype(np.float32)) + 0.050, -0.05, 0.3) * 0.8
     v = C + dirs * t[:, None]
-    over = np.clip(v[:, 1] - edge(np.abs(v[:, 0])) + 0.02, 0, None) + np.clip(0.42 - v[:, 2], 0, None)
+    over = np.clip(-beard_edge(head, v) + 0.02, 0, None)
     v = v - dirs * np.clip(over * 1.5, 0, 0.35)[:, None]  # above its edge it dives under the skin
     k, l = A.shape
     i, j = np.meshgrid(np.arange(k - 1), np.arange(l - 1), indexing='ij')
@@ -297,28 +311,28 @@ def brick(body, rng):
     if np.cross(x[1] - x[0], x[3] - x[0]) @ (x.mean(0) - C) < 0:
         f = f[:, ::-1]
     uv = np.stack([A.ravel() / 3.9 + 0.5, (B_.ravel() - 0.62) / -2.12], 1)
-    items.append(coloured(v, [tuple(z) for z in f], uv, 0.42, 0.31, 40))
+    items.append(coloured(v, [tuple(z) for z in f], uv, 0.50, 0.31, 40))
     near, _ = surface(skin, v, 0.0)
     w = sh.jaw(near, sh.lower(near))
     moves.append(({'open': sh.swing(v, w)}, len(v)))
 
     # Locks in rows, the lowest first, each row lapping over the one below.
-    rows = 9
+    rows = 10
     for r in range(rows):
         u = r / (rows - 1)  # 0 lowest … 1 along the edge
-        n_ = int(round(np.interp(u, [0, 0.5, 1], [13, 27, 33])))
+        n_ = int(round(np.interp(u, [0, 0.5, 1], [17, 36, 46])))
         for i in range(n_):
             c = -1 + 2 * (i + 0.5 * (r % 2) + rng.uniform(0.15, 0.85)) / n_
             if abs(c) > 1:
                 continue
-            x0 = np.sign(c) * np.interp(abs(c), [0, 1], [0.0, np.interp(u, [0, 0.45, 1], [0.30, 0.60, 0.735])])
-            top = float(edge(abs(x0)))
-            y0 = top - 0.010 - (1 - u) * np.interp(abs(x0), [0, 0.4, 0.74], [0.80, 0.80, 0.55]) + rng.uniform(-0.02, 0.02)
-            p, nn = surface(whole, np.array([[x0, y0, 1.7 - 1.35 * abs(x0) ** 1.3]]), 0.0, 14)
+            along = abs(c) * np.interp(u, [0, 0.45, 1], [0.50, 0.88, 1.0])
+            x0, top, z0 = (float(np.interp(along, edge[0], edge[k_])) for k_ in (1, 2, 3))
+            y0 = top - 0.010 - (1 - u) * np.interp(along, [0, 0.5, 1], [0.80, 0.80, 0.62]) + rng.uniform(-0.02, 0.02)
+            p, nn = surface(whole, np.array([[np.sign(c) * (x0 + 0.10 * soft(0.1, 0.4, along)), y0, z0 + 0.12]]), 0.0, 16)
             p, nn = p[0], nn[0]
             root = p.copy()
             ln = np.interp(u, [0, 0.4, 1], [0.42, 0.62, 0.70]) * rng.uniform(0.85, 1.12)
-            seg = 11
+            seg = 10
             phase = rng.normal(0, 0.28)
             P, N = [p], [nn]
             for g in range(seg):
@@ -332,10 +346,10 @@ def brick(body, rng):
             if u > 0.95:  # along the edge short hairs lie on the skin
                 lift = lift * 0.75
             P = P + N * lift[:, None]
-            half = np.interp(u, [0, 0.5, 1], [0.050, 0.052, 0.036]) * rng.uniform(0.75, 1.15)
+            half = np.interp(u, [0, 0.5, 1], [0.042, 0.042, 0.028]) * rng.uniform(0.70, 1.20)
             wide = half * (0.55 + 0.45 * soft(0.0, 0.25, t)) * (1 - 0.94 * soft(0.45, 1.0, t))
             v, f, uv = ribbon(P, N, wide, 0.60, 4)
-            shd = np.repeat((0.58 + 0.42 * soft(0.05, 0.55, t)) * rng.uniform(0.86, 1.0), 4)
+            shd = np.repeat((0.56 + 0.44 * soft(0.05, 0.60, t)) * rng.uniform(0.80, 1.0), 4)
             items.append(coloured(v, f, uv, shd, rng.integers(1, 255) / 255, 7))
             moves.append((ride(v, root), len(v)))
     # The tuft under the bead.
