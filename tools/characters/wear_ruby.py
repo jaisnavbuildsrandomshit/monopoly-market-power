@@ -39,6 +39,27 @@ def jacket(body, mo):
     return OF.even(out, 24)
 
 
+def drapery(c):
+    """Folds a tailor would pin: they fan out from the waist on her left, where the wrap is fastened, across the front."""
+    knot = np.array([-0.86, 2.66])
+    d = np.stack([c.n[:, 0], c.n[:, 1]], 1) - knot
+    r, a = np.linalg.norm(d, axis=1), np.arctan2(d[:, 1], d[:, 0])
+    front = soft(0.35, 0.75, c.n[:, 2])
+    r_ = np.random.default_rng(4)
+    h = np.zeros(len(c.v))
+    # Each fold: its direction, how wide it is, how far it runs, how deep.
+    for ang, wide, reach, deep in ((0.10, 0.050, 1.5, 0.16), (0.27, 0.060, 1.9, 0.24), (0.47, 0.055, 1.6, 0.17), (0.66, 0.070, 2.2, 0.26), (0.88, 0.060, 1.9, 0.18), (1.10, 0.075, 2.3, 0.22), (1.33, 0.065, 1.7, 0.14)):
+        bend = 0.10 * np.sin(r * 1.6 + r_.uniform(0, 6)) * r
+        x = (a - ang - 0.14 * r * (0.9 - ang) - bend * 0.25) / (wide * (1 + 0.45 * r))
+        ridge = np.exp(-x ** 2) - 0.42 * np.exp(-((x - 1.7) / 0.9) ** 2)
+        h += deep * ridge * soft(0.05, 0.40, r) * soft(reach, reach * 0.45, r)
+    # Below the belt they fall straight.
+    y = c.n[:, 1]
+    h += 0.13 * np.sin(np.arctan2(c.n[:, 0], c.n[:, 2] - 0.3) * 15 + 0.8 * np.sin(y * 3)) * soft(2.55, 2.0, y) * soft(2.62, 2.5, y)
+    c.push(h * np.where(y > 2.6, front, 1.0))
+    return c
+
+
 def build(body, rng):
     mo = S.Motion(body)
     nm = body.names
@@ -46,7 +67,8 @@ def build(body, rng):
     # Snug where it is cut away at the shoulder.
     T.press(J, body.surface, soft(0.45, 0.05, hole(J)), 0.13)
     T.true_edges(J, 8, 4)
-    J.relax(2, 0.5)
+    J = J.subdivide(1)
+    drapery(J).relax(2, 0.4)
     tree = J.tree()
     parts = [Garment.of(J, 'jacket', 'main', 0.09, 0.6, calm=9).part()]
     N = J.normals()
@@ -71,8 +93,8 @@ def build(body, rng):
         M[1:-1] = M[1:-1] * 0.5 + (M[2:] + M[:-2]) * 0.25
     lap = T._two_sided('lapel', 'lapel', M, Ew, nm, 0.20)
     parts.append(lap.part())
-    parts.append(T.cord(M[:, -1] + out * 0.06 + En * 0.03, Ew, 0.085, 'trim', 'edge', 8, False, nm))
-    parts.append(T.cord(M[:, 0] + En * 0.10, Ew, 0.075, 'trim', 'edge', 8, False, nm))
+    parts.append(T.cord(M[:, -1] + out * 0.10 + En * 0.05, Ew, 0.12, 'trim', 'edge', 8, False, nm))
+    parts.append(T.cord(M[:, 0] - out * 0.04 + En * 0.12, Ew, 0.10, 'trim', 'edge', 8, False, nm))
 
     parts += collar(J, body, nm, tree)
     parts += belt(J, body, nm, tree)
@@ -114,7 +136,7 @@ def collar(J, body, names, tree):
     out = [T._two_sided('collar', 'main', M, W, names, 0.20).part()]
     I = M[:, 1:] - O[:, None] * 0.15
     out.append(T._two_sided('lining', 'lapel', I, W, names, 0.08).part())
-    out.append(T.cord(M[:, -1] + up * 0.09, W, 0.085, 'trim', 'edge', 8, False, names))
+    out.append(T.cord(M[:, -1] + up * 0.10, W, 0.11, 'trim', 'edge', 8, False, names))
     p, n = M[4, 2] + O[4] * 0.45, O[4]
     v, f, uv = ellipsoid((0, 0, 0.05), (0.42, 0.42, 0.26), 12, 7)
     out.append(Part('stud', OF.place(v, p, n), f, 'ruby', uv, w=np.repeat(W[4][None], len(v), 0), smooth=False))

@@ -108,7 +108,16 @@ const PORTRAIT = /* glsl */ `
     float tight = 2.0 / (r * r * r * r) , wide = 6.0;
     float lit = clamp(ndk * 4.0, 0.0, 1.0) * mpAO * uKeyAt.w;
     vec3 f0 = mix(vec3(0.045), diffuseColor.rgb, metalnessFactor);
-    reflectedLight.directSpecular += uKeyColor * f0 * lit * (pow(ndh, tight) * min(0.35 / (r * r * r * r), 9.0));
+    #ifdef MP_SATIN
+      // Long threads that all lie one way: the light runs along them in a band, narrow across and wide along, in the cloth's own colour.
+      vec3 h = normalize(kl + kv);
+      float th = dot(normalize(tbn[1] - kn * dot(tbn[1], kn)), h);
+      float band = pow(max(1.0 - th * th, 0.0), 26.0) * pow(max(ndh, 0.0), 3.0);
+      float haze = pow(max(1.0 - th * th, 0.0), 5.0) * ndh;
+      reflectedLight.directSpecular += uKeyColor * sqrt(diffuseColor.rgb) * lit * (band * 0.30 + haze * 0.10);
+    #else
+      reflectedLight.directSpecular += uKeyColor * f0 * lit * (pow(ndh, tight) * min(0.35 / (r * r * r * r), 9.0));
+    #endif
     // Metal shows the whole lit side of the room, not only the lamp.
     reflectedLight.indirectSpecular += f0 * metalnessFactor * uKeyAt.w * mpAO * (uKeyColor * (0.55 * pow(ndh, wide) + 0.22 * key) + vec3(0.34, 0.47, 0.78) * fill * 0.10);
   }
@@ -330,6 +339,8 @@ export interface ClothSpec {
   metal?: number;
   /** How much it creases where it bends: 0 pressed … 1 slept in. */
   folds?: number;
+  /** Threads that lie one way and carry the light along (satin, silk). */
+  satin?: boolean;
   /** A pale glow at grazing angles (velvet, wool). */
   sheen?: number;
   sheenTint?: string;
@@ -386,7 +397,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
   wear(m, scan, [k / cm, k / long]);
   const folds = c.folds ?? 0.35;
   return patch(m, shared, {
-    key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}`,
+    key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}${c.satin ? '-l' : ''}`,
     cover,
     packed: true,
     shine: true,
@@ -399,7 +410,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     },
     vertexPars: 'varying vec2 vClothUv;',
     vertex: 'vClothUv = uv;',
-    pars: `varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}${sheet ? 'uniform sampler2D uSheet;\nvec3 mpSheet;\n' : ''}${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;\n' : ''}`,
+    pars: `${c.satin ? '#define MP_SATIN\n' : ''}varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}${sheet ? 'uniform sampler2D uSheet;\nvec3 mpSheet;\n' : ''}${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;\n' : ''}`,
     // The scan is only a hint: it keeps a large plain surface from looking like plastic.
     map: `${sheet ? 'mpSheet = texture2D(uSheet, vClothUv).xyz;\n' : ''}vec4 weave = texture2D(map, vMapUv);\ndiffuseColor.rgb *= mix(vec3(0.5), weave.rgb, 0.38);`,
     // Shade comes from the picture, finer than any point of the body could hold it.
@@ -448,7 +459,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
 export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz' | 'dyed', shared: Shared) {
   const P: Record<typeof kind, MeshPhysicalMaterialParameters> = {
     metal: { metalness: 1, roughness: 0.24, envMapIntensity: 1.2 },
-    gem: { metalness: 0.1, roughness: 0.14, envMapIntensity: 1.5, clearcoat: 1, clearcoatRoughness: 0.12, ior: 2.0, iridescence: 0.25 },
+    gem: { metalness: 0.35, roughness: 0.10, envMapIntensity: 1.7, clearcoat: 1, clearcoatRoughness: 0.05, ior: 2.2 },
     gloss: { roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.1 },
     pearl: { roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.12, iridescence: 0.4, iridescenceIOR: 1.4 },
     teeth: { roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.14, envMapIntensity: 0.6 },
@@ -457,7 +468,9 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
   };
   const m = surface({ vertexColors: true, ...P[kind] });
   return patch(m, shared, {
-    key: `trinket-${kind === 'teeth' ? 'teeth' : kind === 'metal' ? 'metal' : 'any'}`,
+    key: `trinket-${kind === 'teeth' || kind === 'metal' || kind === 'gem' ? kind : 'any'}`,
+    // A stone is dark where you look into it and burns where light comes back out.
+    ...(kind === 'gem' ? { color: '#include <color_fragment>\nvec3 mpStone = diffuseColor.rgb;\ndiffuseColor.rgb *= 0.30;', end: 'vec3 gn = normalize(normal), gv = normalize(vViewPosition), gl = normalize((viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition);\nfloat fire = pow(clamp(dot(refract(-gv, gn, 0.55), gl) * 0.5 + 0.5, 0.0, 1.0), 5.0);\ntotalEmissiveRadiance += mpStone * (fire * 1.5 + 0.10) * uKeyAt.w;' } : {}),
     shine: kind === 'metal' || kind === 'gem' || kind === 'gloss' || kind === 'pearl',
     // Jewels pinned in the hair go under a hat with it.
     cover: kind === 'fuzz' || kind === 'teeth' || kind === 'gem',
