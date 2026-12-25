@@ -7,7 +7,9 @@ import { useOnline } from '../net/online';
 import { faceoffOf, sheetView } from '../store/faceoff';
 import { isBusy, useGame } from '../store/gameStore';
 import { gazeChanged, toSeatGaze, type Gaze } from './characters/gaze';
-import { BOARD_SCALE, FUND_SPOT, HALF, POSES, SURFACE_WORLD, SURFACE_Y, toWorld } from './layout';
+import { glass } from '../ui/hud/shape';
+import { poseFor } from './framing';
+import { FUND_SPOT, POSES, SURFACE_WORLD, SURFACE_Y, toWorld } from './layout';
 import { SEAT_ANGLE } from './seating';
 
 /** Live token positions, written by <Tokens/> every frame so the head can follow them. */
@@ -122,44 +124,7 @@ function focusOf(g: GameState, event: GameEvent | undefined, busy: boolean): Foc
   return null;
 }
 
-/**
- * The seated pose for a screen shape, in the seat-0 frame: eye distance R from a look point t units
- * toward the player from the centre, pitched down by `pitch`. A wide screen sits in the chair; a phone
- * stands over the table, at the closest distance where the near edge of the board still fits its width.
- */
-function seatedPose(aspect: number, top: boolean) {
-  const wide = aspect >= 1.25;
-  if (wide && !top) {
-    // Sitting in the chair like a real player: the whole board in the lower part of the frame and the
-    // people round the table, face and shoulders, along the top.
-    const { fov, pitch, eyeY, eyeZ } = SEATED;
-    const R = eyeY / Math.sin(pitch);
-    return { fov, pitch, t: eyeZ - R * Math.cos(pitch), R, side: 0 };
-  }
-  if (!top) {
-    // A tall screen: the face across the table goes between the name cards at the top, the whole board under it,
-    // and the buttons below that. `near` pulls the eye toward the front edge of the board when there is width to spare.
-    const fov = 70;
-    const near = aspect < TALL.aspect ? TALL.aspect / aspect : aspect > 0.6 ? Math.max(0.7, 0.6 / aspect) : 1;
-    const eyeY = TALL.eyeY * near;
-    const eyeZ = TALL.edge + (TALL.eyeZ - TALL.edge) * near;
-    const pitch = Math.atan2(eyeY - TALL.crownY, eyeZ - TALL.crownZ) + Math.atan((1 - 2 * TALL.crownAt) * Math.tan(MathUtils.degToRad(fov / 2)));
-    const R = eyeY / Math.sin(pitch);
-    return { fov, pitch, t: eyeZ - R * Math.cos(pitch), R, side: 0 };
-  }
-  // Standing over the table: steep enough to read the whole board like a map (worked out in board units).
-  const fov = aspect < 1 ? 46 : 38;
-  const pitch = 0.95;
-  const t = 3;
-  const tanH = Math.tan(MathUtils.degToRad(fov / 2)) * aspect * 0.97;
-  const R = Math.max(34, HALF / tanH + (HALF - t) * Math.cos(pitch));
-  return { fov, pitch, t: t * BOARD_SCALE, R: R * BOARD_SCALE, side: aspect > 1.3 ? -3 * BOARD_SCALE : 0 };
-}
-/** The chair of a wide screen: eye height and distance from the table's middle, pitch and lens. (Yaw is for visual checks.) */
-const SEATED = { fov: 60, pitch: 0.425, eyeY: 31, eyeZ: 47.5, yaw: 0 };
-/** A tall screen: the eye for a phone this narrow, the front edge of the board, and where the top of a tall head goes (0 is the top of the picture). */
-const TALL = { aspect: 0.462, eyeY: 52, eyeZ: 46, edge: 18.5, crownY: 31.5, crownZ: -36, crownAt: 0.12 };
-if (typeof window !== 'undefined') Object.assign(window, { __mpSeated: SEATED, __mpGaze: { gaze: gazeWorld, heads: headWorld } });
+if (typeof window !== 'undefined') Object.assign(window, { __mpGaze: { gaze: gazeWorld, heads: headWorld } });
 
 const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -336,12 +301,12 @@ export function CameraRig() {
       const sin = Math.sin(th);
       const rot = (v: Vector3) => v.set(v.x * cos + v.z * sin, v.y, -v.x * sin + v.z * cos);
 
-      const pose = seatedPose(aspect, top);
+      const pose = poseFor(glass, top);
       fov = pose.fov;
       // Seated eye and the default look point, in the seat-0 frame, then turned to the chair.
-      base.set(pose.side, 0, pose.t);
+      base.set(0, 0, pose.t);
       rot(base);
-      eyeGoal.set(pose.side, pose.R * Math.sin(pose.pitch), pose.t + pose.R * Math.cos(pose.pitch));
+      eyeGoal.set(0, pose.R * Math.sin(pose.pitch), pose.t + pose.R * Math.cos(pose.pitch));
       rot(eyeGoal);
       lookGoal.copy(base);
 
@@ -397,7 +362,7 @@ export function CameraRig() {
       // Look direction from the head, then the player's own turn of the head on top.
       dir.subVectors(look.current, camera.position).normalize();
       sph.setFromVector3(dir);
-      sph.theta += u.yaw + SEATED.yaw;
+      sph.theta += u.yaw;
       // With a sheet open, what it is about sits in the middle of what stays free between the top bar and the sheet.
       const free = (sheetView.top + (aspect < 0.85 ? 0.19 : 0.1)) / 2;
       const lower = sheetView.top < 1 && !busy && !top ? Math.atan((1 - 2 * free) * Math.tan(MathUtils.degToRad(fov / 2))) : 0;

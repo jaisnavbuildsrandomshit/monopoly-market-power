@@ -1,6 +1,6 @@
 // Pictures of the running game, saved to tools/checks/out (or $OUT). $URL is the page (default: npm run preview, see docs).
 // node shot.cjs <set 0|1|2> <quality> "name|opts" ["name|opts" ...]   opts: k=v&k=v
-//   cam=fov,pitch,eyeY,eyeZ  hud=1  dev=1 (owned, built board)  ev=wheel@0.8,slot=3  w,h  drag=dx,dy  clip=name  wait=ms  view=top  look=x,y,z,fov (free camera)  sel=n
+//   hud=1  dev=1 (owned, built board)  ev=wheel@0.8,slot=3  w,h  drag=dx,dy  clip=name  wait=ms  view=top  look=x,y,z,fov (free camera)  sel=n
 const { chromium } = require('playwright');
 const S = (process.env.OUT ?? require('path').join(__dirname, 'out')) + '/';
 require('fs').mkdirSync(S, { recursive: true });
@@ -28,7 +28,6 @@ require('fs').mkdirSync(S, { recursive: true });
     await p.evaluate((q) => {
       document.documentElement.classList.toggle('hud', !!q.hud);
       const st = window.marketPower.store;
-      if (q.cam) { const [fov, pitch, eyeY, eyeZ] = q.cam.split(',').map(Number); Object.assign(window.__mpSeated, { fov, pitch, eyeY, eyeZ, yaw: +(q.yaw ?? 0) }); }
       if (q.view) st.getState().updateSettings({ view: q.view });
       if (q.dev) {
         const g = structuredClone(st.getState().game);
