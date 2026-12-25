@@ -55,3 +55,9 @@ def build(body, rng, grade=1.0):
         f = tuft(C, r, 0.72, out)
         dress(hair, f, rng, grade, lambda t, R=thick: R * 0.42 * (1 - 0.55 * soft(0.4, 1.0, t)), broad=10, medium=10, fine=7, stray=2, steps=11, lift=0.0, shade=(0.46, 1.0), ends=0.16, rows=9, columns=9, arch=0.42, wander=0.03, open_=True, tip=0.40)
     return [hair.part(body, 'hair')]
+
+
+def scalp(P):
+    """How far above the hairline a point of the head lies."""
+    turn = np.degrees(np.arctan2(np.abs(P[:, 0]), P[:, 2] - 0.35))
+    return P[:, 1] - np.interp(turn, [0, 14, 30, 44, 56, 70, 84, 104, 138, 180], [7.99, 8.03, 8.06, 7.92, 7.66, 7.38, 7.12, 7.02, 6.72, 6.62])

@@ -320,6 +320,7 @@ export function eyeMaterial(map: Texture, shared: Shared) {
 
 const GROOVES = /* glsl */ `uniform float uGloss;
 uniform vec4 uRoot, uTip;
+uniform vec3 uDeep;
 varying vec3 vStrand;
 varying vec2 vHairUv;
 vec3 mpT;
@@ -352,6 +353,8 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye =
     cover: true,
     uniforms: {
       uGloss: { value: gloss * (1.0 - 0.45 * Math.min(1, light * 2)) },
+      // Between the locks warm hair turns warmer, silver hair cooler.
+      uDeep: { value: color.b > color.r * 0.98 ? new Vector3(1.30, 1.16, 1.0) : new Vector3(1.05, 1.22, 1.30) },
       uRoot: { value: new Vector4(...(dye.root?.color ?? color).toArray(), dye.root?.reach ?? 0) },
       uTip: { value: new Vector4(...(dye.tip?.color ?? color).toArray(), dye.tip?.reach ?? 0) },
     },
@@ -384,7 +387,7 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye =
       if (uRoot.w > 0.0) diffuseColor.rgb = mix(uRoot.rgb, diffuseColor.rgb, smoothstep(uRoot.w * 0.35, uRoot.w, at));
       if (uTip.w > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, smoothstep(1.0 - uTip.w, 1.0, at) * 0.85);
       float tone = mix(0.70, 1.16, smoothstep(0.12, 0.88, mpGroove)) * mix(0.80, 1.06, smoothstep(0.0, 0.55, vHairUv.y));
-      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), vec3(1.05, 1.22, 1.30)) * tone;
+      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), uDeep) * tone;
     }`,
     normal: /* glsl */ `
     mpT = normalize(vStrand);

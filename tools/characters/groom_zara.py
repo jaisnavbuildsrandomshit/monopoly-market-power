@@ -44,3 +44,9 @@ def build(body, rng, grade=1.0):
         r = size * 0.5 * big * rng.uniform(0.85, 1.15, (n, 1)) * (0.62 + 0.38 * soft(0.0, 0.25, t)) * np.sqrt(np.clip(1 - np.clip((t - 0.72) / 0.29, 0, 1) ** 2.2, 0.02, 1))
         ropes(hair, P, N, r, rng, turns=4.2, sides=7 if grade > 0.6 else 5 if grade > 0.2 else 4, shade=(0.62 + 0.10 * layer / 4 + 0.30 * soft(0.0, 0.6, t)) * rng.uniform(0.86, 1.0, (n, 1)), strands=2)
     return [hair.part(body, 'hair')]
+
+
+def scalp(P):
+    """How far above the hairline a point of the head lies: rounded in front, a clean line round the ear."""
+    turn = np.degrees(np.arctan2(np.abs(P[:, 0]), P[:, 2] - 0.35))
+    return P[:, 1] - np.interp(turn, [0, 18, 34, 46, 56, 66, 80, 100, 138, 180], [8.04, 8.02, 7.94, 7.80, 7.52, 7.24, 7.06, 7.02, 6.76, 6.68])

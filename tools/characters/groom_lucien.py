@@ -121,3 +121,9 @@ def whiskers(body, rng, grade):
     y0 = chin + 0.055 - 0.115 * (1 - u) - 0.4 * np.abs(x) ** 1.2 * (1 - u)
     lay(np.stack([x, y0], 1), unit(np.stack([-x * 3.2, -np.ones(n)], 1)), rng.uniform(0.12, 0.24, n) * (1 - 0.45 * np.abs(a)), rng.uniform(0.008, 0.014, n) * big, 0.034, False, 7, 0.3)
     return [out.part(body, 'goatee')]
+
+
+def scalp(P):
+    """How far above the hairline a point of the head lies."""
+    turn = np.degrees(np.arctan2(np.abs(P[:, 0]), P[:, 2] - 0.35))
+    return P[:, 1] - np.interp(turn, [0, 18, 36, 50, 62, 78, 100, 138, 180], [8.06, 8.03, 7.95, 7.72, 7.42, 7.20, 7.05, 6.72, 6.60])

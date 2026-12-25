@@ -66,7 +66,7 @@ CAST = {
         sculpt=hands.shape('slender'), props={'head': 1.25, 'hand_l': 1.16, 'hand_r': 1.16}, scale=1.0,
         form='odile', eyes=dict(iris='#2f5f9a', inner='#a4d4ee'),
         lash=dict(line=0.9, flick=0.7, length=0.60, lower=0.25),
-        skin=dict(skin='#f0d2c4', lipstick=('#6a1640', 0.92), blush=0.55, shadow=('#5a6aa0', 0.50), liner=0.9, wing=0.7, nails='#9aa6bc', scalp='#8a8c98', gloss=0.5,
+        skin=dict(skin='#eecfc2', lipstick=('#6a1640', 0.92), blush=0.36, shadow=('#5a6aa0', 0.50), liner=0.9, wing=0.7, nails='#9aa6bc', scalp='#8a8c98', gloss=0.5,
             lines=[([(0.520, 7.350), (0.580, 7.375), (0.625, 7.382)], 0.010, 0.004)]),
         brow=dict(color='#5c5a66', width=0.020, path=[(0.120, 7.568), (0.27, 7.632), (0.43, 7.668), (0.620, 7.592)], profile=(0.55, 0.9, 1.0, 0.72, 0.03))),
     # Prince Lucien Vale, about 34: heir to a country that was repossessed.

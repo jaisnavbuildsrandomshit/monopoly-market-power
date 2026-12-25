@@ -206,20 +206,22 @@ def taper(t, root=0.10, tip=0.55, low=0.06, start=0.55):
 # A form with everything on it.
 # ---------------------------------------------------------------------------
 
-def dress(tress, field, rng, grade, half, broad=24, medium=40, fine=30, stray=6, steps=16, lift=0.0, thick=0.05, shade=(0.62, 1.0), ends=0.10, starts=0.0, arch=0.30, rows=14, columns=18, body=True, tip=0.55, wander=0.02, moves=None, open_=False, dark=0.0):
+def dress(tress, field, rng, grade, half, broad=24, medium=40, fine=30, stray=6, steps=16, lift=0.0, thick=0.05, shade=(0.62, 1.0), ends=0.10, starts=0.0, arch=0.30, rows=14, columns=18, body=True, tip=0.55, wander=0.02, moves=None, open_=False, dark=0.0, rooted=True):
     """One form of a hairstyle: a solid surface, broad locks on it, then finer ones that end where they like, then loose hairs.
 
     `field(q, t, lift)` gives points and normals for places across (q, 0 … 1) and along (t, 0 root … 1 tip) the form. `half`: half
     the breadth of a broad lock, in decimetres (a number, or a function of t). `ends`: how far the tips stray from the end of
-    the form, `starts` how far the roots do. `wander`: how much a lock leaves its own q on the way."""
+    the form, `starts` how far the roots do. `wander`: how much a lock leaves its own q on the way. `rooted`: it grows out of the
+    skin, so that its roots lie under it."""
     H = half if callable(half) else (lambda t: np.full(np.shape(t), half))
+    sink = (lambda t: 0.035 * (1 - soft(0.0, 0.10, t))) if rooted else (lambda t: 0.0)
     fewer = min(1.0, grade)
     big = min(2.0, fewer ** -0.5)
     if body:
         q, t = np.linspace(0, 1, max(5, int(columns * fewer ** 0.7))), np.linspace(0, 1, max(5, int(rows * fewer ** 0.6)))
         Q, T = np.meshgrid(q, t)
         thin = thick * (0.25 + 0.75 * soft(0, 0.25, T)) * (1 - 0.75 * soft(0.75, 1.0, T))
-        P, N = field(Q, T * (1 - 0.6 * ends), lift - 0.010 * (1 + 2 * soft(0.85, 1.0, T)))
+        P, N = field(Q, T * (1 - 0.6 * ends), lift - 0.010 * (1 + 2 * soft(0.85, 1.0, T)) - sink(T))
         I = P - N * thin[..., None] * 2 if not open_ else None
         tress.skin(P, N, shade[0] * (0.80 - 0.25 * dark) + (shade[1] - shade[0]) * 0.55 * soft(0.0, 0.8, T), 40, rng.random(), inside=I, moves=moves)
 
@@ -233,7 +235,7 @@ def dress(tress, field, rng, grade, half, broad=24, medium=40, fine=30, stray=6,
         t1 = 1 - rng.uniform(0, 1, (n, 1)) * stray_
         tt = t0 + (t1 - t0) * t ** 0.95
         drift = rng.normal(0, wander, (n, 1)) * t + rng.normal(0, wander * 0.5, (n, 1)) * np.sin(np.pi * 2 * t + rng.uniform(0, 6, (n, 1)))
-        P, N = field(np.clip(q[:, None] + drift, -0.02, 1.02), tt, lift + up + rng.uniform(-0.3, 0.6, (n, 1)) * up)
+        P, N = field(np.clip(q[:, None] + drift, -0.02, 1.02), tt, lift + (up + rng.uniform(-0.3, 0.6, (n, 1)) * up) * (soft(0.0, 0.16, tt) if rooted else 1.0) - sink(tt))
         w = H(tt) * size * big * rng.uniform(0.75, 1.2, (n, 1)) * taper(t, 0.20, tip, low, 0.35)
         c = (shade[0] + (shade[1] - shade[0]) * soft(0.0, 0.7, tt)) * tone * rng.uniform(0.84, 1.0, (n, 1))
         tress.locks(P, N, w, rng, a, cross, shade=c, strands=strands, moves=moves)

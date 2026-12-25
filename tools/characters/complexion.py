@@ -230,7 +230,7 @@ def paint(T, c, col, rough, height):
     # ---- where hair grows ------------------------------------------------------------------------------------------------
     grain = K.kept(neutral, 'hairedge2', lambda: K.noise(neutral * np.array([26, 3.2, 14], np.float32), 1, 83))[on]
     if c.get('scalp'):
-        above = K.hairline(n0, c.get('hair_low', 0))
+        above = hair.scalp(P) if hasattr(hair, 'scalp') else K.hairline(n0, c.get('hair_low', 0))
         s = soft(-0.075, 0.065, above + 0.022 * grain + 0.018 * np.clip(K.kept(neutral, 'hairfine', lambda: K.noise(neutral * np.array([60, 5, 30], np.float32), 1, 29))[on], -1, 1)) * np.maximum(soft(6.75, 7.0, y), soft(0.45, 0.2, z))
         if c.get('fade'):
             s = s * (0.35 + 0.65 * soft(6.90, 7.60, n0[:, 1]))

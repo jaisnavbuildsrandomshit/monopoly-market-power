@@ -332,7 +332,8 @@ def combed(p, t, head, much):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
 
-def flatten(parts, ao, joints, brow, skull, much):
+def flatten(parts, ao, joints, tint, skull, much):
+    pale = float(lin(tint) @ [0.3, 0.6, 0.1])  # light hair scatters light between its locks
     idx = {k: i for i, k in enumerate(joints)}
     prims = {}
     for p, sh in zip(parts, ao):
@@ -355,7 +356,8 @@ def flatten(parts, ao, joints, brow, skull, much):
         mat, col = MERGED.get(p.mat, (p.mat, None))
         sh = np.clip(sh, 0, 1)
         if hair:  # gaps between locks stay soft
-            sh = 0.40 + 0.60 * sh
+            floor = 0.40 + 0.28 * min(1.0, pale * 1.4)
+            sh = floor + (1 - floor) * sh
         if p.mat == 'fur':
             sh = 0.45 + 0.55 * sh
         if p.mat in ('brow', 'lash'):  # rooted in the skin, so baked shade means nothing here
@@ -525,7 +527,7 @@ def export(name, T, repaint):
     for k, sp in body.springs.items():
         joints[k] = sp['points'][0]
     hd = HR.Head(body, np.random.default_rng(1))
-    prims = flatten(parts, ao, joints, spec['brow']['color'], (np.asarray(hd.c, float), float(hd.r)), COMB[name])
+    prims = flatten(parts, ao, joints, HR.COLORS[name][0], (np.asarray(hd.c, float), float(hd.r)), COMB[name])
     GL.write(base + '.glb', prims, joints)
     with open(base + '_rig.json', 'w') as f:
         json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **({'cloth': dict(side=round(float(side), 2), scale={g.mat: g.scale for g in G_ if g.scale != 1})} if G_ else {}), **rig_data(body, joints)), f)
