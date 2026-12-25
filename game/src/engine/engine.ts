@@ -788,6 +788,7 @@ function pickCard(ctx: Ctx, player: number, choice: number): string | void {
   for (const x of p.seats) {
     if (gains[x] > 0) transfer(ctx, 'bank', x, gains[x], def.name);
     else if (gains[x] < 0) transfer(ctx, x, 'bank', -gains[x], def.name);
+    s.players[x].stats.standoffs = (s.players[x].stats.standoffs ?? 0) + gains[x];
   }
   judgeWords(s, p.words, p.picks);
   learn(ctx, def.concept);

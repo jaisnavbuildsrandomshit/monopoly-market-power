@@ -64,6 +64,10 @@ export interface PlayerStats {
   bought: number;
   auctionsWon: number;
   trades: number;
+  /** Standoffs: promises kept and broken, and what they won or lost in all. */
+  wordsKept?: number;
+  wordsBroken?: number;
+  standoffs?: number;
 }
 
 export interface Player {

@@ -182,11 +182,14 @@ export function openingWords(s: GameState, t: StandoffTable): Record<number, num
   return out;
 }
 
-/** After the cards are turned over: whoever kept their word is trusted a little more, whoever broke it a lot less. */
+/** After the cards are turned over: whoever kept their word is trusted a little more, whoever broke it a lot less. Everybody can see the count. */
 export function judgeWords(s: GameState, words: Record<number, number>, picks: Record<number, number>) {
   for (const [who, word] of Object.entries(words)) {
     const about = Number(who);
     const kept = picks[about] === word;
+    const stats = s.players[about].stats;
+    if (kept) stats.wordsKept = (stats.wordsKept ?? 0) + 1;
+    else stats.wordsBroken = (stats.wordsBroken ?? 0) + 1;
     for (const p of s.players) {
       if (!p.bot || p.id === about) continue;
       const was = known(s, p.id, about);

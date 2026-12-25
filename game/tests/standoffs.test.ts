@@ -112,6 +112,8 @@ describe('a standoff at the table', () => {
     const m = s.players[2].memory;
     expect(Number(m['trust:0'])).toBeGreaterThan(0.5);
     expect(Number(m['trust:1'])).toBeLessThan(0.5);
+    expect(s.players[0].stats).toMatchObject({ wordsKept: 1 });
+    expect(s.players[1].stats).toMatchObject({ wordsBroken: 1 });
   });
 
   it('never lets a computer rival see what a person chose', () => {
