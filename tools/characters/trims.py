@@ -40,6 +40,12 @@ def sheet(name, mat, P, w, names, close=False, uv=None, calm=0, scale=1.0, flip=
     return g
 
 
+def quarter(g):
+    """Turns a sheet's flat pattern by a right angle: the cloth's threads then run along it, not across."""
+    g.uv = np.stack([g.uv[:, 1], -g.uv[:, 0]], 1)
+    return g
+
+
 def fewer_rows(m, cols, step, flip, f, keep=3):
     """A simpler version of a grid (see Garment.simple): every so-many-th row, but all of the first and last few, where it is
     rounded off."""
@@ -78,9 +84,10 @@ def lay(P, trees, gap):
     return flat.reshape(P.shape)
 
 
-def collar(line, w, names, axis, stand, fall, trees, mat='second', name='collar', lean=0.25, roll=0.30, thick=0.22, points=None, gap=0.18, across=9, spring=0.35, open_=0.0):
+def collar(line, w, names, axis, stand, fall, trees, mat='second', name='collar', lean=0.25, roll=0.30, thick=0.22, points=None, gap=0.18, across=9, spring=0.35, spread=None):
     """A turned-down collar on a neckline. `line`: points from one front end round the back to the other. `stand`, `fall`: heights by
-    place (0 … 1 along it). `axis`: the way the neck goes up. `points(u)`: how far the free edge runs forward along the line."""
+    place (0 … 1 along it). `axis`: the way the neck goes up. `points(u)`: how far the free edge runs forward along the line,
+    `spread(u)`: how far it opens to the side."""
     n = len(line)
     u = np.linspace(0, 1, n)
     T = unit(np.gradient(line, axis=0))
@@ -91,6 +98,7 @@ def collar(line, w, names, axis, stand, fall, trees, mat='second', name='collar'
     O = unit(smooth_open(O, 6))
     hs, hf = np.array([stand(x) for x in u]), np.array([fall(x) for x in u])
     pt = np.array([points(x) if points else 0.0 for x in u])
+    side = np.sign(line[:, :1] - mid[0]) * np.array([1.0, 0, 0]) * np.array([spread(x) if spread else 0.0 for x in u])[:, None]
     top = line + up * hs[:, None] + O * (lean * hs)[:, None]
     # Middle line of the cloth: up the stand, over the roll, down the fall.
     rows = [line, line * 0.5 + top * 0.5 + O * 0.02, top]
@@ -98,7 +106,7 @@ def collar(line, w, names, axis, stand, fall, trees, mat='second', name='collar'
         rows.append(top + up * (roll * np.sin(a * np.pi / 2 * 1.1))[None] * 0.8 * (hf > 0.05)[:, None] + O * (roll * (1 - np.cos(a * np.pi)) * 0.9 * (hf > 0.05))[:, None])
     start = rows[-1]
     for a in np.linspace(0, 1, across)[1:]:
-        drop = -up * (hf * a * 0.93)[:, None] + O * (hf * a * spring)[:, None] + T * (pt * a ** 1.3)[:, None]
+        drop = -up * (hf * a * 0.93)[:, None] + O * (hf * a * spring)[:, None] + T * (pt * a ** 1.3)[:, None] + side * a
         rows.append(start + drop)
     M = np.stack(rows, 1)
     k = 6
@@ -322,3 +330,137 @@ def button(P, N, w, r=0.42, mat='gold', names=None):
     """A domed metal button on its shank."""
     prof = [(0.001, 0.36), (0.30, 0.345), (0.55, 0.30), (0.70, 0.235), (0.78, 0.25), (0.90, 0.25), (0.99, 0.19), (0.99, 0.12), (0.88, 0.06), (0.55, 0.03), (0.40, -0.10), (0.001, -0.12)]
     return turned([(a * r, b * r * 1.3) for a, b in prof], P + N * 0.10, N, w, mat, 'button', 22, names)
+
+
+def run(c, on, n=None):
+    """The longest stretch of a cloth's edge whose points satisfy on(neutral points): positions, normals, neutral points, weights."""
+    N = c.normals()
+    best = []
+    for L in c.loops():
+        L = np.array(L)
+        ok = np.asarray(on(c.n[L]), bool)
+        if ok.all():
+            here = [L]
+        else:
+            L, ok = np.roll(L, -int(np.argmin(ok))), np.roll(ok, -int(np.argmin(ok)))
+            cut = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
+            here = [L[a:b] for a, b in zip(cut[::2], cut[1::2])]
+        best = max([best, *here], key=len)
+    A = np.concatenate([c.v[best], N[best], c.n[best], c.w[best]], 1)
+    if n:
+        A = resample(A, n)
+    return A[:, :3], unit(A[:, 3:6]), A[:, 6:9], A[:, 9:]
+
+
+def revers(P, N, w, names, axis, stand, width, tree, mat, name='lapel', thick=0.25, roll=0.35, gap=0.15, across=10, point=None):
+    """Cloth turned back over an edge: it comes up from inside, rolls over and lies on the garment (`tree`). `stand(u)`: how far it
+    first goes up (at the neck), `width(u)`: how far it reaches across the garment, `point(u)`: how far its free edge runs on
+    along the edge. Works for lapels, for a fur collar and for a facing that runs all the way round."""
+    m = len(P)
+    u = np.linspace(0, 1, m)
+    T = unit(smooth_open(np.gradient(P, axis=0), 4))
+    N = unit(smooth_open(N, 6))
+    out = unit(np.cross(T, N))
+    k = m // 2
+    near = [np.linalg.norm(np.array(tree.find_nearest(tuple(P[k] + out[k] * s))[0]) - P[k] - out[k] * s) for s in (1.2, -1.2)]
+    if near[1] < near[0]:
+        out = -out  # over the cloth, not into the opening
+    up = unit(np.asarray(axis, float))
+    hs, ws = np.array([stand(x) for x in u]), np.array([width(x) for x in u])
+    pt = np.array([point(x) if point else 0.0 for x in u])
+    high = soft(0.0, 0.8, hs)[:, None]
+    rise = unit(up * high + N * (1 - high) * 0.5 - out * 0.1 * high)
+    rows = [P - N * 0.30 + out * 0.10, P - N * 0.06 - out * 0.10, P + rise * (hs * 0.5)[:, None] - out * 0.10]
+    top = P + rise * hs[:, None]
+    r = roll * soft(0.0, 0.8, ws)
+    for a in (0.25, 0.55, 0.85):
+        rows.append(top + (N * (1 - high) + rise * high) * (r * np.sin(a * np.pi / 2) * 1.1)[:, None] + out * (r * (1 - np.cos(a * np.pi / 2)) * 1.2)[:, None])
+    start = rows[-1]
+    for a in np.linspace(0, 1, across)[1:]:
+        rows.append(start + out * (ws * a)[:, None] - up * (hs * np.minimum(1, a * 1.6) * 0.9)[:, None] + T * (pt * a ** 1.5)[:, None])
+    M = np.stack(rows, 1)
+    q = 6
+    for _ in range(4):
+        M[:, q:] = lay(M[:, q:], [tree], gap + thick / 2)
+        M[:, 2:-1] = M[:, 2:-1] * 0.6 + (M[:, 3:] + M[:, 1:-2]) * 0.2
+        M[1:-1, 2:] = M[1:-1, 2:] * 0.6 + (M[2:, 2:] + M[:-2, 2:]) * 0.2
+    M[:, q:] = lay(M[:, q:], [tree], gap + thick / 2)
+    return _two_sided(name, mat, M, w, names, thick)
+
+
+def lumpy(g, amount, size, seed=1):
+    """Fleece: the surface of a garment swells into round tufts, so that its outline is soft and uneven too."""
+    from scipy.spatial import cKDTree
+    n = normals(g.v, g.f)
+    r = np.random.default_rng(seed)
+    pick = r.permutation(len(g.v))
+    tufts = []
+    for i in pick:  # their middles, no two too close
+        if all(np.sum((g.v[i] - g.v[j]) ** 2) > (size * 0.8) ** 2 for j in tufts):
+            tufts.append(i)
+    d, k = cKDTree(g.v[tufts]).query(g.v, k=2)
+    f = np.clip(d[:, 0] / np.maximum(d.mean(1), 1e-6), 0, 1)
+    g.v = g.v + n * (amount * (np.sqrt(np.clip(1 - f ** 2, 0, 1)) * r.uniform(0.7, 1.3, len(tufts))[k[:, 0]] - 0.45))[:, None]
+    g.form = g.v.copy()
+    return g
+
+
+def zipper(P, N, w, names, half=0.20, pull=0.5, step=0.42):
+    """A zip along a line: a narrow dark tape with metal teeth on it, a slider and its puller at `pull` (0 … 1)."""
+    out = [strap(P, N, w, names, half, 0.05, 'accent', 'tape', False, 0.04, 0.0, 3).part()]
+    along = np.linalg.norm(np.diff(P, axis=0), axis=1).sum()
+
+    def teeth(step, big):
+        n = max(3, int(along / step))
+        Q = resample(np.concatenate([P, N, w], 1), n * 2 + 1)[1::2]
+        T = unit(np.gradient(Q[:, :3], axis=0))
+        n_ = unit(Q[:, 3:6])
+        S = np.cross(n_, T)
+        box = np.array([[x, y, z] for z in (0.06, 0.17) for y in (-1, 1) for x in (-1, 1)], float)
+        side = np.where(np.arange(len(Q)) % 2, 1, -1)[:, None]
+        v = Q[:, None, :3] + S[:, None] * (box[:, 1] * half * 0.55 * big + side * 0.05)[..., None] + T[:, None] * (box[:, 0] * step * 0.32)[None, :, None] + n_[:, None] * box[:, 2][None, :, None]
+        f = [(4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+        fs = [tuple(i * 8 + k for k in x) for i in range(len(Q)) for x in f]
+        p = Part('teeth', v.reshape(-1, 3), fs, 'gold', np.zeros((len(Q) * 8, 2)), w=np.repeat(Q[:, 6:], 8, 0), smooth=False)
+        p.bones = names
+        return p
+
+    p = teeth(step, 1.0)
+    p.lod = {'.lite': teeth(step * 2.6, 1.1), '.mini': teeth(step * 9, 1.2)}
+    out.append(p)
+    i = int(pull * (len(P) - 1))
+    t = unit(np.gradient(P, axis=0))[i]
+    down = t if t[1] < 0 else -t
+    q = P[i] + N[i] * 0.22
+    out.append(cord(np.stack([q - t * 0.30, q + t * 0.30]), np.repeat(w[i:i + 1], 2, 0), 0.20, 'gold', 'slider', 6, False, names))
+    tab = np.stack([q + N[i] * 0.12 + down * x for x in (0.1, 0.5, 1.0, 1.35)])
+    out.append(cord(tab, np.repeat(w[i:i + 1], 4, 0), 0.11, 'gold', 'puller', 5, False, names))
+    return out
+
+
+def patch(c, field, mat, name='patch', lift=0.07, edge=0.05):
+    """A piece sewn on: the part of a garment where field(cloth) > 0, lifted off it a little."""
+    q = c.clip(field)
+    q.tag[:] = 0
+    q.push(lift)
+    true_edges(q, 4, 2)
+    return Garment.of(q, name, mat, edge, 0.10, calm=4)
+
+
+def pearls(P, w, r, mat, names, closed=True, name='pearls', gap=1.0):
+    """A string of beads, and simpler ones for simpler bodies."""
+    from parts import ellipsoid
+    along = np.linalg.norm(np.diff(np.concatenate([P, P[:1]]) if closed else P, axis=0), axis=1).sum()
+
+    def make(seg, rings, wide):
+        n = max(3, int(along / (2 * r * gap * wide)))
+        Q = resample(np.concatenate([P, w], 1), n if closed else n + 1, closed)
+        b, f, uv = ellipsoid((0, 0, 0), (r * wide,) * 3, seg, rings)
+        k = len(b)
+        p = Part(name, (Q[:, None, :3] + b[None]).reshape(-1, 3), [tuple(i * k + j for j in x) for i in range(len(Q)) for x in f], mat, np.tile(uv, (len(Q), 1)), w=np.repeat(Q[:, 3:], k, 0))
+        p.bones = names
+        return p
+
+    p = make(9, 6, 1.0)
+    p.lod = {'.lite': make(5, 4, 1.35), '.mini': make(4, 2, 3.0)}
+    return p

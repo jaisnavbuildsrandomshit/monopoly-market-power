@@ -51,10 +51,39 @@ def shoes(body, mat='shoe'):
     return OF.shoes(body, mat)
 
 
-def glove(body, side, top=0.52, mat='glove', gap=0.11, seed=2, wrinkles=1.0, hem=0.12):
-    """A long glove: tight, with fine creases across the inside of the elbow and round the wrist."""
+def along_fingers(body, v, w, side):
+    """How far out along the first bone of its finger each point lies (0 the knuckle, 1 the next joint); -9 if it is no finger."""
+    P, names, out = body.seat.P, body.names, np.full(len(v), -9.0)
+    for f in ('thumb', 'index', 'middle', 'ring', 'pinky'):
+        first = 2 if f == 'thumb' else 1
+        a, b = P[f'{f}_0{first}_{side}'], P[f'{f}_0{first + 1}_{side}']
+        mine = w[:, [names.index(f'{f}_0{i}_{side}') for i in range(first, 4)]].sum(1)
+        t = ((v - a) @ (b - a)) / ((b - a) @ (b - a))
+        out = np.where(mine > 0.5, t, out)
+    return out
+
+
+def knuckle_holes(body, c, side):
+    """Above 0 on a driving glove, below in the round openings over its knuckles."""
+    up = body.seat.control[f'hand{side.upper()}'] @ np.array([0, 0, 1.0])
+    P, d = body.seat.P, np.full(len(c.v), 9.0)
+    back = c.normals() @ up > 0.25
+    across = T.unit((P[f'pinky_01_{side}'] - P[f'index_01_{side}'])[None])[0]
+    for f, r in (('index', 0.40), ('middle', 0.42), ('ring', 0.40), ('pinky', 0.34)):
+        a = P[f'{f}_01_{side}']
+        on = T.unit((P[f'{f}_02_{side}'] - a)[None])[0]
+        q = c.v - a - on * 0.10
+        d = np.minimum(d, np.hypot(q @ across / (r * 0.86), q @ on / r) - 1)
+    return np.where(back, d, 9.0)
+
+
+def glove(body, side, top=0.52, mat='glove', gap=0.11, seed=2, wrinkles=1.0, hem=0.12, open_at=None, name='glove'):
+    """A long glove: tight, with fine creases across the inside of the elbow and round the wrist. `open_at`: a driving glove, its
+    fingers cut off that far along their first bone, with openings over the knuckles."""
     s_ = 1 if side == 'l' else -1  # the base mesh faces the other way
     c = Cloth.of(body, lambda n: (np.abs(n[:, 0]) > 1.9) & (np.sign(n[:, 0]) == s_), 'body').clip(lambda c: c.arm()[0] - top).subdivide(1)
+    if open_at:
+        c = c.clip(lambda c: open_at - along_fingers(body, c.v, c.w, side)).clip(lambda c: knuckle_holes(body, c, side))
     s, _ = c.arm()
     c.push(gap)
     c.outside(body.surface, gap * 0.8)
@@ -80,9 +109,13 @@ def glove(body, side, top=0.52, mat='glove', gap=0.11, seed=2, wrinkles=1.0, hem
     m = np.array([np.arctan2(np.sin(ang[list(f)]).mean(), np.cos(ang[list(f)]).mean()) for f in c.f])
     where = np.array([s[list(f)].mean() for f in c.f])
     c.tag = np.where(where < 1.90, (m > 0).astype(int), 2 + palm(c, body, side))
-    g = Garment.of(c, 'glove', mat, 0.08, 0.4, calm=5, loops=[max(c.loops(), key=len)], scale=0.8)
-    L = max(c.loops(), key=len)
     N = c.normals()
+    if open_at:
+        L = [q for q in c.loops() if len(q) > 5]
+        g = Garment.of(c, 'glove', mat, 0.05, 0.12, calm=3, loops=L, scale=0.8)
+        return [g.part()], c
+    L = max(c.loops(), key=len)
+    g = Garment.of(c, name, mat, 0.08, 0.4, calm=5, loops=[L], scale=0.8)
     return [g.part(), T.cord(T.smooth_closed(c.v[L] + N[L] * 0.03, 8), c.w[L], hem, mat, 'hem', 8, True, body.names)], c
 
 
@@ -91,3 +124,61 @@ def palm(c, body, side):
     up = body.seat.control[f'hand{side.upper()}'] @ np.array([0, 0, 1.0])
     N = c.normals()
     return np.array([int(N[list(f)].mean(0) @ up < -0.15) for f in c.f])
+
+
+def panelled(c, princess=None, middle=True):
+    """Cuts a top into panels along clean lines, the way a tailor does: 1 and 2 the fronts (one piece if there is no seam in the
+    `middle`), 3 the back, 4 and 5 the sleeves, 6 and 7 the strips on their inner side. `princess(y)`: where the side pieces
+    11, 12 and 13 begin."""
+    def arm(c):  # with the top of the sleeve, which turns less than the arm itself
+        a, M = c.armw() + c.w[:, [i for i, k in enumerate(c.names) if k.startswith('armtw')]].sum(1), c.lap(pin_edges=False)
+        for _ in range(3):
+            a = M @ a
+        return a - 0.5
+    c = c.split(arm, 40, 30)
+    c = c.split(lambda c: np.cos(c.arm()[1] - 1.70) - np.cos(1.0), 60, 40, among=[40])
+    c = c.split(lambda c: c.n[:, 2] - side_line(c.n[:, 1]), 10, 30, among=[30])
+    if princess:
+        c = c.split(lambda c: np.abs(c.n[:, 0]) - princess(c.n[:, 1]), 110, 10, among=[10])
+        c = c.split(lambda c: np.abs(c.n[:, 0]) - princess(c.n[:, 1]), 130, 30, among=[30])
+    if middle:
+        c = c.split(lambda c: c.n[:, 0], 11, 10, among=[10])
+    x = np.array([c.n[list(f), 0].mean() for f in c.f])
+    t = c.tag
+    c.tag = np.select([t == 10, t == 11, t == 30, t == 40, t == 60, t == 110, t == 130], [2, 1, 3, np.where(x > 0, 4, 5), np.where(x > 0, 6, 7), np.where(x > 0, 11, 12), np.where(x > 0, 13, 14)])
+    return c
+
+
+def coat(body, mo, opening, hem=2.75, cuff=1.90, neck=(5.62, 0.9, 0.45), ease=(0.55, 0.60), pads=0.35, stiff=32.0, bend=5.0, shrink=-0.045, over=0.42, princess=None):
+    """A jacket with sleeves, cut open in front (`opening(y)`: how far each front edge stands from the middle), solved while its
+    wearer sits down. See `panelled` for its seams."""
+    import outfits as OF
+    front = lambda c: np.where((c.n[:, 2] > 0.25) & (c.armw() < 0.5), np.abs(c.n[:, 0]) - opening(c.n[:, 1]), 9)
+    c = S.standing(body, OF.top_region()).clip(lambda c: np.minimum.reduce([OF.neck(c, *neck), front(c), OF.hem(c, hem), OF.sleeve(c, cuff)]))
+    c = T.true_edges(panelled(c, princess).subdivide(1), 5, 2).subdivide(1)
+    s, _ = c.arm()
+    a = c.armw()
+    y = c.n[:, 1]
+    c.push(ease[0] * (1 - soft(0.3, 0.7, a)) + ease[1] * soft(0.3, 0.7, a) * soft(-0.3, 0.3, s) * (1 - 0.30 * soft(1.2, 1.9, s)))
+    if pads:  # a shoulder with a shape of its own
+        d = np.linalg.norm((np.abs(c.n) - [1.45, 5.60, 0.10]) / [0.70, 0.45, 0.75], axis=1)
+        c.v[:, 1] += pads * soft(1, 0, d)
+        c.v[:, 0] += np.sign(c.v[:, 0]) * pads * 0.35 * soft(1, 0, d)
+    c.relax(12, 0.5)
+    OF.smooth_front(c, 0.6, mo.surface(0.0), over, OF.shell(body, 2.6, 4.75))
+    c.outside(mo.surface(0.0), over)
+    edge = np.maximum(soft(0.16, 0.0, front(c)) * (c.n[:, 2] > 0.25), 0)
+    pin = np.maximum.reduce([soft(5.05, 5.40, y) * (1 - a), 0.75 * soft(hem + 0.25, hem, y) * (1 - a), 0.75 * soft(cuff - 0.10, cuff, s) * (a > 0.5), 0.55 * edge * (1 - a), 0.05 * np.ones(len(y))])
+    out = S.sit(c, mo, pin, shrink=shrink, bend=bend, stiff=stiff, shear=stiff * 0.4, gravity=0.5, mass=0.4, thickness=0.30)
+    out.tag = c.tag
+    return OF.even(out, 24)
+
+
+def wrist(c, body, side, at=0.02, cuff=1.90, n=60):
+    """The line round the end of a sleeve: points, normals, weights."""
+    sd = 1 if side == 'r' else -1
+    s = np.where(c.armw() > 0.5, c.arm()[0], -9)
+    P, N, w = T.ring_of(c, s, cuff - at, n=n, side=sd)
+    d = T.unit((body.seat.P[f'hand_{side}'] - body.seat.P[f'lowerarm_{side}'])[None])[0]
+    O = P - P.mean(0)
+    return P, T.unit(O - np.outer(O @ d, d)), w, d

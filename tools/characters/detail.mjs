@@ -54,12 +54,27 @@ function together(doc, a, b) {
   return joinPrimitives([a, b]);
 }
 
+/** How large a mesh's surface is (its own units). */
+function area(p) {
+  const at = p.getAttribute('POSITION'), ix = p.getIndices(), q = [[], [], []];
+  let sum = 0;
+  for (let i = 0; i < ix.getCount(); i += 3) {
+    for (let k = 0; k < 3; k++) at.getElement(ix.getScalar(i + k), q[k]);
+    const [a, b, c] = q, u = b.map((x, k) => x - a[k]), v = c.map((x, k) => x - a[k]);
+    sum += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+  }
+  return sum;
+}
+
+/** How much of the hands' share goes to bare skin; the rest is glove. */
+const BARE = { zara: 0.5, ruby: 0.22, odile: 0 };
+
 for (const rig of rigs) {
   const id = rig.id;
   if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue;
-  const gloved = ['zara', 'ruby', 'odile'].includes(id);
+  const bare = BARE[id] ?? 1;
   for (const [suffix, whole, face, eyes, lashes, hands] of [
-    ['', 94000, 20000, 1900, 1500, 10000],
+    ['', 94500, 20000, 1900, 1500, 10000],
     ['.lite', 31500, 5700, 800, 560, 3100],
     ['.mini', 5600, 620, 96, 60, 300],
   ]) {
@@ -77,17 +92,15 @@ for (const rig of rigs) {
       else { mesh.dispose(); node.dispose(); }
     }
     const count = (m) => m.listPrimitives()[0].getIndices().getCount()/3;
-    // What is still too much for this body is thinned out after all: gloves first, then the big pieces.
-    for (const [name, mesh] of made) {
-      const most = name === 'glove@arm' ? hands : name === 'glove@body' ? hands / 3 : suffix ? suffix === '.lite' ? 5200 : 700 : 16000;
-      if (!/^(hair|brow)/.test(name) && count(mesh) > most) reduce(mesh.listPrimitives()[0], most, suffix === '.mini', false, true);
-    }
-    const done = [...made.values()].reduce((a, m) => a + count(m), 0);
-    const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':lashes,'teeth@head':Math.round(eyes*0.6)};
-    fixed[gloved ? 'glove@arm' : 'skin@arm'] = hands;
+    const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':lashes,'teeth@head':Math.round(eyes*0.6), 'skin@arm': hands * bare};
     // Hardly ever seen: shoes, and skin that clothes leave bare on a trunk.
     fixed['skin@body'] = suffix ? suffix === '.lite' ? 700 : 60 : 2200;
-    for (const shoe of ['gloss@body', ...(id === 'ruby' ? ['glove@body'] : [])]) fixed[shoe] = suffix ? suffix === '.lite' ? 500 : 60 : 1600;
+    for (const shoe of ['gloss@body', ...(id === 'ruby' ? ['glove@body'] : [])]) fixed[shoe] = suffix ? suffix === '.lite' ? 400 : 60 : 1200;
+    // Gloves are never cut simpler, they are thinned; a hand needs its points.
+    for (const [name, most] of [['glove@arm', hands * (1 - bare)], ['glove@body', hands / 3]]) {
+      const mesh = made.get(name);
+      if (mesh && count(mesh) > most) reduce(mesh.listPrimitives()[0], most, suffix === '.mini', false, true);
+    }
     const parts = root.listMeshes().filter(mesh => ![...made.values()].includes(mesh)).map(mesh => {
       const name = mesh.getName(), p = mesh.listPrimitives()[0];
       const n = count(mesh);
@@ -96,7 +109,23 @@ for (const rig of rigs) {
       const weight = name in fixed ? 0 : Math.pow(n,0.82) * (/^(lapel|second|main)/.test(name) ? 1.35 : 0.78);
       return {name,p,n,weight};
     });
-    const pool = whole - done - parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
+    const rest = parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
+    const total = (list) => list.reduce((a, m) => a + count(m), 0);
+    // What the clothes may have together. If they come to more, each gives up some, small pieces with a large surface the least.
+    const hair = [...made].filter(([n]) => /^(hair|brow)/.test(n)).map(([, m]) => m);
+    const cloth = [...made].filter(([n]) => !/^(hair|brow|glove@arm)/.test(n)).map(([, m]) => m);
+    const loose = parts.filter(m => !(m.name in fixed)).reduce((a, m) => a + Math.min(m.n, suffix ? suffix === '.lite' ? 150 : 24 : 500), 0);
+    const room = whole - rest - loose - total(hair) - (made.has('glove@arm') ? count(made.get('glove@arm')) : 0);
+    if (total(cloth) > room) {
+      const size = cloth.map(m => area(m.listPrimitives()[0]) ** 0.6 * (/^trousers/.test([...made].find(([, x]) => x === m)[0]) ? 0.35 : 1)), n = cloth.map(count);
+      let lo = 0, hi = 1e9;
+      for (let i = 0; i < 80; i++) {
+        const mid = (lo + hi) / 2;
+        if (size.reduce((a, s, k) => a + Math.min(n[k], mid * s), 0) > room) hi = mid; else lo = mid;
+      }
+      cloth.forEach((m, k) => reduce(m.listPrimitives()[0], Math.max(12, Math.round(lo * size[k])), suffix === '.mini', false, suffix !== '.mini'));
+    }
+    const pool = whole - total([...made.values()]) - rest;
     const sum = parts.reduce((a,m)=>a+m.weight,0);
     for (const {name,p,weight} of parts) {
       reduce(p, fixed[name] ?? Math.max(8,Math.round(weight*pool/sum)), suffix === '.mini', suffix !== '.mini' && name.startsWith('skin@'));
@@ -113,6 +142,8 @@ for (const rig of rigs) {
       mesh.setName(name);
       root.listNodes().find(n => n.getMesh() === mesh).setName(name);
     }
+    // From that far away clothes are one colour each: no picture is laid on them.
+    if (suffix === '.mini') for (const m of root.listMeshes()) if (!/^(skin|eye|hair|brow)/.test(m.getName())) m.listPrimitives()[0].setAttribute('TEXCOORD_0', null);
     await doc.transform(prune({keepAttributes:true}));
     doc.createExtension(EXTMeshoptCompression).setRequired(true)
       .setEncoderOptions({method:EXTMeshoptCompression.EncoderMethod.QUANTIZE});

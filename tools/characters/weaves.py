@@ -145,7 +145,7 @@ def velvet():
 def leather():
     """Calf: small flat pebbles between fine creases, no two alike, and here and there a wrinkle."""
     r = np.random.default_rng(51)
-    n = 1900
+    n = 3800
     pts = r.random((n, 2)) * N
     all_ = np.concatenate([pts + [a * N, b * N] for a in (-1, 0, 1) for b in (-1, 0, 1)])
     from scipy.spatial import cKDTree
@@ -159,7 +159,7 @@ def leather():
     fold = 1 - soft(0.0, 0.16, np.abs(noise(54, 26, 40)))
     h = pebble * lift - 0.55 * fold * soft(0.2, 0.9, noise(55, 40)) + 0.05 * noise(56, 0.8)
     tone = 0.90 + 0.11 * pebble + 0.06 * noise(57, 16)
-    return 7.0, h, tone, 0.50 - 0.10 * pebble + 0.04 * noise(58, 3), 0.015
+    return 7.0, h, tone, 0.50 - 0.10 * pebble + 0.04 * noise(58, 3), 0.009
 
 
 def knit():
@@ -180,32 +180,39 @@ def knit():
 
 
 def shearling():
-    """Deep wool in small curls: hundreds of little hooks of twisted fleece, thrown one over another."""
+    """Deep lamb's wool: soft round tufts of all sizes, pressed against each other, each one curled in on itself."""
+    from scipy.spatial import cKDTree
     r = np.random.default_rng(71)
-    h = np.full((N, N), -0.5)
-    tone = np.full((N, N), 0.62)
-    for k in range(1500):
-        rad = r.uniform(9, 19)
-        a0, turn = r.uniform(0, 2 * np.pi), r.uniform(1.1, 1.75) * np.pi * r.choice([-1, 1])
-        c = r.random(2) * N
-        base = r.uniform(0, 0.55) + 0.75 * k / 1500
-        w0 = r.uniform(4.6, 7.0)
-        R = int(rad + w0 + 3)
-        yy, xx = np.mgrid[-R:R + 1, -R:R + 1].astype(float)
-        yy, xx = yy + (np.floor(c[1]) - c[1]), xx + (np.floor(c[0]) - c[0])
-        rho, th = np.hypot(xx, yy), np.arctan2(yy, xx)
-        along = ((th - a0) * np.sign(turn)) % (2 * np.pi) / abs(turn)  # 0 … 1 along the hook
-        shrink = rad * (1 - 0.42 * along)
-        w = w0 * (0.35 + 0.65 * np.sin(np.pi * np.clip(along * 0.92 + 0.06, 0, 1)) ** 0.6)
-        off = (rho - shrink) / w
-        on = (along < 1) & (np.abs(off) < 1)
-        z = base + 0.55 * np.sqrt(np.clip(1 - off ** 2, 0, 1)) + 0.05 * np.sin(off * 9 + along * 5)
-        iy, ix = (np.floor(c[1]).astype(int) + np.arange(-R, R + 1)) % N, (np.floor(c[0]).astype(int) + np.arange(-R, R + 1)) % N
-        sub = np.ix_(iy, ix)
-        better = on & (z > h[sub])
-        h[sub] = np.where(better, z, h[sub])
-        tone[sub] = np.where(better, (0.70 + 0.34 * np.sqrt(np.clip(1 - off ** 2, 0, 1))) * (0.86 + 0.20 * base) * (1 + 0.05 * np.sin(off * 9 + along * 5)), tone[sub])
-    return 7.0, ndimage.gaussian_filter(h, 0.7, mode='wrap'), tone, 0.95 + 0 * h, 0.10
+    n = 250
+    c = r.random((n, 2)) * N
+    tiles = np.array([[a * N, b * N] for a in (-1, 0, 1) for b in (-1, 0, 1)], float)
+    around = lambda c: np.concatenate([c + t for t in tiles])
+    g = np.stack(np.meshgrid(np.arange(0, N, 4), np.arange(0, N, 4)), -1).reshape(-1, 2) + 2.0
+    for _ in range(3):  # evenly spread, but not in rows
+        i = cKDTree(around(c)).query(g)[1]
+        d = g - tiles[i // n]
+        w = np.maximum(np.bincount(i % n, minlength=n), 1)
+        c = np.stack([np.bincount(i % n, d[:, k], n) / w for k in (0, 1)], 1)
+    y, x = np.mgrid[0:N, 0:N] + 0.5
+    q = np.stack([x + 6 * noise(72, 9), y + 6 * noise(73, 9)], -1).reshape(-1, 2)
+    P = around(c)
+    d, i = cKDTree(P).query(q, k=3)
+    # How far out in its tuft a point lies: 0 in the middle, 1 where it meets the next one.
+    f = np.clip(d[:, 0] / (0.5 * d[:, 0] + 0.36 * d[:, 1] + 0.14 * d[:, 2]), 0, 1)
+    k = i[:, 0] % n
+    to = q - P[i[:, 0]]
+    lean, off = r.uniform(0, 2 * np.pi, n), r.uniform(0.05, 0.22, n)
+    R = np.sqrt(N * N / n / np.pi)
+    u, v = to[:, 0] / R - (np.cos(lean) * off)[k], to[:, 1] / R - (np.sin(lean) * off)[k]
+    rho, th = np.hypot(u, v), np.arctan2(v, u)
+    arms, way, wind = r.integers(1, 4, n), r.choice([-1, 1], n), r.uniform(5.0, 7.5, n)
+    curl = 0.5 + 0.5 * np.cos(arms[k] * th + (way * wind)[k] * np.log(rho + 0.20) + lean[k])
+    dome = np.sqrt(np.clip(1 - f ** 2.6, 0, 1))
+    h = dome * (0.70 + 0.34 * curl ** 0.8 * (1 - 0.4 * f)) + r.uniform(-0.10, 0.12, n)[k]
+    tone = (0.42 + 0.54 * dome ** 0.8) * (0.80 + 0.26 * curl) * r.uniform(0.94, 1.05, n)[k]
+    h, tone = h.reshape(N, N), tone.reshape(N, N)
+    h = ndimage.gaussian_filter(h, 1.2, mode='wrap') + 0.05 * noise(74, 1.0)
+    return 7.0, h, ndimage.gaussian_filter(tone, 0.9, mode='wrap'), 0.95 + 0 * h, 0.20
 
 
 ALL = dict(linen=linen, herringbone=herringbone, twill=twill, corduroy=corduroy, satin=satin, velvet=velvet, leather=leather, knit=knit, shearling=shearling)

@@ -42,9 +42,10 @@ TOKEN = dict(zara='rocket', ruby='diamond', brick='bars', vik='gear', odile='pig
 MERGED = {
     'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#e0142f'), 'emerald': ('gem', '#0fa066'), 'amethyst': ('gem', '#8a48cc'),
     'shoe': ('gloss', '#0d0a0a'), 'sole': ('gloss', '#1a1512'), 'button': ('gloss', '#17120f'), 'enamel': ('gloss', '#0c0d12'), 'pencil': ('gloss', '#e0a020'), 'lens': ('gloss', '#2f6a58'),
+    'amber': ('gloss', '#e07a18'), 'rubber': ('gloss', '#c26a62'), 'ruby_ink': ('gloss', '#b01c24'), 'blue_ink': ('gloss', '#1f4a9c'), 'steel': ('metal', '#c4c8d0'),
     'teeth': ('teeth', '#ddd2bf'), 'gum': ('teeth', '#a84a50'), 'tongue': ('teeth', '#a3504f'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'), 'glass': ('glass', '#ffb52e'),
 }
-HARD = {'gold': 0.75, 'brass': 0.75, 'trim': 0.9, 'shoe': 0.9, 'sole': 0.7, 'button': 0.7, 'enamel': 0.7, 'pencil': 0.8, 'lens': 0.6}
+HARD = {'gold': 0.75, 'brass': 0.75, 'trim': 0.9, 'shoe': 0.9, 'sole': 0.7, 'button': 0.7, 'enamel': 0.7, 'pencil': 0.8, 'lens': 0.6, 'amber': 0.8, 'ruby_ink': 0.8, 'blue_ink': 0.8, 'steel': 0.9}
 
 
 def lin(h):
@@ -336,7 +337,7 @@ def combed(p, t, head, much):
 
 
 #: How many triangles a garment may have on each body: it wears the finest of its versions that keeps to it.
-ROOM = dict(jacket=13000, shirt=12000, vest=10000, gown=14000, trousers=1700, glove=7900, collar=2600, lapel=2600, cuff=2200, lining=1300)
+ROOM = dict(jacket=13000, shirt=12000, vest=10000, gown=14000, trousers=1700, glove=7900, silk=7900, collar=2600, lapel=2600, cuff=2200, lining=1300, coat=14000, fleece=7000, scarf=2600, top=1800, square=900, patch=900, band=1300)
 SHARE = {'': 1.0, '.lite': 0.30, '.mini': 0.055}
 
 
@@ -570,7 +571,7 @@ def export(name, T, repaint):
         prims += say([q for _, q in cloth], [shade_of[id(p)] if q is p else nearby(p, shade_of[id(p)], q) for p, q in cloth], level)
     GL.write(base + '.glb', prims, joints)
     with open(base + '_rig.json', 'w') as f:
-        json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **({'cloth': dict(side=round(float(side), 2), scale={g.mat: g.scale for g in G_ if g.scale != 1})} if G_ else {}), **rig_data(body, joints)), f)
+        json.dump(dict(id=name, ways=C.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **({'cloth': dict(side=round(float(side), 2), scale={g.mat: g.scale for g in G_ if g.scale != 1})} if G_ else {}), **rig_data(body, joints)), f)
     print(f'{name}: paint {t1 - t0:.0f}s dress {t2 - t1:.0f}s shade {t3 - t2:.0f}s write {time.time() - t3:.0f}s;', sum(len(p.t) for p in prims), 'triangles,', sum(p.count for p in prims), 'vertices,', len(prims), 'draws')
     for p in prims:
         print('   ', f'{p.mat}@{p.region}', len(p.t), sorted(p.m) if p.m else '')
@@ -584,6 +585,7 @@ def join_rigs():
         f = os.path.join(WORK, n + '_rig.json')
         if os.path.exists(f):
             out[tok] = json.load(open(f))
+        out[tok]['ways'] = C.WAYS[n]
     os.makedirs(GAME, exist_ok=True)
     with open(os.path.join(GAME, 'rigs.json'), 'w') as f:
         json.dump(out, f, separators=(',', ':'))

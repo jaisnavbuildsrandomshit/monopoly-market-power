@@ -1,5 +1,6 @@
 """One picture for all of a person's clothes: red and green are the surface's fine shape (the normal's x and y against the
-calm form underneath), blue is the shade that lies in folds, under collars and beside seams.
+calm form underneath), blue is the shade that lies in folds, under collars and beside seams. Where there is needlework, a fourth channel says so (one
+half where metal thread lies, one elsewhere).
 
 The dense garments already carry their flat pattern, so nothing has to be ray traced onto the sheet: every little face is
 drawn straight into its place. Seams, hems, stitches and puckers are painted as height in the same flat space.
@@ -7,6 +8,7 @@ drawn straight into its place. Seams, hems, stitches and puckers are painted as 
 import numpy as np
 from scipy import ndimage
 
+import needle
 from cloth import soft
 from sew import normals
 
@@ -21,8 +23,12 @@ SEWN = dict(
     jacket=dict(seam=0.045, wide=0.06, stitch=0.0, thread=0.0, pucker=0.012, beside=0.0),
     lapel=dict(seam=0.0, wide=0.06, stitch=0.0, thread=0.0, pucker=0.0, beside=0.0),
     glove=dict(seam=0.045, wide=0.055, stitch=0.0, thread=0.018, pucker=0.014, beside=0.11),
+    silk=dict(seam=0.012, wide=0.035, stitch=0.0, thread=0.0, pucker=0.006, beside=0.0),
     garter=dict(seam=0.0, wide=0.06, stitch=0.14, thread=0.026, pucker=0.0, beside=0.0),
     placket=dict(seam=0.0, wide=0.06, stitch=0.10, thread=0.018, pucker=0.008, beside=0.0),
+    patch=dict(seam=0.0, wide=0.06, stitch=0.17, thread=0.030, pucker=0.012, beside=0.0),
+    badge=dict(seam=0.0, wide=0.06, stitch=0.09, thread=0.034, pucker=0.004, beside=0.0),
+    coat=dict(seam=0.075, wide=0.075, stitch=0.26, thread=0.026, pucker=0.016, beside=0.17),
     welt=dict(seam=0.0, wide=0.06, stitch=0.0, thread=0.0, pucker=0.0, beside=0.0),
     square=dict(seam=0.0, wide=0.06, stitch=0.12, thread=0.014, pucker=0.01, beside=0.0),
     trousers=dict(seam=0.05, wide=0.07, stitch=0.0, thread=0.0, pucker=0.012, beside=0.0),
@@ -94,7 +100,7 @@ def _polyline(size, pts, at0=0.0, arc=None, img=None):
 
 
 def sheet(garments, shade, size=2048):
-    """`shade`: for each garment, 0 … 1 per point. Returns the picture as uint8 (size, size, 3)."""
+    """`shade`: for each garment, 0 … 1 per point. Returns the picture as uint8 (size, size, 3 or 4)."""
     acc, weight = np.zeros((size * size, 5)), np.zeros(size * size)
     per = np.zeros(size * size)  # pixels per game unit, by place
     who = np.zeros(size * size)
@@ -188,6 +194,12 @@ def sheet(garments, shade, size=2048):
         off, th = get('stitch'), get('thread')
         dash = soft(-0.15, 0.25, np.cos(run * 2 * np.pi / 0.34))
         h += (off > 0) * ((th * 1.3 * dash - 0.012) * np.exp(-((d - off) / 0.045) ** 2) + get('pucker') * np.sin(run * 6.0 + 1.9 * np.sin(run * 1.3)) * np.exp(-((d - off * 0.6) / 0.30) ** 2))
+    # And what was embroidered, burnt or rubbed on (needle.py).
+    page = needle.Page(on, per, garments, size)
+    for g in garments:
+        for do, how in getattr(g, 'work', ()):
+            do(page, g, *how)
+    h = h * (1 - page.thread) + page.h
     h = ndimage.gaussian_filter(h, 0.6)
     gy, gx = np.gradient(h)
     nx, ny, nz = img[..., 0] - gx * per, img[..., 1] - gy * per, np.maximum(img[..., 2], 0.15)
@@ -195,5 +207,8 @@ def sheet(garments, shade, size=2048):
     nx, ny = nx / ln, ny / ln
     low = ndimage.gaussian_filter(h, 3.0) - h
     sh = np.clip(img[..., 3] * np.clip(1 - 7.0 * np.maximum(low, 0) + 2.0 * np.minimum(low, 0) * -1, 0.35, 1.12), 0, 1)
+    sh = sh * page.shade
     out = np.stack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, sh], -1)
+    if page.thread.any():  # never quite clear, or a picture would forget what is under it
+        out = np.concatenate([out, 1 - 0.5 * page.thread[..., None]], -1)
     return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), on

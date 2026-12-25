@@ -96,8 +96,10 @@ class Body:
     # ---- The skin surface ----------------------------------------------------------------------------
 
     def shown(self, keep):
-        """The faces of the skin that stay: `keep(centre_neutral, centre_game)` says which."""
-        return [i for i in self.body_faces if keep(self.neutral[list(self.faces[i])].mean(0), self.v[list(self.faces[i])].mean(0))]
+        """The faces of the skin that stay: `keep(centre_neutral, centre_game)` says which; `keep.also`, if there is one, is true
+        for points that stay as well (fingers that look out of a glove)."""
+        also = getattr(keep, 'also', np.zeros(len(self.v), bool))
+        return [i for i in self.body_faces if keep(self.neutral[list(self.faces[i])].mean(0), self.v[list(self.faces[i])].mean(0)) or also[list(self.faces[i])].any()]
 
     def skin_part(self, ids):
         """The visible skin, from the faces that are shown."""

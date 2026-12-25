@@ -1250,17 +1250,6 @@ def lucien(body, rng):
 
 OUTFITS = dict(zara=zara, ruby=ruby, brick=brick, vik=vik, odile=odile, lucien=lucien)
 
-# Colourways: main, second, lapel, accent, trim, trousers, glove. The first is the character's own.
-WAYS = {
-    'zara': [('#c65a1e', '#24447a', '#f2e5c8', '#3c2214', '#dca744', '#2c2a32', '#3a2216'), ('#2a4272', '#e8b42e', '#f0e6ce', '#1c2338', '#dca744', '#2b2a30', '#202c48'), ('#8c2c28', '#f0e4ce', '#e8d5b2', '#3c1b18', '#dca744', '#282830', '#401d1b'), ('#406c4c', '#dc5480', '#f0e6ce', '#273220', '#ced4dc', '#2b2e35', '#2d3b2b')],
-    'ruby': [('#a80f2a', '#1d181c', '#17141a', '#dca744', '#e8b24a', '#1b181d', '#17141a'), ('#211c26', '#c21b2e', '#a5142a', '#c21b2e', '#e8b24a', '#1b181d', '#17141a'), ('#0f6a5c', '#1d181c', '#14181a', '#dca744', '#e8b24a', '#15191b', '#14181a'), ('#efe4d0', '#c21b2e', '#17141a', '#c21b2e', '#d8dbe2', '#1b181d', '#a5142a')],
-    'brick': [('#d2962c', '#f4ecda', '#4c2d1d', '#b2501e', '#e8b24a', '#3b3138', '#4c2d1d'), ('#902c3a', '#f4ecda', '#2c1b20', '#b2501e', '#e8b24a', '#2c2630', '#2c1b20'), ('#306c54', '#f2e0c2', '#1d2c27', '#b2501e', '#e8b24a', '#282830', '#1d2c27'), ('#383c4a', '#88b6d6', '#181820', '#b2501e', '#ced4dc', '#1f1f27', '#181820')],
-    'vik': [('#1e827b', '#f6eedc', '#0f4c4e', '#ce327a', '#e2ad47', '#36334c', '#0f4c4e'), ('#ebe5d6', '#414852', '#c1baa8', '#3068c6', '#e2ad47', '#3b3b4a', '#c1baa8'), ('#584290', '#f6eedc', '#35265e', '#64c65c', '#ced4dc', '#2a263c', '#35265e'), ('#cb622e', '#f2ebda', '#7e3218', '#1e827b', '#e2ad47', '#2f2c33', '#7e3218')],
-    'odile': [('#243880', '#cfdaee', '#4164be', '#cfdaee', '#d4dcea', '#243880', '#e1e8f4'), ('#e1e5f0', '#243880', '#9ab6de', '#243880', '#9aa8c6', '#e1e5f0', '#243880'), ('#5c2662', '#eed4e2', '#a54e94', '#eed4e2', '#d4dcea', '#5c2662', '#eed4e2'), ('#1b1c26', '#d1a44e', '#90263a', '#d1a44e', '#e2ad47', '#1b1c26', '#90263a')],
-    'lucien': [('#5d3898', '#f8f1e2', '#2c1b4a', '#f1e5c8', '#e8b24a', '#282238', '#f2ecda'), ('#a52638', '#f8f1e2', '#501222', '#f1e5c8', '#e8b24a', '#262028', '#f2ecda'), ('#f1e8d4', '#f8f1e2', '#316a8c', '#316a8c', '#e8b24a', '#2e3646', '#f2ecda'), ('#235248', '#f8f1e2', '#122621', '#c44a2e', '#d4dcea', '#1a1f22', '#f2ecda')],
-}
-
-
 def build(name, body, rng):
     body.springs = getattr(body, 'springs', {})
     # The new wardrobe has a file of its own for everybody; whoever has none yet is dressed the old way.

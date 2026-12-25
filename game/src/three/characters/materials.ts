@@ -151,6 +151,8 @@ interface Patch {
   normal?: string;
   /** Runs after the roughness is known. */
   rough?: string;
+  /** Runs after it is known how much of a metal the surface is. */
+  metal?: string;
   /** Replaces the direct diffuse and direct specular lines of the lighting model. */
   diffuse?: string;
   specular?: string;
@@ -186,6 +188,7 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
       f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`);
       if (p.rough) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${p.rough}`);
     }
+    if (p.metal) f = f.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${p.metal}`);
     f = f.replace('#include <lights_fragment_maps>', LIT_BY_SHAPE);
     let lit = ShaderChunk.lights_physical_pars_fragment;
     if (p.diffuse) lit = swap(lit, DIFFUSE_LINE, p.diffuse);
@@ -439,6 +442,8 @@ export interface ClothSpec {
 export interface Sheet {
   map: Texture;
   units: number;
+  /** The colour of embroidery (the picture's fourth channel says where it is). */
+  thread: Color;
 }
 
 /** Soft creases, a few centimetres apart, bent into the surface normal by how their height changes across the screen. */
@@ -477,21 +482,21 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
   weave(m, c.weave ?? 'twill', sheet ? sheet.units : 5, c.scale);
   const folds = c.folds ?? 0.35;
   return patch(m, shared, {
-    key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}${c.satin ? '-l' : ''}`,
+    key: `cloth${c.weave === 'shearling' ? '-w' : ''}${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}${c.satin ? '-l' : ''}`,
     cover,
     packed: true,
     shine: true,
     uniforms: {
       uFolds: { value: folds },
       ...(c.stripes ? { uStripe: { value: new Vector4(...new Color(c.stripes.color).toArray(), c.stripes.width / c.stripes.gap) }, uStripeGap: { value: c.stripes.gap } } : {}),
-      ...(sheet ? { uSheet: { value: sheet.map } } : {}),
+      ...(sheet ? { uSheet: { value: sheet.map }, uThread: { value: sheet.thread } } : {}),
       ...(c.spots ? { uSpot: { value: new Vector4(...new Color(c.spots.color).toArray(), (c.spots.size / c.spots.gap)) }, uSpots: { value: sheet ? sheet.units / c.spots.gap : 5 / c.spots.gap } } : {}),
       ...(c.stars ? { uStar: { value: new Vector4(...new Color(c.stars.color).toArray(), 1 / c.stars.gap) } } : {}),
     },
     vertexPars: 'varying vec2 vClothUv;',
     vertex: 'vClothUv = uv;',
-    pars: `${c.satin ? '#define MP_SATIN\n' : ''}varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}${sheet ? 'uniform sampler2D uSheet;\nvec3 mpSheet;\n' : ''}${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;\n' : ''}`,
-    map: `${sheet ? 'mpSheet = texture2D(uSheet, vClothUv).xyz;\n' : ''}diffuseColor.rgb *= texture2D(map, vMapUv).rgb;`,
+    pars: `${c.satin ? '#define MP_SATIN\n' : ''}${sheet ? 'uniform vec3 uThread;\nfloat mpThread = 0.0;\n' : ''}varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}${sheet ? 'uniform sampler2D uSheet;\nvec3 mpSheet;\n' : ''}${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;\n' : ''}`,
+    map: `${sheet ? 'vec4 page = texture2D(uSheet, vClothUv);\nmpSheet = page.xyz;\nmpThread = clamp((1.0 - page.a) * 2.0, 0.0, 1.0);\n' : ''}diffuseColor.rgb *= texture2D(map, vMapUv).rgb;${sheet ? '\n// Embroidery is metal thread: it has its own colour and shine.\ndiffuseColor.rgb = mix(diffuseColor.rgb, uThread, mpThread);' : ''}`,
     // Shade comes from the picture, finer than any point of the body could hold it.
     color: `${sheet ? 'mpAO = mpSheet.z;\ndiffuseColor.rgb *= mpAO;' : '#include <color_fragment>'}\n${
       c.spots
@@ -524,8 +529,9 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     }`
         : ''
     }`,
-    rough: c.stars ? '\nroughnessFactor = mix(roughnessFactor, 0.16, mpGem);' : '',
-    normal: `${sheet ? 'vec2 bent = mpSheet.xy * 2.0 - 1.0;\nnormal = normalize(normal * sqrt(max(0.05, 1.0 - dot(bent, bent))) + tbn[0] * bent.x + tbn[1] * bent.y);' : ''}${folds ? 'normal = creased(normal, vClothUv);' : ''}${
+    rough: `${sheet ? '\nroughnessFactor = mix(roughnessFactor, 0.34, mpThread);' : ''}${c.stars ? '\nroughnessFactor = mix(roughnessFactor, 0.16, mpGem);' : ''}`,
+    metal: sheet ? '\nmetalnessFactor = mix(metalnessFactor, 0.92, mpThread);' : undefined,
+    normal: `${c.weave === 'shearling' ? '// Wool has no outline: at its edge one looks through between the tufts.\nif (abs(dot(nonPerturbedNormal, normalize(vViewPosition))) < (0.50 - texture2D(map, vMapUv).g) * 1.2) discard;\n' : ''}${sheet ? 'vec2 bent = mpSheet.xy * 2.0 - 1.0;\nnormal = normalize(normal * sqrt(max(0.05, 1.0 - dot(bent, bent))) + tbn[0] * bent.x + tbn[1] * bent.y);' : ''}${folds ? 'normal = creased(normal, vClothUv);' : ''}${
       c.stars
         ? /* glsl */ `
     if (mpGem > 0.0) { vec3 gt = normalize(cross(nonPerturbedNormal, vec3(0.13, 0.98, 0.17))); normal = normalize(mix(normal, normalize(nonPerturbedNormal + gt * mpCut.x + cross(nonPerturbedNormal, gt) * mpCut.y), mpGem)); }`

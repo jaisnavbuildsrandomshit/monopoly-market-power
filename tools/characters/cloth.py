@@ -120,11 +120,13 @@ class Cloth:
         out.coarse = faces[1:]
         return out
 
-    def split(self, field, plus, minus, where=None):
-        """Cuts faces along field = 0 without taking anything away, and numbers the two sides: a seam runs in a clean line."""
+    def split(self, field, plus, minus, where=None, among=None):
+        """Cuts faces along field = 0 without taking anything away, and numbers the two sides: a seam runs in a clean line.
+        `where`: which points take part; `among`: only panels with these numbers."""
         d = np.asarray(field(self), float)
         d = np.where(np.abs(d) < 1e-6, 1e-6, d)
         on = np.ones(len(self.v), bool) if where is None else np.asarray(where(self), bool)
+        part = np.ones(len(self.f), bool) if among is None else np.isin(self.tag, among)
         n = len(self.v)
         rows, cols, vals = list(range(n)), list(range(n)), [1.0] * n
         new, f2, tag = {}, [], []
@@ -137,8 +139,8 @@ class Cloth:
                 rows.extend([new[k]] * 2); cols.extend(k); vals.extend([1 - t, t])
             return new[k]
 
-        for f, tg in zip(self.f, self.tag):
-            if not all(on[i] for i in f):
+        for f, tg, p in zip(self.f, self.tag, part):
+            if not p or not all(on[i] for i in f):
                 f2.append(f); tag.append(tg)
                 continue
             s = [d[i] > 0 for i in f]

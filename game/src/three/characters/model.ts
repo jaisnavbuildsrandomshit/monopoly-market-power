@@ -234,7 +234,7 @@ function boiled(model: Model, look: Look): MeshPart[] {
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
   zara: {
-    main: { weave: 'leather', depth: 0.6, rough: 0.95, coat: 0.16, folds: 0 },
+    main: { weave: 'leather', depth: 0.6, rough: 0.98, coat: 0.12, folds: 0 },
     second: { weave: 'satin', rough: 0.95, satin: true, folds: 0 },
     lapel: { weave: 'shearling', sheen: 0.5, folds: 0 },
     accent: { weave: 'knit', sheen: 0.2, folds: 0 },
@@ -263,8 +263,9 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
     glove: { weave: 'leather', depth: 0.6, scale: 0.8, rough: 1.1, folds: 0 },
   },
   odile: {
-    main: { weave: 'velvet', sheen: 0.9, sheenTint: '#6f8ee0', folds: 0 },
+    main: { weave: 'velvet', depth: 0.35, sheen: 0.9, sheenTint: '#5f7ed0', folds: 0 },
     lapel: { weave: 'satin', rough: 1, satin: true, folds: 0 },
+    trousers: { weave: 'velvet', depth: 0.35, sheen: 0.9, sheenTint: '#5f7ed0', folds: 0 },
     glove: { weave: 'satin', rough: 1.1, sheen: 0.3, folds: 0 },
   },
   lucien: {
@@ -369,7 +370,7 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
       default: {
         const slot = WAY[mat as keyof typeof WAY];
         const color = new Color(slot !== undefined ? way[slot] : '#888888');
-        const sheet = model.maps.cloth && rig.cloth ? { map: model.maps.cloth, units: rig.cloth.side / (rig.cloth.scale[mat] ?? 1) } : undefined;
+        const sheet = model.maps.cloth && rig.cloth ? { map: model.maps.cloth, units: rig.cloth.side / (rig.cloth.scale[mat] ?? 1), thread: new Color(way[WAY.trim]) } : undefined;
         m = clothMaterial(color, CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {}, shared, false, sheet);
       }
     }
