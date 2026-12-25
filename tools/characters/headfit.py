@@ -14,6 +14,7 @@ from scipy.sparse.linalg import splu
 
 import headform as HF
 import human as H
+import stage
 
 # One vertex on each loop, from the opening outward (negative: inward, over the edge and into the lining).
 EYE = {-1: 7774, 0: 7748, 1: 13352, 2: 6785, 3: 11465, 4: 6787, 5: 6789, 6: 11515, 7: 6874, 8: 6930, 9: 6947, 10: 6953}
@@ -327,9 +328,13 @@ def zones():
     return dict(body=body, ear=ear & body, lining=lining & body)
 
 
-def fit(name_or_form, rounds=70):
-    """The base mesh in the shape of a design: positions for every vertex (only the head's are changed)."""
-    head = HF.Head(HF.FORMS[name_or_form] if isinstance(name_or_form, str) else name_or_form)
+def fit(name, rounds=70):
+    """The base mesh in the shape of a design: positions for every vertex (only the head's are changed), and the design."""
+    head = HF.Head(HF.FORMS[name])
+    return stage.kept('fit', stage.digest(head.f, rounds, files=('headform.py', 'headfit.py')), lambda: _fit(head, rounds)), head
+
+
+def _fit(head, rounds):
     n, mir = H.base_mesh()[0], mirror()
     z = zones()
     ids, pts = eye_targets(head)
@@ -386,8 +391,8 @@ def fit(name_or_form, rounds=70):
             v[free] += t * 0.45 * (neck[free] * ~near_ear[free])[:, None]
         v = np.where((mir != np.arange(len(n)))[:, None], (v + v[mir] * [-1, 1, 1]) / 2, v)
         v[np.abs(n[:, 0]) < 1e-4, 0] = 0
-    m = head.f['mouth']  # the corners of the mouth: many short loops meet there, so they are eased into one soft dimple
-    d = np.linalg.norm((v - [m['half'], m['y'] + m['corner'], _depth(head, np.array([m['half']]), np.array([m['y'] + m['corner']]))[0]]) * [1, 1, 0.6], axis=1)
+    lips = head.f['mouth']  # the corners of the mouth: many short loops meet there, so they are eased into one soft dimple
+    d = np.linalg.norm((v - [lips['half'], lips['y'] + lips['corner'], _depth(head, np.array([lips['half']]), np.array([lips['y'] + lips['corner']]))[0]]) * [1, 1, 0.6], axis=1)
     c = np.exp(-(d / 0.034) ** 2) * skin
     c = np.maximum(c, c[mir])
     for t in (-1, 1):  # and round the corners of the eyes the loops are spaced evenly
@@ -404,8 +409,8 @@ def fit(name_or_form, rounds=70):
     exact = np.zeros(len(n), bool)
     for i in [EYE[k] for k in (-1, 0, 1, 2)]:
         exact[loop(i)] = exact[mir[loop(i)]] = True
-    for i in [MOUTH[k] for k in (-1, 0, 1)]:
-        exact[loop(i)] = True
+    for i in [MOUTH[k] for k in (-1, 0, 1)]:  # (the very corners of the mouth may give way)
+        exact[loop(i)[np.abs(v[loop(i)][:, 0]) < 0.90 * lips['half']]] = True
     for _ in range(60):
         b = flips(v, head)
         if not len(b):
@@ -439,7 +444,7 @@ def fit(name_or_form, rounds=70):
         amount, at, over = head.f['nose']['bend']
         w = HF.soft(0.36, 0.04, np.abs(v[:, 0])) * HF.soft(1.20, 1.45, v[:, 2]) * np.exp(-((v[:, 1] - at) / over) ** 2)
         v[:, 0] += amount * w * z['body']
-    return v, head
+    return v
 
 
 def sides(v):
@@ -464,10 +469,14 @@ def sides(v):
     return low, lid
 
 
-def shapes(v, head, names=None):
+def shapes(v, head):
     """The face shapes of a fitted head, for every vertex: offsets of the control points whose surface makes the move."""
+    return stage.kept('shapes', stage.digest(v, head.f, files=('headform.py', 'headfit.py', 'faceshapes.py')), lambda: _shapes(v, head))
+
+
+def _shapes(v, head):
     import faceshapes as FS
-    names = names or FS.NAMES
+    names = FS.NAMES
     sh = FS.Shapes(head)
     n, z = H.base_mesh()[0], zones()
     skin = z['body'] & (n[:, 1] > 5.7)

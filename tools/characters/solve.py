@@ -39,7 +39,7 @@ class Motion:
         self.X0 = s.X0
         self.faces = [body.faces[i] for i in body.body_faces]
         self.used = np.unique([i for f in self.faces for i in f])
-        # The resting look moved the face a little after posing; below the collar nothing changed.
+        self.below = s.X0[body.neutral[:, 1] < 5.75]  # what clothes lie on: a new face does not change it
 
     def bones(self, t):
         s, R, N = self.seat, {}, {}
@@ -77,7 +77,7 @@ def standing(body, keep, layer='helper-tights'):
 def sit(c, motion, pin, **kw):
     """`solve`, remembered: the same cloth on the same body is only solved once."""
     h = hashlib.sha1()
-    for a in (c.v, np.concatenate([np.array(f) for f in c.f]), c.w, np.asarray(pin, float), motion.X0, *(np.asarray(kw[k], float) for k in ('tight',) if kw.get(k) is not None), *(e.v for e in kw.get('extra', ()))):
+    for a in (c.v, np.concatenate([np.array(f) for f in c.f]), c.w, np.asarray(pin, float), motion.below, *(np.asarray(kw[k], float) for k in ('tight',) if kw.get(k) is not None), *(e.v for e in kw.get('extra', ()))):
         h.update(np.round(np.asarray(a, float), 4).tobytes())
     h.update(repr(sorted((k, v) for k, v in kw.items() if k not in ('tight', 'extra'))).encode())
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.cache', 'solve', h.hexdigest()[:20] + '.npy')

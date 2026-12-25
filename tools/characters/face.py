@@ -265,10 +265,13 @@ class Body:
 
     # ---- The skin surface ----------------------------------------------------------------------------
 
-    def skin_part(self, keep):
-        """The visible skin: `keep(centre_neutral, centre_game)` says which faces stay."""
+    def shown(self, keep):
+        """The faces of the skin that stay: `keep(centre_neutral, centre_game)` says which."""
+        return [i for i in self.body_faces if keep(self.neutral[list(self.faces[i])].mean(0), self.v[list(self.faces[i])].mean(0))]
+
+    def skin_part(self, ids):
+        """The visible skin, from the faces that are shown."""
         uv, _ = K.layout()
-        ids = [i for i in self.body_faces if keep(self.neutral[list(self.faces[i])].mean(0), self.v[list(self.faces[i])].mean(0))]
         used = np.unique([k for i in ids for k in self.faces[i]])
         remap = -np.ones(len(self.v), int)
         remap[used] = np.arange(len(used))
@@ -294,7 +297,7 @@ class Body:
         return c, r
 
 
-def fine_skin(body, keep, refine):
+def fine_skin(body, ids, refine):
     """The skin of a designed head, as fine as it needs to be and no finer: every quad of the face in four, the back of a
     head that hair covers as it is, nothing behind the eyeballs. The points lie on the smooth surface itself."""
     zones = HT.zones()
@@ -304,9 +307,8 @@ def fine_skin(body, keep, refine):
         socket[HT.loop(i)] = socket[HT.mirror()[HT.loop(i)]] = True
     ball = np.minimum(*(np.linalg.norm(n - [s * 0.3077, 7.284, 1.24], axis=1) for s in (1, -1)))
     socket |= zones['lining'] & (ball < 0.20) & (n[:, 2] < 1.15)
-    p0 = body.skin_part(keep)
+    p0 = body.skin_part(ids)
     # skin_part numbers its points in the order of the whole mesh.
-    ids = [i for i in body.body_faces if keep(n[list(body.faces[i])].mean(0), body.v[list(body.faces[i])].mean(0))]
     used = np.unique([k for i in ids for k in body.faces[i]])
     keep_f = [k for k, f in enumerate(p0.f) if not all(socket[used[j]] for j in f)]
     p0 = p0.copy(f=[p0.f[k] for k in keep_f], fuv=[p0.fuv[k] for k in keep_f])

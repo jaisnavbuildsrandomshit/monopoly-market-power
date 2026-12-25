@@ -188,7 +188,7 @@ def brows(body, rng):
             o = -0.80 + 1.45 * j / (rows - 1)  # from the lower edge to the upper
             for i in range(n):
                 t = np.clip((i + 0.5 * (j % 2) + rng.uniform(-0.25, 0.25)) / n + (0.05 * abs(o) + rng.uniform(0, 0.035)) * (i < 4), 0.0, 0.985)
-                if spec.get('gap') and s < 0 and spec['gap'][0] < t < spec['gap'][1]:
+                if spec.get('gap') and s > 0 and spec['gap'][0] < t < spec['gap'][1]:
                     continue
                 e_ = 1e-3
                 tan = mid(min(t + e_, 1)) - mid(max(t - e_, 0))

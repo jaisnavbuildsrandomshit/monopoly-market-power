@@ -11,6 +11,7 @@ from PIL import Image
 from scipy import ndimage
 
 import human as H
+import stage
 
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.cache')
 # Where each UV island goes: (scale, x, y of its lower-left corner) in the new 0..1 square.
@@ -509,7 +510,8 @@ def bake(T, c, out, face=None):
     if c.get('form'):  # a designed head: the body as ever, the face by its own curves (complexion.py)
         import complexion
         plain = {k: c[k] for k in ('skin', 'nails', 'freckles', 'stubble_color') if k in c}
-        col, rough, height = paint(T, dict(plain, blush=0.0, nose_red=0.0, shine=0.0))
+        # (float16 on disk: a picture has 8 bits a channel in the end)
+        col, rough, height = (x.astype(np.float32) for x in stage.kept('bodyskin', stage.digest(plain, T.n, files=('skin.py',)), lambda: [x.astype(np.float16) for x in paint(T, dict(plain, blush=0.0, nose_red=0.0, shine=0.0))]))
         complexion.paint(T, c, col, rough, height)
     else:
         col, rough, height = paint(T, c, face)

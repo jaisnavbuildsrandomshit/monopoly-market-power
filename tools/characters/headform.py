@@ -78,11 +78,15 @@ BASE = dict(
     bone=[(0.500, 7.160, 0.86), (0.150, 0.140, 0.280)],  # the cheekbone
     brow=[(0.300, 7.560, 1.130), (0.280, 0.120, 0.210)],  # what the eyebrows sit on
     socket=[(0.345, 7.330, 1.640), (0.270, 0.170, 0.270), 0.16],
-    temple=0.0,
+    line=[(0.430, 6.86, 0.58), (0.100, 6.435, 1.235), 0.085, 0.075, 0.16],  # the edge of the jaw, from its corner to the chin
+    muzzle=[(0, 6.700, 1.130), (0.270, 0.200, 0.330), 0.22],  # the round column behind the lips
+    hollow=[(0.620, 6.880, 1.120), (0.220, 0.200, 0.300), 0.20, 0.0],  # under the cheekbone; the last number is how deep
+    cleft=0.0,  # a dimple in the chin
+    throat=0.0,  # an Adam's apple
     neck=[(0, 5.55, -0.02), (0, 6.80, 0.30), 0.315, 0.330],
     melt=0.34,
     nose=dict(root=7.380, rz=1.330, tip=(7.005, 1.612), bridge=(0.040, 0.048), ball=0.080, wing=(0.082, 6.976, 1.500), wr=(0.042, 0.039, 0.058), k=0.105, hump=0.0),
-    eye=dict(x=0.322, y=7.355, z=1.150, r=0.215, half=0.170, tilt=0.075, up=(-0.032, 0.030, 0.058, 0.050, -0.010), low=(-0.038, -0.070, -0.082, -0.072, -0.018), thick=0.026, crease=0.040, fold=0.012),
+    eye=dict(x=0.322, y=7.355, z=1.150, r=0.222, half=0.176, tilt=0.075, up=(-0.034, 0.04, 0.068, 0.058, -0.008), low=(-0.038, -0.074, -0.086, -0.076, -0.018), thick=0.026, crease=0.040, fold=0.012),
     mouth=dict(y=6.690, half=0.205, bow=0.012, up=0.062, low=0.070, full=0.034, corner=0.010, z=0.0),
     ear=dict(y=7.130, z=0.440, size=(1.0, 0.92, 0.92), off=0.0, lean=0.06),
 )
@@ -96,7 +100,35 @@ def form(**kw):
 
 
 FORMS = {
-    'ruby': form(),
+    # A heart: wide at the cheekbones, a firm little chin, round high cheeks, a mouth about to laugh.
+    'zara': form(
+        skull=[(0, 7.650, 0.47), (0.748, 0.855, 0.930)],
+        face=[(0, 7.26, 0.80), (0.665, 0.70, 0.660)],
+        jaw=[(0, 6.88, 0.92), (0.455, 0.48, 0.550)],
+        chin=[(0, 6.470, 1.255), (0.150, 0.150, 0.175)],
+        corner=[(0.395, 6.88, 0.58), (0.125, 0.22, 0.26)],
+        cheek=[(0.365, 7.020, 1.085), (0.275, 0.235, 0.285)],
+        bone=[(0.520, 7.160, 0.88), (0.160, 0.130, 0.280)],
+        line=[(0.420, 6.83, 0.60), (0.085, 6.425, 1.240), 0.080, 0.080, 0.16],
+        muzzle=[(0, 6.700, 1.155), (0.275, 0.200, 0.330), 0.22],
+        neck=[(0, 5.55, 0.00), (0, 6.80, 0.30), 0.335, 0.345],
+        nose=dict(root=7.365, rz=1.325, tip=(7.005, 1.590), bridge=(0.050, 0.062), ball=0.098, wing=(0.112, 6.984, 1.475), wr=(0.056, 0.047, 0.064), k=0.105, hole=0.62, kw=0.078),
+        eye=dict(x=0.326, y=7.350, z=1.155, r=0.226, half=0.18, tilt=0.060, up=(-0.032, 0.044, 0.074, 0.062, -0.006), low=(-0.038, -0.066, -0.076, -0.068, -0.016), thick=0.027, crease=0.036, fold=0.010),
+        mouth=dict(y=6.685, half=0.24, bow=0.012, up=0.078, low=0.092, full=0.05, corner=0.018),
+        ear=dict(y=7.120, z=0.430, size=(1.0, 0.92, 0.92), off=0.0, lean=0.06),
+    ),
+    # A soft drop: a wide smooth forehead, quiet cheekbones, a small round nose, a small full mouth.
+    'ruby': form(
+        jaw=[(0, 6.87, 0.92), (0.462, 0.50, 0.545)],
+        chin=[(0, 6.470, 1.250), (0.145, 0.150, 0.170)],
+        cheek=[(0.345, 6.985, 1.055), (0.260, 0.255, 0.285)],
+        bone=[(0.505, 7.150, 0.87), (0.150, 0.130, 0.275)],
+        nose=dict(root=7.360, rz=1.318, tip=(7.000, 1.578), bridge=(0.040, 0.047), ball=0.074, wing=(0.074, 6.976, 1.482), wr=(0.036, 0.034, 0.050), k=0.105, kw=0.080, hole=0.4),
+        socket=[(0.345, 7.330, 1.660), (0.260, 0.150, 0.270), 0.17],
+        eye=dict(x=0.322, y=7.350, z=1.150, r=0.222, half=0.178, tilt=0.095, up=(-0.044, 0.034, 0.062, 0.058, -0.002), low=(-0.042, -0.070, -0.080, -0.068, -0.012), thick=0.028, crease=0.024, fold=0.007),
+        mouth=dict(y=6.678, half=0.198, bow=0.014, up=0.066, low=0.078, full=0.042, corner=0.008),
+    ),
+    # A block: a square jaw, a nose that was broken once, a strong brow over small kind eyes.
     'brick': form(
         skull=[(0, 7.62, 0.44), (0.765, 0.830, 0.930)],
         face=[(0, 7.22, 0.80), (0.700, 0.74, 0.660)],
@@ -105,12 +137,71 @@ FORMS = {
         corner=[(0.500, 6.84, 0.66), (0.200, 0.29, 0.32)],
         cheek=[(0.400, 6.990, 1.100), (0.270, 0.220, 0.280)],
         bone=[(0.590, 7.130, 0.92), (0.160, 0.120, 0.260)],
-        brow=[(0.300, 7.535, 1.185), (0.350, 0.150, 0.255)],
+        brow=[(0.285, 7.535, 1.185), (0.320, 0.145, 0.250)],
+        line=[(0.560, 6.74, 0.66), (0.170, 6.400, 1.250), 0.120, 0.120, 0.18],
         neck=[(0, 5.55, 0.05), (0, 6.75, 0.28), 0.560, 0.540],
         nose=dict(root=7.360, rz=1.420, tip=(6.960, 1.690), bridge=(0.082, 0.104), ball=0.134, wing=(0.146, 6.945, 1.530), wr=(0.070, 0.060, 0.088), k=0.11, hump=0.040, bend=(0.030, 7.140, 0.150)),
-        eye=dict(x=0.322, y=7.315, z=1.180, r=0.190, half=0.145, tilt=-0.02, up=(-0.014, 0.032, 0.046, 0.034, -0.012), low=(-0.020, -0.050, -0.062, -0.054, -0.016), thick=0.030, crease=0.030, fold=0.014),
+        eye=dict(x=0.322, y=7.315, z=1.180, r=0.194, half=0.15, tilt=-0.02, up=(-0.014, 0.036, 0.052, 0.038, -0.012), low=(-0.02, -0.052, -0.064, -0.056, -0.016), thick=0.030, crease=0.030, fold=0.014),
         mouth=dict(y=6.680, half=0.235, bow=0.004, up=0.040, low=0.052, full=0.024, corner=0.0),
         ear=dict(y=7.110, z=0.420, size=(1.10, 1.05, 1.05), off=0.05),
+    ),
+    # Long and lively: a high narrow head, a long nose with a bump, a wide friendly mouth, ears that stand out.
+    'vik': form(
+        skull=[(0, 7.680, 0.46), (0.700, 0.870, 0.915)],
+        face=[(0, 7.28, 0.80), (0.600, 0.78, 0.660)],
+        jaw=[(0, 6.84, 0.92), (0.445, 0.54, 0.560)],
+        chin=[(0, 6.430, 1.275), (0.160, 0.170, 0.180)],
+        corner=[(0.385, 6.86, 0.58), (0.130, 0.24, 0.27)],
+        cheek=[(0.350, 7.030, 1.070), (0.230, 0.190, 0.270)],
+        bone=[(0.490, 7.170, 0.90), (0.145, 0.120, 0.270)],
+        brow=[(0.290, 7.590, 1.140), (0.290, 0.120, 0.230)],
+        line=[(0.415, 6.78, 0.62), (0.110, 6.375, 1.265), 0.085, 0.085, 0.15],
+        muzzle=[(0, 6.680, 1.140), (0.300, 0.200, 0.320), 0.22],
+        hollow=[(0.500, 6.870, 1.080), (0.230, 0.210, 0.340), 0.20, 0.030],
+        neck=[(0, 5.55, 0.00), (0, 6.75, 0.30), 0.345, 0.350],
+        nose=dict(root=7.390, rz=1.385, tip=(6.935, 1.735), bridge=(0.056, 0.070), ball=0.096, wing=(0.100, 6.925, 1.545), wr=(0.048, 0.044, 0.068), k=0.105, hump=0.044, hole=0.7),
+        eye=dict(x=0.318, y=7.355, z=1.150, r=0.228, half=0.18, tilt=0.010, up=(-0.024, 0.052, 0.078, 0.062, -0.014), low=(-0.032, -0.07, -0.084, -0.074, -0.02), thick=0.026, crease=0.036, fold=0.012),
+        mouth=dict(y=6.655, half=0.270, bow=0.006, up=0.038, low=0.050, full=0.024, corner=0.018),
+        ear=dict(y=7.130, z=0.430, size=(1.15, 1.08, 1.05), off=0.42, lean=0.05),
+    ),
+    # A long oval: high cheekbones in one clean plane, heavy lids, a straight fine nose.
+    'odile': form(
+        skull=[(0, 7.675, 0.46), (0.695, 0.885, 0.925)],
+        face=[(0, 7.28, 0.80), (0.605, 0.76, 0.655)],
+        jaw=[(0, 6.85, 0.92), (0.430, 0.53, 0.545)],
+        chin=[(0, 6.440, 1.265), (0.135, 0.155, 0.165)],
+        corner=[(0.375, 6.88, 0.57), (0.120, 0.23, 0.26)],
+        cheek=[(0.345, 7.060, 1.070), (0.225, 0.180, 0.260)],
+        bone=[(0.505, 7.155, 0.92), (0.150, 0.105, 0.285)],
+        brow=[(0.300, 7.590, 1.120), (0.280, 0.110, 0.205)],
+        line=[(0.400, 6.80, 0.60), (0.085, 6.390, 1.250), 0.075, 0.072, 0.14],
+        muzzle=[(0, 6.690, 1.125), (0.250, 0.200, 0.325), 0.22],
+        hollow=[(0.480, 6.880, 1.080), (0.220, 0.200, 0.340), 0.20, 0.030],
+        neck=[(0, 5.55, -0.02), (0, 6.80, 0.30), 0.300, 0.315],
+        nose=dict(root=7.420, rz=1.360, tip=(6.980, 1.640), bridge=(0.046, 0.054), ball=0.076, wing=(0.078, 6.962, 1.515), wr=(0.038, 0.036, 0.056), k=0.095, hole=0.5),
+        eye=dict(x=0.318, y=7.350, z=1.145, r=0.22, half=0.176, tilt=0.080, up=(-0.032, 0.026, 0.046, 0.038, -0.006), low=(-0.038, -0.066, -0.078, -0.068, -0.014), thick=0.030, crease=0.048, fold=0.014),
+        mouth=dict(y=6.670, half=0.196, bow=0.012, up=0.050, low=0.056, full=0.030, corner=0.004),
+        ear=dict(y=7.130, z=0.430, size=(0.95, 0.92, 0.92), off=0.0, lean=0.06),
+    ),
+    # Handsome and a little sad: a long face, clear cheekbones, a straight nose, a dimple in the chin.
+    'lucien': form(
+        skull=[(0, 7.655, 0.46), (0.725, 0.860, 0.930)],
+        face=[(0, 7.25, 0.80), (0.630, 0.76, 0.660)],
+        jaw=[(0, 6.84, 0.92), (0.495, 0.53, 0.560)],
+        chin=[(0, 6.440, 1.275), (0.185, 0.165, 0.185)],
+        corner=[(0.420, 6.85, 0.61), (0.140, 0.23, 0.27)],
+        cheek=[(0.360, 7.040, 1.080), (0.230, 0.180, 0.265)],
+        bone=[(0.520, 7.150, 0.90), (0.150, 0.115, 0.275)],
+        brow=[(0.300, 7.555, 1.160), (0.310, 0.125, 0.230)],
+        line=[(0.455, 6.77, 0.63), (0.130, 6.385, 1.260), 0.090, 0.090, 0.15],
+        muzzle=[(0, 6.680, 1.135), (0.270, 0.200, 0.325), 0.22],
+        hollow=[(0.520, 6.860, 1.080), (0.230, 0.210, 0.340), 0.20, 0.026],
+        cleft=0.022,
+        neck=[(0, 5.55, 0.00), (0, 6.75, 0.30), 0.390, 0.385],
+        nose=dict(root=7.400, rz=1.385, tip=(6.955, 1.670), bridge=(0.052, 0.062), ball=0.088, wing=(0.092, 6.940, 1.525), wr=(0.045, 0.042, 0.064), k=0.10, hole=0.65),
+        eye=dict(x=0.318, y=7.330, z=1.155, r=0.214, half=0.17, tilt=0.012, up=(-0.024, 0.036, 0.054, 0.044, -0.014), low=(-0.034, -0.062, -0.074, -0.066, -0.022), thick=0.028, crease=0.034, fold=0.013),
+        mouth=dict(y=6.665, half=0.212, bow=0.008, up=0.044, low=0.060, full=0.029, corner=-0.004),
+        ear=dict(y=7.110, z=0.430, size=(1.02, 0.98, 1.0), off=0.04, lean=0.06),
     ),
 }
 
@@ -148,6 +239,16 @@ class Head:
         d = smin(d, ell(q, *f['cheek']), k * 0.8)
         d = smin(d, ell(q, *f['bone']), k * 0.8)
         d = smin(d, ell(q, *f['brow']), k * 0.7)
+        a, b, ra, rb, kj = f['line']
+        d = smin(d, cone(q, a, b, ra, rb), kj)
+        c, r, km = f['muzzle']
+        d = smin(d, ell(q, c, r), km)
+        c, r, kh, deep = f['hollow']
+        if deep:
+            d = d + deep * np.exp(-(((q - np.asarray(c, np.float32)) / np.asarray(r, np.float32)) ** 2).sum(-1))
+        if f['cleft']:
+            c, r = f['chin']
+            d = d + f['cleft'] * np.exp(-(q[..., 0] / 0.030) ** 2 - ((q[..., 1] - c[1] - 0.01) / 0.055) ** 2) * soft(c[2], c[2] + r[2], q[..., 2])
         c, r, ks = f['socket']
         d = smax(d, -ell(q, c, r), ks)
         return d
@@ -159,11 +260,13 @@ class Head:
         mid = (0, ty + (n['root'] - ty) * 0.45, n['rz'] + (tz - n['rz']) * 0.50 + n['hump'])
         b = smin(cone(q, root, mid, n['bridge'][0], n['bridge'][1]), cone(q, mid, (0, ty + 0.01, tz - n['ball'] * 0.95), n['bridge'][1], n['ball'] * 0.80), 0.05)
         b = smin(b, ell(q, (0, ty, tz - n['ball']), (n['ball'] * 1.02, n['ball'] * 0.92, n['ball'])), 0.05)
-        b = smin(b, ell(q, n['wing'], n['wr']), 0.070)
+        b = smin(b, ell(q, n['wing'], n['wr']), n.get('kw', 0.070))
         d = smin(d, b, n['k'])
-        # Nostrils: two soft dimples under the tip.
+        # Nostrils: two soft dimples under the tip, no more than a hint of them on a small nose.
         x, y, z = n['wing']
-        d = smax(d, -ell(q, (x * 0.56, y - n['wr'][1] * 0.95, z + 0.045), (x * 0.38, 0.042, 0.050)), 0.045)
+        h = n.get('hole', 1.0)
+        if h:
+            d = smax(d, -ell(q, (x * 0.56, y - n['wr'][1] * 1.02, z + 0.030), (x * 0.38 * h, 0.042 * h, 0.055 * h)), 0.055)
         return d
 
     def __call__(self, p):
@@ -181,8 +284,8 @@ class Head:
         r = np.linalg.norm(l, axis=-1)
         front = l[..., 2] > 0
         coat = r - (e['r'] + e['thick'] * (0.45 + 0.55 * soft(-0.30, 0.25, l[..., 1] / e['half'])))
-        away = np.sqrt((l[..., 0] / (e['half'] * 1.55)) ** 2 + (l[..., 1] / (e['half'] * 1.25)) ** 2)
-        coat = coat + 0.10 * np.clip(away - 0.75, 0, None) + 0.35 * soft(0.10, -0.45, l[..., 2] / e['r'])
+        away = np.sqrt((l[..., 0] / (e['half'] * np.where(l[..., 0] > 0, 1.95, 1.55))) ** 2 + (l[..., 1] / (e['half'] * 1.25)) ** 2)
+        coat = coat + 0.10 * np.clip(away - 0.75, 0, None) + 0.22 * np.clip(0.30 - l[..., 2] / e['r'], 0, 1.5) ** 2
         d = smin(d, coat, 0.11)
         up, low = self.lid_up(l[..., 0]), self.lid_low(l[..., 0])
         inside = np.abs(l[..., 0]) < e['half']
@@ -199,16 +302,22 @@ class Head:
         if near.any():
             xx, yy = x[near], y[near]
             line, top, bot = self.lip_line(xx), self.lip_top(xx), self.lip_low(xx)
-            u = np.where(yy > line, (yy - line) / np.maximum(top - line, 1e-3), (line - yy) / np.maximum(line - bot, 1e-3))
-            side = soft(1.0, 0.55, xx / m['half'])
-            puff = np.where(u < 1, np.clip(np.sin(np.pi * np.clip(u, 0, 1) ** 0.62), 0, 1) ** 0.8, 0) * (xx < m['half']) * m['full'] * (0.30 + 0.70 * side) * np.where(yy > line, 0.85, 1.1)
-            rim = 0.35 * m['full'] * np.exp(-((u - 1.0) / 0.22) ** 2) * side
-            part = 0.020 * np.exp(-((yy - line) / 0.012) ** 2) * soft(1.02, 0.86, xx / m['half'])
-            tuck = 0.010 * np.exp(-((xx - m['half'] * 1.0) / 0.035) ** 2 - ((yy - m['y'] - m['corner']) / 0.030) ** 2)
-            under = 0.018 * np.exp(-(xx / (m['half'] * 0.75)) ** 2 - ((yy - m['y'] + m['low'] + 0.052) / 0.035) ** 2)
-            groove = 0.010 * np.exp(-(xx / 0.030) ** 2) * soft(m['y'] + m['up'] - 0.02, m['y'] + m['up'] + 0.05, yy) * soft(m['y'] + m['up'] + 0.17, m['y'] + m['up'] + 0.08, yy)
-            dd = d[near]
-            dd = dd - puff - rim + part + tuck + under + groove
+            t = xx / m['half']
+            above = yy > line
+            # Height within a lip: 0 where the lips meet, 1 at the edge of the red. Near the corners they thin out to nothing.
+            u = np.where(above, (yy - line) / np.maximum(top - line, 0.013), (line - yy) / np.maximum(line - bot, 0.013))
+            peak = np.where(above, 0.42, 0.46)
+            swell = np.where(u < peak, 1 - (1 - u / peak) ** 2, 0.5 + 0.5 * np.cos(np.pi * np.clip((u - peak) / (1.42 - peak), 0, 1)))
+            side = soft(1.02, 0.30, t)
+            middle = 1 + np.where(above, 0.22, 0.12) * np.exp(-(xx / (0.30 * m['half'])) ** 2)  # the bow above, the cushion below
+            puff = swell * m['full'] * side * middle * np.where(above, 0.82, 1.12)
+            part = 0.010 * np.exp(-((yy - line) / 0.010) ** 2) * soft(1.06, 0.80, t)
+            # The corner: a soft pit with a soft mound round it, never a pinched point.
+            r = np.hypot((xx - m['half'] * 1.02) / 1.15, yy - m['y'] - m['corner'])
+            tuck = 0.010 * np.exp(-(r / 0.026) ** 2) - 0.006 * np.exp(-((r - 0.070) / 0.038) ** 2) * soft(0.75, 1.1, t)
+            under = 0.016 * np.exp(-(xx / (m['half'] * 0.70)) ** 2 - ((yy - m['y'] + m['low'] + 0.050) / 0.034) ** 2)
+            groove = 0.007 * np.exp(-(xx / 0.032) ** 2) * soft(m['y'] + m['up'] - 0.01, m['y'] + m['up'] + 0.05, yy) * soft(m['y'] + m['up'] + 0.17, m['y'] + m['up'] + 0.07, yy)
+            dd = d[near] - puff + part + tuck + under + groove
             d[near] = dd
         return d
 

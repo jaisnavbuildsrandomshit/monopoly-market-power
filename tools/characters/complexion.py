@@ -173,7 +173,7 @@ def paint(T, c, col, rough, height):
             dd = np.hypot(ax[i][:, None] - M[None, :, 0], y[i][:, None] - M[None, :, 1])
             j = dd.argmin(1)
             a = soft(1.10, 0.35, dd[np.arange(len(i)), j] / np.maximum(hw[j], 0.004)) * soft(0.0, 0.10, ts[j])
-            if spec.get('gap') and s < 0:
+            if spec.get('gap') and s > 0:
                 a = a * (1 - soft(spec['gap'][0] - 0.02, spec['gap'][0], ts[j]) * soft(spec['gap'][1] + 0.02, spec['gap'][1], ts[j]))
             mask = np.zeros(len(P), np.float32)
             mask[i] = a
@@ -238,6 +238,17 @@ def paint(T, c, col, rough, height):
         s = soft(-0.05, 0.045, d + 0.030 * grain) * (1 - lips)
         stain(s, c['beard'], 0.85)
         R += 0.12 * s
+
+    if c.get('stubble'):  # a day's growth: a cool shade with a grain in it, thinning out toward the cheek
+        turn = np.degrees(np.arctan2(ax, z - 0.40))
+        line_ = np.interp(turn, [0, 14, 26, 42, 60, 78, 92], [my - 0.115, my - 0.075, my + 0.045, my + 0.175, my + 0.300, my + 0.420, my + 0.520])
+        jaw = soft(0.05, -0.05, y - line_ - 0.03 * grain) * soft(0.42, 0.56, z) * soft(5.95, 6.25, y)
+        upper = g2(x, y, 0, my + m['up'] + 0.065, m['half'] * 1.15, 0.050) * front
+        side = g2(ax, y, m['half'] * 1.18, my - 0.01, 0.075, 0.12) * front
+        fine = 0.5 + 0.5 * np.clip(K.kept(neutral, 'stubble', lambda: K.noise(neutral * np.array([1, 0.55, 1], np.float32), 78, 19))[on] * 2.2, -1, 1)
+        s = np.clip(np.maximum(np.maximum(jaw, upper), side), 0, 1) * (1 - lips) * (1 - np.clip(ear, 0, 1))
+        stain(s * (0.55 + 0.65 * fine), c.get('stubble_color', '#2a2320'), 0.40 * c['stubble'])
+        R += 0.10 * s
 
     if c['form'] in groom.UNDER:
         s = np.clip(groom.UNDER[c['form']](P), 0, 1) * (1 - np.clip(ear, 0, 1) * 0.5)

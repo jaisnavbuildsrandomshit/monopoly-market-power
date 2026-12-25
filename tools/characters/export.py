@@ -1,12 +1,16 @@
 """Builds the six characters for the game.
 
-    python export.py [names…] [--repaint [--small]] [--draft | --flat] [--no-join]
+    python export.py [names…] [--repaint [--small]] [--draft | --flat | --head] [--no-join]
+
+--draft bakes the shade roughly, --flat not at all; --head makes only the head and its hair anew and puts them on the clothes
+of the last run, which takes seconds instead of minutes.
 
 Writes raw .glb geometry and .png textures to the work folder (pack.mjs compresses them into
 game/src/assets/characters) and merges each character's rig measurements into rigs.json there.
 """
 import json
 import os
+import pickle
 import sys
 import time
 
@@ -24,6 +28,7 @@ import outfits as OF
 import rigged as G
 import sew as SW
 import skin as K
+import stage
 from cloth import Cloth, soft
 from parts import Part
 
@@ -165,6 +170,12 @@ def is_arm(p):
     return w[:, ids].sum(1) / np.maximum(w.sum(1), 1e-9)
 
 
+def shade_head(parts, clothes, distance=9.0, samples=12):
+    """The same for a head alone, with the clothes standing round it: quick, for trying things."""
+    trunk = [a < 0.5 for a in map(is_arm, clothes)]
+    return [finish(p, x) for p, x in zip(parts, occlusion(parts, None, distance, samples, (clothes, trunk)))]
+
+
 def shade(parts, distance=9.0, samples=40):
     """Ambient occlusion with the whole dressed person in place. Arms move: what they and the trunk take from each other's
     light counts for little, or a lifted arm would leave its shadow behind on the waistcoat."""
@@ -181,16 +192,8 @@ def shade(parts, distance=9.0, samples=40):
     return out
 
 
-def occlusion(parts, keep, distance, samples):
-    """Ambient occlusion per vertex, in one bake; `keep` leaves faces out whose points are not wanted."""
-    B.reset()
-    sc = bpy.context.scene
-    sc.render.engine = 'CYCLES'
-    sc.cycles.samples = samples
-    sc.cycles.device = 'CPU'
-    if sc.world is None:
-        sc.world = bpy.data.worlds.new('w')
-    sc.world.light_settings.distance = distance
+def _mesh(name, parts, keep):
+    """All parts as one mesh, and where each one's points begin."""
     v, f, off = [], [], [0]
     for p in parts:
         layers, one = getattr(p, 'shells', (1, p.f))
@@ -200,7 +203,7 @@ def occlusion(parts, keep, distance, samples):
         f += [tuple(i + off[-1] for i in x) for x in one if k is None or all(k[i] for i in x)]
         off.append(off[-1] + len(q))
     size = np.array([len(x) for x in f], np.int32)
-    me = bpy.data.meshes.new('all')
+    me = bpy.data.meshes.new(name)
     me.vertices.add(off[-1])
     me.vertices.foreach_set('co', np.concatenate(v).astype(np.float32).ravel())
     me.loops.add(int(size.sum()))
@@ -209,11 +212,29 @@ def occlusion(parts, keep, distance, samples):
     me.polygons.foreach_set('loop_start', np.r_[0, np.cumsum(size)[:-1]].astype(np.int32))
     me.update(calc_edges=True)
     me.polygons.foreach_set('use_smooth', np.ones(len(f), bool))
-    me.materials.append(B.principled('m', '#ffffff', 0.5))
+    me.materials.append(B.principled(name, '#ffffff', 0.5))
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob, off
+
+
+def occlusion(parts, keep, distance, samples, around=None):
+    """Ambient occlusion per vertex, in one bake; `keep` leaves faces out whose points are not wanted. `around`: (parts, keep)
+    of what only stands in the light."""
+    B.reset()
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = samples
+    sc.cycles.device = 'CPU'
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new('w')
+    sc.world.light_settings.distance = distance
+    if around:
+        _mesh('around', *around)
+    ob, off = _mesh('all', parts, keep)
+    me = ob.data
     a = me.color_attributes.new('AO', 'FLOAT_COLOR', 'POINT')
     me.color_attributes.active_color = a
-    ob = bpy.data.objects.new('all', me)
-    sc.collection.objects.link(ob)
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
@@ -424,39 +445,76 @@ def paint(name, T, base, fine=True):
     F.eye_texture(spec['eyes'], base + '_eye.png', 512)
 
 
+#: What the clothes of a person are made with: when one of these changes they are cut and solved again.
+TAILOR = ('wear_common.py', 'trims.py', 'sew.py', 'solve.py', 'cloth.py', 'parts.py', 'outfits.py')
+
+
+def wardrobe(name, body, latest=False):
+    """A person's clothes, laid flat on their sheet; the faces of the skin that still show; the sheet's side; their springs."""
+    own = f'wear_{name}.py'
+    key = name + '-' + stage.digest(body.v, body.spec['props'], files=(*TAILOR, *([own] if os.path.exists(os.path.join(HERE, own)) else [])))
+    last = os.path.join(stage.CACHE, 'clothes', name + '.last')
+    if latest and os.path.exists(last):
+        key = open(last).read()
+
+    def make():
+        body.springs = {}
+        parts, keep = OF.build(name, body, np.random.default_rng(7))
+        for p in parts:
+            if not hasattr(p, 'bones'):
+                p.bones = body.names
+            if (p.mat in MERGED or p.mat == 'trim' or p.bone) and p.mat not in ('brow', 'lash'):
+                outward(p)
+        garments = [p.garment for p in parts if hasattr(p, 'garment')]
+        side = SW.pattern(garments, 1.0) if garments else 0
+        for p in parts:
+            if hasattr(p, 'garment'):
+                p.uv, p.fuv = p.garment.uv, p.garment.fuv
+        return parts, body.shown(keep), side, body.springs
+
+    out = stage.kept('clothes', key, make)
+    with open(last, 'w') as f:
+        f.write(key)
+    return out
+
+
 def export(name, T, repaint):
     t0 = time.time()
+    quick = '--head' in sys.argv
     spec = C.CAST[name]
     B.reset()
     body = F.Body(spec)
-    body.springs = {}
     rng = np.random.default_rng(7)
     os.makedirs(WORK, exist_ok=True)
     base = os.path.join(WORK, name)
     if repaint or not os.path.exists(base + '_eye.png'):
         paint(name, T(), base)
     t1 = time.time()
-    clothes, keep = OF.build(name, body, rng)
+    clothes, shown, side, body.springs = wardrobe(name, body, quick)
     hair = hair_rig(name, body, HR.build(name, body, rng), body.names)
     t2 = time.time()
-    skin = F.fine_skin(body, keep, refine) if body.design else refine(body.skin_part(keep), body.names)
-    parts = [skin, F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
-    # All clothes on one sheet.
-    G_ = [p.garment for p in parts if hasattr(p, 'garment')]
-    side = SW.pattern(G_, 1.0) if G_ else 0
-    for p in parts:
-        if hasattr(p, 'garment'):
-            p.uv, p.fuv = p.garment.uv, p.garment.fuv
-    for p in parts:
+    skin = F.fine_skin(body, shown, refine) if body.design else refine(body.skin_part(shown), body.names)
+    head = [skin, F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + hair
+    for p in head:
         if not hasattr(p, 'bones'):
             p.bones = body.names
-        if (p.mat in MERGED or p.mat in ('eye', 'trim') or p.bone) and p.mat not in ('brow', 'lash'):
+        if (p.mat in MERGED or p.mat == 'eye' or p.bone) and p.mat not in ('brow', 'lash'):
             outward(p)
-    # --flat skips the baked shade (for trying shapes quickly); --draft bakes it roughly.
-    ao = [np.ones(len(p.v)) * 0.9 for p in parts] if '--flat' in sys.argv else shade(parts, samples=8 if '--draft' in sys.argv else 40)
-    if G_:
-        picture, _ = BK.sheet(G_, [a for p, a in zip(parts, ao) if hasattr(p, 'garment')], 1024 if '--draft' in sys.argv else 2048)
-        Image.fromarray(picture).save(base + '_cloth.png')
+    parts = head + clothes
+    G_ = [p.garment for p in clothes if hasattr(p, 'garment')]
+    before = os.path.join(stage.CACHE, 'clothes', name + '.shade')
+    if '--flat' in sys.argv:
+        ao = [np.ones(len(p.v)) * 0.9 for p in parts]
+    elif quick and os.path.exists(before):
+        with open(before, 'rb') as f:
+            ao = shade_head(head, clothes) + pickle.load(f)
+    else:
+        ao = shade(parts, samples=8 if '--draft' in sys.argv else 40)
+        with open(before, 'wb') as f:
+            pickle.dump(ao[len(head):], f)
+        if G_:
+            picture, _ = BK.sheet(G_, [a for p, a in zip(clothes, ao[len(head):]) if hasattr(p, 'garment')], 1024 if '--draft' in sys.argv else 2048)
+            Image.fromarray(picture).save(base + '_cloth.png')
     t3 = time.time()
     joints = {k: body.seat.P[k] for k in body.seat.order if k in body.names or k in ('pelvis',)}
     for h in ('l', 'r'):

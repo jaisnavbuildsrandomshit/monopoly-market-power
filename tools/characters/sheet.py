@@ -140,7 +140,7 @@ def scene(name, paint=False, bald=False, mix=None, clay=False, texels=1024):
     if not clay and (paint or not os.path.exists(base + '_color.png')):
         E.paint(name, K.Texels(texels), base)
     keep = lambda a, g: a[1] > 5.35 and abs(a[0]) < 1.5
-    skin = F.fine_skin(body, keep, E.refine)
+    skin = F.fine_skin(body, body.shown(keep), E.refine)
     parts = [skin, F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())]
     if not bald:
         body.springs = {}

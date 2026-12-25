@@ -158,7 +158,7 @@ if __name__ == '__main__':
     body.springs = {}
     rng = np.random.default_rng(7)
     clothes, keep = OF.build(name, body, rng)
-    parts = [X.refine(body.skin_part(keep), body.names)] + clothes
+    parts = [X.refine(body.skin_part(body.shown(keep)), body.names)] + clothes
     for p in parts:
         if not hasattr(p, 'bones'):
             p.bones = body.names
