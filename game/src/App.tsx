@@ -12,15 +12,15 @@ const OnlineLobby = lazy(() => import('./ui/Online').then(m => ({default: m.Onli
 const FlatBoard = lazy(() => import('./ui/FlatBoard').then(m => ({default: m.FlatBoard})));
 const Stage = lazy(() => import('./three/Stage').then(m => ({default: m.Stage})));
 const Hud = lazy(() => import('./ui/Hud').then(m => ({default: m.Hud})));
-const LogPanel = lazy(() => import('./ui/Hud').then(m => ({default: m.LogPanel})));
-const Toasts = lazy(() => import('./ui/Hud').then(m => ({default: m.Toasts})));
+const LogPanel = lazy(() => import('./ui/hud/LogPanel').then(m => ({default: m.LogPanel})));
+const Toasts = lazy(() => import('./ui/hud/Toasts').then(m => ({default: m.Toasts})));
 const Coach = lazy(() => import('./ui/Coach').then(m => ({default: m.Coach})));
 const Decisions = lazy(() => import('./ui/modals/Decisions').then(m => ({default: m.Decisions})));
 const ManagePanel = lazy(() => import('./ui/modals/Manage').then(m => ({default: m.ManagePanel})));
 const TradePanel = lazy(() => import('./ui/modals/Manage').then(m => ({default: m.TradePanel})));
-const CodexPanel = lazy(() => import('./ui/modals/Panels').then(m => ({default: m.CodexPanel})));
-const HelpPanel = lazy(() => import('./ui/modals/Panels').then(m => ({default: m.HelpPanel})));
-const SettingsPanel = lazy(() => import('./ui/modals/Panels').then(m => ({default: m.SettingsPanel})));
+const CodexPanel = lazy(() => import('./ui/modals/Codex').then(m => ({default: m.CodexPanel})));
+const HelpPanel = lazy(() => import('./ui/modals/Help').then(m => ({default: m.HelpPanel})));
+const SettingsPanel = lazy(() => import('./ui/modals/Settings').then(m => ({default: m.SettingsPanel})));
 const Meet = lazy(() => import('./ui/Meet').then(m => ({default: m.Meet})));
 const Wardrobe = lazy(() => import('./ui/Wardrobe').then(m => ({default: m.Wardrobe})));
 

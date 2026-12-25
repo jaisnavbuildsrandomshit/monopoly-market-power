@@ -16,7 +16,7 @@ import { DeedCard } from '../DeedCard';
 import { Portrait } from '../Portrait';
 import { money, shortScreen, signed } from '../format';
 import { agree } from '../grammar';
-import { GameOver } from './Panels';
+import { GameOver } from './Results';
 
 export function Modal({ title, kicker, children, wide, onClose, tone, sheet, aside }: { title: string; kicker?: string; children: ReactNode; wide?: boolean; onClose?: () => void; tone?: string; sheet?: boolean; /** A picture beside the words. */ aside?: ReactNode }) {
   const id = useId();
