@@ -8,7 +8,6 @@ of the last run, which takes seconds instead of minutes.
 Writes raw .glb geometry and .png textures to the work folder (pack.mjs compresses them into
 game/src/assets/characters) and merges each character's rig measurements into rigs.json there.
 """
-import importlib
 import json
 import os
 import pickle
@@ -43,7 +42,7 @@ TOKEN = dict(zara='rocket', ruby='diamond', brick='bars', vik='gear', odile='pig
 MERGED = {
     'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#e0142f'), 'emerald': ('gem', '#0fa066'), 'amethyst': ('gem', '#8a48cc'),
     'shoe': ('gloss', '#0d0a0a'), 'sole': ('gloss', '#1a1512'), 'button': ('gloss', '#17120f'), 'enamel': ('gloss', '#0c0d12'), 'pencil': ('gloss', '#e0a020'), 'lens': ('gloss', '#2f6a58'),
-    'amber': ('gloss', '#e07a18'), 'rubber': ('gloss', '#c26a62'), 'ruby_ink': ('gloss', '#b01c24'), 'blue_ink': ('gloss', '#1f4a9c'), 'steel': ('metal', '#c4c8d0'),
+    'amber': ('gloss', '#e07a18'), 'rubber': ('gloss', '#c26a62'), 'ruby_ink': ('gloss', '#b01c24'), 'blue_ink': ('gloss', '#1f4a9c'), 'steel': ('metal', '#c4c8d0'), 'copper': ('gloss', '#d2844a'),
     'teeth': ('teeth', '#ddd2bf'), 'gum': ('teeth', '#a84a50'), 'tongue': ('teeth', '#a3504f'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'), 'glass': ('glass', '#ffb52e'),
 }
 HARD = {'gold': 0.75, 'brass': 0.75, 'trim': 0.9, 'shoe': 0.9, 'sole': 0.7, 'button': 0.7, 'enamel': 0.7, 'pencil': 0.8, 'lens': 0.6, 'amber': 0.8, 'ruby_ink': 0.8, 'blue_ink': 0.8, 'steel': 0.9}
@@ -484,8 +483,6 @@ def fur(name, body, much):
     """Hair, beard and brows."""
     rng = np.random.default_rng(7)
     parts = hair_rig(name, body, HR.build(name, body, rng, much), body.names) + [FT.brows(body, rng, much)]
-    if name == 'brick':
-        parts += importlib.import_module('groom_brick').forearms(body, rng, much)
     for p in parts:
         if not hasattr(p, 'bones'):
             p.bones = body.names
@@ -510,7 +507,7 @@ def wardrobe(name, body, latest=False):
         for p in parts:
             if not hasattr(p, 'bones'):
                 p.bones = body.names
-            if (p.mat in MERGED or p.mat == 'trim' or p.bone) and p.mat not in ('brow', 'lash'):
+            if (p.mat in MERGED or p.mat == 'trim' or p.bone) and p.mat not in ('brow', 'lash', 'copper'):
                 outward(p)
         garments = [p.garment for p in parts if hasattr(p, 'garment')]
         side = SW.pattern(garments, 1.0) if garments else 0
@@ -545,7 +542,7 @@ def export(name, T, repaint):
     for p in head:
         if not hasattr(p, 'bones'):
             p.bones = body.names
-        if (p.mat in MERGED or p.mat == 'eye' or p.bone) and p.mat not in ('brow', 'lash'):
+        if (p.mat in MERGED or p.mat == 'eye' or p.bone) and p.mat not in ('brow', 'lash', 'copper'):
             outward(p)
     parts = head + clothes
     G_ = [p.garment for p in clothes if hasattr(p, 'garment')]

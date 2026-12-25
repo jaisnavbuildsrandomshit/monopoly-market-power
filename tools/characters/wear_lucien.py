@@ -40,7 +40,7 @@ def build(body, rng):
         parts.append(T.cord(P2 + N2 * 0.10, w2, 0.10, 'trim', 'edge', 6, True, nm))
         parts.append(ruffle(P, N, w, d, nm, 1 if side == 'l' else 5))
     parts += OF.rings_on(body, [('r', 'ring', 'amethyst'), ('l', 'pinky', None)]) + OF.earrings(body, 'pearl')[:1]
-    parts += WC.under(WC.trousers(body, mo, 'trousers', 0.30), tree, lambda y: soft(1.6, 2.0, y)) + WC.shoes(body)
+    parts += WC.under(WC.trousers(body, mo, 'trousers', 0.30, top=2.35), tree, lambda y: soft(HEM - 0.15, HEM + 0.2, y)) + WC.shoes(body)
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or abs(n[0]) > 3.80
     return parts, keep
 

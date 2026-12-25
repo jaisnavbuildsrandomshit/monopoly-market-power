@@ -6,7 +6,7 @@ import outfits as OF
 import solve as S
 import trims as T
 import wear_common as WC
-from cloth import soft
+from cloth import Cloth, soft
 from parts import Part, ellipsoid, spline
 from sew import Garment
 
@@ -139,6 +139,7 @@ def build(body, rng):
     parts += square(V, nm)
     parts += chain(V, body, nm)
     parts += OF.rings_on(body, [('r', 'middle', None), ('r', 'pinky', 'ruby'), ('l', 'ring', None)]) + OF.watch(body, 'l')
+    parts.append(forearms(body))
     parts += WC.under(legs, vtree, lambda y: soft(1.0, 1.4, y), 0.35) + WC.shoes(body)
     edge = lambda y: np.interp(y, *ARMHOLE)  # noqa: F841
     keep = lambda n, q: (n[1] > 5.0 and abs(n[0]) < 1.0) or (n[1] > 4.5 and abs(n[0]) < 0.8 and n[2] > 0.4) or abs(n[0]) > 2.30
@@ -202,3 +203,41 @@ def chain(V, body, names):
     out.append(Part('ingot', OF.place(box, q, n, 0.12), fs, 'gold', np.zeros((8, 2)), w=np.repeat(w[None], 8, 0), smooth=False))
     out.append(OF.beads(np.array([p + n * 0.34 - np.array([0, y, 0]) for y in np.linspace(0.1, 1.0, 9)]), np.repeat(w[None], 9, 0), 0.11, 'gold', 0.86, 'chain', 'link', False))
     return out
+
+
+def forearms(body):
+    """Copper hair on his forearms: fine, sparse, swept towards the outer edge of the arm."""
+    c = Cloth.of(body, lambda n: np.abs(n[:, 0]) > 2.2, 'body')
+    s, ang = c.arm()
+    N = c.normals()
+    f = np.array([x for x in c.f if len(x) == 4])
+    m, a = s[f].mean(1), np.arctan2(np.sin(ang[f]).mean(1), np.cos(ang[f]).mean(1))
+    size = np.linalg.norm(np.cross(c.v[f[:, 2]] - c.v[f[:, 0]], c.v[f[:, 3]] - c.v[f[:, 1]]), axis=1)
+    much = size * soft(0.94, 1.12, m) * soft(2.10, 1.75, m) * (0.10 + 0.90 * soft(-0.45, 0.60, np.cos(a + 1.9)))
+    P = body.seat.P
+
+    def make(n, wide, k):
+        r = np.random.default_rng(5)
+        pick, share = r.choice(len(f), n, p=much / much.sum()), r.dirichlet(np.ones(4), n)
+        mix = lambda A: np.einsum('ij,ijk->ik', share, A[f[pick]])
+        root, up, w = mix(c.v), T.unit(mix(N)), mix(c.w)
+        d = np.array([T.unit((P[f'hand_{q}'] - P[f'lowerarm_{q}'])[None])[0] for q in ('r', 'l')])[(root[:, 0] < 0).astype(int)]
+        side = np.cross(d, up) * np.where(root[:, :1] > 0, 1, -1)
+        way = d + side * r.uniform(0.20, 0.80, (n, 1)) + r.normal(0, 0.14, (n, 3))
+        way = T.unit(way - up * (way * up).sum(1, keepdims=True))
+        t = np.linspace(0, 1, k)
+        long = r.uniform(0.45, 0.95, n)
+        curl = np.cross(up, way) * r.normal(0, 0.16, (n, 1))
+        L = root[:, None] + way[:, None] * (long[:, None] * t)[..., None] + curl[:, None] * (long[:, None] * t ** 2)[..., None] + up[:, None] * (0.02 + long[:, None] * 0.15 * np.sin(np.pi * 0.75 * t))[..., None]
+        half = (wide * r.uniform(0.75, 1.2, (n, 1)) * (1 - 0.88 * t))[..., None] * np.cross(way, up)[:, None]
+        v = np.stack([L - half, L + half], 2).reshape(-1, 3)
+        i = (np.arange(n)[:, None] * k + np.arange(k - 1)).ravel() * 2
+        q = np.stack([i, i + 1, i + 3, i + 2], 1)
+        if np.cross(v[q[0][1]] - v[q[0][0]], v[q[0][3]] - v[q[0][0]]) @ up[0] < 0:
+            q = q[:, ::-1]
+        p = Part('hair', v, [tuple(x) for x in q.tolist()], 'copper', np.zeros((len(v), 2)), w=np.repeat(w, k * 2, 0))
+        p.bones = body.names
+        return p
+    p = make(520, 0.017, 4)
+    p.lod = {'.lite': make(170, 0.030, 3), '.mini': make(6, 0.05, 2)}
+    return p

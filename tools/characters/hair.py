@@ -3,7 +3,7 @@ import importlib
 
 import numpy as np
 
-COLORS = dict(zara=('#efe2c2', '#c9b484'), ruby=('#141014', '#8c1222'), brick=('#b04e1c', '#8a3410'), vik=('#33242a', '#e6e0dc'), odile=('#e6e8f0', '#9aa0b4'), lucien=('#37231a', '#4a3024'))
+COLORS = dict(zara=('#efe2c2', '#c9b484'), ruby=('#141014', '#8c1222'), brick=('#b04e1c', '#8a3410'), vik=('#33242a', '#e6e0dc'), odile=('#f1f3f9', '#9aa0b4'), lucien=('#37231a', '#4a3024'))
 
 
 class Head:

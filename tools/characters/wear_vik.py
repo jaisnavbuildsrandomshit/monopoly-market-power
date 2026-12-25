@@ -56,14 +56,17 @@ def build(body, rng):
     pp = pocket(J, tree, [(-0.62, 3.62), (-0.95, 3.63), (-1.30, 3.67)], 3.0, 0.80, nm)
     parts += pp[0] + springs(*pp[1], nm)
 
-    parts += shirt(body, nm, axis, J)
+    legs = WC.trousers(body, mo, 'trousers', 0.40, top=2.5)
+    front = shirt(body, nm, axis, J)
+    WC.under(front[:1], legs[0].garment_tree(), lambda y: soft(2.65, 2.35, y), 0.30)
+    parts += front
     for side in ('l', 'r'):
         P, N, w, d = WC.wrist(J, body, side, 0.012, CUFF)
         parts.append(T.strap(P + d * 0.40 - N * 0.36, T.unit(N - d * 0.10), w, nm, 0.72, 0.13, 'second', 'cuff', True, -0.05, 0.03, 5).part())
         k = int(np.argmax(N @ T.unit((T.unit(np.cross(d, DOWN)[None])[0] * (1 if side == 'l' else -1) + [0, 0.6, 0])[None])[0]))
         parts.append(T.button(P[k] + d * 0.62 - N[k] * 0.18, N[k], w[k], 0.17, 'brass', nm))
     parts += glasses(body) + tool_ring(body) + OF.watch(body, 'l', 'brass')
-    parts += WC.under(WC.trousers(body, mo, 'trousers', 0.40), tree, lambda y: soft(1.6, 2.0, y)) + WC.shoes(body)
+    parts += WC.under(legs, tree, lambda y: soft(HEM - 0.15, HEM + 0.2, y)) + WC.shoes(body)
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or abs(n[0]) > 3.70
     return parts, keep
 

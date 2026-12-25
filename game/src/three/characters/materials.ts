@@ -228,7 +228,7 @@ float pn(vec3 p) {
     mix(mix(ph(i + vec3(0, 0, 1)), ph(i + vec3(1, 0, 1)), f.x), mix(ph(i + vec3(0, 1, 1)), ph(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 vec3 pored(vec3 n, vec3 at) {
-  vec3 p = at * 9.0;
+  vec3 p = at * 13.0;
   float aa = length(fwidth(p));
   float much = 1.0 - smoothstep(0.25, 0.75, aa);
   if (much <= 0.0) return n;
@@ -237,7 +237,7 @@ vec3 pored(vec3 n, vec3 at) {
   vec3 r1 = cross(dy, n), r2 = cross(n, dx);
   float det = dot(dx, r1);
   vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-  return normalize(abs(det) * n - g * 0.020 * much);
+  return normalize(abs(det) * n - g * 0.010 * much);
 }
 #endif
 `;
@@ -329,7 +329,7 @@ export function eyeMaterial(map: Texture, shared: Shared) {
   });
 }
 
-const GROOVES = /* glsl */ `uniform float uGloss;
+const GROOVES = /* glsl */ `uniform float uGloss, uPale;
 uniform vec4 uRoot, uTip;
 uniform vec3 uDeep;
 varying vec3 vStrand;
@@ -364,6 +364,8 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye =
     cover: true,
     uniforms: {
       uGloss: { value: gloss * (1.0 - 0.45 * Math.min(1, light * 2)) },
+      // Light goes from hair to pale hair until the gaps between are nearly as bright as the locks.
+      uPale: { value: Math.min(1, light * 1.25) },
       // Between the locks warm hair turns warmer, silver hair cooler.
       uDeep: { value: color.b > color.r * 0.98 ? new Vector3(1.30, 1.16, 1.0) : new Vector3(1.05, 1.22, 1.30) },
       uRoot: { value: new Vector4(...(dye.root?.color ?? color).toArray(), dye.root?.reach ?? 0) },
@@ -398,7 +400,7 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye =
       if (uRoot.w > 0.0) diffuseColor.rgb = mix(uRoot.rgb, diffuseColor.rgb, smoothstep(uRoot.w * 0.35, uRoot.w, at));
       if (uTip.w > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, uTip.rgb, smoothstep(1.0 - uTip.w, 1.0, at) * 0.85);
       float tone = mix(0.70, 1.16, smoothstep(0.12, 0.88, mpGroove)) * mix(0.80, 1.06, smoothstep(0.0, 0.55, vHairUv.y));
-      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), uDeep) * tone;
+      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), uDeep * (1.0 - 0.35 * uPale)) * mix(tone, 1.04, 0.5 * uPale);
     }`,
     normal: /* glsl */ `
     mpT = normalize(vStrand);
@@ -489,7 +491,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
   weave(m, c.weave ?? 'twill', sheet ? sheet.units : 5, c.scale);
   const folds = c.folds ?? 0.35;
   return patch(m, shared, {
-    key: `cloth${c.weave === 'shearling' ? '-w' : ''}${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}${c.satin ? '-l' : ''}`,
+    key: `cloth${c.weave === 'shearling' ? '-w' : ''}${c.metal ? '-m' : ''}${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}${c.satin ? '-l' : ''}`,
     cover,
     packed: true,
     shine: true,
@@ -538,6 +540,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     }`,
     rough: `${sheet ? '\nroughnessFactor = mix(roughnessFactor, 0.34, mpThread);' : ''}${c.stars ? '\nroughnessFactor = mix(roughnessFactor, 0.16, mpGem);' : ''}`,
     metal: sheet ? '\nmetalnessFactor = mix(metalnessFactor, 0.92, mpThread);' : undefined,
+    ...(c.metal ? { end: CEILING } : {}),
     normal: `${c.weave === 'shearling' ? '// Wool has no outline: at its edge one looks through between the tufts.\nif (abs(dot(nonPerturbedNormal, normalize(vViewPosition))) < (0.50 - texture2D(map, vMapUv).g) * 1.2) discard;\n' : ''}${sheet ? 'vec2 bent = mpSheet.xy * 2.0 - 1.0;\nnormal = normalize(normal * sqrt(max(0.05, 1.0 - dot(bent, bent))) + tbn[0] * bent.x + tbn[1] * bent.y);' : ''}${folds ? 'normal = creased(normal, vClothUv);' : ''}${
       c.stars
         ? /* glsl */ `
@@ -550,7 +553,7 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
 /** A thin cord or a small button that happens to mirror a neon tube would be one blazing point: the room's reflection has a ceiling. */
 const CEILING = 'reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular, vec3(1.3));\n';
 /** A stone burns where the portrait light comes back out of it. */
-const FIRE = 'vec3 gn = normalize(normal), gv = normalize(vViewPosition), gl = normalize((viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition);\nfloat fire = pow(clamp(dot(refract(-gv, gn, 0.55), gl) * 0.5 + 0.5, 0.0, 1.0), 5.0);\ntotalEmissiveRadiance += mpStone * (fire * 1.5 + 0.10) * uKeyAt.w;';
+const FIRE = 'vec3 gn = normalize(normal), gv = normalize(vViewPosition), gl = normalize((viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition), gr = refract(-gv, gn, 0.55);\nfloat fire = pow(clamp(dot(gr, gl) * 0.5 + 0.5, 0.0, 1.0), 5.0);\n// Every cut throws the lamp back from another facet behind it.\nfloat c1 = abs(fract(dot(gr, vec3(4.6, 3.4, 5.8)) + dot(vBind, vec3(0.9, 1.3, 0.7))) * 2.0 - 1.0), c2 = abs(fract(dot(gr, vec3(-5.1, 4.3, 3.7)) + dot(vBind, vec3(1.7, -0.8, 1.1))) * 2.0 - 1.0);\ntotalEmissiveRadiance += mpStone * (fire * 1.2 + smoothstep(0.45, 0.60, c1) * 0.55 + smoothstep(0.72, 0.82, c2) * 1.9 + 0.10) * uKeyAt.w;';
 
 /** Jewellery, buttons, teeth, brows: the colour is in the vertices. */
 export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz' | 'dyed', shared: Shared) {

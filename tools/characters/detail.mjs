@@ -112,9 +112,9 @@ for (const rig of rigs) {
     const rest = parts.reduce((a,m)=>a+Math.min(m.n,fixed[m.name]??0),0);
     const total = (list) => list.reduce((a, m) => a + count(m), 0);
     // What the clothes may have together. If they come to more, each gives up some, small pieces with a large surface the least;
-    // cords have nothing to give, except on the smallest bodies.
+    // cords and small pieces have nothing to give, except on the smallest bodies.
     const hair = [...made].filter(([n]) => /^(hair|brow)/.test(n)).map(([, m]) => m);
-    const kept = ([n]) => /^(hair|brow)/.test(n) || (id in BARE && n === 'glove@arm') || (suffix !== '.mini' && /^(trim|metal|gloss)/.test(n));
+    const kept = ([n, m]) => /^(hair|brow)/.test(n) || (id in BARE && n === 'glove@arm') || (suffix !== '.mini' && (/^(trim|metal|gloss)/.test(n) || count(m) < (suffix ? 900 : 2600)));
     const cloth = [...made].filter((x) => !kept(x)).map(([, m]) => m), cords = [...made].filter((x) => kept(x) && !/^(hair|brow)/.test(x[0])).map(([, m]) => m);
     const loose = parts.filter(m => !(m.name in fixed)).reduce((a, m) => a + Math.min(m.n, suffix ? suffix === '.lite' ? 150 : 24 : 500), 0);
     const room = whole - rest - loose - total(hair) - total(cords);
