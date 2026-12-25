@@ -124,7 +124,7 @@ def eye_targets(head):
         out = -out
     ids, pts = [], []
     # How far each loop lies outside the margin, and how far in front of the ball (None: on the design's skin).
-    lay = {-1: (0.000, 0.004), 0: (0.000, 0.35 * thick), 1: (0.0015, 0.70 * thick), 2: (0.007, None), 3: (0.016, None), 4: (0.027, None), 5: (0.036, None), 6: (0.045, None)}
+    lay = {-1: (0.000, 0.004), 0: (0.000, 0.35 * thick), 1: (0.0015, 0.70 * thick), 2: (0.007, None), 3: (0.016, None), 4: (0.027, None), 5: (0.040, None), 6: (0.055, None), 7: (0.074, None)}
     # Where along the margin each column sits: by its place on the base's own margin.
     L0 = loop(EYE[0])
     q = n[L0][:, :2]
@@ -144,7 +144,7 @@ def eye_targets(head):
         column[int(i)] = int(k)
     _, adj, _ = topology()
     prev, col = L0, column
-    for k in range(-1, 7):
+    for k in range(-1, 8):
         L = loop(EYE[k])
         if k == 0:
             here = column
@@ -169,13 +169,23 @@ def eye_targets(head):
     return ids, pts
 
 
+def _lid_corner(head, t):
+    """A corner of the left eye: −1 by the nose, 1 at the temple."""
+    e = head.f['eye']
+    x = t * e['half']
+    y = (float(head.lid_up(np.float32(x))) + float(head.lid_low(np.float32(x)))) / 2
+    z = np.sqrt(max(e['r'] ** 2 - x * x - y * y, 1e-4))
+    c, s = np.cos(e['tilt']), np.sin(e['tilt'])
+    return np.array([e['x'] + x * c - y * s, e['y'] + x * s + y * c, e['z'] + z])
+
+
 def mouth_targets(head):
     """Limit positions for the loops of the lips."""
     m = head.f['mouth']
     n = H.base_mesh()[0]
     # Height within a lip: 0 where the lips meet, 1 at the edge of the red.
     lay = {-1: 0.0, 0: 0.13, 1: 0.36, 2: 0.66, 3: 0.90, 4: 1.03}
-    beyond = {5: 0.024}  # and how far outside the red
+    beyond = {5: 0.024, 6: 0.056}  # and how far outside the red
     ids, pts = [], []
 
     def contour(t, upper):
@@ -193,8 +203,8 @@ def mouth_targets(head):
         if k in lay:
             u = lay[k]
             x, line, edge = contour(t, upper)
-            x = x * (0.962 + 0.038 * u)
-            y = line + (edge - line) * u + np.where(upper, 1, -1) * 0.012 * u * HF.soft(0.75, 1.0, np.abs(t)) * (np.abs(t) < 0.999)
+            x = x * (0.90 + 0.10 * u)
+            y = line + (edge - line) * u + np.where(upper, 1, -1) * 0.016 * u * HF.soft(0.75, 1.0, np.abs(t)) * (np.abs(t) < 0.999)
         else:
             x, _, y = contour(t, upper)
             tt = np.clip(t + 0.02, -1, 1), np.clip(t - 0.02, -1, 1)
@@ -329,6 +339,12 @@ def fit(name_or_form, rounds=70):
         pin += [i, mir[i]]
         at += [p, p * [-1, 1, 1]]
     pin, at = np.concatenate(pin + mi), np.concatenate(at + mp)
+    # The outer loops need not be exact: held there themselves, they leave the inner ones room to settle.
+    loose = np.zeros(len(n), bool)
+    for i in [EYE[k] for k in EYE if k >= 4]:
+        loose[loop(i)] = loose[mir[loop(i)]] = True
+    for i in (MOUTH[5], MOUTH[6]):
+        loose[loop(i)] = True
     a, b = _marks(head)
     use = np.r_[np.arange(0, len(pin), 2)]
     A, B_ = np.concatenate([a, n[pin][use]]), np.concatenate([b, at[use]])
@@ -360,7 +376,7 @@ def fit(name_or_form, rounds=70):
             g = head.grad(p)
             g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
             v[free] -= g * (np.clip(d, -0.2, 0.2) * neck[free])[:, None] * 0.9
-        v[held] += (goal - x)[held] * 0.8
+        v[held] += np.where(loose[:, None], goal - v, goal - x)[held] * 0.8
         if step < rounds - 14:  # even the points out, along the surface only
             s = W @ v - v
             p = v[free].astype(np.float32)
@@ -370,6 +386,40 @@ def fit(name_or_form, rounds=70):
             v[free] += t * 0.45 * (neck[free] * ~near_ear[free])[:, None]
         v = np.where((mir != np.arange(len(n)))[:, None], (v + v[mir] * [-1, 1, 1]) / 2, v)
         v[np.abs(n[:, 0]) < 1e-4, 0] = 0
+    m = head.f['mouth']  # the corners of the mouth: many short loops meet there, so they are eased into one soft dimple
+    d = np.linalg.norm((v - [m['half'], m['y'] + m['corner'], _depth(head, np.array([m['half']]), np.array([m['y'] + m['corner']]))[0]]) * [1, 1, 0.6], axis=1)
+    c = np.exp(-(d / 0.034) ** 2) * skin
+    c = np.maximum(c, c[mir])
+    for t in (-1, 1):  # and round the corners of the eyes the loops are spaced evenly
+        q = _lid_corner(head, t)
+        d = np.linalg.norm((v - q) * [1, 1, 0.7], axis=1)
+        k = HF.soft(0.035, 0.070, d) * HF.soft(0.20, 0.13, d) * skin
+        k = np.maximum(k, k[mir])
+        for i in [EYE[j] for j in range(-1, 5)]:
+            k[loop(i)] = k[mir[loop(i)]] = 0
+        c = np.maximum(c, k)
+    for _ in range(14):
+        v += (W @ v - v) * (0.55 * c)[:, None]
+    # Where the skin still laps over itself (tight corners, the wings of a big nose) it is combed flat.
+    exact = np.zeros(len(n), bool)
+    for i in [EYE[k] for k in (-1, 0, 1, 2)]:
+        exact[loop(i)] = exact[mir[loop(i)]] = True
+    for i in [MOUTH[k] for k in (-1, 0, 1)]:
+        exact[loop(i)] = True
+    for _ in range(60):
+        b = flips(v, head)
+        if not len(b):
+            break
+        m = np.zeros(len(n))
+        m[np.unique(b)] = 1
+        m = np.maximum(m, 0.6 * (np.asarray(W @ m) > 0)) * skin * ~exact
+        i = np.where(m > 0)[0]
+        v[i] += (W @ v - v)[i] * (0.5 * m[i])[:, None]
+        p = v[i].astype(np.float32)
+        g = head.grad(p)
+        g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
+        v[i] -= g * (np.clip(head(p), -0.05, 0.05) * neck[i])[:, None]
+        v = np.where((mir != np.arange(len(n)))[:, None], (v + v[mir] * [-1, 1, 1]) / 2, v)
     # The lining of the socket hugs the ball; the ball, the teeth and the tongue follow.
     e = head.f['eye']
     vg = H.vertex_groups()
@@ -446,8 +496,23 @@ def shapes(v, head, names=None):
     return out
 
 
+def flips(v, head):
+    """Faces of the finished skin that look the wrong way: there should be none."""
+    body, _, _ = topology()
+    z = zones()
+    n = H.base_mesh()[0]
+    x = limit() @ v
+    q = np.array(body)
+    q = q[(n[q][:, :, 1].min(1) > 6.2) & ~z['lining'][q].any(1) & ~z['ear'][q].any(1)]
+    a = np.cross(x[q[:, 2]] - x[q[:, 0]], x[q[:, 3]] - x[q[:, 1]])
+    g = head.grad(x[q].mean(1).astype(np.float32))
+    bad = (a * g).sum(1) / np.maximum(np.linalg.norm(a, axis=1) * np.linalg.norm(g, axis=1), 1e-9) < 0.1
+    return q[bad]
+
+
 if __name__ == '__main__':
     import sys
     for k in sys.argv[1:]:
         v, _ = fit(k)
-        print(k, v[H.vertex_groups()['body']].min(0), v[H.vertex_groups()['body']].max(0))
+        b = flips(v, _)
+        print(k, len(b), 'faces turned over', np.round(H.base_mesh()[0][b].mean(1)[:8], 2).tolist())

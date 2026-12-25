@@ -112,7 +112,7 @@ def lashes(body, rng):
 
     for s in (1, -1):
         centre = np.array([s * e['x'], e['y'], e['z']])
-        lift = e['thick'] * 0.55
+        lift = e['thick'] * 0.40
         # The line: a rounded bead lying on the edge.
         n = 40
         t = np.linspace(-0.94, 1.0, n)
@@ -126,14 +126,14 @@ def lashes(body, rng):
         if look['flick']:  # drawn on past the corner, up and out
             k = soft(0.72, 1.0, t)[:, None] ** 2
             tip = root + k * look['flick'] * r * np.array([s * 0.36, 0.17, -0.12])
-        rows = [tip - out * r * 0.02 - up * w[:, None] * 0.15, tip + out * w[:, None] * 0.75 + up * w[:, None] * 0.20, tip + up * w[:, None] * (1 - 0.75 * soft(0.90, 1.0, t))[:, None] + out * r * 0.004]
+        rows = [tip - out * r * 0.02 - up * w[:, None] * 0.15, tip + (out * w[:, None] * 0.75 + up * w[:, None] * 0.20) * (1 - 0.95 * soft(0.84, 1.0, t))[:, None], tip + up * w[:, None] * (1 - 0.96 * soft(0.84, 1.0, t))[:, None] + out * r * 0.004]
         v, f, uv = grid(np.stack(rows, 0))
         items.append((v, f if s > 0 else [x[::-1] for x in f], uv))
         moves.append((ride(v, np.tile(root, (3, 1)), 1, s, 0.0), len(v)))
         # Three groups, longest at the outer corner; within a group the lashes lean together at their tips.
         L = r * (0.10 + 0.42 * look['length'])
         for g, (t0, t1, m, size) in enumerate(((0.02, 0.24, 3, 0.62), (0.36, 0.58, 3, 0.86), (0.70, 0.97, 4, 1.0))):
-            for i in range(m):
+            for i in range(m if look['length'] > 0.15 else 0):
                 u = i / (m - 1)
                 tt = t0 + (t1 - t0) * u
                 q0 = _lid_point(head, s, np.array([tt]), True, lift)[0]

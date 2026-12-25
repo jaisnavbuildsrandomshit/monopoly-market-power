@@ -15,7 +15,7 @@ import hair as HR
 import lens
 import skin as K
 
-VIEWS = {'front': (0, 2.75, 0, 0.0), 'q': (-35, 2.75, 0, 0.0), 'q2': (38, 2.75, 0, 0.0), 'side': (-90, 2.75, 0, 0.0), 'back': (180, 2.75, 0, 0.0), 'close': (-14, 1.55, -0.10, 0.35), 'eye': (-6, 0.80, 0.06, 0.45)}
+VIEWS = {'front': (0, 2.75, 0, 0.0), 'q': (-35, 2.75, 0, 0.0), 'q2': (38, 2.75, 0, 0.0), 'side': (-90, 2.75, 0, 0.0), 'back': (180, 2.75, 0, 0.0), 'close': (-14, 1.55, -0.10, 0.35), 'eye': (-6, 0.80, 0.06, 0.45), 'lid': (-24, 0.36, 0.02, 0.45), 'lip': (-10, 0.60, -0.62, 0.45)}
 WORK = os.path.join(K.CACHE, 'sheet')
 
 
@@ -140,9 +140,7 @@ def scene(name, paint=False, bald=False, mix=None, clay=False, texels=1024):
     if not clay and (paint or not os.path.exists(base + '_color.png')):
         E.paint(name, K.Texels(texels), base)
     keep = lambda a, g: a[1] > 5.35 and abs(a[0]) < 1.5
-    skin = body.skin_part(keep)
-    for _ in range(2):
-        skin = E.refine(skin, body.names)
+    skin = F.fine_skin(body, keep, E.refine)
     parts = [skin, F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())]
     if not bald:
         body.springs = {}
@@ -179,7 +177,7 @@ def shoot(mid, u, views, out, size=460, cols=None):
             Image.open(f).convert('RGB').resize((size, size), Image.NEAREST).save(f)
         else:
             yaw, high, dy, dz = VIEWS[w]
-            lens.shoot(f, mid + np.array([0, dy, dz]) * u, u, yaw, 3 if w != 'eye' else 0, size, high)
+            lens.shoot(f, mid + np.array([-0.32 if w == 'lid' else 0, dy, dz]) * u, u, yaw, 3 if w != 'eye' else 0, size, high)
         ps.append(f)
     return lens.montage(ps, out, cols)
 

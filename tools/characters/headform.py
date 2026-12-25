@@ -163,7 +163,7 @@ class Head:
         d = smin(d, b, n['k'])
         # Nostrils: two soft dimples under the tip.
         x, y, z = n['wing']
-        d = smax(d, -ell(q, (x * 0.56, y - n['wr'][1] * 0.95, z + 0.045), (x * 0.36, 0.040, 0.048)), 0.030)
+        d = smax(d, -ell(q, (x * 0.56, y - n['wr'][1] * 0.95, z + 0.045), (x * 0.38, 0.042, 0.050)), 0.045)
         return d
 
     def __call__(self, p):
