@@ -92,7 +92,7 @@ for (const rig of rigs) {
       else { mesh.dispose(); node.dispose(); }
     }
     const count = (m) => m.listPrimitives()[0].getIndices().getCount()/3;
-    const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':lashes,'teeth@head':Math.round(eyes*0.6), 'skin@arm': hands * bare};
+    const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':lashes,'teeth@head':Math.round(eyes*0.8), 'skin@arm': hands * bare};
     // Hardly ever seen: shoes, and skin that clothes leave bare on a trunk.
     fixed['skin@body'] = suffix ? suffix === '.lite' ? 700 : 60 : 2200;
     for (const shoe of ['gloss@body', ...(id === 'ruby' ? ['glove@body'] : [])]) fixed[shoe] = suffix ? suffix === '.lite' ? 300 : 60 : 700;

@@ -298,20 +298,35 @@ def teeth(body, gold=()):
         out.append((v, f, 'gum', upper))
     # The tongue: a soft cushion with a shallow furrow.
     u, w = np.meshgrid(np.linspace(-1, 1, 13), np.linspace(0, 1, 12))
-    wide = m['half'] * 0.62 * np.sqrt(np.clip(1 - (np.clip(w - 0.55, 0, 1) / 0.46) ** 2, 0, 1)) + 0.004
-    P = np.stack([u * wide, m['y'] - 0.095 + 0.055 * np.cos(u * np.pi / 2) - 0.018 * np.exp(-(u / 0.16) ** 2) + 0.03 * np.sin(np.pi * w), front - 0.06 - (1 - w) * 0.42], -1)
+    wide = m['half'] * 0.72 * np.sqrt(np.clip(1 - (np.clip(w - 0.55, 0, 1) / 0.46) ** 2, 0, 1)) + 0.004
+    high = 0.052 * np.cos(u * np.pi / 2) ** 0.8 - 0.010 * np.exp(-(u / 0.20) ** 2)
+    P = np.stack([u * wide, m['y'] - 0.098 + high * (0.55 + 0.45 * np.sin(np.pi * w)) - 0.10 * (1 - soft(0.0, 0.30, w)), front - 0.062 - (1 - w) * 0.36], -1)
     v, f, uv = grid(P)
     a_, b_, c_ = (v[f[len(f) // 2][z]] for z in range(3))
     if np.cross(b_ - a_, c_ - a_)[1] < 0:
         f = [x[::-1] for x in f]
     out.append((v, f, 'tongue', False))
+    # Behind it all the hollow of the mouth: a cup that begins inside the lips, wide enough for the broadest grin, and ends in the dark.
+    a, s = np.linspace(0, 2 * np.pi, 33), np.linspace(0, 1, 8)
+    X, up = 1.42 * m['half'] * np.cos(a), np.sin(a)
+    Y = np.where(up > 0, 0.118, 0.150) * up
+    rim = FS.depth(head, X, m['y'] + Y) - 0.058
+    r = np.sqrt(np.clip(1 - s[:, None] ** 2.4, 0, 1))
+    cup = np.stack([X * r, m['y'] + Y * r, rim + (front - 0.46 - rim) * s[:, None]], -1)
+    v, f, uv = grid(cup)
+    a_, b_, c_ = (v[f[3 * 32 + 8][z]] for z in range(3))
+    if np.cross(b_ - a_, c_ - a_) @ (v[f[3 * 32 + 8][0]] - [0, m['y'], front - 0.1]) > 0:
+        f = [x[::-1] for x in f]
     parts = []
+    p = _part(body, 'hollow', v, f, 'gum', np.zeros((len(v), 2)), {'open': sh.swing(v, soft(0.030, -0.045, v[:, 1] - m['y']))})
+    p.shade, p.hollow = np.repeat(0.66 * (1 - s) ** 1.25 + 0.05, 33), True
+    parts.append(p)
     for v, f, mat, upper in out:
         # Shut lips keep the light out while the shade is baked: here it is set by depth instead.
         shade = 1.0 - 0.80 * np.clip((front - v[:, 2]) / (deep * 1.1), 0, 1) ** 0.8
         moves = {} if upper else {'open': sh.swing(v, np.full(len(v), 1.0 if mat != 'tongue' else 0.86))}
         p = _part(body, mat, v, f, mat, np.zeros((len(v), 2)), moves)
-        p.shade = shade * (1.0 if upper else 0.85)
+        p.shade = np.clip(1.0 - 2.4 * (front - 0.062 - v[:, 2]), 0.12, 1) if mat == 'tongue' else shade * (1.0 if upper else 0.85)
         parts.append(p)
     return parts
 
