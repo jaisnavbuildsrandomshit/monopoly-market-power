@@ -68,6 +68,10 @@
 .top-left {
   min-width: 0;
 }
+.top-actions,
+.top-actions .icon-btn {
+  flex: none;
+}
 .round,
 .pill,
 .room-chip {
@@ -139,6 +143,7 @@
   min-width: 0;
 }
 .te-chip {
+  flex: 0 1 auto;
   min-width: 0;
   min-height: 38px;
   border-bottom: 2px solid var(--wc);
@@ -559,8 +564,10 @@
   color: var(--ink);
 }
 .actionbar.status {
-  left: 50%;
+  right: 0;
+  left: 0;
   bottom: calc(14px + var(--safe-b));
+  margin-inline: auto;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -573,7 +580,6 @@
   box-shadow: var(--shadow);
   font-weight: 600;
   text-shadow: var(--engraved);
-  transform: translateX(-50%);
 }
 .actionbar.status > span {
   flex: 1;
@@ -1039,6 +1045,12 @@
 .modal[data-pointed] {
   position: relative;
 }
+.trick-hand[data-pointed]::before {
+  display: none;
+}
+.trick-hand[data-pointed] button {
+  transform: translateY(12%) rotate(calc(var(--k) * 5deg));
+}
 @keyframes point {
   from {
     opacity: 0.35;
@@ -1282,6 +1294,9 @@
 }
 [data-shape='tall'] .actionbar .road,
 [data-shape='tall'] .actionbar .road-tab {
+  order: -2;
+}
+[data-shape='tall'] .actionbar .charter {
   order: -1;
 }
 [data-shape='tall'] .road-tab {
@@ -1301,6 +1316,9 @@
 [data-shape='tall'] .court .bar-buttons {
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
 }
+[data-shape='tall'] .court .btn.primary {
+  grid-column: 1 / -1;
+}
 [data-shape='tall'] .bar-buttons .btn {
   min-height: 54px;
   padding: 0 6px;
@@ -1310,8 +1328,16 @@
   right: 0;
   bottom: calc(100% + 8px);
 }
-[data-shape='tall'] :has(.road-fold) .skill-button {
-  right: 52px;
+[data-shape='tall'] .road-fold {
+  right: auto;
+  left: -1px;
+}
+[data-shape='tall'] .trick-hand {
+  left: calc(50% - 6px);
+}
+[data-shape='tall'] .trick-hand .trick {
+  width: 72px;
+  min-height: 96px;
 }
 [data-shape='tall'] .skill-button .skill-medal {
   width: 52px;
@@ -1509,7 +1535,7 @@
 }
 [data-shape='low'] .road {
   position: absolute;
-  left: calc(var(--safe-l) + 196px);
+  left: calc(var(--safe-l) + 222px);
   right: calc(var(--safe-r) + 150px);
   bottom: calc(var(--safe-b) + 6px);
 }
@@ -1521,10 +1547,31 @@
 }
 [data-shape='low'] .hud .trick-sleeve {
   position: fixed;
-  left: calc(var(--safe-l) + 62px);
+  left: calc(var(--safe-l) + 72px);
   right: auto;
   bottom: 0;
-  width: 130px;
+  width: 140px;
+}
+[data-shape='low'] .trick-hand {
+  left: 0;
+  transform: none;
+}
+[data-shape='low'] .trick-hand button {
+  margin: 0 -10px 0 0;
+}
+[data-shape='low'] .trick-hand .trick {
+  gap: 3px;
+  width: 56px;
+  min-height: 78px;
+  padding: 6px 2px;
+}
+[data-shape='low'] .trick-hand .trick svg {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+}
+[data-shape='low'] .trick-hand .trick strong {
+  font-size: 12px;
 }
 [data-shape='low'] .skill-button {
   position: fixed;

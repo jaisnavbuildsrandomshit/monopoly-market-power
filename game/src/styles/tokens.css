@@ -67,13 +67,8 @@
 }
 :root[data-shape='tall'] {
   --foot: max(8px, var(--safe-b));
-  --zone: calc(var(--foot) + 92px);
-}
-:root[data-shape='tall'][data-bar='turn'] {
-  --zone: calc(var(--foot) + 112px);
-}
-:root[data-shape='tall'][data-bar='road'] {
-  --zone: calc(var(--foot) + 186px);
+  /* Over the bar and the edge of the cards on it. */
+  --zone: calc(var(--foot) + var(--bar-h, 54px) + 50px);
 }
 :root[data-shape='low'] {
   --zone: calc(var(--safe-b) + 62px);

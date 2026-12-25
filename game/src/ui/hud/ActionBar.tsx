@@ -60,10 +60,18 @@ function statusOf(game: GameState, ev: ReturnType<typeof useGame.getState>['play
   }
 }
 
-/** Tells the styles what stands along the bottom right now, so that subtitles go right above it. */
+/** Tells the styles what stands along the bottom right now and how high it is, so that subtitles go right above it. */
 function useBar(kind: 'status' | 'turn' | 'road') {
   useEffect(() => {
-    document.documentElement.dataset.bar = kind;
+    const root = document.documentElement;
+    root.dataset.bar = kind;
+    const bar = document.querySelector<HTMLElement>('.actionbar');
+    if (!bar) return;
+    const measure = () => root.style.setProperty('--bar-h', `${bar.offsetHeight}px`);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(bar);
+    return () => watch.disconnect();
   }, [kind]);
 }
 

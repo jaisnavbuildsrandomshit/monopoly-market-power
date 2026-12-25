@@ -614,3 +614,36 @@
 .preparing { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); font: 600 20px var(--display); letter-spacing: .06em; }
 
 /* Keep the sight line across the table open, even on narrow phones. */
+
+/* Results: the moments of the game, one after another. */
+.reel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.reel .portrait {
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+.reel div {
+  display: grid;
+  flex: 1 1 160px;
+  font-size: 14px;
+}
+.reel strong {
+  font: 700 22px/1.2 var(--display);
+}
+.reel small {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.reel button {
+  min-height: 44px;
+  padding-inline: 10px;
+}
