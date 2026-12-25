@@ -1,3 +1,4 @@
+import { standoffPick } from './standoffs';
 import { priceOf } from './wheel';
 import { BAIL, GROUPS, GROUP_IDS, MIN_BID, OWNABLE, SPACES } from './board';
 import {
@@ -93,6 +94,10 @@ export function botAction(s: GameState, player: number): Action | null {
   if (s.phase === 'trade' && p?.kind === 'trade') {
     if (p.offer.to !== player) return null;
     return { type: 'RESPOND_TRADE', accept: acceptsTrade(s, p.offer, me) };
+  }
+  if (s.phase === 'standoff' && p?.kind === 'standoff') {
+    if (!p.seats.includes(player) || p.picks[player] !== undefined) return null;
+    return { type: 'PICK', player, choice: standoffPick(s, player, p, p.words) };
   }
   if (s.current !== player) return null;
 

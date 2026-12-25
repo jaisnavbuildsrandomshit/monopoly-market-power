@@ -10,5 +10,6 @@ export function rematchConfig(g: GameState): GameConfig {
     perks: g.perks,
     dynamic: g.dynamic,
     deal: g.concepts.includes('endowment'), // the lesson of the opening deal
+    standoffs: !!g.standoffs,
   };
 }

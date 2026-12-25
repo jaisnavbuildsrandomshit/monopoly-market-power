@@ -149,7 +149,33 @@ export interface TradeOffer {
   get: TradeSide;
 }
 
-export type Phase = 'preRoll' | 'postRoll' | 'buy' | 'auction' | 'card' | 'debt' | 'trade' | 'gameOver';
+export type Phase = 'preRoll' | 'postRoll' | 'buy' | 'auction' | 'card' | 'debt' | 'trade' | 'standoff' | 'gameOver';
+
+/** Standoffs: short games of secret choice for the whole table (standoffs.ts). */
+export type StandoffId = 'pot' | 'fund';
+
+/** What a standoff is played for. The rules of each game turn these into choices and winnings. */
+export interface StandoffTable {
+  id: StandoffId;
+  /** The players in it, in table order. */
+  seats: number[];
+  /** The money unit of this hand in dollars: every amount in it is a multiple of this. It grows with the game. */
+  unit: number;
+  /** A number in [0, 1) drawn for this hand, for games that need one. */
+  draw: number;
+}
+
+export interface StandoffState {
+  /** The round that opens with the next standoff instead of a spin of the wheel. */
+  next: number;
+  /** Rounds from one to the next. */
+  every: number;
+  /** Their own stream of chance, so dice and cards stay as they were for a seed. */
+  rng: number;
+  /** The running order: none comes back before all have been played. */
+  order: StandoffId[];
+  at: number;
+}
 
 export type Pending =
   | { kind: 'buy'; space: number }
@@ -157,6 +183,8 @@ export type Pending =
   | { kind: 'card'; deck: Deck; card: string }
   | { kind: 'debt'; amount: number; to: number | 'bank' | 'fund'; reason: string; move?: number }
   | { kind: 'trade'; offer: TradeOffer; back: 'preRoll' | 'postRoll' }
+  /** `words`: what each player has announced (the choice they promise). `picks`: what they really chose, secret until all are in. */
+  | ({ kind: 'standoff'; words: Record<number, number>; picks: Record<number, number> } & StandoffTable)
   | null;
 
 export interface LogEntry {
@@ -224,6 +252,8 @@ export interface GameState {
   tricks?: TrickState;
   /** Signature skills (only at tables that play with perks). */
   skills?: SkillState;
+  /** Standoffs (only at tables that play with them). */
+  standoffs?: StandoffState;
   /** Test hook: forced dice, consumed in order. */
   forcedDice: [number, number][];
 }
@@ -248,6 +278,8 @@ export interface GameConfig {
   dynamic?: boolean;
   /** Start with the opening deal: two firms each, on the house. */
   deal?: boolean;
+  /** Standoffs every few rounds: all of them in turn, or only these. */
+  standoffs?: boolean | StandoffId[];
 }
 
 export type Action =
@@ -271,6 +303,10 @@ export type Action =
   | { type: 'EXPAND' }
   /** Play a trick. What it is aimed at depends on the card: a space, a player, an industry or a dice total. */
   | { type: 'TRICK'; trick: TrickId; space?: number; player?: number; group?: GroupId; total?: number }
+  /** A secret choice in a standoff (an index into its choices). */
+  | { type: 'PICK'; player: number; choice: number }
+  /** Announce a choice before making it. Nobody has to keep their word. */
+  | { type: 'SAY'; player: number; choice: number }
   /** Use your signature skill. `player` is the rival aimed at, `space` the firm. */
   | { type: 'SKILL'; player?: number; space?: number }
   | { type: 'END_TURN' };
@@ -329,6 +365,10 @@ export type GameEvent =
   /** The last round begins: every rent is doubled. */
   | { t: 'finale'; round: number }
   | { t: 'deal'; player: number; space: number }
+  /** The bell rings: the whole table plays a standoff. */
+  | ({ t: 'standoff'; round: number; words: Record<number, number> } & StandoffTable)
+  /** All choices are turned over. `gains` is what each player wins or loses, `line` what happened, `lesson` the idea behind it. */
+  | ({ t: 'reveal'; words: Record<number, number>; picks: Record<number, number>; gains: Record<number, number>; line: string; lesson: string } & StandoffTable)
   | { t: 'gameOver'; winner: number | null; reason: string };
 
 export interface ActionResult {

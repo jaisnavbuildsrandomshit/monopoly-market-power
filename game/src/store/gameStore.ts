@@ -162,7 +162,7 @@ export function visualFrom(g: GameState): Visual {
 
 const emptyVisual: Visual = { pos: [], cash: [], fund: 0, owner: [], level: [], mortgaged: [], dice: null };
 
-/** Who must act next: bots bid before humans in a sealed-bid auction (order does not matter). */
+/** Who must act next: bots bid before humans in a sealed-bid auction (order does not matter). In a standoff people choose first, so that computers can weigh what they said, never what they chose. */
 export function actorOf(g: GameState): number {
   const p = g.pending;
   if (p?.kind === 'auction') {
@@ -170,6 +170,10 @@ export function actorOf(g: GameState): number {
     return waiting.find((b) => g.players[b].bot) ?? waiting[0] ?? g.current;
   }
   if (p?.kind === 'trade') return p.offer.to;
+  if (p?.kind === 'standoff') {
+    const waiting = p.seats.filter((x) => p.picks[x] === undefined);
+    return waiting.find((x) => !g.players[x].bot) ?? waiting[0] ?? g.current;
+  }
   return g.current;
 }
 

@@ -23,6 +23,12 @@ export interface ConceptDef {
 }
 
 export const CONCEPTS: Record<string, ConceptDef> = {
+  commons: {
+    title: 'The tragedy of the commons',
+    body: 'When everybody may use something and nobody owns it, each person takes a little too much, because the cost is shared by all. Fish, clean air and empty roads all run out this way.',
+    inGame: 'In the standoff “The common pot”, a table that grabs too much gets nothing at all.',
+    graph: 'none',
+  },
   'opportunity-cost': {
     title: 'Scarcity and opportunity cost',
     body: 'Resources are limited, so every choice gives something up. The opportunity cost of a choice is the value of the best alternative you passed over.',

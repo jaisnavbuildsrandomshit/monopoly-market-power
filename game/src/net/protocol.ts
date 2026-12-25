@@ -57,6 +57,7 @@ export const isPrankKind = (k: unknown): k is PrankKind => typeof k === 'string'
 export function seatMayAct(game: GameState, seat: number, action: Action): boolean {
   const p = game.pending;
   if (action.type === 'BID') return p?.kind === 'auction' && action.player === seat && p.bidders.includes(seat);
+  if (action.type === 'PICK' || action.type === 'SAY') return p?.kind === 'standoff' && action.player === seat && p.seats.includes(seat);
   if (action.type === 'RESPOND_TRADE') return p?.kind === 'trade' && p.offer.to === seat;
   if (action.type === 'PROPOSE_TRADE') return game.current === seat && action.offer.from === seat;
   return game.current === seat;

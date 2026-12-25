@@ -51,6 +51,7 @@ import {
 import { dealFirms } from './deal';
 import { COLLECTION_MULT, collectionMult, FROZEN_SHARE, frozenBy, frozenTargets, isFlying, LEVY, levyTargets, prototypeCost, prototypeTargets, SKILL_FIRST_ROUND, skillBlock, rechargeOf, skillOf, SLEIGHT_CASH, sleightTakesCard, sleightTargets } from './skills';
 import { ATTACKS, AUDIT_TAKE, auditTargets, blackoutTargets, diceFor, drawTrick, HAND_MAX, handOf, hasPlants, hasTricks, HYPE_MULT, hypeTargets, isClosed, OPENING_HAND, takeoverPrice, takeoverTargets, trickBlock, TRICKS } from './tricks';
+import { dealStandoffs, judgeWords, openingWords, standoffDue, STANDOFFS, unitFor } from './standoffs';
 import { nextInt, nextRandom, shuffled } from './rng';
 import type {
   TrickId,
@@ -154,6 +155,7 @@ export function createGame(cfg: GameConfig): GameState {
     forcedDice: cfg.dice ? cfg.dice.map((d) => [d[0], d[1]] as [number, number]) : [],
   };
   if (s.perks) s.skills = { ready: players.map(() => SKILL_FIRST_ROUND), active: [] };
+  if (cfg.standoffs) s.standoffs = dealStandoffs(seed, players.length, Array.isArray(cfg.standoffs) ? cfg.standoffs : undefined);
   for (const d of ['shock', 'policy'] as const) {
     const ids = deckIds(d).filter((id) => !(s.simple && SIMPLE_SKIPS.has(id)));
     [s.decks[d].order, s.rng] = shuffled(s.rng, ids);
@@ -200,6 +202,10 @@ function handle(ctx: Ctx, a: Action): string | void {
       return playTrick(ctx, me, a);
     case 'SKILL':
       return playSkill(ctx, me, a);
+    case 'PICK':
+      return pickCard(ctx, a.player, a.choice);
+    case 'SAY':
+      return sayCard(ctx, a.player, a.choice);
     case 'ROLL':
       if (s.phase !== 'preRoll' || s.pending) return 'You cannot roll right now.';
       return me.inCourt ? rollInCourt(ctx) : rollAndMove(ctx);
@@ -700,6 +706,11 @@ function endTurn(ctx: Ctx): string | void {
   if (s.phase === 'gameOver') return;
   s.phase = 'preRoll';
   s.pending = null;
+  if (wrapped && standoffDue(s) && activePlayers(s).length >= 2) {
+    if (isFinale(s)) announceFinale(ctx);
+    openStandoff(ctx);
+    return; // the turn begins when all cards are on the table
+  }
   if (wrapped && s.dynamic) {
     if (s.round % 3 === 0 && s.concepts.includes('endowment')) {
       // Announce the same contract to all seats, then settle after everyone has had a turn.
@@ -707,16 +718,83 @@ function endTurn(ctx: Ctx): string | void {
       ctx.ev.push({ t: 'effect', text });
       log(s, null, text);
     }
-    if (isFinale(s)) {
-      ctx.ev.push({ t: 'finale', round: s.round });
-      log(s, null, 'The last round: every rent is doubled. The richest player at the end wins.');
-      learn(ctx, 'last-period');
-    }
+    if (isFinale(s)) announceFinale(ctx);
     spinWheel(ctx);
     checkBounty(ctx);
   }
-  ctx.ev.push({ t: 'turn', player: s.current, round: s.round });
+  beginTurn(ctx);
+}
+
+function announceFinale(ctx: Ctx) {
+  ctx.ev.push({ t: 'finale', round: ctx.s.round });
+  log(ctx.s, null, 'The last round: every rent is doubled. The richest player at the end wins.');
+  learn(ctx, 'last-period');
+}
+
+function beginTurn(ctx: Ctx) {
+  ctx.ev.push({ t: 'turn', player: ctx.s.current, round: ctx.s.round });
   startTurn(ctx);
+}
+
+// ---------------------------------------------------------------------------
+// Standoffs: the whole table chooses in secret, then all cards are turned over
+// ---------------------------------------------------------------------------
+
+function openStandoff(ctx: Ctx) {
+  const { s } = ctx;
+  const o = s.standoffs!;
+  let draw: number;
+  [draw, o.rng] = nextRandom(o.rng);
+  const seats = activePlayers(s).map((p) => p.id);
+  // The next one on the list that this many players can play.
+  let id = o.order[o.at % o.order.length];
+  for (let k = 0; k < o.order.length && STANDOFFS[id].min > seats.length; k++) id = o.order[(o.at += 1) % o.order.length];
+  o.at += 1;
+  o.next = s.round + o.every;
+  const t = { id, seats, unit: unitFor(s.round), draw };
+  const words = openingWords(s, t);
+  s.pending = { kind: 'standoff', ...t, words, picks: {} };
+  s.phase = 'standoff';
+  ctx.ev.push({ t: 'standoff', round: s.round, ...t, words: { ...words } });
+  log(s, null, `Standoff: ${STANDOFFS[id].name}. ${STANDOFFS[id].rule(t)}`);
+}
+
+function sayCard(ctx: Ctx, player: number, choice: number): string | void {
+  const p = ctx.s.pending;
+  if (p?.kind !== 'standoff' || !p.seats.includes(player)) return 'There is no standoff to talk about.';
+  if (p.picks[player] !== undefined) return 'Your card is already on the table.';
+  if (STANDOFFS[p.id].nice(p) === null) return 'There is nothing to promise in this one.';
+  if (!Number.isInteger(choice) || !STANDOFFS[p.id].choices(p)[choice]) return 'Pick one of the cards.';
+  p.words[player] = choice;
+}
+
+function pickCard(ctx: Ctx, player: number, choice: number): string | void {
+  const { s } = ctx;
+  const p = s.pending;
+  if (p?.kind !== 'standoff' || !p.seats.includes(player)) return 'There is no standoff to play.';
+  if (p.picks[player] !== undefined) return 'Your card is already on the table.';
+  if (!Number.isInteger(choice) || !STANDOFFS[p.id].choices(p)[choice]) return 'Pick one of the cards.';
+  p.picks[player] = choice;
+  if (p.seats.some((x) => p.picks[x] === undefined)) return;
+
+  const def = STANDOFFS[p.id];
+  const t = { id: p.id, seats: p.seats, unit: p.unit, draw: p.draw };
+  const out = def.settle(t, p.seats.map((x) => p.picks[x]), (x) => s.players[x].name);
+  const gains: Record<number, number> = {};
+  // Nobody pays more than they have.
+  p.seats.forEach((x, k) => (gains[x] = Math.max(-s.players[x].cash, Math.round(out.gains[k]))));
+  ctx.ev.push({ t: 'reveal', ...t, words: { ...p.words }, picks: { ...p.picks }, gains, line: out.line, lesson: out.lesson });
+  log(s, null, `${def.name}: ${out.line}`);
+  for (const x of p.seats) {
+    if (gains[x] > 0) transfer(ctx, 'bank', x, gains[x], def.name);
+    else if (gains[x] < 0) transfer(ctx, x, 'bank', -gains[x], def.name);
+  }
+  judgeWords(s, p.words, p.picks);
+  learn(ctx, def.concept);
+  s.pending = null;
+  s.phase = 'preRoll';
+  if (s.dynamic) checkBounty(ctx);
+  beginTurn(ctx);
 }
 
 // ---------------------------------------------------------------------------

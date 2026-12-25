@@ -10,6 +10,7 @@ function actor(s: GameState): number {
   const p = s.pending;
   if (p?.kind === 'auction') return p.bidders.find((b) => p.bids[b] === undefined)!;
   if (p?.kind === 'trade') return p.offer.to;
+  if (p?.kind === 'standoff') return p.seats.find((x) => p.picks[x] === undefined)!;
   return s.current;
 }
 
@@ -31,7 +32,7 @@ function checkInvariants(s: GameState) {
 
 export const TOKENS: TokenKind[] = ['rocket', 'diamond', 'bars', 'gear', 'piggy', 'crown'];
 
-export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25, simple = false, perks = false, tokens?: TokenKind[], dynamic = false, deal = false): { state: GameState; steps: number } {
+export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25, simple = false, perks = false, tokens?: TokenKind[], dynamic = false, deal = false, standoffs = false): { state: GameState; steps: number } {
   let s = createGame({
     seats: bots.map((b, i) => ({ ...seat(`Bot${i}`, b), token: tokens?.[i] ?? TOKENS[(seed + i) % TOKENS.length] })),
     seed,
@@ -40,6 +41,7 @@ export function playBotGame(seed: number, bots: PersonalityId[], maxRounds = 25,
     perks,
     dynamic,
     deal,
+    standoffs,
   });
   let steps = 0;
   while (s.phase !== 'gameOver') {

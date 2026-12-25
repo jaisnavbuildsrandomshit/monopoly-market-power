@@ -6,7 +6,7 @@ export const HOP_SECONDS = 0.106;
 /** How much faster the table plays while somebody hurries it along. */
 export const RUSH = 3;
 /** Moments worth watching even in a hurry. */
-const SPECIAL: ReadonlySet<GameEvent['t']> = new Set(['wheel', 'finale', 'monopoly', 'trick', 'skill', 'gameOver']);
+const SPECIAL: ReadonlySet<GameEvent['t']> = new Set(['wheel', 'finale', 'monopoly', 'trick', 'skill', 'standoff', 'reveal', 'gameOver']);
 /** Laid out in full when they start (throws, sounds), so a change of pace waits for the next event. */
 export const UNBROKEN: ReadonlySet<GameEvent['t']> = new Set(['dice', 'wheel', 'finale', 'gameOver']);
 
@@ -91,6 +91,12 @@ export function eventDuration(e: GameEvent, speed: number): number {
       break;
     case 'lunch':
       d = 1.1;
+      break;
+    case 'standoff':
+      d = 2.2; // the bell, the name of the game, and what everybody promises
+      break;
+    case 'reveal':
+      d = 1.6 + 0.45 * e.seats.length; // the cards are turned over one by one, then the money moves
       break;
     case 'gameOver':
       d = 4.95; // the winner's moment, before the results
