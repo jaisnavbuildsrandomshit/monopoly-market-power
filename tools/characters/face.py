@@ -134,7 +134,7 @@ def fine_skin(body, ids, refine):
     socket |= zones['lining'] & (ball < 0.20) & (n[:, 2] < 1.15)
     # Nor is the base's own mouth of any use beyond the inner edge of the lips (features.teeth has a better one).
     lips = np.concatenate([HT.loop(i) for i in (HT.MOUTH[0], HT.MOUTH[-1], HT.MOUTH[-2], HT.MOUTH_IN[0])])
-    deep = zones['lining'] & (n[:, 1] < 7.0) & (n[:, 1] > 6.3) & (np.abs(n[:, 0]) < 0.6)
+    deep = zones['lining'] & (n[:, 1] < 7.0) & (np.abs(n[:, 0]) < 0.6)
     deep[lips] = False
     socket |= deep
     p0 = body.skin_part(ids)
