@@ -81,8 +81,8 @@ BASE = dict(
     temple=0.0,
     neck=[(0, 5.55, -0.02), (0, 6.80, 0.30), 0.315, 0.330],
     melt=0.34,
-    nose=dict(root=7.380, rz=1.335, tip=(6.985, 1.630), bridge=(0.044, 0.052), ball=0.086, wing=(0.088, 6.955, 1.510), wr=(0.046, 0.042, 0.062), k=0.105, hump=0.0),
-    eye=dict(x=0.322, y=7.355, z=1.150, r=0.215, half=0.170, tilt=0.06, up=(-0.032, 0.036, 0.065, 0.055, -0.010), low=(-0.038, -0.070, -0.082, -0.072, -0.018), thick=0.026, crease=0.040, fold=0.012),
+    nose=dict(root=7.380, rz=1.330, tip=(7.005, 1.612), bridge=(0.040, 0.048), ball=0.080, wing=(0.082, 6.976, 1.500), wr=(0.042, 0.039, 0.058), k=0.105, hump=0.0),
+    eye=dict(x=0.322, y=7.355, z=1.150, r=0.215, half=0.170, tilt=0.075, up=(-0.032, 0.030, 0.058, 0.050, -0.010), low=(-0.038, -0.070, -0.082, -0.072, -0.018), thick=0.026, crease=0.040, fold=0.012),
     mouth=dict(y=6.690, half=0.205, bow=0.012, up=0.062, low=0.070, full=0.034, corner=0.010, z=0.0),
     ear=dict(y=7.130, z=0.440, size=(1.0, 0.92, 0.92), off=0.0, lean=0.06),
 )
@@ -203,7 +203,7 @@ class Head:
             side = soft(1.0, 0.55, xx / m['half'])
             puff = np.where(u < 1, np.clip(np.sin(np.pi * np.clip(u, 0, 1) ** 0.62), 0, 1) ** 0.8, 0) * (xx < m['half']) * m['full'] * (0.30 + 0.70 * side) * np.where(yy > line, 0.85, 1.1)
             rim = 0.35 * m['full'] * np.exp(-((u - 1.0) / 0.22) ** 2) * side
-            part = 0.020 * np.exp(-((yy - line) / 0.012) ** 2) * soft(1.12, 0.96, xx / m['half'])
+            part = 0.020 * np.exp(-((yy - line) / 0.012) ** 2) * soft(1.02, 0.86, xx / m['half'])
             tuck = 0.010 * np.exp(-((xx - m['half'] * 1.0) / 0.035) ** 2 - ((yy - m['y'] - m['corner']) / 0.030) ** 2)
             under = 0.018 * np.exp(-(xx / (m['half'] * 0.75)) ** 2 - ((yy - m['y'] + m['low'] + 0.052) / 0.035) ** 2)
             groove = 0.010 * np.exp(-(xx / 0.030) ** 2) * soft(m['y'] + m['up'] - 0.02, m['y'] + m['up'] + 0.05, yy) * soft(m['y'] + m['up'] + 0.17, m['y'] + m['up'] + 0.08, yy)

@@ -117,8 +117,8 @@ def paint(T, c, col, rough, height):
         stain(lips, c.get('lips', '#a86a5c'), 0.70)
     mul(lips * up * 0.55, [0.80, 0.72, 0.74])  # the upper lip lies in its own shade
     mul(lips * ~up * g2(ax, u, 0, 0.42, 0.55 * m['half'], 0.26) * 0.8, [1.22, 1.18, 1.18])
-    mul(soft(0.016, 0.0, np.abs(y - line)) * lips * 0.85, [0.42, 0.26, 0.27])
-    mul(g2(ax, y, m['half'] * 1.01, my + m['corner'], 0.026, 0.022) * front * 0.55, [0.58, 0.42, 0.42])
+    mul(soft(0.016, 0.0, np.abs(y - line)) * lips * soft(m['half'] * 1.02, m['half'] * 0.90, ax) * 0.80, [0.42, 0.26, 0.27])
+    mul(g2(ax, y, m['half'] * 1.01, my + m['corner'], 0.030, 0.026) * front * 0.40, [0.70, 0.52, 0.50])
     gloss = c.get('gloss', 0.0)
     R = R * (1 - lips) + lips * (0.40 - 0.18 * gloss)
     crease = np.clip(K.kept(neutral, 'lipcrease', lambda: K.noise(neutral * np.array([1, 0.12, 0.3], np.float32), 52, 71))[on], 0, 1)

@@ -121,7 +121,7 @@ def lashes(body, rng):
         out /= np.linalg.norm(out, axis=1, keepdims=True)
         up = np.array([0, 1.0, 0]) - out * out[:, 1:2]
         up /= np.linalg.norm(up, axis=1, keepdims=True)
-        w = r * (0.030 + 0.055 * look['line'] * soft(-0.9, 0.9, t)) * soft(-1.0, -0.6, t)
+        w = r * (0.042 + 0.088 * look['line'] * soft(-0.9, 0.9, t)) * soft(-1.0, -0.6, t)
         tip = root.copy()
         if look['flick']:  # drawn on past the corner, up and out
             k = soft(0.72, 1.0, t)[:, None] ** 2
@@ -132,19 +132,19 @@ def lashes(body, rng):
         moves.append((ride(v, np.tile(root, (3, 1)), 1, s, 0.0), len(v)))
         # Three groups, longest at the outer corner; within a group the lashes lean together at their tips.
         L = r * (0.10 + 0.42 * look['length'])
-        for g, (t0, t1, m, size) in enumerate(((-0.35, 0.10, 4, 0.55), (0.14, 0.52, 5, 0.80), (0.56, 0.97, 6, 1.0))):
+        for g, (t0, t1, m, size) in enumerate(((0.02, 0.24, 3, 0.62), (0.36, 0.58, 3, 0.86), (0.70, 0.97, 4, 1.0))):
             for i in range(m):
                 u = i / (m - 1)
                 tt = t0 + (t1 - t0) * u
                 q0 = _lid_point(head, s, np.array([tt]), True, lift)[0]
                 o = (q0 - centre) / np.linalg.norm(q0 - centre)
-                fan = s * (0.10 + 0.85 * soft(-0.4, 1.0, tt)) + s * (0.5 - u) * 0.35
+                fan = s * (0.10 + 0.85 * soft(-0.4, 1.0, tt)) + s * (0.5 - u) * 0.75
                 d = np.array([fan, 0.55, 0.0]) + o * 0.55
                 d /= np.linalg.norm(d)
                 k = np.linspace(0, 1, 6)[:, None]
                 ln = L * size * (0.82 + 0.30 * np.sin(np.pi * (0.15 + 0.7 * u))) * rng.uniform(0.94, 1.06)
                 pts = q0 + d * ln * k + np.array([0, 1.0, 0]) * ln * 0.38 * k ** 2 + np.array([0, 0, -1.0]) * ln * 0.10 * k ** 2
-                wide = r * (0.018 + 0.020 * look['length'])
+                wide = r * (0.026 + 0.030 * look['length'])
                 v, f, uv = tube(pts, wide * np.array([1.0, 0.95, 0.78, 0.55, 0.30, 0.03]), 4, squash=0.6)
                 items.append((v, f, uv))
                 moves.append((ride(v, np.repeat(q0[None], len(v), 0), 1, s, 0.75), len(v)))
@@ -181,11 +181,11 @@ def brows(body, rng):
     mid, half = brow_shape(spec)
     sh = FS.Shapes(head)
     items, cols, roots = [], [], []
-    n, rows = spec.get('hairs', 34), spec.get('rows', 4)
-    raise_ = spec.get('raise', 0.010)
+    n, rows = spec.get('hairs', 40), spec.get('rows', 5)
+    raise_ = spec.get('raise', 0.006)
     for s in (1, -1):
         for j in range(rows):
-            o = -0.82 + 1.60 * j / (rows - 1)  # from the lower edge to the upper
+            o = -0.80 + 1.45 * j / (rows - 1)  # from the lower edge to the upper
             for i in range(n):
                 t = np.clip((i + 0.5 * (j % 2) + rng.uniform(-0.25, 0.25)) / n, 0.0, 0.985)
                 if spec.get('gap') and s < 0 and spec['gap'][0] < t < spec['gap'][1]:
@@ -197,7 +197,7 @@ def brows(body, rng):
                 h = float(half(t))
                 c = mid(t) + nor * o * h
                 # Which way it lies: standing at the front, combed along further on; the two edges lean into the shape.
-                stand = 1.15 * (1 - soft(0.0, 0.42, t)) + 0.16
+                stand = 0.80 * (1 - soft(0.0, 0.45, t)) + 0.14
                 lean = stand - o * 0.42 * soft(0.1, 0.5, t) - 0.10 * soft(0.5, 1.0, t)
                 d = tan * np.cos(lean) + nor * np.sin(lean)
                 ln = spec['width'] * spec.get('long', 2.3) * (0.62 + 0.50 * np.sin(np.pi * np.clip(t * 0.9 + 0.08, 0, 1))) * rng.uniform(0.85, 1.12)
@@ -208,7 +208,7 @@ def brows(body, rng):
                 z = FS.depth(head, xy[:, 0], xy[:, 1])
                 lift = raise_ * (0.35 + 1.0 * np.sin(np.pi * (0.10 + 0.75 * k))) * (0.9 + 0.35 * (j % 2))
                 P = np.stack([xy[:, 0], xy[:, 1], z + lift], 1)
-                wide = spec['width'] * spec.get('thick', 0.17) * np.array([0.75, 1.0, 0.90, 0.58, 0.05]) * rng.uniform(0.85, 1.1)
+                wide = spec['width'] * spec.get('thick', 0.115) * np.array([0.75, 1.0, 0.90, 0.58, 0.05]) * rng.uniform(0.85, 1.1)
                 side = np.cross(np.gradient(P, axis=0), [0, 0, 1.0])
                 side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
                 top = np.array([0, 0, 1.0]) * (wide * 0.7)[:, None]

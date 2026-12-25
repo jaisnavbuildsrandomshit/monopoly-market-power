@@ -153,8 +153,8 @@ def ruby(body, rng):
     line = HF.curve([0, 16, 32, 41, 47, 52, 57, 64, 90, 130, 180], [7.655, 7.640, 7.585, 7.50, 7.28, 6.86, 6.50, 6.360, 6.440, 6.560, 6.640])
     ends = lambda phi: line(np.abs(np.degrees(phi)))
     phis = d2r(np.unique(np.concatenate([np.linspace(-180, 180, 145), np.linspace(-62, -36, 27), np.linspace(36, 62, 27), np.linspace(-36, 36, 61)])))
-    cut = d2r(np.sort(np.concatenate([[-180, 180], np.linspace(-34, 34, 10) + rng.uniform(-1.6, 1.6, 10), np.linspace(52, 172, 13) + rng.uniform(-2.5, 2.5, 13), -np.linspace(52, 172, 13) + rng.uniform(-2.5, 2.5, 13)])))
-    short = clumps(phis, cut, 1.0, rng) * np.where(np.abs(phis) < d2r(40), 0.034, 0.016)
+    cut = d2r(np.sort(np.concatenate([[-180, 180], np.linspace(-36, 36, 15) + rng.uniform(-1.4, 1.4, 15), np.linspace(52, 172, 13) + rng.uniform(-2.5, 2.5, 13), -np.linspace(52, 172, 13) + rng.uniform(-2.5, 2.5, 13)])))
+    short = clumps(phis, cut, 1.0, rng) * np.where(np.abs(phis) < d2r(40), 0.026, 0.012)
     s_end = np.array([float(env.s_of(y)) for y in ends(phis) + short])
     waves = [(rng.uniform(0, 6.28), k, a) for k, a in ((23, 0.0075), (41, 0.0050), (67, 0.0030))]
 
@@ -169,7 +169,7 @@ def ruby(body, rng):
     main = shell(env, phis, 0.03, s_end, relief, 0.055, grey, 14, 26, 0.055)
     # Locks over it: broad ones first, then finer ones that let their tips stray from the line.
     streak = []
-    for layer, (n, w0, w1, up, stray) in enumerate(((58, 0.060, 0.085, 0.006, 0.010), (96, 0.022, 0.040, 0.013, 0.030))):
+    for layer, (n, w0, w1, up, stray) in enumerate(((58, 0.060, 0.085, 0.005, 0.010), (128, 0.014, 0.030, 0.010, 0.034))):
         for i in range(n):
             phi = -np.pi + 2 * np.pi * (i + rng.uniform(0.1, 0.9)) / n
             fr = abs(np.degrees(phi))
@@ -187,7 +187,7 @@ def ruby(body, rng):
             P, N = env.at(phi + drift, s, lift)
             r = np.linalg.norm(P[:, [0, 2]] - [0, 0.36], axis=1)
             half = rng.uniform(w0, w1) * np.clip(r / 0.9, 0.18, 1.0)
-            tip = 1 - 0.62 * soft(0.70, 1.0, t) if layer else 1 - 0.30 * soft(0.86, 1.0, t)
+            tip = 1 - 0.80 * soft(0.62, 1.0, t) if layer else 1 - 0.45 * soft(0.80, 1.0, t)
             v, f, uv = ribbon(P, N, half * tip, 0.20, 5)
             sh = np.repeat((0.80 + 0.20 * soft(0.0, 0.5, t)) * rng.uniform(0.92, 1.0), 5)
             item = coloured(v, f, uv, sh, rng.integers(1, 255) / 255, 5 if layer else 9)
