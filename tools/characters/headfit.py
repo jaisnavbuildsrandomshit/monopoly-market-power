@@ -10,7 +10,6 @@ from functools import lru_cache
 import numpy as np
 from scipy import sparse
 from scipy.interpolate import RBFInterpolator
-from scipy.sparse.linalg import splu
 
 import headform as HF
 import human as H
@@ -186,7 +185,7 @@ def mouth_targets(head):
     m = head.f['mouth']
     n = H.base_mesh()[0]
     # Height within a lip: 0 where the lips meet, 1 at the edge of the red.
-    lay = {-1: 0.0, 0: 0.13, 1: 0.36, 2: 0.66, 3: 0.90, 4: 1.03}
+    lay = {-1: 0.0, 0: 0.018, 1: 0.30, 2: 0.64, 3: 0.90, 4: 1.03}
     beyond = {5: 0.024, 6: 0.056}  # and how far outside the red
     ids, pts = [], []
 
@@ -205,7 +204,7 @@ def mouth_targets(head):
         if k in lay:
             u = lay[k]
             x, line, edge = contour(t, upper)
-            x = x * (0.90 + 0.10 * u)
+            x = x * (0.93 + 0.07 * u)
             y = line + (edge - line) * u + np.where(upper, 1, -1) * 0.016 * u * HF.soft(0.75, 1.0, np.abs(t)) * (np.abs(t) < 0.999)
         else:
             x, _, y = contour(t, upper)
@@ -219,8 +218,8 @@ def mouth_targets(head):
             ln = np.maximum(np.hypot(nx, ny), 1e-6)
             x, y = x + nx / ln * beyond[k], y + ny / ln * beyond[k]
         z = _depth(head, x, y)
-        if k == -1:
-            z = z - 0.020
+        if k == -1:  # just out of sight; at the corners they stay at the surface, or there would be a black pit
+            z = z - 0.002 - 0.010 * HF.soft(1.0, 0.55, np.abs(t))
         ids.append(L)
         pts.append(np.stack([x, y, z], 1))
     return ids, pts

@@ -1,5 +1,5 @@
 """Lucien's hair: dark waves to the shoulders, parted on his left, layered, tucked behind the right ear; a fine moustache and a
-small pointed beard of real hairs."""
+short beard on the chin, of real hairs."""
 import numpy as np
 
 import headform as HF
@@ -58,7 +58,7 @@ def build(body, rng, grade=1.0):
 
 
 def whiskers(body, rng, grade):
-    """The moustache: two fine wings with a gap between; the beard: a tuft under the lip and a point on the chin."""
+    """The moustache: two fine wings that meet under the nose; the beard: short, from under the lower lip over the chin."""
     head, sh = body.design, Shapes(body.design)
     m = head.f['mouth']
     names = ('open', 'smile', 'smirk', 'frown', 'pucker', 'grin')
@@ -93,35 +93,35 @@ def whiskers(body, rng, grade):
     few = lambda n: max(6, int(n * min(1, grade)))
     big = min(1.8, grade ** -0.45)
     top = m['y'] + m['up']
-    for s in (1, -1):
-        path = spline(np.array([(0.030, top + 0.062, 0), (0.10, top + 0.060, 0), (0.19, top + 0.032, 0), (0.262, top - 0.022, 0), (0.310, top - 0.040, 0)]), 40)[:, :2]
+    for s in (1, -1):  # two wings that set out together under the nose
+        path = spline(np.array([(0.000, top + 0.052, 0), (0.075, top + 0.058, 0), (0.160, top + 0.036, 0), (0.240, top - 0.010, 0), (0.300, top - 0.034, 0), (0.335, top - 0.020, 0)]), 40)[:, :2]
         u = np.linspace(0, 1, 40)
-        felt(path[2:37:3] * [s, 1], (0.021 * (1 - 0.80 * soft(0.30, 1.0, u)) * soft(-0.08, 0.15, u))[2:37:3], True)
-        n = few(115)
-        t = rng.uniform(0, 1, n) ** 0.85
+        felt(path[0:36:3] * [s, 1], (0.020 * (1 - 0.82 * soft(0.30, 1.0, u)))[0:36:3], True)
+        n = few(135)
+        t = rng.uniform(0, 1, n) ** 0.90
         x = t * 39
         i = np.minimum(x.astype(int), 38)
         at = path[i] + (path[i + 1] - path[i]) * (x - i)[:, None]
         tan = unit(path[np.minimum(i + 2, 39)] - path[np.maximum(i - 1, 0)])
         nor = np.stack([-tan[:, 1], tan[:, 0]], 1)
-        thick = 0.026 * (1 - 0.72 * soft(0.35, 1.0, t)) * soft(-0.05, 0.12, t)
+        thick = 0.026 * (1 - 0.74 * soft(0.35, 1.0, t)) * (0.78 + 0.22 * soft(0.0, 0.15, t))
         o = rng.uniform(-1, 1, n)
-        lean = -0.55 * (1 - soft(0.0, 0.45, t)) + 0.12 * o
+        lean = -0.95 * (1 - soft(0.0, 0.30, t)) + 0.12 * o
         d = tan * np.cos(lean)[:, None] + nor * np.sin(lean)[:, None]
-        lay((at + nor * (o * thick)[:, None]) * [s, 1], d * [s, 1], rng.uniform(0.060, 0.105, n), rng.uniform(0.0072, 0.0112, n) * big, 0.018, True)
-    y = m['y'] - m['low']
-    felt(np.stack([np.zeros(8), np.linspace(y - 0.018, y - 0.085, 8)], 1), 0.030 * soft(1.25, 0.2, np.linspace(0, 1, 8)), False)
-    n = few(42)  # under the lip
-    x = rng.normal(0, 0.030, n)
-    lay(np.stack([x, y - 0.022 - rng.uniform(0, 0.055, n)], 1), unit(np.stack([-x * 6, -np.ones(n)], 1)), rng.uniform(0.05, 0.085, n), rng.uniform(0.0045, 0.007, n) * big, 0.016, False)
-    chin = head.f['chin'][0][1]
-    felt(np.stack([np.zeros(10), np.linspace(chin + 0.075, chin - 0.045, 10)], 1), 0.105 * soft(1.5, 0.1, np.linspace(0, 1, 10)) * soft(-0.25, 0.2, np.linspace(0, 1, 10)), False)
-    n = few(135)  # the point on the chin
-    u = np.sqrt(rng.random(n))
+        lay((at + nor * (o * thick)[:, None]) * [s, 1], d * [s, 1], rng.uniform(0.055, 0.100, n), rng.uniform(0.0060, 0.0098, n) * big, 0.016, True)
+    # The beard: from under the lower lip, where it is narrow, down over the chin and round it; short, and close to the skin.
+    high, low = m['y'] - m['low'] - 0.006, head.f['chin'][0][1] - 0.055
+    half = lambda t: np.interp(t, [0, 0.10, 0.28, 0.46, 0.66, 0.86, 1.0], [0.034, 0.032, 0.030, 0.062, 0.122, 0.132, 0.085])
+    u = np.linspace(0.02, 0.97, 14)
+    felt(np.stack([np.zeros(14), high + (low - high) * u], 1), 0.86 * half(u), False)
+    n = few(330)
+    t = rng.random(n) ** 0.80
     a = rng.uniform(-1, 1, n)
-    x = a * 0.115 * (0.45 + 0.55 * u)
-    y0 = chin + 0.055 - 0.115 * (1 - u) - 0.4 * np.abs(x) ** 1.2 * (1 - u)
-    lay(np.stack([x, y0], 1), unit(np.stack([-x * 3.2, -np.ones(n)], 1)), rng.uniform(0.12, 0.24, n) * (1 - 0.45 * np.abs(a)), rng.uniform(0.0100, 0.0170, n) * big, 0.034, False, 6, 0.3)
+    a = np.sign(a) * np.abs(a) ** 0.85
+    xy = np.stack([a * half(t), high + (low - high) * t], 1)
+    to = unit(np.stack([a * (0.30 * soft(0.25, 0.60, t) - 0.75 * soft(0.62, 1.0, t)) + rng.normal(0, 0.08, n), -np.ones(n)], 1))
+    long = rng.uniform(0.050, 0.085, n) * (1 + 0.70 * soft(0.55, 1.0, t) * (1 - np.abs(a)))
+    lay(xy, to, long, rng.uniform(0.0055, 0.0092, n) * big, 0.020, False, 5, 0.25)
     return [out.part(body, 'goatee')]
 
 

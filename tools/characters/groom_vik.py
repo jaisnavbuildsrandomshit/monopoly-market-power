@@ -1,33 +1,31 @@
-"""Vik's hair: thick springy waves that stand up and back as if the lightning had only just left; dark, paler at the tips."""
+"""Vik's hair: a few big springy waves that stand up and back as if the lightning had only just left, dark, and one of them
+silver ever since."""
 import numpy as np
 
 from locks import Tress, dress, onto, soft, tuft, unit
 from parts import spline
 
-# Where each tuft grows (degrees round from the front, degrees down from the crown), how long and how thick it is, and which way
-# it goes: up, back, out. The big ones first; the hand that drew them was in no hurry to be fair.
+# Where each wave grows (degrees round from the front, degrees down from the crown), how long and how thick it is, and which way
+# it goes: up, back, out; and to which side it bends. The big ones first.
 TUFTS = [
-    # along the forehead, thrown up and back
-    (4, 50, 0.98, 0.205, (0.80, -0.42, 0.08), 1), (-22, 50, 0.92, 0.195, (0.82, -0.34, 0.28), -1), (30, 51, 0.94, 0.195, (0.76, -0.38, 0.32), 1),
-    (-47, 53, 0.86, 0.185, (0.70, -0.40, 0.52), 1), (55, 54, 0.86, 0.185, (0.66, -0.44, 0.54), -1),
+    # along the forehead, thrown up and back; the second is the silver one
+    (-10, 50, 1.12, 0.245, (0.84, -0.42, 0.12), -1), (24, 51, 1.04, 0.135, (0.84, -0.36, 0.20), 1), (38, 50, 1.02, 0.225, (0.78, -0.42, 0.30), -1), (-44, 52, 1.00, 0.230, (0.76, -0.42, 0.40), 1), (58, 54, 0.98, 0.225, (0.70, -0.46, 0.46), -1),
     # the temples and over the ears
-    (-72, 60, 0.78, 0.170, (0.52, -0.52, 0.72), -1), (78, 61, 0.78, 0.170, (0.50, -0.54, 0.72), 1), (-98, 66, 0.68, 0.160, (0.34, -0.66, 0.72), 1), (103, 67, 0.68, 0.160, (0.34, -0.66, 0.72), -1),
+    (-76, 61, 0.84, 0.190, (0.52, -0.56, 0.66), -1), (86, 62, 0.84, 0.190, (0.50, -0.58, 0.66), 1), (-106, 68, 0.68, 0.170, (0.34, -0.70, 0.62), 1), (110, 69, 0.68, 0.170, (0.34, -0.70, 0.62), -1),
     # the top
-    (-8, 27, 1.10, 0.215, (0.95, -0.46, -0.10), -1), (40, 30, 1.06, 0.205, (0.90, -0.48, 0.24), 1), (-42, 30, 1.04, 0.205, (0.90, -0.44, 0.28), 1),
-    (-85, 34, 0.96, 0.195, (0.80, -0.56, 0.46), -1), (88, 35, 0.98, 0.195, (0.78, -0.58, 0.46), 1), (180, 8, 1.10, 0.215, (0.90, -0.66, 0.0), 1), (20, 8, 1.12, 0.200, (0.98, -0.40, 0.10), -1),
+    (-22, 26, 1.20, 0.255, (0.95, -0.50, 0.10), 1), (34, 27, 1.18, 0.250, (0.92, -0.52, 0.20), -1), (-80, 33, 1.02, 0.225, (0.80, -0.60, 0.42), -1), (84, 34, 1.02, 0.225, (0.78, -0.62, 0.42), 1), (180, 8, 1.14, 0.240, (0.88, -0.72, 0.0), 1),
     # the back
-    (160, 36, 0.96, 0.200, (0.62, -0.88, 0.14), -1), (-158, 36, 0.96, 0.200, (0.62, -0.88, 0.14), 1), (-125, 48, 0.88, 0.185, (0.46, -0.80, 0.50), 1), (128, 48, 0.88, 0.185, (0.46, -0.80, 0.50), -1),
-    (180, 58, 0.84, 0.195, (0.28, -1.0, 0.0), 1), (-148, 68, 0.72, 0.175, (0.10, -0.92, 0.36), -1), (150, 68, 0.72, 0.175, (0.10, -0.92, 0.36), 1),
-    (-122, 84, 0.52, 0.145, (-0.05, -0.72, 0.52), 1), (124, 84, 0.52, 0.145, (-0.05, -0.72, 0.52), -1), (165, 90, 0.52, 0.155, (-0.22, -0.95, 0.05), 1), (-165, 92, 0.50, 0.155, (-0.24, -0.95, 0.05), -1),
-    # short ones that fell out of line
-    (17, 60, 0.50, 0.080, (0.55, 0.26, 0.25), 1), (-12, 60, 0.42, 0.072, (0.62, 0.26, -0.15), -1), (-60, 62, 0.44, 0.075, (0.35, 0.10, 0.80), 1),
+    (152, 37, 1.00, 0.225, (0.60, -0.90, 0.14), -1), (-152, 37, 1.00, 0.225, (0.60, -0.90, 0.14), 1), (-120, 50, 0.88, 0.205, (0.44, -0.84, 0.46), 1), (120, 50, 0.88, 0.205, (0.44, -0.84, 0.46), -1),
+    (180, 58, 0.86, 0.215, (0.28, -1.0, 0.0), 1), (-146, 70, 0.72, 0.185, (0.10, -0.92, 0.34), -1), (146, 70, 0.72, 0.185, (0.10, -0.92, 0.34), 1),
+    (-122, 86, 0.52, 0.155, (-0.08, -0.80, 0.42), 1), (122, 86, 0.52, 0.155, (-0.08, -0.80, 0.42), -1), (180, 91, 0.52, 0.170, (-0.24, -0.95, 0.0), 1),
 ]
+SILVER = 1
 
 
 def build(body, rng, grade=1.0):
     head = body.design
     skull = lambda p: head.masses(np.concatenate([np.abs(p[..., :1]), p[..., 1:]], -1))
-    hair = Tress()
+    hair, silver = Tress(), Tress()
     c = np.array([0, 7.55, 0.42])
     # A close cap under it all.
     a, b = np.meshgrid(np.linspace(-np.pi, np.pi, 33 if grade > 0.6 else 17), np.linspace(0.02, 1, 12 if grade > 0.6 else 7))
@@ -47,14 +45,14 @@ def build(body, rng, grade=1.0):
         go = unit(np.array([0, 1.0, 0]) * way[0] + np.array([0, 0, 1.0]) * way[1] + unit(np.array([np.sin(s), 0, 0.0001])) * abs(way[2]) + 0.25 * n)
         side = unit(np.cross(go, n + 1e-3)) * bend
         up = unit(np.cross(side, go))
-        # An S: away from the head, over, and its tip flicks back.
+        # A long S: away from the head, over, and its tip swings back.
         w = rng.uniform(0.85, 1.15)
         pts = [p - n * 0.10, p + n * 0.08 + go * 0.12 * long, p + n * 0.10 + go * 0.38 * long + side * 0.095 * w, p + n * 0.05 + go * 0.66 * long + side * 0.010 * w, p + go * 0.90 * long - side * 0.100 * w + up * 0.02, p + go * 1.05 * long - side * 0.075 * w + up * 0.07]
         C = spline(np.array(pts), 20)
-        r = lambda t, R=thick: R * (0.80 + 0.20 * soft(0.0, 0.20, t)) * (1 - 0.97 * soft(0.34, 1.0, t) ** 1.25) + 0.004
-        f = tuft(C, r, 0.72, out)
-        dress(hair, f, rng, grade, lambda t, R=thick: R * 0.50 * (1 - 0.55 * soft(0.4, 1.0, t)), broad=8, medium=8, fine=5, stray=1, steps=9, lift=0.0, shade=(0.46, 1.0), ends=0.16, rows=7, columns=8, arch=0.42, wander=0.03, open_=True, tip=0.40)
-    return [hair.part(body, 'hair')]
+        r = lambda t, R=thick: R * (0.80 + 0.20 * soft(0.0, 0.20, t)) * (1 - 0.985 * soft(0.20, 1.0, t) ** 1.10) + 0.003
+        f = tuft(C, r, 0.58, out)
+        dress(silver if k == SILVER else hair, f, rng, grade, lambda t, R=thick: R * 0.50 * (1 - 0.72 * soft(0.3, 1.0, t)), broad=10, medium=14, fine=12, stray=2, steps=12, lift=0.0, shade=(0.46, 1.0), ends=0.16, rows=7, columns=8, arch=0.42, wander=0.03, open_=True, tip=0.40)
+    return [hair.part(body, 'hair'), silver.part(body, 'hair_streak', 'hair2')]
 
 
 def scalp(P):

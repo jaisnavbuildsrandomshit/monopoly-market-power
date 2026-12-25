@@ -2,7 +2,8 @@
 sides swept back into a second, upright roll behind; five pearl pins."""
 import numpy as np
 
-from locks import Sheet, Tress, dress, onto, soft
+import headform as HF
+from locks import Sheet, Tress, dress, onto, soft, taper, unit
 from parts import Part, ellipsoid
 
 #: The front, from her right temple to her left: up and forward, over the crest, a dip, and on to the roll.
@@ -28,6 +29,8 @@ SIDE = [
 
 
 _FRONT = Sheet(FRONT)
+#: The hairline: its height by direction (degrees from the front).
+LINE = HF.curve([0, 18, 36, 52, 62, 78, 108, 138, 180], [8.045, 8.00, 7.88, 7.72, 7.54, 7.34, 7.03, 6.71, 6.57])
 
 
 def roll(axis, radius, a0, a1, across, up, n=9):
@@ -45,7 +48,26 @@ def swell(q, t, lift):
     calm = soft(0.02, 0.22, t) * soft(1.0, 0.80, t)
     edge = soft(0.0, 0.18, q) * soft(1.0, 0.82, q)
     ph = 2 * np.pi * (1.30 * t + 0.42 * q)
-    return _FRONT.at(q - 0.115 * np.sin(ph - 0.3) * calm * edge, t, lift + 0.075 * np.sin(ph + 1.25) * calm * (0.35 + 0.65 * edge))
+    return _FRONT.at(q - 0.128 * np.sin(ph - 0.3) * calm * edge, t, lift + 0.082 * np.sin(ph + 1.25) * calm * (0.35 + 0.65 * edge))
+
+
+def first_hairs(hair, skull, rng, grade):
+    """The hairline is no edge: short fine hairs grow out of the skin just before it and lie back into the wave."""
+    n = int(420 * min(1, grade)) if grade > 0.2 else 0
+    if not n:
+        return
+    turn = np.radians(rng.uniform(-104, 104, n))
+    y = LINE(np.degrees(np.abs(turn))) + 0.050 - 0.085 * rng.random(n) ** 1.8
+    guess = np.stack([0.75 * np.sin(turn), y, 0.35 + 0.85 * np.cos(turn)], 1)
+    root, up = onto(skull, guess, 0.0, 24)
+    # Up and back, and in the direction the wave sets out.
+    go = unit(np.stack([0.25 * np.sin(turn) - 0.30 * np.cos(turn) ** 2, np.cos(turn * 0.72), -0.55 * np.abs(np.sin(turn)) - 0.10], 1) + 0.12 * rng.normal(0, 1, (n, 3)))
+    t = np.linspace(0, 1, 5)
+    long = rng.uniform(0.13, 0.26, n)[:, None, None]
+    P = root[:, None] + go[:, None] * (t[:, None] * long)
+    Q, N = onto(skull, P, 0.003 + 0.055 * t ** 1.4, 10)
+    Q[:, 0] = root - up * 0.008
+    hair.locks(Q, N, rng.uniform(0.0022, 0.0048, (n, 1)) * min(2.2, grade ** -0.6) * taper(t, 0.5, 0.5, 0.05, 0.12), rng, 0.4, 3, shade=0.72 + 0.28 * t, strands=2)
 
 
 def build(body, rng, grade=1.0):
@@ -69,7 +91,8 @@ def build(body, rng, grade=1.0):
     y = np.linspace(7.06, 8.56, 9)
     axis = np.stack([0.035 + 0 * y, y, -0.655 + 0.16 * np.clip((y - 7.6) / 0.9, 0, 1) ** 2 + 0.10 * np.clip((7.5 - y) / 0.4, 0, 1)], 1)
     form(roll(axis, 0.160 * np.sin(np.pi * np.linspace(0.02, 0.96, 9)) ** 0.45 + 0.012, 40, -235, (1, 0, 0), (0, 0, 1)), rooted=False, broad=15, medium=16, fine=10, stray=2, steps=13, rows=13, columns=14, thick=0.03)
-    form(None, field=swell, broad=30, medium=46, fine=40, stray=8, steps=18, rows=18, columns=34, shade=(0.78, 1.0))
+    form(None, field=swell, broad=30, medium=42, fine=34, stray=8, steps=25, rows=22, columns=34, shade=(0.78, 1.0), starts=0.05)
+    first_hairs(hair, skull, rng, grade)
     # The roll on top takes up the wave's ends.
     x = np.linspace(-0.40, 0.42, 9)
     axis = np.stack([x, 8.735 - 0.32 * np.abs(x) ** 1.7, -0.20 - 0.10 * np.abs(x)], 1)
@@ -94,4 +117,4 @@ def shadow(P):
 def scalp(P):
     """How far above the hairline a point of the head lies."""
     turn = np.degrees(np.arctan2(np.abs(P[:, 0]), P[:, 2] - 0.35))
-    return P[:, 1] - np.interp(turn, [0, 18, 36, 52, 62, 78, 108, 138, 180], [8.045, 8.00, 7.88, 7.72, 7.54, 7.34, 7.03, 6.71, 6.57])
+    return P[:, 1] - LINE(turn)

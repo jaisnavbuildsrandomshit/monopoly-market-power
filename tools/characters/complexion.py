@@ -100,10 +100,10 @@ def paint(T, c, col, rough, height):
         nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-6)
         q = q - nn * np.clip(head(q), -0.05, 0.05)[:, None]
     occ[idx] = 1 - (1 - hidden(head, q, nn, 0.075)) * soft(0.2, 0.5, q[:, 2])
-    C *= np.clip(occ, 0.05, 1)[:, None] ** np.array([0.40, 0.85, 0.95], np.float32)
+    C *= np.clip(occ, 0.05, 1)[:, None] ** np.array([0.48, 0.80, 0.88], np.float32)
     nostril = f['nose']['wing']
     hole = f['nose'].get('hole', 1.0)
-    mul(g2(ax, y, nostril[0] * 0.56, nostril[1] - f['nose']['wr'][1] * 1.02, nostril[0] * 0.30 * hole, 0.030 * hole) * front * (nn_down(P, idx, nn, len(P)) > 0.2) * (0.35 + 0.65 * hole), [0.42, 0.24, 0.22])
+    mul(g2(ax, y, nostril[0] * 0.56, nostril[1] - f['nose']['wr'][1] * 1.02, nostril[0] * 0.30 * hole, 0.030 * hole) * front * (nn_down(P, idx, nn, len(P)) > 0.2) * (0.15 + 0.85 * hole), [0.50, 0.33, 0.31])
 
     # ---- lips -------------------------------------------------------------------------------------------------------
     xm = np.minimum(ax, m['half'])
@@ -122,8 +122,8 @@ def paint(T, c, col, rough, height):
         stain(lips, c.get('lips', '#a86a5c'), 0.70)
     mul(lips * up * 0.55, [0.80, 0.72, 0.74])  # the upper lip lies in its own shade
     mul(lips * ~up * g2(ax, u, 0, 0.42, 0.55 * m['half'], 0.26) * 0.8, [1.22, 1.18, 1.18])
-    mul(soft(0.016, 0.0, np.abs(y - line)) * lips * soft(m['half'] * 1.02, m['half'] * 0.90, ax) * 0.80, [0.42, 0.26, 0.27])
-    mul(g2(ax, y, m['half'] * 1.01, my + m['corner'], 0.030, 0.026) * front * 0.40, [0.70, 0.52, 0.50])
+    mul(soft(0.011, 0.0, np.abs(y - line)) * lips * soft(m['half'] * 1.00, m['half'] * 0.62, ax) * 0.75, [0.46, 0.29, 0.30])  # where they meet: warm and dark, gone before the corner
+    mul(g2(ax, y, m['half'] * 1.01, my + m['corner'], 0.026, 0.022) * front * 0.26, [0.72, 0.55, 0.53])
     gloss = c.get('gloss', 0.0)
     R = R * (1 - lips) + lips * (0.40 - 0.18 * gloss)
     crease = np.clip(K.kept(neutral, 'lipcrease', lambda: K.noise(neutral * np.array([1, 0.12, 0.3], np.float32), 52, 71))[on], 0, 1)

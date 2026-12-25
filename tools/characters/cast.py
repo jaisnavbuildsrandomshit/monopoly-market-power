@@ -23,9 +23,9 @@ CAST = {
         sculpt=hands.shape('fine'), props={'head': 1.27, 'hand_l': 1.16, 'hand_r': 1.16}, scale=1.0,
         form='zara', eyes=dict(iris='#5a2a0c', inner='#d08a30'),
         lash=dict(line=0.8, flick=0.55, length=0.55, lower=0.35),
-        skin=dict(skin='#7e4a30', lipstick=('#8c3a34', 0.72), blush=0.75, shadow=('#9a5426', 0.40), liner=0.8, wing=0.45, scalp='#2a1a15', fade=True, nails='#d9622b', gloss=0.7,
+        skin=dict(skin='#7e4a30', lipstick=('#86303c', 0.74), blush=0.75, shadow=('#9a5426', 0.40), liner=0.8, wing=0.45, scalp='#2a1a15', fade=True, nails='#d9622b', gloss=0.7,
             scars=[([(0.452, 7.665), (0.470, 7.545), (0.478, 7.470)], 0.010)]),
-        brow=dict(color='#1c110d', width=0.036, path=[(0.115, 7.512), (0.27, 7.560), (0.43, 7.586), (0.615, 7.522)], profile=(0.50, 0.90, 1.0, 0.74, 0.05), gap=(0.70, 0.755))),
+        brow=dict(color='#1c110d', width=0.027, path=[(0.122, 7.516), (0.27, 7.560), (0.43, 7.586), (0.615, 7.522)], profile=(0.34, 0.86, 1.0, 0.72, 0.04), long=1.45, gap=(0.70, 0.745))),
     # Ruby Kwan, about 36: retired jewel thief, allegedly. A blade-cut bob with one red streak.
     'ruby': dict(
         macro=dict(gender=0.0, age=0.575, muscle=0.54, weight=0.52, height=0.62, proportions=0.90, cupsize=0.24, firmness=0.7),
@@ -55,9 +55,9 @@ CAST = {
         details=[('neck/neck-scale-vert-incr', 0.90), ('neck/neck-scale-horiz-decr', 0.38)],
         sculpt=hands.shape('long'), props={'head': 1.26, 'hand_l': 1.14, 'hand_r': 1.14}, scale=1.0,
         form='vik', eyes=dict(iris='#2c5a24', inner='#9ad060'),
-        lash=dict(line=0.15, flick=0.0, length=0.22, lower=0.0),
-        skin=dict(skin='#bd8a62', lips='#96584a', blush=0.70, nose_red=0.7, stubble=0.8, stubble_color='#3a2e30', scalp='#1c1418'),
-        brow=dict(color='#1d1518', width=0.043, path=[(0.110, 7.540), (0.27, 7.606), (0.43, 7.628), (0.605, 7.540)], profile=(0.54, 0.95, 1.0, 0.78, 0.10), long=2.0, wild=0.6)),
+        lash=dict(line=0.22, flick=0.0, length=0.12, lower=0.0),
+        skin=dict(skin='#bd8a62', lips='#a5604f', blush=0.80, nose_red=0.7, stubble=0.34, stubble_color='#3a2e30', scalp='#1c1418'),
+        brow=dict(color='#1d1518', width=0.043, path=[(0.120, 7.700), (0.27, 7.752), (0.43, 7.762), (0.600, 7.676)], profile=(0.50, 0.95, 1.0, 0.78, 0.10), long=1.8, wild=0.45)),
     # Odile Frost, about 45: countess of compound interest. She has never once raised her voice.
     'odile': dict(
         macro=dict(gender=0.0, age=0.62, muscle=0.50, weight=0.42, height=0.68, proportions=0.92, cupsize=0.24, firmness=0.7),
@@ -66,19 +66,20 @@ CAST = {
         sculpt=hands.shape('slender'), props={'head': 1.25, 'hand_l': 1.16, 'hand_r': 1.16}, scale=1.0,
         form='odile', eyes=dict(iris='#2f5f9a', inner='#a4d4ee'),
         lash=dict(line=0.9, flick=0.7, length=0.60, lower=0.25),
-        skin=dict(skin='#eecfc2', lipstick=('#6a1640', 0.92), blush=0.36, shadow=('#5a6aa0', 0.50), liner=0.9, wing=0.7, nails='#9aa6bc', scalp='#8a8c98', gloss=0.5,
+        skin=dict(skin='#eecfc2', lipstick=('#6a1640', 0.92), blush=0.36, shadow=('#5a6aa0', 0.50), liner=0.9, wing=0.7, nails='#9aa6bc', scalp='#a5a4ae', gloss=0.5,
             lines=[([(0.520, 7.350), (0.580, 7.375), (0.625, 7.382)], 0.010, 0.004)]),
         brow=dict(color='#5c5a66', width=0.020, path=[(0.120, 7.568), (0.27, 7.632), (0.43, 7.668), (0.620, 7.592)], profile=(0.55, 0.9, 1.0, 0.72, 0.03))),
-    # Prince Lucien Vale, about 34: heir to a country that was repossessed.
+    # Prince Lucien Vale, about 40: heir to a country that was repossessed.
     'lucien': dict(wide=0.9,
         macro=dict(gender=1.0, age=0.57, muscle=0.66, weight=0.43, height=0.78, proportions=0.90),
         race={'caucasian': 0.90, 'african': 0.10},
         details=[('neck/neck-scale-vert-incr', 0.55)],
         sculpt=hands.shape('fine'), props={'head': 1.24, 'hand_l': 1.12, 'hand_r': 1.12}, scale=1.03,
         form='lucien', eyes=dict(iris='#2c4a2c', inner='#94b060'),
-        lash=dict(line=0.35, flick=0.0, length=0.42, lower=0.15),
-        skin=dict(skin='#d9a982', lips='#a3594c', blush=0.55, nose_red=0.3, stubble=0.35, stubble_color='#2a2022', scalp='#161214', liner=0.25),
-        brow=dict(color='#1c1517', width=0.040, path=[(0.108, 7.494), (0.28, 7.552), (0.44, 7.580), (0.610, 7.506)], profile=(0.46, 0.92, 1.0, 0.72, 0.05), long=1.6, wild=0.10)),
+        lash=dict(line=0.50, flick=0.0, length=0.12, lower=0.0),
+        skin=dict(skin='#d9a982', lips='#a85f50', blush=0.45, nose_red=0.3, stubble=0.70, stubble_color='#2a2022', scalp='#161214', liner=0.30,
+            lines=[([(0.132, 6.985), (0.205, 6.900), (0.268, 6.775)], 0.020, 0.006), ([(0.500, 7.345), (0.562, 7.368), (0.612, 7.378)], 0.009, 0.0035), ([(0.500, 7.312), (0.565, 7.314), (0.610, 7.308)], 0.008, 0.003)]),
+        brow=dict(color='#1c1517', width=0.040, path=[(0.112, 7.478), (0.28, 7.532), (0.44, 7.556), (0.612, 7.480)], profile=(0.46, 0.92, 1.0, 0.72, 0.05), long=1.6, wild=0.10)),
 }
 
 
