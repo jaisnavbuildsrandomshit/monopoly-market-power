@@ -551,12 +551,15 @@ export function trinketsMaterial(trim: Color, units: number, shared: Shared) {
     uniforms: { uTrim: { value: trim }, uUnits: { value: units } },
     vertexPars: 'attribute float kind;\nvarying float vKind;\nvarying vec2 vCord;',
     vertex: 'vKind = kind;\nvCord = uv;',
-    pars: 'uniform vec3 uTrim;\nuniform float uUnits;\nvarying float vKind;\nvarying vec2 vCord;\nfloat mpMetal, mpGem, mpPearl, mpCord;\nvec3 mpStone;',
+    pars: 'uniform vec3 uTrim;\nuniform float uUnits;\nvarying float vKind;\nvarying vec2 vCord;\nfloat mpMetal, mpGem, mpPearl, mpCord, mpWorn;\nvec3 mpStone;',
     color: /* glsl */ `mpMetal = step(0.5, vKind) * step(vKind, 1.5);
     mpGem = step(1.5, vKind) * step(vKind, 2.5);
     mpPearl = step(2.5, vKind) * step(vKind, 3.5);
     mpCord = step(3.5, vKind);
+    mpWorn = 0.0;
     #ifdef USE_COLOR
+      // What is black is leather, horn or rubber: it shines, but it is no mirror.
+      mpWorn = step(vKind, 0.5) * (1.0 - smoothstep(0.012, 0.035, max(vColor.r, max(vColor.g, vColor.b))));
       diffuseColor.rgb = mix(diffuseColor.rgb * vColor.rgb, uTrim * (0.35 + 0.65 * vColor.r), mpCord);
     #endif
     // Cord is twisted: slanting strands, as long as there is room to see them.
@@ -566,9 +569,9 @@ export function trinketsMaterial(trim: Color, units: number, shared: Shared) {
     diffuseColor.rgb *= mix(1.0, 0.62 + 0.46 * sqrt(max(0.0, 1.0 - groove * groove)), close);
     mpStone = diffuseColor.rgb;
     diffuseColor.rgb *= 1.0 - 0.70 * mpGem;`,
-    rough: 'roughnessFactor = mix(mix(roughnessFactor, 0.10, mpGem), 0.46, mpCord);',
+    rough: 'roughnessFactor = mix(mix(mix(roughnessFactor, 0.10, mpGem), 0.46, mpCord), 0.36, mpWorn);',
     metal: 'metalnessFactor = mpMetal + 0.35 * mpGem + 0.92 * mpCord;',
-    made: '#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - mpMetal - mpCord;\n#endif',
+    made: '#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - mpMetal - mpCord - mpWorn;\n#endif',
     end: `${CEILING}if (mpGem > 0.5) { ${FIRE} }`,
   });
 }

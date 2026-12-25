@@ -3,7 +3,7 @@ import numpy as np
 
 import headform as HF
 from faceshapes import Shapes
-from locks import Tress, along, onto, slope, soft, spread, taper, trail, unit
+from locks import Tress, along, onto, soft, spread, taper, trail, unit
 from parts import Part, grid, spline
 
 MOVES = ('open', 'smile', 'smirk', 'frown', 'pucker', 'grin')

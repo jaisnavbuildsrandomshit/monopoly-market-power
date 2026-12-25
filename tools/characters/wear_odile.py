@@ -128,9 +128,9 @@ def skirt(body, hemline=1.0):
     kx = abs(P['calf_l'][0])
     m = 30
     k = np.linspace(0, 1, m)
-    path = spline([hip + [0, 6.2, 0.6], hip + [0, 1.5, -1.0], hip + [0, 1.0, -6.0], knee + [0, 0.6, 3.5], knee + [0, -1.5, -2.6], knee + [0, -9, -2.2], [0, hemline, foot[2] - 2.0]], m)
+    path = spline([hip + [0, 6.2, 0.6], hip + [0, 1.5, -1.0], hip + [0, 1.0, -6.0], knee + [0, 0.6, 3.5], knee + [0, -1.5, -2.6], knee + [0, -9, -2.2], [0, hemline, foot[2] - 1.7]], m)
     wx = np.interp(k, [0, 0.12, 0.3, 0.5, 0.65, 1], [4.6, 6.8, kx + 3.7, kx + 3.3, kx + 3.4, kx + 4.8])
-    wz = np.interp(k, [0, 0.12, 0.3, 0.5, 0.65, 1], [3.9, 4.9, 4.0, 3.5, 3.7, 4.8])
+    wz = np.interp(k, [0, 0.12, 0.3, 0.5, 0.65, 0.85, 1], [3.9, 4.9, 4.0, 3.5, 4.0, 5.8, 5.9])  # wide enough at the bottom to hide her heels
     along = T.unit(np.gradient(path, axis=0))
     X = np.array([1.0, 0, 0])
     a = np.linspace(0, 2 * np.pi, 168, endpoint=False)

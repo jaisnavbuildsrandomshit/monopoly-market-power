@@ -68,7 +68,7 @@ class Last:
         x = t[i - 1] + (t[i] - t[i - 1]) * np.clip(a / np.where(a == b, 1, a - b), 0, 1)
         return np.where(out[:, 0], 0, np.where(out.any(1), x, far))
 
-    def upper(self, top, across=24, toes=8, fan=9, legs=7, gap=0.030, over=None, peak=None):
+    def upper(self, top, across=22, toes=7, fan=8, legs=5, gap=0.030, over=None, peak=None):
         """The upper: points (rings, across, 3). `top`: how far up the leg it goes; `over`: what the leg of the boot is pulled over;
         `peak(turn)`: how far its edge rises or dips, by direction (0 outside, a quarter turn the front)."""
         a, k = self.ankle, self.shin
@@ -113,7 +113,7 @@ class Last:
                 r = np.where(s < s0 + 0.10, np.maximum(r, np.minimum(skin, r + 0.05)), skin)
                 r = r + 0.010 * np.sin(s * 72) * np.exp(-((s - s0 - 0.10) / 0.09) ** 2) * np.abs(np.sin(turn))  # it creases where it bends
                 if over is not None:
-                    r = np.maximum(r, (self.cast(over, C, D) + 0.016) * soft(top - 0.30, top - 0.12, s))
+                    r = np.maximum(r, (self.cast(over, C, D) + 0.022) * soft(top - 0.58, top - 0.34, s))
                 r = np.array([r, np.roll(r, 1), np.roll(r, -1)]).mean(0) if s > s0 + 0.12 else r
             G.append(C + D * r[:, None])
         G = np.array(G)
@@ -335,7 +335,7 @@ def laces(last, r0, r1, rows, mat, half=0.42, r=0.0085, bow=True, loose=False, e
 
 def strap(last, ring, a, b, mat, half=0.024, buckle='brass', closed=False, at=0.12, lean=0.0):
     """A strap over the upper from one direction to another, with a buckle."""
-    n = 22
+    n = 18
     t = np.linspace(0, 1, n, endpoint=not closed)
     turn = a + (b - a) * t
     P, N = last.at(ring + lean * np.sin(turn), turn)
@@ -373,13 +373,13 @@ def pilot(body, legs):
     out = []
     for side in ('l', 'r'):
         f = Last(body, side, 'round', 1.02, 0.030, 0.040)
-        G = f.upper(0.86, over=legs, legs=11)
+        G = f.upper(0.86, over=legs, legs=9)
         out.append(f.cloth('boot', 'glove', G))
         out += f.bottom(heel='sole', welt=0.009, taper=0.96)
-        out += strap(f, 13.2, -0.25 * np.pi, 1.25 * np.pi, 'glove', at=0.14)
-        out += strap(f, 26.0, 0, 2 * np.pi, 'glove', closed=True, at=0.02)
+        out += strap(f, 11.6, -0.25 * np.pi, 1.25 * np.pi, 'glove', at=0.14)
+        out += strap(f, 22.0, 0, 2 * np.pi, 'glove', closed=True, at=0.02)
         P, N, n = f.G[-5], unit(f.G[-5] - f.G[-5].mean(0)), 0.075
-        a = np.linspace(-0.6 * np.pi, 1.5 * np.pi, 15)
+        a = np.linspace(-0.6 * np.pi, 1.5 * np.pi, 12)
         ring = np.array([P + N * (0.020 + 0.034 * np.cos(t)) + f.shin * (0.010 + n * np.sin(t)) for t in a])
         g = T.lumpy(T.sheet('cuff', 'lapel', f.world(ring), f.weights(ring.reshape(-1, 3)), body.names, close=True, scale=0.6), 0.17, 0.95, 7)
         g.simple = [thinner(len(a), P.shape[0], 2, 2, g.f), thinner(len(a), P.shape[0], 5, 3, g.f)]
@@ -392,10 +392,10 @@ def cat(body, legs):
     out = []
     for side in ('l', 'r'):
         f = Last(body, side, 'point', 0.92, 0.120, 0.020)
-        G = f.upper(0.46)
+        G = f.upper(0.34, gap=0.008)
         out.append(f.cloth('boot', 'glove', G))
         out += f.bottom('ruby_ink', welt=0.004, heel='shoe', taper=0.62)
-        P, N = f.at(np.linspace(10.5, 21, 16), np.full(16, 0.10))
+        P, N = f.at(np.linspace(9.5, 18, 16), np.full(16, 0.10))
         out.append(f.cord(smooth_open(P, 3) + N * 0.003, 0.0052, 'gold', sides=4, points=10))
     return out
 
@@ -405,11 +405,11 @@ def brogue(body, legs):
     out = []
     for side in ('l', 'r'):
         f = Last(body, side, 'cap', 1.06, 0.045, 0.048)
-        G = f.upper(0.44)
+        G = f.upper(0.30, gap=0.006, legs=4)
         out.append(f.cloth('boot', 'lapel', G))
-        out.append(cap(f, 'lapel', 6))
+        out.append(cap(f, 'lapel', 5))
         out += f.bottom(heel='sole', welt=0.016, edge='amber', taper=0.97)
-        out += laces(f, 9.0, 17.5, 4, 'pencil')
+        out += laces(f, 8.0, 15.5, 4, 'pencil')
     return out
 
 
@@ -418,11 +418,11 @@ def sneaker(body, legs):
     out = []
     for side in ('l', 'r'):
         f = Last(body, side, 'cap', 1.05, 0.0, 0.062)
-        G = f.upper(0.44)
+        G = f.upper(0.30, gap=0.006, legs=4)
         out.append(f.cloth('boot', 'accent', G))
-        out.append(cap(f, 'chalk', 5, solid=True))
+        out.append(cap(f, 'chalk', 4, solid=True))
         out += f.bottom('chalk', welt=0.011, thick=0.075, edge='blue_ink')
-        out += laces(f, 8.0, 17.5, 5, 'chalk', loose=side == 'l')
+        out += laces(f, 7.2, 15.5, 5, 'chalk', loose=side == 'l')
     return out
 
 
@@ -431,11 +431,11 @@ def slipper(body, legs):
     out = []
     for side in ('l', 'r'):
         f = Last(body, side, 'point', 0.94, 0.130, 0.018)
-        G = f.upper(0.34, legs=4)
+        G = f.upper(0.24, legs=3)
         out.append(f.cloth('boot', 'glove', G))
         out += f.bottom('steel', welt=0.005, heel='steel', taper=0.58)
         a = np.linspace(0, 2 * np.pi, 10, endpoint=False)
-        P, N = f.at(7.2 + 0.75 * np.sin(a), np.pi / 2 + 0.36 * np.cos(a))
+        P, N = f.at(6.2 + 0.70 * np.sin(a), np.pi / 2 + 0.36 * np.cos(a))
         out.append(f.cord(P + N * 0.006, 0.0070, 'steel', True, 4, 10))
         p, n = f.world(P.mean(0) + N.mean(0) * 0.004), unit((N.mean(0) @ f.axes)[None])[0]
         stone = T.turned([(0, 0.24), (0.13, 0.22), (0.24, 0.08), (0.25, 0.0)], p, n, f.weights(P.mean(0)[None])[0], 'gem', 'stone', 8, body.names)
@@ -450,7 +450,7 @@ def hussar(body, legs):
     dip = lambda t: 0.055 * np.cos(2 * (t - np.pi / 2)) - 0.115 * np.exp(-(((t - np.pi / 2 + np.pi) % (2 * np.pi) - np.pi) / 0.36) ** 2)
     for side in ('l', 'r'):
         f = Last(body, side, 'round', 0.96, 0.065, 0.026)
-        G = f.upper(1.06, 32, over=legs, legs=14, peak=dip)
+        G = f.upper(1.06, 28, over=legs, legs=11, peak=dip)
         out.append(f.solid('boot', 'shoe', G))
         out += f.bottom(heel='sole', welt=0.006, taper=0.92)
         P = f.G[-4]
@@ -462,11 +462,13 @@ def hussar(body, legs):
 
 
 def tassel(f, p, n):
+    """A knot, and the threads that hang from it."""
     down = -f.shin
     x = unit(np.cross(n, down)[None])[0]
     turn = np.linspace(0, 2 * np.pi, 12, endpoint=False)
-    rows = [(0.0, 0.004), (0.004, 0.017), (0.018, 0.021), (0.032, 0.016), (0.038, 0.012), (0.046, 0.020), (0.085, 0.027), (0.128, 0.030), (0.134, 0.022)]
-    q = np.array([p + down * h + (x * np.cos(turn)[:, None] + n * np.sin(turn)[:, None]) * (r * (1 + (0.16 * (np.arange(12) % 2) if h > 0.045 else 0)))[:, None] if np.ndim(r * (1 + (0.16 * (np.arange(12) % 2) if h > 0.045 else 0))) else p + down * h + (x * np.cos(turn)[:, None] + n * np.sin(turn)[:, None]) * r for h, r in rows])
+    thread = 1 + 0.12 * (np.arange(12) % 2)
+    rows = [(0.0, 0.0), (0.003, 0.014), (0.018, 0.021), (0.033, 0.015), (0.040, 0.013), (0.052, 0.020), (0.090, 0.026), (0.132, 0.029), (0.138, 0.0)]
+    q = np.array([p + down * h + (np.outer(np.cos(turn), x) + np.outer(np.sin(turn), n)) * (r * (thread if h > 0.045 else 1 + 0 * thread))[:, None] for h, r in rows])
     return [f.solid('tassel', 'trim', q, small=((2, 2), (3, 4)))]
 
 
@@ -486,10 +488,10 @@ def shoes(name, body, legs=None):
     return out
 
 
-def rest_on(p, tree, gap=0.16):
+def rest_on(p, tree, gap=0.24):
     """The hem of the trousers lies on the shoe, wherever it would go through it."""
     g = p.garment
-    low = np.flatnonzero(g.grain < -5.9)
+    low = np.flatnonzero(g.grain < -5.6)
     E = g.edges()
     E = E[np.isin(E, low).all(1)]
     for turn in range(4):

@@ -87,11 +87,10 @@ async function level(id, suffix, whole, face, eyes, lashes, hands) {
   }
   const count = (m) => m.listPrimitives()[0].getIndices().getCount()/3;
   const fixed = {'skin@head':face,'eye@head':eyes,'fuzz@head':lashes,'teeth@head':Math.round(eyes*0.8), 'skin@arm': hands * bare};
-  // Hardly ever seen: shoes, and skin that clothes leave bare on a trunk.
+  // Hardly ever seen: skin that clothes leave bare on a trunk.
   fixed['skin@body'] = suffix ? suffix === '.lite' ? 700 : 60 : 2200;
-  for (const shoe of ['gloss@body', ...(id === 'ruby' ? ['glove@body'] : [])]) fixed[shoe] = suffix ? suffix === '.lite' ? 300 : 60 : 700;
-  // Gloves are never cut simpler, they are thinned; a hand needs its points.
-  for (const [name, most] of [['glove@arm', hands * (1 - bare)], ['glove@body', hands / 3]]) {
+  // Gloves are never cut simpler, they are thinned; a hand needs its points. (Boots and the upper ends of long gloves are of the same leather.)
+  for (const [name, most] of [['glove@arm', hands * (1 - bare)], ['glove@body', hands / 3 + (suffix ? suffix === '.lite' ? 1300 : 330 : 4200)]]) {
     const mesh = made.get(name);
     if (mesh && id in BARE && count(mesh) > most) reduce(mesh.listPrimitives()[0], most, suffix === '.mini', false, true);
   }
@@ -159,7 +158,7 @@ async function level(id, suffix, whole, face, eyes, lashes, hands) {
 for (const { id } of rigs) {
   if (process.argv.length > 2 && !process.argv.slice(2).includes(id)) continue;
   for (const [suffix, whole, most, ...rest] of [
-    ['', 94500, 2.2e6, 20000, 1900, 1500, 9000],
+    ['', 94500, 2.2e6, 18600, 1600, 1500, 8600],
     ['.lite', 31500, 0.75e6, 5700, 800, 560, 3100],
     ['.mini', 5600, 0.17e6, 620, 96, 60, 300],
   ]) {

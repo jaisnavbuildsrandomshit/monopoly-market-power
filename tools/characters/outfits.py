@@ -174,44 +174,30 @@ def neck_path(body, drop_front, drop_back=0.25, rx=0.62, n=72, gap=0.18, surface
     return P, body.skin_weights(ids, ws)
 
 
-def beads(P, w, r, mat, every=1.0, name='beads', shape='bead', closed=True):
-    """Spheres or links set along a line."""
-    Q = np.concatenate([P, P[:1]]) if closed else np.asarray(P)
-    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))])
-    n = max(6, int(L[-1] / (2 * r * every)))
+def links(P, w, r, mat='gold', name='chain'):
+    """A fine chain along an open line: every second link stands upright."""
+    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    n = max(6, int(L[-1] / (1.72 * r)))
     s = (np.arange(n) + 0.5) / n * L[-1]
-    c = np.stack([np.interp(s, L, Q[:, k]) for k in range(3)], 1)
-    W = np.concatenate([w, w[:1]]) if closed else np.asarray(w)
-    cw = np.stack([np.interp(s, L, W[:, k]) for k in range(W.shape[1])], 1)
+    c = np.stack([np.interp(s, L, P[:, k]) for k in range(3)], 1)
+    cw = np.stack([np.interp(s, L, w[:, k]) for k in range(w.shape[1])], 1)
     t = np.gradient(c, axis=0)
     t /= np.linalg.norm(t, axis=1, keepdims=True)
-    v, f, uv, wo, off = [], [], [], [], 0
+    th = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+    out = np.stack([np.cos(th), np.sin(th), 0 * th], 1)
+    G = np.array([out * [1.25 * r, 0.80 * r, 0] + (out * np.cos(q) + np.array([0, 0, 1]) * np.sin(q)) * r * 0.32 for q in np.linspace(0, 2 * np.pi, 3, endpoint=False)])
+    one, faces, u = grid(np.concatenate([G, G[:1]]), close_u=True)
+    v, f = [], []
     for i in range(n):
-        if shape == 'bead':
-            a, b, u = ellipsoid((0, 0, 0), (r, r, r), 12, 8)
-        else:
-            th = np.linspace(0, 2 * np.pi, 10, endpoint=False)
-            ring = np.stack([np.cos(th) * r * 1.25, np.sin(th) * r * 0.80, 0 * th], 1)
-            rings = []
-            for q in np.linspace(0, 2 * np.pi, 4, endpoint=False):
-                nrm = np.stack([np.cos(th), np.sin(th), 0 * th], 1)
-                rings.append(ring + nrm * np.cos(q) * r * 0.30 + np.array([0, 0, 1]) * np.sin(q) * r * 0.30)
-            G = np.array(rings)
-            G = np.concatenate([G, G[:1]])
-            a, b, u = grid(G, close_u=True)
-            x = t[i]
-            up = np.array([0, 1, 0]) if abs(x[1]) < 0.8 else np.array([0, 0, 1.0])
-            y = np.cross(up, x)
-            y /= np.linalg.norm(y)
-            z = np.cross(x, y)
-            an = (np.pi / 2 if i % 2 else 0) + 0.5
-            y, z = y * np.cos(an) + z * np.sin(an), z * np.cos(an) - y * np.sin(an)
-            a = a @ np.stack([x, y, z])
-        v.append(a + c[i]); uv.append(u)
-        f += [tuple(k + off for k in q) for q in b]
-        wo.append(np.repeat(cw[i][None], len(a), 0))
-        off += len(a)
-    return Part(name, np.concatenate(v), f, mat, np.concatenate(uv), w=np.concatenate(wo))
+        x = t[i]
+        up = np.array([0, 1, 0]) if abs(x[1]) < 0.8 else np.array([0, 0, 1.0])
+        y = np.cross(up, x)
+        y /= np.linalg.norm(y)
+        z = np.cross(x, y)
+        an = (np.pi / 2 if i % 2 else 0) + 0.5
+        v.append(one @ np.stack([x, y * np.cos(an) + z * np.sin(an), z * np.cos(an) - y * np.sin(an)]) + c[i])
+        f += [tuple(k + i * len(one) for k in q) for q in faces]
+    return Part(name, np.concatenate(v), f, mat, np.tile(u, (n, 1)), w=np.repeat(cw, len(one), 0))
 
 
 def rings_on(body, picks, mat='gold', gloved=False):

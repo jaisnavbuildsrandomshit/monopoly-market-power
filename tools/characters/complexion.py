@@ -5,7 +5,6 @@ the lids, brows shaded in under their hairs, a hairline that thins out. No conto
 import importlib
 
 import numpy as np
-from scipy import ndimage
 
 import features as FT
 import headfit as HT

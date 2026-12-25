@@ -253,13 +253,13 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
     second: { weave: 'satin', rough: 0.95, satin: true },
     lapel: { weave: 'shearling', sheen: 0.5 },
     accent: { weave: 'knit', sheen: 0.2 },
-    trousers: { weave: 'twill', sheen: 0.2 },
+    trousers: { weave: 'twill', depth: 0.4, sheen: 0.2 },
     glove: { weave: 'leather', depth: 0.5, scale: 0.7, rough: 1, coat: 0.14 },
   },
   ruby: {
     main: { weave: 'satin', rough: 1, satin: true },
     lapel: { weave: 'velvet', sheen: 0.7, sheenTint: '#6b6470' },
-    trousers: { weave: 'twill', sheen: 0.25 },
+    trousers: { weave: 'twill', depth: 0.4, sheen: 0.25 },
     glove: { weave: 'leather', depth: 0.35, scale: 0.62, rough: 0.9, coat: 0.2 },
   },
   brick: {
@@ -267,14 +267,14 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
     second: { weave: 'linen', sheen: 0.12 },
     lapel: { weave: 'leather', depth: 0.6, scale: 0.7, rough: 1, coat: 0.12 },
     accent: { weave: 'satin', rough: 1, satin: true, spots: { gap: 0.62, size: 0.17, color: '#f4ecda' } },
-    trousers: { weave: 'twill', sheen: 0.3 },
+    trousers: { weave: 'twill', depth: 0.4, sheen: 0.3 },
   },
   vik: {
     main: { weave: 'corduroy', scale: 0.85, sheen: 0.28 },
     second: { weave: 'linen', depth: 0.7 },
     lapel: { weave: 'corduroy', scale: 0.85, sheen: 0.28 },
     accent: { weave: 'satin', rough: 1 },
-    trousers: { weave: 'twill' },
+    trousers: { weave: 'twill', depth: 0.4 },
     glove: { weave: 'leather', depth: 0.6, scale: 0.8, rough: 1.1 },
   },
   odile: {
@@ -288,7 +288,7 @@ const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
     second: { weave: 'linen', depth: 0.5, scale: 0.7 },
     lapel: { weave: 'velvet', sheen: 0.7 },
     accent: { weave: 'satin', rough: 1, satin: true },
-    trousers: { weave: 'twill', sheen: 0.3 },
+    trousers: { weave: 'twill', depth: 0.4, sheen: 0.3 },
   },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {
@@ -297,7 +297,7 @@ const CLOTH_ANY: Record<string, ClothSpec> = {
   lapel: { weave: 'satin' },
   accent: { weave: 'satin' },
   trim: { weave: 'satin', metal: 0.9, rough: 1.3 },
-  trousers: { weave: 'twill' },
+  trousers: { weave: 'twill', depth: 0.4 },
   glove: { weave: 'leather', depth: 0.6, coat: 0.16 },
 };
 const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5, glove: 6 } as const;

@@ -242,7 +242,7 @@ def cord(P, w, r, mat='trim', name='piping', sides=8, closed=False, names=None, 
         p.bones, p.girth = names, 2 * np.pi * float(np.max(r))
         return p
 
-    p = make(min(step, max(0.12, r * 3.6)), min(sides, 6))
+    p = make(min(step, max(0.12, r * 4.2)), min(sides, 4 if np.max(r) < 0.13 else 5 if np.max(r) < 0.17 else 6))
     p.lod = {'.lite': make(max(0.7, step * 2.2), 4), '.mini': make(2.5, 3)}
     return p
 
@@ -338,8 +338,8 @@ def press(c, tree, amount, gap):
 
 def button(P, N, w, r=0.42, mat='gold', names=None):
     """A domed metal button on its shank."""
-    prof = [(0.001, 0.36), (0.30, 0.345), (0.55, 0.30), (0.70, 0.235), (0.78, 0.25), (0.90, 0.25), (0.99, 0.19), (0.99, 0.12), (0.88, 0.06), (0.55, 0.03), (0.40, -0.10), (0.001, -0.12)]
-    return turned([(a * r, b * r * 1.3) for a, b in prof], P + N * 0.10, N, w, mat, 'button', 22, names)
+    prof = [(0.001, 0.36), (0.42, 0.325), (0.70, 0.235), (0.78, 0.25), (0.91, 0.245), (0.99, 0.16), (0.85, 0.05), (0.40, -0.10)]
+    return turned([(a * r, b * r * 1.3) for a, b in prof], P + N * 0.10, N, w, mat, 'button', 16, names)
 
 
 def run(c, on, n=None):
@@ -471,6 +471,6 @@ def pearls(P, w, r, mat, names, closed=True, name='pearls', gap=1.0):
         p.bones = names
         return p
 
-    p = make(9, 6, 1.0)
+    p = make(7, 5, 1.0)
     p.lod = {'.lite': make(5, 4, 1.35), '.mini': make(4, 2, 3.0)}
     return p

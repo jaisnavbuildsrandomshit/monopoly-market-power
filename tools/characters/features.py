@@ -5,7 +5,6 @@ import numpy as np
 
 import faceshapes as FS
 import headform as HF
-import human as H
 from parts import Part, grid, merge, spline, tube
 
 soft = HF.soft

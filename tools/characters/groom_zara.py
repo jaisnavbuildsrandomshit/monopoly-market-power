@@ -2,8 +2,7 @@
 sides are cropped close (complexion.py paints them)."""
 import numpy as np
 
-import headform as HF
-from locks import Tress, onto, ropes, soft, spread, unit
+from locks import Tress, onto, ropes, soft, spread
 
 
 def build(body, rng, grade=1.0):

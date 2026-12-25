@@ -40,7 +40,7 @@ TOKEN = dict(zara='rocket', ruby='diamond', brick='bars', vik='gear', odile='pig
 
 # Materials that never change colour are merged: their colour goes into the vertices.
 MERGED = {
-    'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#e0142f'), 'emerald': ('gem', '#0fa066'), 'amethyst': ('gem', '#8a48cc'),
+    'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#e0142f'), 'amethyst': ('gem', '#8a48cc'),
     'shoe': ('gloss', '#0d0a0a'), 'sole': ('gloss', '#1a1512'), 'button': ('gloss', '#17120f'), 'enamel': ('gloss', '#0c0d12'), 'pencil': ('gloss', '#e0a020'), 'lens': ('gloss', '#2f6a58'),
     'amber': ('gloss', '#e07a18'), 'rubber': ('gloss', '#c26a62'), 'ruby_ink': ('gloss', '#b01c24'), 'blue_ink': ('gloss', '#1f4a9c'), 'steel': ('metal', '#c4c8d0'), 'chalk': ('gloss', '#e4ddcc'), 'copper': ('gloss', '#d2844a'),
     'teeth': ('teeth', '#ddd2bf'), 'gum': ('teeth', '#a84a50'), 'tongue': ('teeth', '#b9625c'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'), 'glass': ('glass', '#ffb52e'),
@@ -381,8 +381,6 @@ def flatten(parts, ao, joints, tint, skull, much, level=None, side=0):
         if hair:  # gaps between locks stay soft
             floor = 0.40 + 0.28 * min(1.0, pale * 1.4)
             sh = floor + (1 - floor) * sh
-        if p.mat == 'fur':
-            sh = 0.45 + 0.55 * sh
         if p.mat in ('brow', 'lash'):  # rooted in the skin, so baked shade means nothing here
             sh = np.ones_like(sh)
         c = np.repeat(sh[:, None], 3, 1)
@@ -477,8 +475,8 @@ def paint(name, T, base):
 GRADES = {'': 1.0, '.lite': 0.30, '.mini': 0.07}
 
 
-#: The two with long hair keep something back for their clothes.
-FULL = {'lucien': 0.78, 'odile': 0.85}
+#: Long hair keeps something back for the clothes.
+FULL = {'lucien': 0.72}
 
 
 def fur(name, body, much):

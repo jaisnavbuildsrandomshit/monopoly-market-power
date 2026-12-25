@@ -3,7 +3,7 @@ under; a slightly arched fringe that parts into a few soft points; one dark red 
 import numpy as np
 
 import headform as HF
-from locks import Envelope, Tress, soft, spread, taper
+from locks import Envelope, Tress, soft, spread
 
 #: Where the hair ends, by direction (degrees from the front): the fringe, a quick sweep beside the eyes, then the long line.
 LINE = HF.curve([0, 16, 32, 41, 47, 52, 57, 64, 90, 130, 180], [7.655, 7.640, 7.585, 7.50, 7.28, 6.86, 6.50, 6.360, 6.440, 6.560, 6.640])

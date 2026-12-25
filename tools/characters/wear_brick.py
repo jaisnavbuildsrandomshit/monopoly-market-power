@@ -143,7 +143,7 @@ def build(body, rng):
     parts.append(forearms(body))
     parts += WC.under(legs, vtree, lambda y: soft(1.0, 1.4, y), 0.35) + FW.shoes('brick', body, legs)
     edge = lambda y: np.interp(y, *ARMHOLE)  # noqa: F841
-    keep = lambda n, q: (n[1] > 5.0 and abs(n[0]) < 1.0) or (n[1] > 4.5 and abs(n[0]) < 0.8 and n[2] > 0.4) or abs(n[0]) > 2.30
+    keep = lambda n, q: (n[1] > 5.0 and abs(n[0]) < 1.0) or (n[1] > 4.5 and abs(n[0]) < 0.8 and n[2] > 0.4) or (abs(n[0]) > 2.30 and n[1] > -3.5)
     return parts, keep
 
 
@@ -193,7 +193,7 @@ def chain(V, body, names):
                 if h < 0.26:
                     L[i] = q + n * (0.26 - h)
             L[1:-1] = L[1:-1] * 0.5 + (L[2:] + L[:-2]) * 0.25
-        out.append(OF.beads(L, w0 * (1 - t) + w1 * t, 0.17, 'gold', 0.86, 'chain', 'link', False))
+        out.append(OF.links(L, w0 * (1 - t) + w1 * t, 0.17))
     p, n, w = m
     v, f, uv = ellipsoid((0, 0, 0), (0.55, 0.13, 0.13), 12, 8)
     out.append(Part('bar', OF.place(v, p + n * 0.42, n, 0.3), f, 'gold', uv, w=np.repeat(w[None], len(v), 0)))
@@ -202,7 +202,7 @@ def chain(V, body, names):
     box = np.array([[sx * (0.34 if sz < 0 else 0.27), sy * 0.58 * (1 if sz < 0 else 0.86), sz * 0.16] for sz in (-1, 1) for sy in (-1, 1) for sx in (-1, 1)])
     fs = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
     out.append(Part('ingot', OF.place(box, q, n, 0.12), fs, 'gold', np.zeros((8, 2)), w=np.repeat(w[None], 8, 0), smooth=False))
-    out.append(OF.beads(np.array([p + n * 0.34 - np.array([0, y, 0]) for y in np.linspace(0.1, 1.0, 9)]), np.repeat(w[None], 9, 0), 0.11, 'gold', 0.86, 'chain', 'link', False))
+    out.append(OF.links(np.array([p + n * 0.34 - np.array([0, y, 0]) for y in np.linspace(0.1, 1.0, 9)]), np.repeat(w[None], 9, 0), 0.11))
     return out
 
 
