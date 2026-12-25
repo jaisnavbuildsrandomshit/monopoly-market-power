@@ -52,7 +52,7 @@ def refine(p, names):
     """One round of Catmull–Clark on a skin part; texture coordinates split exactly along the old faces."""
     c = Cloth(p.v, p.f, p.v, p.w, names)
     grabbed = {}
-    c._map = lambda M, f: grabbed.update(M=M, f=f)
+    c._map = lambda M, f, tag=None: grabbed.update(M=M, f=f)
     c._sub()
     M = grabbed['M']
     fu, edges, out, uv = p.fuv, {}, [], [*p.uv]

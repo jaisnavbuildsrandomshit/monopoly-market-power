@@ -491,7 +491,7 @@ def earrings(body, style='drop', stone='gem', L=3.0):
 # ---------------------------------------------------------------------------
 
 def trousers(body, mat='main', gap=0.45, shoe='shoe', sole='sole'):
-    c = K.Cloth.of(body, lambda n: (n[:, 1] < 1.2) & (np.abs(n[:, 0]) < 2.7) & (n[:, 1] > -7.6)).clip(lambda c: c.n[:, 1] + 7.1)
+    c = K.Cloth.of(body, lambda n: (n[:, 1] < 2.5) & (np.abs(n[:, 0]) < 2.2 + 0.5 * (n[:, 1] < 0.6)) & (n[:, 1] > -7.6)).clip(lambda c: np.minimum(c.n[:, 1] + 7.1, 0.5 - c.armw()))
     c.push(gap).relax(6, 0.5)
     c.outside(body.surface, gap * 0.8)
     c = c.subdivide(1)
@@ -1263,4 +1263,9 @@ WAYS = {
 
 def build(name, body, rng):
     body.springs = getattr(body, 'springs', {})
+    # The new wardrobe has a file of its own for everybody; whoever has none yet is dressed the old way.
+    import importlib
+    import importlib.util
+    if importlib.util.find_spec(f'wear_{name}'):
+        return importlib.import_module(f'wear_{name}').build(body, rng)
     return OUTFITS[name](body, rng)
