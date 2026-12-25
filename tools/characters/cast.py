@@ -25,7 +25,7 @@ CAST = {
         lash=dict(line=0.8, flick=0.55, length=0.55, lower=0.35),
         skin=dict(skin='#7e4a30', lipstick=('#8c3a34', 0.72), blush=0.75, shadow=('#9a5426', 0.40), liner=0.8, wing=0.45, scalp='#2a1a15', fade=True, nails='#d9622b', gloss=0.7,
             scars=[([(0.452, 7.665), (0.470, 7.545), (0.478, 7.470)], 0.010)]),
-        brow=dict(color='#1c110d', width=0.036, path=[(0.115, 7.512), (0.27, 7.560), (0.43, 7.586), (0.615, 7.522)], profile=(0.62, 0.95, 1.0, 0.74, 0.05), gap=(0.70, 0.755))),
+        brow=dict(color='#1c110d', width=0.036, path=[(0.115, 7.512), (0.27, 7.560), (0.43, 7.586), (0.615, 7.522)], profile=(0.50, 0.90, 1.0, 0.74, 0.05), gap=(0.70, 0.755))),
     # Ruby Kwan, about 36: retired jewel thief, allegedly. A blade-cut bob with one red streak.
     'ruby': dict(
         macro=dict(gender=0.0, age=0.575, muscle=0.54, weight=0.52, height=0.62, proportions=0.90, cupsize=0.24, firmness=0.7),
@@ -57,7 +57,7 @@ CAST = {
         form='vik', eyes=dict(iris='#2c5a24', inner='#9ad060'),
         lash=dict(line=0.15, flick=0.0, length=0.22, lower=0.0),
         skin=dict(skin='#bd8a62', lips='#96584a', blush=0.70, nose_red=0.7, stubble=0.8, stubble_color='#3a2e30', scalp='#1c1418'),
-        brow=dict(color='#1d1518', width=0.043, path=[(0.110, 7.540), (0.27, 7.606), (0.43, 7.628), (0.605, 7.540)], profile=(0.70, 1.0, 1.0, 0.78, 0.10), long=2.2, wild=0.6)),
+        brow=dict(color='#1d1518', width=0.043, path=[(0.110, 7.540), (0.27, 7.606), (0.43, 7.628), (0.605, 7.540)], profile=(0.54, 0.95, 1.0, 0.78, 0.10), long=2.0, wild=0.6)),
     # Odile Frost, about 45: countess of compound interest. She has never once raised her voice.
     'odile': dict(
         macro=dict(gender=0.0, age=0.62, muscle=0.50, weight=0.42, height=0.68, proportions=0.92, cupsize=0.24, firmness=0.7),
@@ -78,12 +78,8 @@ CAST = {
         form='lucien', eyes=dict(iris='#2c4a2c', inner='#94b060'),
         lash=dict(line=0.35, flick=0.0, length=0.42, lower=0.15),
         skin=dict(skin='#d9a982', lips='#a3594c', blush=0.55, nose_red=0.3, stubble=0.35, stubble_color='#2a2022', scalp='#161214', liner=0.25),
-        brow=dict(color='#1c1517', width=0.040, path=[(0.108, 7.494), (0.28, 7.552), (0.44, 7.580), (0.610, 7.506)], profile=(0.70, 1.0, 0.95, 0.70, 0.06), long=1.9, wild=0.15)),
+        brow=dict(color='#1c1517', width=0.040, path=[(0.108, 7.494), (0.28, 7.552), (0.44, 7.580), (0.610, 7.506)], profile=(0.46, 0.92, 1.0, 0.72, 0.05), long=1.6, wild=0.10)),
 }
-
-for _n, _low in (('zara', 0.02), ('ruby', 0.18), ('vik', -0.04), ('odile', 0.02), ('lucien', 0.0)):
-    CAST[_n]['skin']['hair_low'] = _low
-    CAST[_n]['skin']['scalp_edge'] = (-0.020, 0.030)
 
 
 # Colourways: main, second, lapel, accent, trim, trousers, glove. The first is the character's own.
@@ -92,6 +88,6 @@ WAYS = {
     'ruby': [('#a80f2a', '#1d181c', '#17141a', '#dca744', '#e8b24a', '#1b181d', '#17141a'), ('#211c26', '#c21b2e', '#a5142a', '#c21b2e', '#e8b24a', '#1b181d', '#17141a'), ('#0f6a5c', '#1d181c', '#14181a', '#dca744', '#e8b24a', '#15191b', '#14181a'), ('#efe4d0', '#c21b2e', '#17141a', '#c21b2e', '#d8dbe2', '#1b181d', '#a5142a')],
     'brick': [('#d2962c', '#f4ecda', '#4c2d1d', '#b2501e', '#e8b24a', '#3b3138', '#4c2d1d'), ('#902c3a', '#f4ecda', '#2c1b20', '#b2501e', '#e8b24a', '#2c2630', '#2c1b20'), ('#306c54', '#f2e0c2', '#1d2c27', '#b2501e', '#e8b24a', '#282830', '#1d2c27'), ('#383c4a', '#88b6d6', '#181820', '#b2501e', '#ced4dc', '#1f1f27', '#181820')],
     'vik': [('#165f5c', '#f3e9d4', '#13524f', '#ce327a', '#e2ad47', '#36334c', '#6b3f22'), ('#ddd3bd', '#414852', '#cfc4ab', '#3068c6', '#e2ad47', '#3b3b4a', '#8a5a34'), ('#584290', '#f6eedc', '#4b377e', '#64c65c', '#ced4dc', '#2a263c', '#3a2620'), ('#b8562a', '#f2ebda', '#a04822', '#1e827b', '#e2ad47', '#2f2c33', '#4a2a1a')],
-    'odile': [('#141c4a', '#cfdaee', '#a9c1e8', '#cfdaee', '#d4dcea', '#141c4a', '#dde5f2'), ('#e1e5f0', '#243880', '#9ab6de', '#243880', '#9aa8c6', '#e1e5f0', '#243880'), ('#5c2662', '#eed4e2', '#d9b3d3', '#eed4e2', '#d4dcea', '#5c2662', '#eed4e2'), ('#1b1c26', '#d1a44e', '#90263a', '#d1a44e', '#e2ad47', '#1b1c26', '#90263a')],
-    'lucien': [('#43203f', '#f3ead8', '#2a1129', '#f1e5c8', '#e8b24a', '#282238', '#f2ecda'), ('#a52638', '#f8f1e2', '#501222', '#f1e5c8', '#e8b24a', '#262028', '#f2ecda'), ('#f1e8d4', '#f8f1e2', '#316a8c', '#316a8c', '#e8b24a', '#2e3646', '#f2ecda'), ('#235248', '#f8f1e2', '#122621', '#c44a2e', '#d4dcea', '#1a1f22', '#f2ecda')],
+    'odile': [('#141c4a', '#cfdaee', '#a9c1e8', '#cfdaee', '#d4dcea', '#141c4a', '#b9c5dc'), ('#e1e5f0', '#243880', '#9ab6de', '#243880', '#9aa8c6', '#e1e5f0', '#243880'), ('#5c2662', '#eed4e2', '#d9b3d3', '#eed4e2', '#d4dcea', '#5c2662', '#d2b2c6'), ('#1b1c26', '#d1a44e', '#90263a', '#d1a44e', '#e2ad47', '#1b1c26', '#90263a')],
+    'lucien': [('#43203f', '#f3ead8', '#2a1129', '#f1e5c8', '#e8b24a', '#282238', '#dcd4c0'), ('#a52638', '#f8f1e2', '#501222', '#f1e5c8', '#e8b24a', '#262028', '#dcd4c0'), ('#f1e8d4', '#f8f1e2', '#316a8c', '#316a8c', '#e8b24a', '#2e3646', '#dcd4c0'), ('#235248', '#f8f1e2', '#122621', '#c44a2e', '#d4dcea', '#1a1f22', '#dcd4c0')],
 }

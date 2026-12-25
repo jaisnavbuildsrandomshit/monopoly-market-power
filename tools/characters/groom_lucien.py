@@ -31,7 +31,7 @@ def stream(env, side, near, far, low):
         fall = soft(0.95, 1.9, s)
         ph = 2 * np.pi * s / WAVE + 1.1 * np.sin(end / 38.0) + side * 0.6
         phi = side * (PART * side + (end - PART * side) * over) + side * (0.080 + 0.050 * fall) * fall * np.degrees(np.sin(ph))
-        rise = 0.075 * np.sin(np.pi * np.clip((s - s0) / 0.75, 0, 1)) * (1 - 0.6 * np.clip(q, 0, 1)) - 0.050 * soft(0.12, 0.0, t)  # stands up from the parting
+        rise = 0.075 * np.sin(np.pi * np.clip((s - s0) / 0.75, 0, 1)) * (1 - 0.6 * np.clip(q, 0, 1)) - 0.050 * soft(0.030, 0.0, t)  # stands up from the parting
         return env.at(rad(phi), s, lift + rise + (0.028 + 0.042 * fall) * np.cos(ph) * soft(0.65, 1.2, s) + 0.05 * soft(0.88, 1.0, t))
     return field
 
@@ -45,16 +45,14 @@ def build(body, rng, grade=1.0):
     wide = lambda t: 0.052 + 0.030 * soft(0.1, 0.5, t)
     for side, near, far, low in ((1, 66, 186, left_low), (-1, 112, 186, right_low)):
         f = stream(env, side, near, far, low)
-        dress(hair, lambda q, t, lift, f=f: f(q, t, lift - 0.045), rng, grade, wide, broad=15, medium=14, fine=0, stray=0, steps=17, shade=(0.40, 0.80), ends=0.06, rows=20, columns=20, thick=0.06, dark=1.0)
+        dress(hair, lambda q, t, lift, f=f: f(q, t, lift - 0.045), rng, grade, wide, broad=15, medium=14, fine=0, stray=0, steps=17, shade=(0.40, 0.80), ends=0.06, rows=20, columns=20, thick=0.026, dark=1.0, rooted=False)
         g = stream(env, side, near - 2, far, lambda q, low=low: low(q) + 0.20)
-        dress(hair, g, rng, grade, wide, broad=23, medium=32, fine=26, stray=8, steps=18, shade=(0.56, 1.0), ends=0.15, wander=0.018, body=False, tip=0.62)
+        dress(hair, g, rng, grade, wide, broad=23, medium=32, fine=26, stray=8, steps=18, shade=(0.56, 1.0), ends=0.15, wander=0.018, body=False, tip=0.62, rooted=False)
+        # The edge toward the face is not cut with a knife: fine hairs of different length lie along it and leave it.
+        dress(hair, lambda q, t, lift, g=g: g(0.055 * q - 0.012 - 0.030 * q * t, t, lift + 0.004), rng, grade, 0.030, broad=0, medium=0, fine=34, stray=6, steps=18, shade=(0.62, 1.0), ends=0.22, starts=0.12, wander=0.10, body=False, rooted=False)
     # One lock falls forward on his left; short hairs at the temple run back over the ear.
     g = stream(env, 1, 56, 66, lambda q: 6.42 + 0.2 * q)
     dress(hair, lambda q, t, lift: g(q * 0.25, t, lift + 0.012), rng, grade, wide, broad=4, medium=6, fine=4, stray=2, steps=17, shade=(0.60, 1.0), ends=0.10, body=False)
-    # Short ones where the parting begins, so that it ends in hair and not in a notch.
-    for side, near, low in ((1, 66, left_low), (-1, 112, right_low)):
-        g = stream(env, side, near, 186, low)
-        dress(hair, lambda q, t, lift, g=g: g(q * 0.07, t * 0.34, lift + 0.004), rng, grade, 0.034, broad=0, medium=8, fine=16, stray=5, steps=10, shade=(0.50, 0.95), ends=0.30, starts=0.10, body=False)
     parts = [hair.part(body, 'hair')]
     return parts + whiskers(body, rng, grade)
 
@@ -125,6 +123,16 @@ def whiskers(body, rng, grade):
     y0 = chin + 0.055 - 0.115 * (1 - u) - 0.4 * np.abs(x) ** 1.2 * (1 - u)
     lay(np.stack([x, y0], 1), unit(np.stack([-x * 3.2, -np.ones(n)], 1)), rng.uniform(0.12, 0.24, n) * (1 - 0.45 * np.abs(a)), rng.uniform(0.0100, 0.0170, n) * big, 0.034, False, 6, 0.3)
     return [out.part(body, 'goatee')]
+
+
+#: Where the hair's edge crosses the skin, by direction (degrees from the front toward his left).
+EDGE = HF.curve([-100, -76, -60, -44, -28, -12, 2, 11, 15, 20, 28, 36, 44, 52, 60, 68, 80], [7.33, 7.47, 7.57, 7.67, 7.77, 7.87, 7.94, 8.01, 8.01, 7.92, 7.81, 7.69, 7.59, 7.41, 6.97, 6.75, 6.60])
+
+
+def shadow(P):
+    """The shade the hair keeps on the brow and the temples under its edge (complexion.py paints it in)."""
+    d = P[:, 1] - EDGE(np.clip(np.degrees(np.arctan2(P[:, 0], P[:, 2] - 0.35)), -99, 79))
+    return (0.45 * soft(-0.24, 0.02, d) + 0.55 * soft(-0.075, 0.01, d)) * soft(6.4, 6.8, P[:, 1])
 
 
 def scalp(P):

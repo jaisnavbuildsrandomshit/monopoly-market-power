@@ -38,13 +38,13 @@ def build(body, rng, grade=1.0):
     I, _ = env.at(Ph, np.minimum(Sg, Sg[-1] - 0.012), lift - 0.055 * (0.35 + 0.65 * soft(0.1, 0.5, t))[:, None])
     hair.skin(P, N, (0.70 + 0.30 * soft(0.05, 0.55, t))[:, None], 60, inside=I)
 
-    def lay(to, phi, y1, s0, up, half, m, cross, strands, tip, drift, arch=0.20, shade=(0.80, 1.0)):
+    def lay(to, phi, y1, s0, up, half, m, cross, strands, tip, drift, arch=0.20, shade=(0.80, 1.0), late=0.72):
         k = len(phi)
         t = np.linspace(0, 1, m) ** 0.90
         s = s0[:, None] + (env.s_of(y1) - s0)[:, None] * t
         a = phi[:, None] + drift[:, None] * (1 - t) ** 1.5 + 0.016 * np.sin(2.6 * t + rng.uniform(0, 6, (k, 1))) * t * (1 - t)
         P, N = env.at(a, s, up[:, None] + 0.010 * np.sin(np.pi * np.clip(t * 1.1, 0, 1)) - under(s, 0.055))
-        W = half[:, None] * reach(P) * (1 - (1 - tip[:, None]) * soft(0.72, 1.0, t) ** 1.3) * (0.15 + 0.85 * soft(0.0, 0.22, t))
+        W = half[:, None] * reach(P) * (1 - (1 - tip[:, None]) * soft(late, 1.0, t) ** 1.3) * (0.15 + 0.85 * soft(0.0, 0.22, t))
         to.locks(P, N, W, rng, arch, cross, shade=(shade[0] + (shade[1] - shade[0]) * soft(0.0, 0.5, t)) * rng.uniform(0.92, 1.0, (k, 1)), strands=strands)
 
     side = lambda a: ~((np.abs(np.degrees(a)) > 40.5) & (np.abs(np.degrees(a)) < 49.5))  # nothing hangs before the eyes
@@ -64,8 +64,8 @@ def build(body, rng, grade=1.0):
             k = 3
             a = rad(deg + np.array([-1.7, 0.1, 1.9]) * size * (1 if abs(deg) < 40 else 1.4))
             lean = rad(np.array([1.5, 0.0, -1.7]) * size)
-            y1 = ends(a) - size * np.array([0.020, 0.040, 0.024])
-            lay(hair, a + lean, y1, np.full(k, 0.25), np.array([0.007, 0.010, 0.008]), np.array([0.030, 0.034, 0.030]) * size, 14, 3, 6, np.full(k, 0.03), -lean * 0.9)
+            y1 = ends(a) - size * np.array([0.022, 0.040, 0.026])
+            lay(hair, a + lean, y1, np.full(k, 0.25), np.array([0.007, 0.010, 0.008]), np.array([0.034, 0.042, 0.034]) * size, 18, 3, 6, np.full(k, 0.10), -lean * 0.9, late=0.86)
     # One dark red strand, from the parting down beside the left eye to the chin: five locks that lie together.
     deg = np.array([53.8, 56.4, 59.0, 61.5, 64.2])
     k = len(deg)

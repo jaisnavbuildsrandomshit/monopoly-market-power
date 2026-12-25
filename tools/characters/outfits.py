@@ -322,13 +322,6 @@ def medal(line_at, r=0.95, mat='trim', points=8, stone='gem'):
     return out
 
 
-def shoes(body, mat='shoe'):
-    c = K.Cloth.of(body, lambda n: (n[:, 1] < -7.15) & (np.abs(n[:, 0]) < 3.2), 'body')
-    c.push(0.28).relax(10, 0.6)
-    c.v[:, 1] = np.maximum(c.v[:, 1], 0.12)
-    return [c.part('shoes', mat)]
-
-
 def build(name, body, rng):
     """The clothes of one person: parts, and which skin still shows."""
     body.springs = getattr(body, 'springs', {})

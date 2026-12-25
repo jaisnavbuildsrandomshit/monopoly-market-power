@@ -336,6 +336,10 @@ class Cloth:
         ids = [i for i, k in enumerate(self.names) if k.split('_')[0] in ('upperarm', 'lowerarm', 'foretw1', 'foretw2', 'hand')]
         return self.w[:, ids].sum(1)
 
+    def restw(self):
+        """How much each vertex belongs to the trunk or a leg."""
+        return self.w[:, [i for i, k in enumerate(self.names) if k.split('_')[0] in ('pelvis', 'spine', 'thigh', 'calf', 'foot', 'ball')]].sum(1)
+
     # ---- Finishing -----------------------------------------------------------------------------------------
 
     def rim(self, depth=0.35, roll=0.12, loops=None):

@@ -5,6 +5,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 import needle
+import footwear as FW
 import outfits as OF
 import solve as S
 import trims as T
@@ -71,7 +72,7 @@ def build(body, rng):
     for side in ('l', 'r'):
         parts += WC.glove(body, side, top=1.62, mat='glove', gap=0.07, hem=0.08, wrinkles=0.7, name='silk')[0]
     parts += OF.earrings(body, 'drop', 'gem', 2.8) + OF.rings_on(body, [('r', 'ring', 'gem'), ('l', 'index', 'gem')], gloved=True)
-    parts += WC.shoes(body, 'glove')
+    parts += FW.shoes('odile', body)
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or (n[1] > 4.6 and n[2] > 0.2 and abs(n[0]) < gape(n[1]) + 0.22)
     return parts, keep
 

@@ -42,7 +42,7 @@ TOKEN = dict(zara='rocket', ruby='diamond', brick='bars', vik='gear', odile='pig
 MERGED = {
     'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#e0142f'), 'emerald': ('gem', '#0fa066'), 'amethyst': ('gem', '#8a48cc'),
     'shoe': ('gloss', '#0d0a0a'), 'sole': ('gloss', '#1a1512'), 'button': ('gloss', '#17120f'), 'enamel': ('gloss', '#0c0d12'), 'pencil': ('gloss', '#e0a020'), 'lens': ('gloss', '#2f6a58'),
-    'amber': ('gloss', '#e07a18'), 'rubber': ('gloss', '#c26a62'), 'ruby_ink': ('gloss', '#b01c24'), 'blue_ink': ('gloss', '#1f4a9c'), 'steel': ('metal', '#c4c8d0'), 'copper': ('gloss', '#d2844a'),
+    'amber': ('gloss', '#e07a18'), 'rubber': ('gloss', '#c26a62'), 'ruby_ink': ('gloss', '#b01c24'), 'blue_ink': ('gloss', '#1f4a9c'), 'steel': ('metal', '#c4c8d0'), 'chalk': ('gloss', '#e4ddcc'), 'copper': ('gloss', '#d2844a'),
     'teeth': ('teeth', '#ddd2bf'), 'gum': ('teeth', '#a84a50'), 'tongue': ('teeth', '#b9625c'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'), 'glass': ('glass', '#ffb52e'),
 }
 HARD = {'gold': 0.75, 'brass': 0.75, 'trim': 0.9, 'shoe': 0.9, 'sole': 0.7, 'button': 0.7, 'enamel': 0.7, 'pencil': 0.8, 'lens': 0.6, 'amber': 0.8, 'ruby_ink': 0.8, 'blue_ink': 0.8, 'steel': 0.9}
@@ -337,7 +337,7 @@ def combed(p, t, head, much):
 
 
 #: How many triangles a garment may have on each body: it wears the finest of its versions that keeps to it.
-ROOM = dict(jacket=13000, shirt=12000, vest=10000, gown=14000, trousers=1700, glove=7900, silk=7900, collar=2600, lapel=2600, cuff=2200, lining=1300, coat=14000, fleece=7000, scarf=2600, top=1800, square=900, patch=900, band=1300)
+ROOM = dict(jacket=13000, shirt=12000, vest=10000, gown=14000, trousers=1700, glove=7900, silk=7900, collar=2600, lapel=2600, cuff=2200, lining=1300, coat=14000, fleece=7000, scarf=2600, top=1800, square=900, patch=900, band=1300, boot=2300, strap=300)
 SHARE = {'': 1.0, '.lite': 0.30, '.mini': 0.055}
 
 
@@ -347,7 +347,7 @@ def version(g, level):
         f, fuv = g.lod(k)
         if sum(len(x) - 2 for x in f) <= room:
             break
-    return f, fuv
+    return f, fuv, g.eased(k)
 
 
 def flatten(parts, ao, joints, tint, skull, much, level=None, side=0):
@@ -370,12 +370,14 @@ def flatten(parts, ao, joints, tint, skull, much, level=None, side=0):
         arm = w[:, [i for k, i in idx.items() if k.startswith(ARM)]].sum(1)
         head = w[:, [i for k, i in idx.items() if k == 'head' or k.startswith(('eye_', 'hair', 'ear_', 'beard'))]].sum(1)
         g = getattr(p, 'garment', None)
-        worn = version(g, level) if g and level is not None else (p.f, p.fuv)
-        t, tu = GL.triangulate(worn[0], p.v, worn[1])
+        f, fuv, v = version(g, level) if g and level is not None else (p.f, p.fuv, p.v)
+        t, tu = GL.triangulate(f, v, fuv)
         hair = p.mat in ('hair', 'hair2', 'brow')
         nc = SW.normals(g.calm_form(), g.f)[t] if g else combed(p, t, skull, much)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
         mat, col = MERGED.get(p.mat, (p.mat, None))
         sh = np.clip(sh, 0, 1)
+        if level == '.mini' and p.mat == 'trousers':  # the little figures also stand: the lap is no hollow then
+            sh = np.maximum(sh, 0.66)
         if hair:  # gaps between locks stay soft
             floor = 0.40 + 0.28 * min(1.0, pale * 1.4)
             sh = floor + (1 - floor) * sh
@@ -421,8 +423,8 @@ def flatten(parts, ao, joints, tint, skull, much, level=None, side=0):
             a, u = vi[first], ui[first]
             pr = prims.setdefault((mat, region), GL.Prim(mat, region + ('' if level is None else '~' + level)))
             use = {k: (d[a], dn[a]) for k, (d, dn) in morphs.items()} if region == 'head' else {}
-            tan = GL.tangents(p.v[a], nn[first], uv[u], inv.reshape(-1, 3)) if hair else None
-            pr.add(p.v[a], nn[first], np.stack([uv[u][:, 0], 1 - uv[u][:, 1]], 1), c[a], j4[a], w4[a], inv.reshape(-1, 3), use, tan)
+            tan = GL.tangents(v[a], nn[first], uv[u], inv.reshape(-1, 3)) if hair else None
+            pr.add(v[a], nn[first], np.stack([uv[u][:, 0], 1 - uv[u][:, 1]], 1), c[a], j4[a], w4[a], inv.reshape(-1, 3), use, tan)
     return [p.done() for _, p in sorted(prims.items())]
 
 
@@ -490,7 +492,7 @@ def fur(name, body, much):
 
 
 #: What the clothes of a person are made with: when one of these changes they are cut and solved again.
-TAILOR = ('wear_common.py', 'trims.py', 'sew.py', 'solve.py', 'cloth.py', 'parts.py', 'outfits.py')
+TAILOR = ('wear_common.py', 'trims.py', 'sew.py', 'solve.py', 'cloth.py', 'parts.py', 'outfits.py', 'footwear.py')
 
 
 def wardrobe(name, body, latest=False):

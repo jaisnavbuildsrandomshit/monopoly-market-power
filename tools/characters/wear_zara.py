@@ -3,6 +3,7 @@ shearling; a petrol silk scarf loosely knotted over a charcoal ribbed top; drivi
 import numpy as np
 
 import needle
+import footwear as FW
 import outfits as OF
 import solve as S
 import trims as T
@@ -63,14 +64,14 @@ def build(body, rng):
     top = Cloth.of(body, OF.top_region(), 'helper-tights').clip(lambda c: np.minimum.reduce([OF.neck(c, 5.60, 0.7, 0.42), c.n[:, 1] - 1.7, np.where(c.n[:, 1] < 3.0, 9, 1.30 - np.abs(c.n[:, 0])), np.where(c.n[:, 1] < 3.0, 9, c.n[:, 2] + 0.1), 0.4 - c.armw()])).subdivide(2)
     top.push(0.16).relax(6, 0.5)
     top.outside(body.surface, 0.12)
-    legs = WC.trousers(body, mo, 'trousers', 0.40)
+    legs = WC.trousers(body, mo, 'trousers', 0.40, hem=FW.HEM['zara'])
     parts += WC.under([Garment.of(top, 'top', 'accent', 0.10, 0.3, calm=3).part()], legs[0].garment_tree(), lambda y: soft(2.15, 1.85, y), 0.25)
     parts += scarf(body, top, nm)
 
     for side in ('l', 'r'):
         parts += WC.glove(body, side, top=1.70, hem=0.09, wrinkles=0.8, open_at=0.66)[0]
     parts += OF.watch(body, 'l') + OF.earrings(body, 'hoop', L=2.6)
-    parts += legs + WC.shoes(body)
+    parts += legs + FW.shoes('zara', body, legs)
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or (n[1] > 4.9 and abs(n[0]) < 0.7 and n[2] > 0.2)
     keep.also = np.zeros(len(body.v), bool)  # fingers and knuckles look out of the gloves
     for side in ('l', 'r'):

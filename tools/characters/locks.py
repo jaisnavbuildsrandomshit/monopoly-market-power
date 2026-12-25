@@ -70,7 +70,7 @@ class Tress:
         t = np.linspace(0, 1, m)
         NN = N
         if inside is not None:
-            back = np.r_[np.arange(m - 1, m // 2, -1), np.arange(m // 2, -1, -3)]
+            back = np.r_[np.arange(m - 1, m // 2, -1), np.arange(m // 2, -1, -2)]
             G, t = np.concatenate([P, inside[back]]), np.r_[t, t[back]]
             S, NN = np.concatenate([S, np.full((len(back), n), 0.22)]), np.concatenate([N, N[back]])
         r = len(G)
@@ -236,7 +236,7 @@ def dress(tress, field, rng, grade, half, broad=24, medium=40, fine=30, stray=6,
         tt = t0 + (t1 - t0) * t ** 0.95
         drift = rng.normal(0, wander, (n, 1)) * t + rng.normal(0, wander * 0.5, (n, 1)) * np.sin(np.pi * 2 * t + rng.uniform(0, 6, (n, 1)))
         P, N = field(np.clip(q[:, None] + drift, -0.02, 1.02), tt, lift + (up + rng.uniform(-0.3, 0.6, (n, 1)) * up) * (soft(0.0, 0.16, tt) if rooted else 1.0) - sink(tt))
-        w = H(tt) * size * big * rng.uniform(0.75, 1.2, (n, 1)) * taper(t, 0.20, tip, low, 0.35)
+        w = H(tt) * size * big * rng.uniform(0.75, 1.2, (n, 1)) * (taper(t, 0.20, tip, low, 0.35) if own == 0 else taper(t, 0.32, tip, low, 0.05))  # one that begins on the way begins as a point
         c = (shade[0] + (shade[1] - shade[0]) * soft(0.0, 0.7, tt)) * tone * rng.uniform(0.84, 1.0, (n, 1))
         tress.locks(P, N, w, rng, a, cross, shade=c, strands=strands, moves=moves)
 

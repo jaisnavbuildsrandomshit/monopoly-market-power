@@ -3,6 +3,7 @@ a fine chain whose links are lock picks; long black gloves with one big ring ove
 import numpy as np
 from mathutils.bvhtree import BVHTree
 
+import footwear as FW
 import outfits as OF
 import solve as S
 import trims as T
@@ -107,7 +108,7 @@ def build(body, rng):
     for side in ('l', 'r'):
         parts += WC.glove(body, side)[0]
     parts += OF.earrings(body, 'drop', 'ruby', 3.4) + OF.rings_on(body, [('l', 'middle', 'ruby')], gloved=True)
-    parts += WC.under(legs, tree, lambda y: soft(0.55, 0.95, y), 0.45) + WC.shoes(body, 'glove')
+    parts += WC.under(legs, tree, lambda y: soft(0.55, 0.95, y), 0.45) + FW.shoes('ruby', body, legs)
     edge = lambda y: np.interp(y, *ARMHOLE) - 0.22
     keep = lambda n, q: (n[1] > 5.2 and abs(n[0]) < 1.0) or (abs(n[0]) > edge(n[1]) and abs(n[0]) < 3.05 and n[1] > 3.2)
     return parts, keep

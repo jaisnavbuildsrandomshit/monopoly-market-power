@@ -101,9 +101,21 @@ class Garment:
         b = np.concatenate([np.roll(np.array(x), -1) for x in self.f])
         return np.unique(np.sort(np.stack([a, b], 1), 1), axis=0)
 
+    def eased(self, k):
+        """Points for the k-th simpler version: with so few of them a crease would only turn faces inside out, so they lie on the
+        calm surface, and the picture keeps the creases. Trousers, bent sharply at the knee, are eased further."""
+        if k == 0:
+            return self.v
+        return self.calm_form() if self.name != 'trousers' else self._ease(self.calm_form(), 24)
+
     def calm_form(self):
         """The calm surface under the folds. Edges and their rolls stay what they are."""
         if self.form is None:
+            self.form = self._ease(self.v, self.calm)
+        return self.form
+
+    def _ease(self, v, times):
+        if times:
             E, n = self.edges(), len(self.v)
             L = sparse.csr_matrix((np.ones(2 * len(E)), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), shape=(n, n))
             deg = np.maximum(np.asarray(L.sum(1)).ravel(), 1)
@@ -119,11 +131,9 @@ class Garment:
                 free[self.body_count():] = 0
             for _ in range(3):
                 free = np.minimum(free, L @ free + 0.15)
-            v = self.v.copy()
-            for _ in range(self.calm):
+            for _ in range(times):
                 v = v + (L @ v - v) * 0.6 * free[:, None]
-            self.form = v
-        return self.form
+        return np.array(v)
 
     def body_count(self):
         """How many points belong to the cloth itself; the rest is the roll of its edges."""

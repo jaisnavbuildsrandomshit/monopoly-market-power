@@ -29,16 +29,17 @@ def legs(mid, arm):
     return np.where(front, 1, 3) + (mid[:, 0] > 0)
 
 
-def trousers(body, mo, mat='trousers', ease=0.42, top=1.95, crease=0.0, taper=0.0):
+def trousers(body, mo, mat='trousers', ease=0.42, top=1.95, hem=-7.15):
+    """`hem`: how far down they go (neutral height); into boots they go only a little way."""
     c = S.standing(body, lambda n: (n[:, 1] < top + 0.6) & (n[:, 1] > -7.7) & (np.abs(n[:, 0]) < 2.1 + 0.9 * (n[:, 1] < 0.9))).label(legs)
-    c = c.clip(lambda c: np.minimum.reduce([top - c.n[:, 1], c.n[:, 1] + 7.15, 0.45 - c.armw()]))
+    c = c.clip(lambda c: np.minimum.reduce([top - c.n[:, 1], c.n[:, 1] - hem, 0.45 - c.armw()]))
     c = c.split(lambda c: c.n[:, 2] - np.interp(c.n[:, 1], [-7, -3.7, 0, 2], [-0.75, -0.35, 0.0, 0.2]), 1, 3)
     c.tag = c.tag + np.array([int(c.n[list(f)][:, 0].mean() > 0) for f in c.f])
     c = T.true_edges(c.subdivide(1), 4, 2)
     y = c.n[:, 1]
-    c.push(ease * (1 - taper * soft(-1.0, -6.5, y))).relax(8, 0.5)
+    c.push(ease).relax(8, 0.5)
     c.outside(mo.surface(0.0), 0.16)
-    pin = np.maximum.reduce([soft(1.0, 1.7, y), 0.6 * soft(-6.6, -7.1, y), 0.04 * np.ones(len(y))])
+    pin = np.maximum.reduce([soft(1.0, 1.7, y), 0.6 * soft(hem + 0.55, hem + 0.05, y), 0.04 * np.ones(len(y))])
     out = S.sit(c, mo, pin, shrink=-0.05, bend=1.4, stiff=20.0, gravity=0.7, mass=0.3, thickness=0.12)
     out.tag = c.tag
     out = out.subdivide(1)
@@ -61,11 +62,6 @@ def under(parts, tree, where, deep=0.35):
                 g.v[i] -= n * (h + deep * m[i])
         p.v = g.v
     return parts
-
-
-def shoes(body, mat='shoe'):
-    import outfits as OF
-    return OF.shoes(body, mat)
 
 
 def along_fingers(body, v, w, side):
@@ -98,7 +94,7 @@ def glove(body, side, top=0.52, mat='glove', gap=0.11, seed=2, wrinkles=1.0, hem
     """A long glove: tight, with fine creases across the inside of the elbow and round the wrist. `open_at`: a driving glove, its
     fingers cut off that far along their first bone, with openings over the knuckles."""
     s_ = 1 if side == 'l' else -1  # the base mesh faces the other way
-    c = Cloth.of(body, lambda n: (np.abs(n[:, 0]) > 1.9) & (np.sign(n[:, 0]) == s_), 'body').clip(lambda c: c.arm()[0] - top).subdivide(1)
+    c = Cloth.of(body, lambda n: (np.abs(n[:, 0]) > 1.9) & (np.sign(n[:, 0]) == s_), 'body').clip(lambda c: np.minimum(c.arm()[0] - top, 0.5 - c.restw())).subdivide(1)
     if open_at:
         c = c.clip(lambda c: open_at - along_fingers(body, c.v, c.w, side)).clip(lambda c: knuckle_holes(body, c, side))
     s, _ = c.arm()
