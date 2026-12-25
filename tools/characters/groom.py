@@ -155,7 +155,7 @@ def ruby(body, rng):
     ends = lambda phi: line(np.abs(np.degrees(phi)))
     phis = d2r(np.unique(np.concatenate([np.linspace(-180, 180, 97), np.linspace(-62, -38, 15), np.linspace(38, 62, 15), np.linspace(-36, 36, 49)])))
     cut = d2r(np.sort(np.concatenate([[-180, 180], np.linspace(-36, 36, 15) + rng.uniform(-1.4, 1.4, 15), np.linspace(52, 172, 13) + rng.uniform(-2.5, 2.5, 13), -np.linspace(52, 172, 13) + rng.uniform(-2.5, 2.5, 13)])))
-    short = clumps(phis, cut, 1.0, rng) * np.where(np.abs(phis) < d2r(40), 0.026, 0.012)
+    short = clumps(phis, cut, 1.0, rng) * np.where(np.abs(phis) < d2r(40), 0.011, 0.010)
     s_end = np.array([float(env.s_of(y)) for y in ends(phis) + short])
     waves = [(rng.uniform(0, 6.28), k, a) for k, a in ((23, 0.0075), (41, 0.0050), (67, 0.0030))]
 
@@ -176,7 +176,7 @@ def ruby(body, rng):
             fr = abs(np.degrees(phi))
             if 40 < fr < 50:
                 continue
-            y1 = float(ends(phi)) + rng.uniform(-0.6, 1.0) * stray
+            y1 = float(ends(phi)) + rng.uniform(-0.6, 1.0) * stray * (1 if fr > 40 else 0.45)
             s1 = float(env.s_of(y1))
             s0 = rng.uniform(0.05, 0.30) if layer else rng.uniform(0.04, 0.12)
             m = (14 if fr > 40 else 11) - 2 * layer
@@ -215,3 +215,227 @@ def ruby(body, rng):
 
 
 STYLES = {'ruby': ruby}
+
+
+# ---------------------------------------------------------------------------
+# Brick: a copper beard, full and combed in waves, gathered in one gold bead; a moustache with its tips turned up.
+# ---------------------------------------------------------------------------
+
+def beard_env(p):
+    q = p.copy()
+    q[..., 0] = np.abs(q[..., 0])
+    d = HF.ell(q, (0, 6.42, 1.00), (0.655, 0.46, 0.560))
+    d = HF.smin(d, HF.ell(q, (0, 6.02, 1.10), (0.430, 0.50, 0.430)), 0.30)
+    d = HF.smin(d, HF.ell(q, (0.615, 6.83, 0.690), (0.105, 0.40, 0.200)), 0.22)
+    return d
+
+
+def surface(f, p, level=0.0, rounds=8):
+    """Points moved straight onto a level of a distance field, and which way is out there."""
+    p = np.asarray(p, np.float32).copy()
+    for _ in range(rounds):
+        n = _grad(f, p)
+        p -= n * np.clip(f(p) - level, -0.2, 0.2)[:, None] * 0.9
+    return p.astype(float), _grad(f, p).astype(float)
+
+
+def _grad(f, p, h=0.012):
+    e = np.eye(3, dtype=np.float32) * h
+    return unit(np.stack([f(p + e[k]) - f(p - e[k]) for k in range(3)], -1))
+
+
+def brick(body, rng):
+    from faceshapes import Shapes
+    from parts import ellipsoid
+    head = body.design
+    m = head.f['mouth']
+    sh = Shapes(head)
+    whole = lambda p: HF.smin(head.masses(np.concatenate([np.abs(p[..., :1]), p[..., 1:]], -1)), beard_env(p), 0.10)
+    skin = lambda p: head(p)
+    names = ('open', 'smile', 'smirk', 'frown', 'pucker', 'grin')
+    items, moves = [], []
+
+    def ride(v, root, loose=1.0):
+        """A lock goes where the skin at its root goes, and swings with the jaw."""
+        root = np.asarray(root, float)[None]
+        d = sh.all(root, None, None, names)
+        w = sh.jaw(root, sh.lower(root))
+        out = {k: np.repeat(d[k] * loose, len(v), 0) for k in names if k != 'open'}
+        out['open'] = sh.swing(v, np.full(len(v), float(w[0]))) + (d['open'] - sh.swing(root, w))
+        return out
+
+    # Where it starts: down in front of the ear, along the cheek, under the lower lip.
+    edge = HF.curve([0.0, 0.12, 0.22, 0.32, 0.44, 0.56, 0.66, 0.74], [m['y'] - 0.105, m['y'] - 0.095, m['y'] - 0.035, m['y'] + 0.040, m['y'] + 0.115, m['y'] + 0.250, m['y'] + 0.420, m['y'] + 0.560])
+
+    def flow(p, n, phase):
+        """Down, in toward the tip, and in long waves that neighbours share."""
+        x, y = p[0], p[1]
+        low = soft(6.55, 5.75, y)
+        d = np.array([-x * (0.30 + 1.25 * low), -1.0, 0.16 * soft(6.4, 5.9, y)])
+        d[0] += 0.62 * np.cos((y * 2 * np.pi / 0.46) + 2.2 * abs(x) + phase) * (1 if x >= 0 else -1) * soft(0.02, 0.20, abs(x) + 0.10)
+        d -= n * (d @ n)
+        return d / np.linalg.norm(d)
+
+    # A solid form underneath.
+    C = np.array([0, 6.50, 0.72])
+    a = np.linspace(-1.95, 1.95, 45)
+    b = np.linspace(0.62, -1.50, 27)
+    A, B_ = np.meshgrid(a, b)
+    dirs = np.stack([np.sin(A) * np.cos(B_), np.sin(B_), np.cos(A) * np.cos(B_)], -1).reshape(-1, 3)
+    t = np.full(len(dirs), 1.6, np.float32)
+    for _ in range(40):
+        t -= np.clip(whole((C + dirs * t[:, None]).astype(np.float32)) + 0.050, -0.05, 0.3) * 0.8
+    v = C + dirs * t[:, None]
+    over = np.clip(v[:, 1] - edge(np.abs(v[:, 0])) + 0.02, 0, None) + np.clip(0.42 - v[:, 2], 0, None)
+    v = v - dirs * np.clip(over * 1.5, 0, 0.35)[:, None]  # above its edge it dives under the skin
+    k, l = A.shape
+    i, j = np.meshgrid(np.arange(k - 1), np.arange(l - 1), indexing='ij')
+    q = (i * l + j).ravel()
+    f = np.stack([q, q + l, q + l + 1, q + 1], 1)
+    f = f[(over[f] < 0.16).any(1)]
+    x = v[f[len(f) // 2]]
+    if np.cross(x[1] - x[0], x[3] - x[0]) @ (x.mean(0) - C) < 0:
+        f = f[:, ::-1]
+    uv = np.stack([A.ravel() / 3.9 + 0.5, (B_.ravel() - 0.62) / -2.12], 1)
+    items.append(coloured(v, [tuple(z) for z in f], uv, 0.42, 0.31, 40))
+    near, _ = surface(skin, v, 0.0)
+    w = sh.jaw(near, sh.lower(near))
+    moves.append(({'open': sh.swing(v, w)}, len(v)))
+
+    # Locks in rows, the lowest first, each row lapping over the one below.
+    rows = 9
+    for r in range(rows):
+        u = r / (rows - 1)  # 0 lowest … 1 along the edge
+        n_ = int(round(np.interp(u, [0, 0.5, 1], [13, 27, 33])))
+        for i in range(n_):
+            c = -1 + 2 * (i + 0.5 * (r % 2) + rng.uniform(0.15, 0.85)) / n_
+            if abs(c) > 1:
+                continue
+            x0 = np.sign(c) * np.interp(abs(c), [0, 1], [0.0, np.interp(u, [0, 0.45, 1], [0.30, 0.60, 0.735])])
+            top = float(edge(abs(x0)))
+            y0 = top - 0.010 - (1 - u) * np.interp(abs(x0), [0, 0.4, 0.74], [0.80, 0.80, 0.55]) + rng.uniform(-0.02, 0.02)
+            p, nn = surface(whole, np.array([[x0, y0, 1.7 - 1.35 * abs(x0) ** 1.3]]), 0.0, 14)
+            p, nn = p[0], nn[0]
+            root = p.copy()
+            ln = np.interp(u, [0, 0.4, 1], [0.42, 0.62, 0.70]) * rng.uniform(0.85, 1.12)
+            seg = 11
+            phase = rng.normal(0, 0.28)
+            P, N = [p], [nn]
+            for g in range(seg):
+                d = flow(P[-1], N[-1], phase)
+                z = P[-1] + d * ln / seg
+                z, nz = surface(whole, z[None], 0.0, 3)
+                P.append(z[0]), N.append(nz[0])
+            P, N = np.array(P), np.array(N)
+            t = np.linspace(0, 1, seg + 1)
+            lift = -0.030 + 0.052 * soft(0.0, 0.35, t) + 0.012 * u - 0.014 * soft(0.75, 1.0, t)
+            if u > 0.95:  # along the edge short hairs lie on the skin
+                lift = lift * 0.75
+            P = P + N * lift[:, None]
+            half = np.interp(u, [0, 0.5, 1], [0.050, 0.052, 0.036]) * rng.uniform(0.75, 1.15)
+            wide = half * (0.55 + 0.45 * soft(0.0, 0.25, t)) * (1 - 0.94 * soft(0.45, 1.0, t))
+            v, f, uv = ribbon(P, N, wide, 0.60, 4)
+            shd = np.repeat((0.58 + 0.42 * soft(0.05, 0.55, t)) * rng.uniform(0.86, 1.0), 4)
+            items.append(coloured(v, f, uv, shd, rng.integers(1, 255) / 255, 7))
+            moves.append((ride(v, root), len(v)))
+    # The tuft under the bead.
+    tip, _ = surface(whole, np.array([[0.0, 5.45, 1.12]]), 0.0, 14)
+    tip = tip[0] + [0, 0.045, 0.0]
+    chin = np.array([0, head.f['chin'][0][1], head.f['chin'][0][2] + 0.15])
+    for i in range(9):
+        an = 2 * np.pi * i / 9
+        o = np.array([np.cos(an), 0, np.sin(an)])
+        t = np.linspace(0, 1, 7)
+        P = tip + o * (0.035 + 0.030 * np.sin(np.pi * t * 0.9))[:, None] + np.array([0, -1.0, 0.10]) * (0.02 + 0.21 * t)[:, None]
+        v, f, uv = ribbon(P, np.tile(o, (7, 1)), 0.034 * (1 - 0.92 * soft(0.3, 1, t)), 0.6, 4)
+        items.append(coloured(v, f, uv, np.repeat(0.7 + 0.3 * t, 4), rng.integers(1, 255) / 255, 6))
+        moves.append((ride(v, chin), len(v)))
+    # The moustache: a full curve from under the nose, out and down, its tip turned up in a curl.
+    def whiskers(s):
+        path = np.array([(0.006, 6.845), (0.10, 6.838), (0.21, 6.795), (0.33, 6.735), (0.45, 6.712), (0.555, 6.748), (0.612, 6.832), (0.590, 6.912), (0.528, 6.918), (0.512, 6.866)])
+        g = spline(np.concatenate([path, np.zeros((len(path), 1))], 1), 30)[:, :2]
+        base = np.stack([g[:, 0] * s, g[:, 1], np.full(30, 1.9)], 1)
+        for _ in range(60):
+            base[:, 2] -= np.clip(np.minimum(skin(base.astype(np.float32)), beard_env(base.astype(np.float32)) + 0.03), -0.03, 0.2) * 0.8
+        t = np.linspace(0, 1, 30)
+        rad = np.interp(t, [0, 0.10, 0.30, 0.52, 0.72, 0.88, 1.0], [0.044, 0.060, 0.074, 0.062, 0.036, 0.020, 0.006])
+        z = base[:, 2] + 0.55 * rad + 0.020
+        z = np.maximum(z, np.interp(t, [0, 0.45, 0.7, 1], [0, 0, z[17] - 0.06, z[17] - 0.10]))
+        mid = np.stack([base[:, 0], base[:, 1], z], 1)
+        T = tangent(mid)
+        fwd = np.array([0, 0, 1.0])
+        U = unit(np.cross(np.cross(T, fwd), T))  # toward the viewer
+        V = np.cross(T, U)
+        lip = lambda x: np.array([np.clip(x, -m['half'] * 1.05, m['half'] * 1.05), m['y'] + m['up'] + 0.03, 1.5])
+
+        def lay(P, N, wide, shade_, strands, cross=4, arch=0.6):
+            v, f, uv = ribbon(P, N, wide, arch, cross)
+            items.append(coloured(v, f, uv, np.repeat(shade_, cross), rng.integers(1, 255) / 255, strands))
+            r_ = np.stack([lip(x) for x in np.repeat(P[:, 0], cross)])
+            d = sh.all(r_, np.zeros(len(r_)), None, names)
+            moves.append(({k_: d[k_] * 0.9 for k_ in names}, len(v)))
+
+        for ring, (count, depth) in enumerate(((8, 0.62), (15, 0.96))):
+            for i in range(count):
+                an = np.pi * (-0.62 + 1.24 * (i + 0.5) / count)  # over the top, the front and the underside
+                t0, t1 = (0.0, 1.0) if ring == 0 else sorted((rng.uniform(0, 0.42) if i % 3 else 0.0, rng.uniform(0.62, 1.0)))
+                k_ = np.linspace(t0, t1, 15)
+                tw = an + 0.55 * k_ + 0.10 * np.sin(5 * k_ + i)
+                at = lambda q: np.stack([np.interp(k_, t, q[:, c_]) for c_ in range(3)], 1)
+                M, Uu, Vv = at(mid), unit(at(U)), unit(at(V))
+                R = np.interp(k_, t, rad) * depth
+                o = Uu * np.cos(tw)[:, None] + Vv * np.sin(tw)[:, None]
+                P = M + o * R[:, None] * [1, 1, 0.85]
+                q = (k_ - t0) / (t1 - t0)
+                wide = np.interp(k_, t, rad) * (0.62 if ring == 0 else 0.36) * (0.5 + 0.5 * soft(0, 0.15, q)) * (1 - 0.92 * soft(0.55, 1.0, q)) + 0.002
+                lay(P, o, wide, (0.52 if ring == 0 else 0.78 + 0.22 * soft(0, 0.4, q)) * np.ones(15), 6)
+
+    for s in (1, -1):
+        whiskers(s)
+    for _ in range(26):  # a few hairs of their own mind
+        x0 = rng.uniform(-0.55, 0.55)
+        y0 = rng.uniform(5.75, 6.45)
+        p, nn = surface(whole, np.array([[x0, y0, 1.7]]), 0.0, 14)
+        P, N = [p[0]], [nn[0]]
+        phase = rng.normal(0, 1.0)
+        for g in range(7):
+            z, nz = surface(whole, (P[-1] + flow(P[-1], N[-1], phase) * 0.055)[None], 0.0, 3)
+            P.append(z[0]), N.append(nz[0])
+        t = np.linspace(0, 1, 8)
+        P = np.array(P) + np.array(N) * (0.012 + rng.uniform(0.02, 0.07) * t ** 1.5)[:, None]
+        v, f, uv = ribbon(P, np.array(N), 0.0055 * (1 - 0.85 * t), 0.5, 3)
+        items.append(coloured(v, f, uv, 1.0, rng.integers(1, 255) / 255, 2))
+        moves.append((ride(v, p[0]), len(v)))
+    morphs = {k_: np.concatenate([d.get(k_, np.zeros((n, 3))) for d, n in moves]) for k_ in names}
+    beard = piece(body, 'beard', items, morphs=morphs)
+    # The bead: a turned gold ring with a rounded waist.
+    prof = [(0.050, 0.060), (0.070, 0.058), (0.086, 0.030), (0.080, 0.0), (0.086, -0.030), (0.070, -0.058), (0.050, -0.060)]
+    an = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    G = np.stack([np.stack([r * np.cos(an), np.full(24, y), r * np.sin(an)], 1) for r, y in prof]) + tip
+    from parts import grid
+    v, f, uv = grid(G, close_u=True)
+    ring = Part('bead', body.to_game(v), f, 'gold', uv, bone='beard')
+    ring.morphs = {'open': body.to_game(sh.swing(v, np.ones(len(v))), True)}
+    return [beard, ring]
+
+
+STYLES['brick'] = brick
+
+
+# ---------------------------------------------------------------------------
+# The shade a head of hair keeps on the skin beside it (complexion.py paints it in).
+# ---------------------------------------------------------------------------
+
+def _under_bob(P):
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    line = HF.curve([0, 16, 32, 41, 47, 52, 57, 64, 90, 130, 180], [7.655, 7.640, 7.585, 7.50, 7.28, 6.86, 6.50, 6.360, 6.440, 6.560, 6.640])
+    phi = np.degrees(np.arctan2(np.abs(x), z - 0.36))
+    return soft(-0.20, 0.02, y - line(phi)) * soft(6.2, 6.5, y)
+
+
+def _under_beard(P):
+    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
+    return np.maximum(soft(0.06, -0.02, beard_env(P.astype(np.float32))) * soft(0.2, 0.5, z), 0) * 0.8
+
+
+UNDER = {'ruby': _under_bob, 'brick': _under_beard}

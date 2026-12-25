@@ -236,6 +236,11 @@ def paint(T, c, col, rough, height):
         stain(s, c['beard'], 0.85)
         R += 0.12 * s
 
+    import groom
+    if c['form'] in groom.UNDER:
+        s = np.clip(groom.UNDER[c['form']](P), 0, 1) * (1 - np.clip(ear, 0, 1) * 0.5)
+        C *= 1 - s[:, None] * (1 - np.array([0.74, 0.58, 0.56], np.float32))
+
     # ---- inside the mouth ------------------------------------------------------------------------------------------------
     mouth_in = T.at(np.isin(np.arange(len(at)), np.concatenate([HT.loop(i) for i in HT.MOUTH_IN])).astype(np.float32))[on]
     back = soft(1.45, 0.9, z)
