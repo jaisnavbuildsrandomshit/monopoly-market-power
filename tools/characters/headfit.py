@@ -124,7 +124,7 @@ def eye_targets(head):
         out = -out
     ids, pts = [], []
     # How far each loop lies outside the margin, and how far in front of the ball (None: on the design's skin).
-    lay = {-1: (0.000, 0.004), 0: (0.000, 0.35 * thick), 1: (0.0015, 0.70 * thick), 2: (0.007, None), 3: (0.016, None), 4: (0.027, None), 5: (0.036, None), 6: (0.044, None), 7: (0.056, None)}
+    lay = {-1: (0.000, 0.004), 0: (0.000, 0.35 * thick), 1: (0.0015, 0.70 * thick), 2: (0.007, None), 3: (0.016, None), 4: (0.027, None), 5: (0.036, None), 6: (0.045, None)}
     # Where along the margin each column sits: by its place on the base's own margin.
     L0 = loop(EYE[0])
     q = n[L0][:, :2]
@@ -144,7 +144,7 @@ def eye_targets(head):
         column[int(i)] = int(k)
     _, adj, _ = topology()
     prev, col = L0, column
-    for k in range(-1, 8):
+    for k in range(-1, 7):
         L = loop(EYE[k])
         if k == 0:
             here = column
@@ -314,8 +314,7 @@ def zones():
     for s in (1, -1):
         ball |= np.linalg.norm(v - [s * 0.3077, 7.284, 1.24], axis=1) < 0.20
     lining |= body & ball & (v[:, 2] < 1.20)
-    nostril = body & (np.abs(v[:, 0]) < 0.17) & (v[:, 1] > 6.80) & (v[:, 1] < 7.02) & (v[:, 2] < 1.50) & (v[:, 2] > 1.05)
-    return dict(body=body, ear=ear & body, lining=lining & body, nostril=nostril & ~lining)
+    return dict(body=body, ear=ear & body, lining=lining & body)
 
 
 def fit(name_or_form, rounds=70):
@@ -337,8 +336,8 @@ def fit(name_or_form, rounds=70):
     near = (n[:, 1] > 5.6)
     v = n.copy()
     v[near] = RBFInterpolator(A[first], B_[first], kernel='thin_plate_spline', smoothing=2e-4)(n[near])
-    # The skin that lies on the design: all of the head but ears, linings and nostrils, fading out down the neck.
-    skin = z['body'] & (n[:, 1] > 5.9) & ~z['ear'] & ~z['lining'] & ~z['nostril']
+    # The skin that lies on the design: all of the head but ears and linings, fading out down the neck.
+    skin = z['body'] & (n[:, 1] > 5.9) & ~z['ear'] & ~z['lining']
     neck = HF.soft(5.90, 6.25, n[:, 1]) * skin
     W, L_ = _near(), limit()
     ears = np.where(z['ear'] & (n[:, 0] > 0))[0]
@@ -387,6 +386,60 @@ def fit(name_or_form, rounds=70):
             q = q / np.linalg.norm(q, axis=1, keepdims=True)
             v[L] = c + q * e['r'] * (1.05 if k < 5 else 1.0)
     return v, head
+
+
+def sides(v):
+    """Which lip and which lid every vertex of the skin hangs on, read off the loops (faceshapes.py): `low`, `lid`."""
+    n, mir = H.base_mesh()[0], mirror()
+    low, lid = np.full(len(v), np.nan), np.full(len(v), np.nan)
+    for i in (*MOUTH.values(), *MOUTH_IN):
+        L = loop(i)
+        q = n[L]
+        t = np.abs(q[:, 0]) / np.abs(q[:, 0]).max()
+        ends = q[t > 0.97][:, 1].mean()
+        line = np.interp(t, [0, 1], [(q[t < 0.1][:, 1].min() + q[t < 0.1][:, 1].max()) / 2, ends])
+        d = q[:, 1] - line
+        low[L] = np.where(t > 0.985, 0.5, (d < 0).astype(float))
+    for i in (*EYE.values(), *EYE_IN):
+        L = loop(i)
+        q = n[L]
+        a, b = q[np.argmin(q[:, 0])], q[np.argmax(q[:, 0])]
+        up = np.where(q[:, 1] >= np.interp(q[:, 0], [a[0], b[0]], [a[1], b[1]]) - 1e-6, 1.0, -1.0)
+        lid[L] = up
+        lid[mir[L]] = up
+    return low, lid
+
+
+def shapes(v, head, names=None):
+    """The face shapes of a fitted head, for every vertex: offsets of the control points whose surface makes the move."""
+    import faceshapes as FS
+    names = names or FS.NAMES
+    sh = FS.Shapes(head)
+    n, z = H.base_mesh()[0], zones()
+    skin = z['body'] & (n[:, 1] > 5.7)
+    low, lid = sides(v)
+    at = v.copy()
+    lm = limit()
+    at[skin] = (lm @ v)[skin]
+    x = at[skin]
+    lo, li = low[skin], lid[skin]
+    lo = np.where(np.isnan(lo), sh.lower(x), lo)
+    li = np.where(np.isnan(li), sh.upper_lid(x), li)
+    out = {}
+    for k, d in sh.all(x, lo, li, names).items():
+        want = np.zeros_like(v)
+        want[skin] = d
+        want[z['ear']] = 0
+        c = want.copy()
+        for _ in range(6):
+            c[skin] += 0.8 * (want - lm @ c)[skin]
+        out[k] = c
+    # Teeth and tongue: the lower ones swing with the jaw.
+    if 'open' in out:
+        vg = H.vertex_groups()
+        for g, w in (('helper-lower-teeth', 1.0), ('helper-tongue', 0.9)):
+            out['open'][vg[g]] = sh.swing(v[vg[g]], np.full(len(vg[g]), w))
+    return out
 
 
 if __name__ == '__main__':
