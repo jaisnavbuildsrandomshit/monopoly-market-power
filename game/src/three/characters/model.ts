@@ -41,6 +41,8 @@ export interface RigData {
   nose: V3;
   crown: V3;
   springs: Record<string, { parent: string; p: V3; L: number; k: number; c: number; gain: number; limit: number }>;
+  /** All clothes lie flat on one picture: how many units it is wide, and which regions are drawn smaller on it. */
+  cloth?: { side: number; scale: Record<string, number> };
 }
 
 export const RIGS = rigsJson as unknown as Record<TokenKind, RigData>;
@@ -67,7 +69,8 @@ export interface Model {
   /** Skeleton joints in order, with their inverse bind matrices. */
   joints: string[];
   inverses: Matrix4[];
-  maps: { color: Texture; normal: Texture; eye: Texture };
+  /** `cloth`: the clothes' fine shape (x, y) and their shade, for people made since they have one. */
+  maps: { color: Texture; normal: Texture; eye: Texture; cloth: Texture | null };
 }
 
 // ---------------------------------------------------------------------------
@@ -112,11 +115,13 @@ async function load(token: TokenKind, detail: Detail): Promise<Model> {
   const id = RIGS[token].id;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const [gltf, color, normal, eye] = await Promise.all([
+  const sheet = detail === 'mini' ? undefined : `${id}_cloth${detail === 'full' ? '' : `.${detail}`}.webp`;
+  const [gltf, color, normal, eye, cloth] = await Promise.all([
     bytes(fileUrl(`${id}${detail === 'full' ? '' : `.${detail}`}.glb`)).then((b) => loader.parseAsync(b, '')),
     texture(`${id}_color.webp`),
     fileUrl(`${id}_normal.webp`) ? texture(`${id}_normal.webp`, true) : FLAT.normal,
     texture(`${id}_eye.webp`),
+    sheet && fileUrl(sheet) ? texture(sheet, true) : null,
   ]);
   const parts: MeshPart[] = [];
   let joints: string[] = [];
@@ -133,7 +138,7 @@ async function load(token: TokenKind, detail: Detail): Promise<Model> {
     inverses = m.skeleton.boneInverses;
   });
   if (!parts.length) throw new Error(`No meshes in ${id}`);
-  return { token, detail, parts, joints, inverses, maps: { color, normal, eye } };
+  return { token, detail, parts, joints, inverses, maps: { color, normal, eye, cloth } };
 }
 
 export function loadModel(token: TokenKind, detail: Detail): Promise<Model> {
@@ -229,8 +234,19 @@ function boiled(model: Model, look: Look): MeshPart[] {
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
   zara: { main: { scan: 'leather', depth: 0.35, rough: 0.72, coat: 0.18, folds: 0.6 }, second: { scan: 'satin', depth: 0.3, rough: 0.85, sheen: 0.4, folds: 0.6 }, lapel: { scan: 'shearling', depth: 1.1, sheen: 0.7, folds: 0 }, accent: { scan: 'wool', depth: 0.5 }, trousers: { scan: 'cotton', depth: 0.4, folds: 0.4 }, glove: { scan: 'leather', depth: 0.35, rough: 0.72, coat: 0.16, folds: 0.2 } },
-  ruby: { main: { scan: 'satin', depth: 0.25, rough: 0.70, sheen: 0.35, folds: 0.3 }, glove: { scan: 'satin', depth: 0.2, rough: 0.62, coat: 0.22, folds: 0.3 } },
-  brick: { main: { scan: 'wool', depth: 0.45, sheen: 0.35, folds: 0.2 }, second: { scan: 'linen', depth: 0.35, folds: 0.6 }, lapel: { scan: 'satin', depth: 0.3, rough: 0.8, folds: 0 }, trousers: { scan: 'wool', depth: 0.4 } },
+  ruby: {
+    main: { scan: 'satin', depth: 0.18, rough: 0.85, satin: true, folds: 0 },
+    lapel: { scan: 'velvet', depth: 0.4, rough: 1, sheen: 0.8, sheenTint: '#6b6470', folds: 0 },
+    trousers: { scan: 'wool', depth: 0.35, sheen: 0.25, folds: 0 },
+    glove: { scan: 'leather', depth: 0.4, rough: 0.7, coat: 0.22, folds: 0 },
+  },
+  brick: {
+    main: { scan: 'herringbone', depth: 1.2, scale: 2.4, sheen: 0.35, folds: 0 },
+    second: { scan: 'linen', depth: 0.7, scale: 1.4, sheen: 0.15, folds: 0 },
+    lapel: { scan: 'leather', depth: 0.5, rough: 0.8, coat: 0.12, folds: 0 },
+    accent: { scan: 'satin', depth: 0.2, rough: 0.8, satin: true, folds: 0, spots: { gap: 0.62, size: 0.17, color: '#f4ecda' } },
+    trousers: { scan: 'wool', depth: 0.5, sheen: 0.3, folds: 0 },
+  },
   vik: { main: { scan: 'wool', depth: 0.45, sheen: 0.45, folds: 0.5 }, second: { scan: 'linen', depth: 0.3, folds: 0.4 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.7, folds: 0.1 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.4 }, trousers: { scan: 'wool', depth: 0.4 } },
   odile: { main: { scan: 'velvet', depth: 0.4, sheen: 1, sheenTint: '#6f8ee0', stars: { gap: 1.7, color: '#eaf2ff' }, folds: 0.3 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.9, sheenTint: '#86a4ee', folds: 0 }, glove: { scan: 'satin', depth: 0.25, rough: 0.66, sheen: 0.3, folds: 0.4 } },
   lucien: { main: { scan: 'wool', depth: 0.4, sheen: 0.6, folds: 0.3 }, second: { scan: 'satin', depth: 0.3, rough: 0.7 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.8, folds: 0 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.3 }, trousers: { scan: 'wool', depth: 0.4, sheen: 0.3 } },
@@ -321,7 +337,8 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
       default: {
         const slot = WAY[mat as keyof typeof WAY];
         const color = new Color(slot !== undefined ? way[slot] : '#888888');
-        m = clothMaterial(color, CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {}, shared);
+        const sheet = model.maps.cloth && rig.cloth ? { map: model.maps.cloth, units: rig.cloth.side / (rig.cloth.scale[mat] ?? 1) } : undefined;
+        m = clothMaterial(color, CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {}, shared, false, sheet);
       }
     }
     m.name = mat;

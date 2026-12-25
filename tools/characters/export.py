@@ -12,7 +12,9 @@ import time
 
 import bpy
 import numpy as np
+from PIL import Image
 
+import bake as BK
 import blend as B
 import cast as C
 import face as F
@@ -20,6 +22,7 @@ import gltf as GL
 import hair as HR
 import outfits as OF
 import rigged as G
+import sew as SW
 import skin as K
 from cloth import Cloth, soft
 from parts import Part
@@ -52,7 +55,7 @@ def refine(p, names):
     """One round of Catmull–Clark on a skin part; texture coordinates split exactly along the old faces."""
     c = Cloth(p.v, p.f, p.v, p.w, names)
     grabbed = {}
-    c._map = lambda M, f: grabbed.update(M=M, f=f)
+    c._map = lambda M, f, tag=None: grabbed.update(M=M, f=f)
     c._sub()
     M = grabbed['M']
     fu, edges, out, uv = p.fuv, {}, [], [*p.uv]
@@ -152,8 +155,34 @@ def dug_out(a, f, rounds=40):
     return np.where(know > 0, a, 0.5)
 
 
+def is_arm(p):
+    """How much each point of a part belongs to an arm."""
+    names = list(getattr(p, 'bones', []))
+    if p.bone:
+        return np.full(len(p.v), float(p.bone.startswith(ARM)))
+    ids = [i for i, k in enumerate(names) if k.startswith(ARM)]
+    w = np.asarray(p.w)
+    return w[:, ids].sum(1) / np.maximum(w.sum(1), 1e-9)
+
+
 def shade(parts, distance=9.0, samples=40):
-    """Ambient occlusion per vertex, with the whole dressed character in place (one mesh, so one bake)."""
+    """Ambient occlusion with the whole dressed person in place. Arms move: what they and the trunk take from each other's
+    light counts for little, or a lifted arm would leave its shadow behind on the waistcoat."""
+    arms = [is_arm(p) for p in parts]
+    whole = occlusion(parts, None, distance, samples)
+    trunk = occlusion(parts, [a < 0.5 for a in arms], distance, samples)
+    limbs = occlusion(parts, [a >= 0.5 for a in arms], distance, samples)
+    out = []
+    for p, a, x, t, m in zip(parts, arms, whole, trunk, limbs):
+        k = soft(0.35, 0.65, a)
+        own = t * (1 - k) + m * k
+        both = np.minimum(own, 0.28 * x + 0.72 * own)
+        out.append(finish(p, both))
+    return out
+
+
+def occlusion(parts, keep, distance, samples):
+    """Ambient occlusion per vertex, in one bake; `keep` leaves faces out whose points are not wanted."""
     B.reset()
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
@@ -167,7 +196,8 @@ def shade(parts, distance=9.0, samples=40):
         layers, one = getattr(p, 'shells', (1, p.f))
         q = p.v[-(len(p.v) // layers):]
         v.append(G.gb(q))
-        f += [tuple(i + off[-1] for i in x) for x in one]
+        k = None if keep is None else keep[len(off) - 1]
+        f += [tuple(i + off[-1] for i in x) for x in one if k is None or all(k[i] for i in x)]
         off.append(off[-1] + len(q))
     size = np.array([len(x) for x in f], np.int32)
     me = bpy.data.meshes.new('all')
@@ -192,22 +222,28 @@ def shade(parts, distance=9.0, samples=40):
     x = x.reshape(-1, 4)[:, 0]
     out = []
     for p, i, j in zip(parts, off[:-1], off[1:]):
-        a = x[i:j]
-        if p.mat == 'skin':  # no speckles on faces
-            e = np.unique(np.sort(np.concatenate([np.stack([np.array(f), np.roll(np.array(f), -1)], 1) for f in p.f]), 1), axis=0)
-            deg = np.maximum(np.bincount(e.ravel(), minlength=len(a)), 1)
-            for _ in range(3):
-                a = 0.4 * a + 0.6 * (np.bincount(e[:, 0], a[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]], len(a))) / deg
-            # What is folded away behind an open eye comes out when it shuts: it must not carry the fold's shade along.
-            for k in ('blinkL', 'blinkR'):
-                if k in p.morphs:
-                    m = np.linalg.norm(p.morphs[k], axis=1)
-                    lid = soft(0.10, 0.45, m / max(m.max(), 1e-6))
-                    a = a + (np.maximum(a, 0.86) - a) * lid
-        elif p.mat in CLOTHS:  # an armpit is dark only as long as the arm is down
-            a = 0.34 + 0.66 * dug_out(a, p.f)
-        out.append(p.shade if hasattr(p, 'shade') else np.tile(a, getattr(p, 'shells', (1,))[0]))
+        out.append(np.tile(x[i:j], getattr(p, 'shells', (1,))[0]))
     return out
+
+
+def finish(p, a):
+    """What a surface makes of its shade."""
+    if hasattr(p, 'shade'):
+        return p.shade
+    if p.mat == 'skin':  # no speckles on faces
+        e = np.unique(np.sort(np.concatenate([np.stack([np.array(f), np.roll(np.array(f), -1)], 1) for f in p.f]), 1), axis=0)
+        deg = np.maximum(np.bincount(e.ravel(), minlength=len(a)), 1)
+        for _ in range(3):
+            a = 0.4 * a + 0.6 * (np.bincount(e[:, 0], a[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]], len(a))) / deg
+        # What is folded away behind an open eye comes out when it shuts: it must not carry the fold's shade along.
+        for k in ('blinkL', 'blinkR'):
+            if k in p.morphs:
+                m = np.linalg.norm(p.morphs[k], axis=1)
+                lid = soft(0.10, 0.45, m / max(m.max(), 1e-6))
+                a = a + (np.maximum(a, 0.86) - a) * lid
+    elif p.mat in CLOTHS:
+        a = 0.10 + 0.90 * dug_out(a, p.f)
+    return a
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +326,8 @@ def flatten(parts, ao, joints, brow, skull, much):
         head = w[:, [i for k, i in idx.items() if k == 'head' or k.startswith(('eye_', 'hair', 'ear_', 'beard'))]].sum(1)
         t, tu = GL.triangulate(p.f, p.v, p.fuv)
         hair = p.mat in ('hair', 'hair2', 'brow')
-        nc = combed(p, t, skull, much)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
+        g = getattr(p, 'garment', None)
+        nc = SW.normals(g.calm_form(), g.f)[t] if g else combed(p, t, skull, much)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
         mat, col = MERGED.get(p.mat, (p.mat, None))
         sh = np.clip(sh, 0, 1)
         if hair:  # gaps between locks stay soft
@@ -404,6 +441,12 @@ def export(name, T, repaint):
     t2 = time.time()
     skin = F.fine_skin(body, keep, refine) if body.design else refine(body.skin_part(keep), body.names)
     parts = [skin, F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
+    # All clothes on one sheet.
+    G_ = [p.garment for p in parts if hasattr(p, 'garment')]
+    side = SW.pattern(G_, 1.0) if G_ else 0
+    for p in parts:
+        if hasattr(p, 'garment'):
+            p.uv, p.fuv = p.garment.uv, p.garment.fuv
     for p in parts:
         if not hasattr(p, 'bones'):
             p.bones = body.names
@@ -411,6 +454,9 @@ def export(name, T, repaint):
             outward(p)
     # --flat skips the baked shade (for trying shapes quickly); --draft bakes it roughly.
     ao = [np.ones(len(p.v)) * 0.9 for p in parts] if '--flat' in sys.argv else shade(parts, samples=8 if '--draft' in sys.argv else 40)
+    if G_:
+        picture, _ = BK.sheet(G_, [a for p, a in zip(parts, ao) if hasattr(p, 'garment')], 1024 if '--draft' in sys.argv else 2048)
+        Image.fromarray(picture).save(base + '_cloth.png')
     t3 = time.time()
     joints = {k: body.seat.P[k] for k in body.seat.order if k in body.names or k in ('pelvis',)}
     for h in ('l', 'r'):
@@ -421,15 +467,16 @@ def export(name, T, repaint):
     prims = flatten(parts, ao, joints, spec['brow']['color'], (np.asarray(hd.c, float), float(hd.r)), COMB[name])
     GL.write(base + '.glb', prims, joints)
     with open(base + '_rig.json', 'w') as f:
-        json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **rig_data(body, joints)), f)
+        json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **({'cloth': dict(side=round(float(side), 2), scale={g.mat: g.scale for g in G_ if g.scale != 1})} if G_ else {}), **rig_data(body, joints)), f)
     print(f'{name}: paint {t1 - t0:.0f}s dress {t2 - t1:.0f}s shade {t3 - t2:.0f}s write {time.time() - t3:.0f}s;', sum(len(p.t) for p in prims), 'triangles,', sum(p.count for p in prims), 'vertices,', len(prims), 'draws')
     for p in prims:
         print('   ', f'{p.mat}@{p.region}', len(p.t), sorted(p.m) if p.m else '')
 
 
 def join_rigs():
-    kept = os.path.join(GAME, 'rigs.json')
-    out = json.load(open(kept)) if os.path.exists(kept) else {}  # whoever was not built here stays as they are
+    # Whoever was not built this time keeps what they had.
+    path = os.path.join(GAME, 'rigs.json')
+    out = json.load(open(path)) if os.path.exists(path) else {}
     for n, tok in TOKEN.items():
         f = os.path.join(WORK, n + '_rig.json')
         if os.path.exists(f):

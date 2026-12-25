@@ -2,7 +2,8 @@
 
 A Cloth keeps, for every vertex, its place on the finished character (v), its place on the neutral standing mesh
 (n, used to describe cuts such as "above the waist") and its skin weights (w). Every operation acts on all of
-them with the same linear map, so cuts and extra resolution never disturb the fit.
+them with the same linear map, so cuts and extra resolution never disturb the fit. Faces may carry a panel number
+(tag): the piece of the pattern they are cut from. Seams run where it changes.
 """
 import numpy as np
 from mathutils.bvhtree import BVHTree
@@ -20,12 +21,12 @@ def soft(a, b, x):
 
 
 class Cloth:
-    def __init__(self, v, f, n, w, names):
+    def __init__(self, v, f, n, w, names, tag=None):
         self.v, self.f, self.n, self.w, self.names = v, [tuple(int(i) for i in x) for x in f], n, w, names
+        self.tag = np.zeros(len(self.f), int) if tag is None else np.asarray(tag, int)
 
     def copy(self):
-        c = Cloth(self.v.copy(), list(self.f), self.n.copy(), self.w.copy(), self.names)
-        return c
+        return Cloth(self.v.copy(), list(self.f), self.n.copy(), self.w.copy(), self.names, self.tag.copy())
 
     # ---- Cutting -------------------------------------------------------------------------------------
 
@@ -41,16 +42,23 @@ class Cloth:
         used = np.unique([i for f in self.f for i in f])
         m = -np.ones(len(self.v), int)
         m[used] = np.arange(len(used))
-        return Cloth(self.v[used], [tuple(m[list(f)]) for f in self.f], self.n[used], self.w[used], self.names)
+        return Cloth(self.v[used], [tuple(m[list(f)]) for f in self.f], self.n[used], self.w[used], self.names, self.tag)
 
-    def _map(self, M, f):
-        return Cloth(M @ self.v, f, M @ self.n, M @ self.w, self.names)
+    def _map(self, M, f, tag=None):
+        return Cloth(M @ self.v, f, M @ self.n, M @ self.w, self.names, tag)
+
+    def label(self, field):
+        """Gives every face the panel number that field(neutral middle, arm weight) says."""
+        mid = np.array([self.n[list(f)].mean(0) for f in self.f])
+        arm = np.array([self.armw()[list(f)].mean() for f in self.f])
+        self.tag = np.asarray(field(mid, arm), int)
+        return self
 
     def clip(self, field):
         """Keeps the side where field(self) ≥ 0, cutting cleanly through faces."""
         d = np.asarray(field(self), float)
         d = np.where(np.abs(d) < 1e-6, 1e-6, d)
-        rows, cols, vals, f2, new = [], [], [], [], {}
+        rows, cols, vals, f2, new, tag = [], [], [], [], {}, []
         n = len(self.v)
         keepid = {}
 
@@ -69,12 +77,13 @@ class Cloth:
                 rows.extend([new[k]] * 2); cols.extend(k); vals.extend([1 - t, t])
             return new[k]
 
-        for f in self.f:
+        for f, tg in zip(self.f, self.tag):
             s = [d[i] > 0 for i in f]
             if not any(s):
                 continue
             if all(s):
                 f2.append(tuple(old(i) for i in f))
+                tag.append(tg)
                 continue
             out = []
             for k, i in enumerate(f):
@@ -85,9 +94,59 @@ class Cloth:
                     out.append(cut(i, j))
             if len(out) >= 3:
                 f2.append(tuple(out))
+                tag.append(tg)
         m = len(keepid) + len(new)
         M = sparse.csr_matrix((vals, (rows, cols)), shape=(m, n))
-        return self._map(M, f2)
+        return self._map(M, f2, tag)
+
+    def split(self, field, plus, minus, where=None):
+        """Cuts faces along field = 0 without taking anything away, and numbers the two sides: a seam runs in a clean line."""
+        d = np.asarray(field(self), float)
+        d = np.where(np.abs(d) < 1e-6, 1e-6, d)
+        on = np.ones(len(self.v), bool) if where is None else np.asarray(where(self), bool)
+        n = len(self.v)
+        rows, cols, vals = list(range(n)), list(range(n)), [1.0] * n
+        new, f2, tag = {}, [], []
+
+        def cut(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in new:
+                t = np.clip(d[k[0]] / (d[k[0]] - d[k[1]]), 0.04, 0.96)
+                new[k] = n + len(new)
+                rows.extend([new[k]] * 2); cols.extend(k); vals.extend([1 - t, t])
+            return new[k]
+
+        for f, tg in zip(self.f, self.tag):
+            if not all(on[i] for i in f):
+                f2.append(f); tag.append(tg)
+                continue
+            s = [d[i] > 0 for i in f]
+            if all(s) or not any(s):
+                f2.append(f); tag.append(plus if s[0] else minus)
+                continue
+            sides = {True: [], False: []}
+            for k, i in enumerate(f):
+                j = f[(k + 1) % len(f)]
+                sides[s[k]].append(i)
+                if s[k] != (d[j] > 0):
+                    c = cut(i, j)
+                    sides[True].append(c); sides[False].append(c)
+            for side, tg2 in ((True, plus), (False, minus)):
+                if len(sides[side]) >= 3:
+                    f2.append(tuple(sides[side])); tag.append(tg2)
+        # Neighbours of a cut edge that were left whole take the new point into their outline.
+        out = []
+        for f in f2:
+            g = []
+            for k, i in enumerate(f):
+                g.append(i)
+                j = f[(k + 1) % len(f)]
+                c = new.get((min(i, j), max(i, j)))
+                if c is not None:
+                    g.append(c)
+            out.append(tuple(g))
+        M = sparse.csr_matrix((vals, (rows, cols)), shape=(n + len(new), n))
+        return self._map(M, out, tag)
 
     # ---- Topology --------------------------------------------------------------------------------------
 
@@ -166,7 +225,7 @@ class Cloth:
             s, m = start[i], size[i]
             for j in range(m):
                 f2.append((f[j], n + inv[s + j], n + ne + i, n + inv[s + (j - 1) % m]))
-        return self._map(M, f2)
+        return self._map(M, f2, np.repeat(self.tag, size))
 
     def lap(self, pin_edges=True):
         """A row-stochastic neighbour average; boundary vertices average along the boundary only."""
@@ -308,7 +367,7 @@ def join(cloths):
         v.append(c.v); n.append(c.n); w.append(c.w)
         f += [tuple(i + off for i in x) for x in c.f]
         off += len(c.v)
-    return Cloth(np.concatenate(v), f, np.concatenate(n), np.concatenate(w), cloths[0].names)
+    return Cloth(np.concatenate(v), f, np.concatenate(n), np.concatenate(w), cloths[0].names, np.concatenate([c.tag for c in cloths]))
 
 
 def drape(c, body, frames=26, growth=0.05, pin=None, thickness=0.12, stiff=12.0, bend=2.5, gravity=0.35, obstacles=()):
