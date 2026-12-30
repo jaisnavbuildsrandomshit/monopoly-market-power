@@ -7,9 +7,6 @@
  */
 export type Level = 0 | 1 | 2 | 3;
 
-/** Cloth scans that nobody at the table wears (a test checks that this stays true). */
-export const UNWORN = ['herringbone', 'damask', 'corduroy', 'cherry'];
-
 /** `assets/zara.lite-BQkzabaB.glb` is `zara.lite.glb`: vite adds eight characters. */
 export const plainName = (path: string) => path.replace(/^assets\//, '').replace(/-[\w-]{8}(?=\.\w+$)/, '');
 
@@ -23,7 +20,6 @@ export function levelOf(path: string): Level {
   const name = plainName(path);
   if (!path.startsWith('assets/') || /\.(js|css)$/.test(name)) return 1;
   if (/^[123](\.lite|\.mask)?\.webp$/.test(name)) return 0;
-  if (UNWORN.some((scan) => name.startsWith(`${scan}.`))) return 0;
   if (name === 'room.bin') return 2;
   // The detailed bodies (`zara.glb`, not `zara.lite.glb`) and the sharp room.
   if (name === '0.webp' || (/^[a-z]+\.glb$/.test(name) && name !== 'chair.glb')) return 3;

@@ -14,11 +14,6 @@ def to_b(p):
     return np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)
 
 
-def from_b(p):
-    p = np.asarray(p, float)
-    return np.stack([p[..., 0], p[..., 2], -p[..., 1]], -1)
-
-
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for a in ('objects', 'meshes', 'materials', 'images', 'armatures', 'curves', 'lights', 'cameras'):
@@ -45,17 +40,6 @@ def mesh(name, verts, faces, uvs=None, face_uvs=None, smooth=True, mat=None):
     return ob
 
 
-def coords(ob):
-    a = np.empty(len(ob.data.vertices) * 3)
-    ob.data.vertices.foreach_get('co', a)
-    return a.reshape(-1, 3)
-
-
-def set_coords(ob, v):
-    ob.data.vertices.foreach_set('co', np.asarray(v, float).ravel())
-    ob.data.update()
-
-
 def principled(name, color=(0.8, 0.8, 0.8), rough=0.5, metal=0.0, **kw):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -80,12 +64,6 @@ def activate(ob):
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
-
-
-def apply_modifiers(ob):
-    activate(ob)
-    for m in list(ob.modifiers):
-        bpy.ops.object.modifier_apply(modifier=m.name)
 
 
 def studio(center, size, flip=False):

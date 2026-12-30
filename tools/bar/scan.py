@@ -1,4 +1,4 @@
-"""Packs scanned materials for the game (all CC0, Poly Haven).
+"""Packs scanned materials for the furniture in the game (all CC0, Poly Haven); what people wear is woven by tools/characters/weaves.py.
 <name>.n.webp  normal x, y and roughness in one picture; <name>.d.webp  its colour, or for dyeable cloth a grey that only holds the light and dark of the weave."""
 import os, sys
 import numpy as np
@@ -7,8 +7,7 @@ from scipy.ndimage import uniform_filter
 HERE = os.path.dirname(os.path.abspath(__file__)); TEX = os.path.join(HERE, '.cache', 'tex'); OUT = os.path.join(HERE, '../../game/src/assets/scan')
 os.makedirs(OUT, exist_ok=True)
 #        name        source                    size  dyeable
-LIST = [('wool', 'caban', 768, 1), ('satin', 'crepe_satin', 768, 1), ('shearling', 'curly_teddy_natural', 768, 1), ('herringbone', 'poly_wool_herringbone', 768, 1), ('linen', 'rough_linen', 768, 1), ('velvet', 'velour_velvet', 768, 1), ('cotton', 'terlenka', 768, 1), ('leather', 'brown_leather', 1024, 1), ('corduroy', 'ribbed_corduroy', 512, 1), ('damask', 'floral_jacquard', 768, 1),
-        ('walnut', 'black_walnut_veneer_01', 1024, 0), ('cherry', 'lacquered_cherry_wood', 1024, 0), ('ebony', 'flamed_black_veneer', 1024, 0)]
+LIST = [('wool', 'caban', 768, 1), ('leather', 'brown_leather', 1024, 1), ('walnut', 'black_walnut_veneer_01', 1024, 0), ('ebony', 'flamed_black_veneer', 1024, 0)]
 for name, src, n, dye in LIST:
     if len(sys.argv) > 1 and name not in sys.argv[1:]:
         continue

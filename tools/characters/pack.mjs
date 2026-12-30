@@ -1,7 +1,8 @@
 // Copies the exported characters into the work folder for detail.mjs, compressed but complete, and their
 // textures into the game: node pack.mjs [names…]
+//   <name>_cloth.webp, <name>_cloth.lite.webp   the clothes' fine shape (x, y) and shade
 //   <name>_color.webp   skin   <name>_normal.webp   its relief (x, y) and roughness   <name>_eye.webp   the eye
-import { mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Logger, NodeIO } from '@gltf-transform/core';
@@ -30,5 +31,12 @@ for (const name of names) {
     await sharp(join(work, `${name}_${k}.png`)).resize(size, size, { kernel: 'lanczos3' }).webp({ quality, effort: 5, smartSubsample: true }).toFile(f);
     return kb(f);
   }));
+  // The clothes' own picture: fine shape and shade, for the detailed body and, smaller, for the light one.
+  const sheet = join(work, `${name}_cloth.png`);
+  if (existsSync(sheet)) for (const [end, size, quality] of [['', 2048, 84], ['.lite', 1024, 80]]) {
+    const f = join(out, `${name}_cloth${end}.webp`);
+    await sharp(sheet).resize(size, size, { kernel: 'lanczos3' }).webp({ quality, effort: 5, smartSubsample: true }).toFile(f);
+    made.push(kb(f));
+  }
   console.log(`${name}: ${kb(join(source, `${name}.glb`))} KB before slimming; textures ${made.join(' + ')} KB`);
 }

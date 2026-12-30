@@ -1,24 +1,15 @@
 import { Color, DataTexture, MeshPhysicalMaterial, type MeshPhysicalMaterialParameters, NoColorSpace, RepeatWrapping, RGBAFormat, ShaderChunk, SRGBColorSpace, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { picture } from './load';
 
-// Scanned surfaces (all CC0). One picture holds the normal's x and y and the roughness; the other the colour, or for
+// Scanned surfaces of the furniture (all CC0; what people wear is woven by tools/characters/weaves.py). One picture holds the normal's x and y and the roughness; the other the colour, or for
 // cloth that is dyed here a grey that only keeps the light and dark of the weave.
 
-export type Scan = 'corduroy' | 'damask' | 'wool' | 'satin' | 'shearling' | 'herringbone' | 'linen' | 'velvet' | 'cotton' | 'leather' | 'walnut' | 'cherry' | 'ebony';
-/** Centimetres across one repeat (and along it, where that differs), and whether it takes a dye. */
-export const SCANS: Record<Scan, { cm: number; long?: number; dye: boolean }> = {
-  corduroy: { cm: 27, dye: true },
-  damask: { cm: 25, long: 38, dye: true },
+export type Scan = 'wool' | 'leather' | 'walnut' | 'ebony';
+/** Centimetres across one repeat, and whether it takes a dye. */
+export const SCANS: Record<Scan, { cm: number; dye: boolean }> = {
   wool: { cm: 27, dye: true },
-  satin: { cm: 26, dye: true },
-  shearling: { cm: 34, dye: true },
-  herringbone: { cm: 27, dye: true },
-  linen: { cm: 27, dye: true },
-  velvet: { cm: 28, dye: true },
-  cotton: { cm: 27, dye: true },
   leather: { cm: 40, dye: true },
   walnut: { cm: 100, dye: false },
-  cherry: { cm: 100, dye: false },
   ebony: { cm: 100, dye: false },
 };
 const FILES = import.meta.glob<string>('../../assets/scan/*.webp', { eager: true, query: '?url', import: 'default' });

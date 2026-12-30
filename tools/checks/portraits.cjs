@@ -9,7 +9,7 @@ const { join } = require('node:path');
     p.on('pageerror', console.error);
     p.on('console', m => { if (m.type() === 'error') console.error(m.text()); });
     const names = ['zara','ruby','brick','vik','odile','lucien'];
-    await p.goto((process.env.URL ?? 'http://localhost:5173/') + 'people.html?who='+names.join(',')+'&cols=3&w=640&h=640&aim=head&cy=1.1&zoom=2.75&chair=0&table=0&bg=none&mood=smug&yaw=-16&pitch=2&fill=0.42&neon=1.6&rim=1,0.45,0.22&lamp=1');
+    await p.goto((process.env.URL ?? 'http://localhost:5173/') + 'people.html?who='+names.join(',')+'&cols=3&w=640&h=640&aim=head&cy=1.7&zoom=2.5&chair=0&table=0&bg=none&mood=smug&yaw=-16&pitch=2&fill=0.42&neon=1.6&rim=1,0.45,0.22&lamp=1');
     await p.waitForFunction(() => document.body.dataset.done, null, {timeout: 180000});
     const result = await p.evaluate(() => document.body.dataset.done);
     console.log(result);

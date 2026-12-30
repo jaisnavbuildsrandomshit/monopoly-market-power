@@ -10,6 +10,11 @@ class Part:
         self.morphs = morphs or {}
         self.smooth, self.color, self.sharp = smooth, color, sharp
 
+    def garment_tree(self):
+        """Its surface, for laying other cloth on it."""
+        from mathutils.bvhtree import BVHTree
+        return BVHTree.FromPolygons([tuple(x) for x in self.v], self.f)
+
     def copy(self, **kw):
         p = Part(self.name, self.v.copy(), self.f, self.mat, self.uv, self.fuv, self.bone, self.w, dict(self.morphs), self.smooth, self.color, self.sharp)
         for k, x in kw.items():

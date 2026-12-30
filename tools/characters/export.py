@@ -1,26 +1,35 @@
 """Builds the six characters for the game.
 
-    python export.py [names…] [--repaint [--small]] [--draft | --flat] [--no-join]
+    python export.py [names…] [--repaint [--small]] [--draft | --flat | --head] [--no-join]
+
+--draft bakes the shade roughly, --flat not at all; --head makes only the head and its hair anew and puts them on the clothes
+of the last run, which takes seconds instead of minutes.
 
 Writes raw .glb geometry and .png textures to the work folder (pack.mjs compresses them into
 game/src/assets/characters) and merges each character's rig measurements into rigs.json there.
 """
 import json
 import os
+import pickle
 import sys
 import time
 
 import bpy
 import numpy as np
+from PIL import Image
 
+import bake as BK
 import blend as B
 import cast as C
 import face as F
+import features as FT
 import gltf as GL
 import hair as HR
 import outfits as OF
 import rigged as G
+import sew as SW
 import skin as K
+import stage
 from cloth import Cloth, soft
 from parts import Part
 
@@ -31,11 +40,12 @@ TOKEN = dict(zara='rocket', ruby='diamond', brick='bars', vik='gear', odile='pig
 
 # Materials that never change colour are merged: their colour goes into the vertices.
 MERGED = {
-    'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#e0142f'), 'emerald': ('gem', '#0fa066'), 'amethyst': ('gem', '#8a48cc'),
+    'gold': ('metal', '#f0bf4a'), 'brass': ('metal', '#c9923c'), 'gem': ('gem', '#eaf4ff'), 'ruby': ('gem', '#e0142f'), 'amethyst': ('gem', '#8a48cc'),
     'shoe': ('gloss', '#0d0a0a'), 'sole': ('gloss', '#1a1512'), 'button': ('gloss', '#17120f'), 'enamel': ('gloss', '#0c0d12'), 'pencil': ('gloss', '#e0a020'), 'lens': ('gloss', '#2f6a58'),
-    'teeth': ('teeth', '#ddd2bf'), 'gum': ('teeth', '#a84a50'), 'tongue': ('teeth', '#a3504f'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'), 'glass': ('glass', '#ffb52e'),
+    'amber': ('gloss', '#e07a18'), 'rubber': ('gloss', '#c26a62'), 'ruby_ink': ('gloss', '#b01c24'), 'blue_ink': ('gloss', '#1f4a9c'), 'steel': ('metal', '#c4c8d0'), 'chalk': ('gloss', '#e4ddcc'), 'copper': ('gloss', '#d2844a'),
+    'teeth': ('teeth', '#ddd2bf'), 'gum': ('teeth', '#a84a50'), 'tongue': ('teeth', '#b9625c'), 'pearl': ('pearl', '#f6efe4'), 'lash': ('fuzz', '#0b0807'), 'glass': ('glass', '#ffb52e'),
 }
-HARD = {'gold': 0.75, 'brass': 0.75, 'trim': 0.9, 'shoe': 0.9, 'sole': 0.7, 'button': 0.7, 'enamel': 0.7, 'pencil': 0.8, 'lens': 0.6}
+HARD = {'gold': 0.75, 'brass': 0.75, 'trim': 0.9, 'shoe': 0.9, 'sole': 0.7, 'button': 0.7, 'enamel': 0.7, 'pencil': 0.8, 'lens': 0.6, 'amber': 0.8, 'ruby_ink': 0.8, 'blue_ink': 0.8, 'steel': 0.9}
 
 
 def lin(h):
@@ -50,11 +60,7 @@ def lin(h):
 
 def refine(p, names):
     """One round of Catmull–Clark on a skin part; texture coordinates split exactly along the old faces."""
-    c = Cloth(p.v, p.f, p.v, p.w, names)
-    grabbed = {}
-    c._map = lambda M, f: grabbed.update(M=M, f=f)
-    c._sub()
-    M = grabbed['M']
+    M, faces, _ = Cloth(p.v, p.f, p.v, p.w, names).divided()
     fu, edges, out, uv = p.fuv, {}, [], [*p.uv]
     for f in fu:
         m = len(f)
@@ -69,7 +75,7 @@ def refine(p, names):
         uv.append(p.uv[list(f)].mean(0))
         for j in range(m):
             out.append((f[j], mid[j], ctr, mid[(j - 1) % m]))
-    return Part(p.name, M @ p.v, grabbed['f'], p.mat, np.array(uv), out, w=M @ p.w, morphs={k: M @ d for k, d in p.morphs.items()})
+    return Part(p.name, M @ p.v, faces, p.mat, np.array(uv), out, w=M @ p.w, morphs={k: M @ d for k, d in p.morphs.items()})
 
 
 # ---------------------------------------------------------------------------
@@ -77,13 +83,13 @@ def refine(p, names):
 # ---------------------------------------------------------------------------
 
 def hair_rig(name, body, parts, names):
-    hd = HR.Head(body, np.random.default_rng(1))
+    hd = HR.Head(body)
     c, R = np.asarray(hd.c, float), float(hd.r)
     S = body.springs
     names = list(names)
 
     def spring(key, pivot, tip, stiff, damp, gain, limit, parent='head'):
-        S[key] = dict(parent=parent, points=[c + R * np.array(pivot), c + R * np.array(tip)], stiff=stiff, damp=damp, gain=gain, limit=limit)
+        S.setdefault(key, dict(parent=parent, points=[c + R * np.array(pivot), c + R * np.array(tip)], stiff=stiff, damp=damp, gain=gain, limit=limit))
         names.append(key)
 
     long = name in ('ruby', 'lucien')
@@ -95,7 +101,7 @@ def hair_rig(name, body, parts, names):
     elif name == 'brick':
         q = np.concatenate([p.v for p in parts])
         chin = np.array([0, float(body.anchor(0.0, 6.36)[2][1]), float(body.anchor(0.0, 6.36)[2][2])])
-        S['beard'] = dict(parent='head', points=[chin, np.array([chin[0], q[:, 1].min(), chin[2]])], stiff=64, damp=5.5, gain=1.6, limit=0.34)
+        S.setdefault('beard', dict(parent='head', points=[chin, np.array([chin[0], q[:, 1].min(), chin[2]])], stiff=64, damp=5.5, gain=1.6, limit=0.34))
         names.append('beard')
     else:
         spring('hair_t', (0, 0.75, -0.2), (0, 1.8, -0.3), dict(zara=105, vik=70, odile=260)[name], dict(zara=7.5, vik=5.0, odile=16)[name], dict(zara=1.3, vik=1.8, odile=0.2)[name], dict(zara=0.16, vik=0.26, odile=0.02)[name])
@@ -152,25 +158,58 @@ def dug_out(a, f, rounds=40):
     return np.where(know > 0, a, 0.5)
 
 
+def nearby(p, shade, q):
+    """The shade of one version of a part for the points of another."""
+    from scipy.spatial import cKDTree
+    return np.asarray(shade)[cKDTree(p.v).query(q.v)[1]]
+
+
+def is_arm(p):
+    """How much each point of a part belongs to an arm."""
+    names = list(getattr(p, 'bones', []))
+    if p.bone:
+        return np.full(len(p.v), float(p.bone.startswith(ARM)))
+    ids = [i for i, k in enumerate(names) if k.startswith(ARM)]
+    w = np.asarray(p.w)
+    return w[:, ids].sum(1) / np.maximum(w.sum(1), 1e-9)
+
+
+def shade_head(parts, clothes, distance=9.0, samples=12):
+    """The same for a head alone, with the clothes standing round it: quick, for trying things."""
+    trunk = [a < 0.5 for a in map(is_arm, clothes)]
+    return [finish(p, x) for p, x in zip(parts, occlusion(parts, None, distance, samples, (clothes, trunk)))]
+
+
 def shade(parts, distance=9.0, samples=40):
-    """Ambient occlusion per vertex, with the whole dressed character in place (one mesh, so one bake)."""
-    B.reset()
-    sc = bpy.context.scene
-    sc.render.engine = 'CYCLES'
-    sc.cycles.samples = samples
-    sc.cycles.device = 'CPU'
-    if sc.world is None:
-        sc.world = bpy.data.worlds.new('w')
-    sc.world.light_settings.distance = distance
+    """Ambient occlusion with the whole dressed person in place. Arms move: what they and the trunk take from each other's
+    light counts for little, or a lifted arm would leave its shadow behind on the waistcoat."""
+    arms = [is_arm(p) for p in parts]
+    whole = occlusion(parts, None, distance, samples)
+    trunk = occlusion(parts, [a < 0.5 for a in arms], distance, samples)
+    limbs = occlusion(parts, [a >= 0.5 for a in arms], distance, samples)
+    out = []
+    for p, a, x, t, m in zip(parts, arms, whole, trunk, limbs):
+        k = soft(0.35, 0.65, a)
+        own = t * (1 - k) + m * k
+        both = np.minimum(own, 0.28 * x + 0.72 * own)
+        if p.mat == 'trousers':  # hands lie on the thighs only sometimes, and a lap is not always a lap
+            both = np.maximum(own, 0.45)
+        out.append(finish(p, both))
+    return out
+
+
+def _mesh(name, parts, keep):
+    """All parts as one mesh, and where each one's points begin."""
     v, f, off = [], [], [0]
     for p in parts:
         layers, one = getattr(p, 'shells', (1, p.f))
         q = p.v[-(len(p.v) // layers):]
         v.append(G.gb(q))
-        f += [tuple(i + off[-1] for i in x) for x in one]
+        k = None if keep is None else keep[len(off) - 1]
+        f += [tuple(i + off[-1] for i in x) for x in one if k is None or all(k[i] for i in x)]
         off.append(off[-1] + len(q))
     size = np.array([len(x) for x in f], np.int32)
-    me = bpy.data.meshes.new('all')
+    me = bpy.data.meshes.new(name)
     me.vertices.add(off[-1])
     me.vertices.foreach_set('co', np.concatenate(v).astype(np.float32).ravel())
     me.loops.add(int(size.sum()))
@@ -179,11 +218,29 @@ def shade(parts, distance=9.0, samples=40):
     me.polygons.foreach_set('loop_start', np.r_[0, np.cumsum(size)[:-1]].astype(np.int32))
     me.update(calc_edges=True)
     me.polygons.foreach_set('use_smooth', np.ones(len(f), bool))
-    me.materials.append(B.principled('m', '#ffffff', 0.5))
+    me.materials.append(B.principled(name, '#ffffff', 0.5))
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob, off
+
+
+def occlusion(parts, keep, distance, samples, around=None):
+    """Ambient occlusion per vertex, in one bake; `keep` leaves faces out whose points are not wanted. `around`: (parts, keep)
+    of what only stands in the light."""
+    B.reset()
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = samples
+    sc.cycles.device = 'CPU'
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new('w')
+    sc.world.light_settings.distance = distance
+    if around:
+        _mesh('around', *around)
+    ob, off = _mesh('all', parts, keep)
+    me = ob.data
     a = me.color_attributes.new('AO', 'FLOAT_COLOR', 'POINT')
     me.color_attributes.active_color = a
-    ob = bpy.data.objects.new('all', me)
-    sc.collection.objects.link(ob)
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
@@ -192,22 +249,28 @@ def shade(parts, distance=9.0, samples=40):
     x = x.reshape(-1, 4)[:, 0]
     out = []
     for p, i, j in zip(parts, off[:-1], off[1:]):
-        a = x[i:j]
-        if p.mat == 'skin':  # no speckles on faces
-            e = np.unique(np.sort(np.concatenate([np.stack([np.array(f), np.roll(np.array(f), -1)], 1) for f in p.f]), 1), axis=0)
-            deg = np.maximum(np.bincount(e.ravel(), minlength=len(a)), 1)
-            for _ in range(3):
-                a = 0.4 * a + 0.6 * (np.bincount(e[:, 0], a[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]], len(a))) / deg
-            # What is folded away behind an open eye comes out when it shuts: it must not carry the fold's shade along.
-            for k in ('blinkL', 'blinkR'):
-                if k in p.morphs:
-                    m = np.linalg.norm(p.morphs[k], axis=1)
-                    lid = soft(0.10, 0.45, m / max(m.max(), 1e-6))
-                    a = a + (np.maximum(a, 0.86) - a) * lid
-        elif p.mat in CLOTHS:  # an armpit is dark only as long as the arm is down
-            a = 0.34 + 0.66 * dug_out(a, p.f)
-        out.append(p.shade if hasattr(p, 'shade') else np.tile(a, getattr(p, 'shells', (1,))[0]))
+        out.append(np.tile(x[i:j], getattr(p, 'shells', (1,))[0]))
     return out
+
+
+def finish(p, a):
+    """What a surface makes of its shade."""
+    if hasattr(p, 'shade'):
+        return p.shade
+    if p.mat == 'skin':  # no speckles on faces
+        e = np.unique(np.sort(np.concatenate([np.stack([np.array(f), np.roll(np.array(f), -1)], 1) for f in p.f]), 1), axis=0)
+        deg = np.maximum(np.bincount(e.ravel(), minlength=len(a)), 1)
+        for _ in range(3):
+            a = 0.4 * a + 0.6 * (np.bincount(e[:, 0], a[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]], len(a))) / deg
+        # What is folded away behind an open eye comes out when it shuts: it must not carry the fold's shade along.
+        for k in ('blinkL', 'blinkR'):
+            if k in p.morphs:
+                m = np.linalg.norm(p.morphs[k], axis=1)
+                lid = soft(0.10, 0.45, m / max(m.max(), 1e-6))
+                a = a + (np.maximum(a, 0.86) - a) * lid
+    elif p.mat in CLOTHS:
+        a = 0.10 + 0.90 * dug_out(a, p.f)
+    return a
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +312,7 @@ def outward(p):
 
 
 # How far each head of hair is shaded as one smooth mass (the locks keep most of their own shape).
-COMB = dict(zara=0.22, ruby=0.40, brick=0.12, vik=0.08, odile=0.18, lucien=0.22)
+COMB = dict(zara=0.10, ruby=0.40, brick=0.12, vik=0.20, odile=0.35, lucien=0.25)
 
 
 def combed(p, t, head, much):
@@ -263,6 +326,9 @@ def combed(p, t, head, much):
     c, r = head
     if p.name in ('beard', 'goatee', 'brows'):
         return own
+    if hasattr(p, 'lay'):  # new hair knows the big form each lock lies on
+        n = own * (1 - much) + p.lay * much
+        return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
     h = (p.v - c) / r
     out = np.stack([h[:, 0], np.clip(h[:, 1], 0, None), h[:, 2]], 1)
     m = much * (1 - 0.45 * soft(-0.5, -1.6, h[:, 1]))
@@ -272,7 +338,24 @@ def combed(p, t, head, much):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
 
-def flatten(parts, ao, joints, brow, skull, much):
+#: How many triangles a garment may have on each body: it wears the finest of its versions that keeps to it.
+ROOM = dict(jacket=13000, shirt=12000, vest=10000, gown=14000, trousers=1700, glove=7900, silk=7900, collar=2600, lapel=2600, cuff=2200, lining=1300, coat=14000, fleece=7000, scarf=2600, top=1800, square=900, patch=900, band=1300, boot=2300, strap=300)
+SHARE = {'': 1.0, '.lite': 0.30, '.mini': 0.055}
+
+
+def version(g, level):
+    room = ROOM.get(g.name, 700) * SHARE[level]
+    for k in range(len(g.simple) + 1):
+        f, fuv = g.lod(k)
+        if sum(len(x) - 2 for x in f) <= room:
+            break
+    return f, fuv, g.eased(k)
+
+
+def flatten(parts, ao, joints, tint, skull, much, level=None, side=0):
+    """Parts → one mesh for every material and region. What is made for one body in particular (hair, garments, cords) carries
+    `level` in its name; detail.mjs picks by it and thins out only the rest."""
+    pale = float(lin(tint) @ [0.3, 0.6, 0.1])  # light hair scatters light between its locks
     idx = {k: i for i, k in enumerate(joints)}
     prims = {}
     for p, sh in zip(parts, ao):
@@ -288,15 +371,18 @@ def flatten(parts, ao, joints, brow, skull, much):
             w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
         arm = w[:, [i for k, i in idx.items() if k.startswith(ARM)]].sum(1)
         head = w[:, [i for k, i in idx.items() if k == 'head' or k.startswith(('eye_', 'hair', 'ear_', 'beard'))]].sum(1)
-        t, tu = GL.triangulate(p.f, p.v, p.fuv)
+        g = getattr(p, 'garment', None)
+        f, fuv, v = version(g, level) if g and level is not None else (p.f, p.fuv, p.v)
+        t, tu = GL.triangulate(f, v, fuv)
         hair = p.mat in ('hair', 'hair2', 'brow')
-        nc = combed(p, t, skull, much)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
+        nc = SW.normals(g.calm_form(), g.f)[t] if g else combed(p, t, skull, much)[t] if hair else GL.corner_normals(p.v, t, HARD.get(p.mat, 3.2) if p.smooth else 0.0)
         mat, col = MERGED.get(p.mat, (p.mat, None))
         sh = np.clip(sh, 0, 1)
+        if level == '.mini' and p.mat == 'trousers':  # the little figures also stand: the lap is no hollow then
+            sh = np.maximum(sh, 0.66)
         if hair:  # gaps between locks stay soft
-            sh = 0.40 + 0.60 * sh
-        if p.mat == 'fur':
-            sh = 0.45 + 0.55 * sh
+            floor = 0.40 + 0.28 * min(1.0, pale * 1.4)
+            sh = floor + (1 - floor) * sh
         if p.mat in ('brow', 'lash'):  # rooted in the skin, so baked shade means nothing here
             sh = np.ones_like(sh)
         c = np.repeat(sh[:, None], 3, 1)
@@ -321,6 +407,12 @@ def flatten(parts, ao, joints, brow, skull, much):
         uv = p.uv if p.uv is not None else np.zeros((n, 2))
         if p.uv is None:
             tu = np.zeros_like(tu)
+        if side and (p.mat in CLOTHS or p.mat == 'trim') and not g:
+            # Cords and the like have no place on the clothes' sheet; their threads are as large as anybody's. Gold cord keeps how
+            # far round it a point lies.
+            uv = np.stack([uv[:, 0] * (1 if p.mat == 'trim' else getattr(p, 'girth', 1.0) / side), (uv[:, 1] / side) % 1.0], 1)
+        elif side and g and level != '.mini':
+            c = c * [1, 1, 0]  # no blue: the shade is on the sheet (materials.ts)
         j4, w4 = four(w)
         for region, s in (('arm', tri_arm), ('head', tri_head), ('body', ~tri_arm & ~tri_head)):
             if not s.any():
@@ -329,10 +421,10 @@ def flatten(parts, ao, joints, brow, skull, much):
             key = np.concatenate([vi[:, None], ui[:, None], np.round(nn * 200).astype(int)], 1)
             _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
             a, u = vi[first], ui[first]
-            pr = prims.setdefault((mat, region), GL.Prim(mat, region))
+            pr = prims.setdefault((mat, region), GL.Prim(mat, region + ('' if level is None else '~' + level)))
             use = {k: (d[a], dn[a]) for k, (d, dn) in morphs.items()} if region == 'head' else {}
-            tan = GL.tangents(p.v[a], nn[first], uv[u], inv.reshape(-1, 3)) if hair else None
-            pr.add(p.v[a], nn[first], np.stack([uv[u][:, 0], 1 - uv[u][:, 1]], 1), c[a], j4[a], w4[a], inv.reshape(-1, 3), use, tan)
+            tan = GL.tangents(v[a], nn[first], uv[u], inv.reshape(-1, 3)) if hair else None
+            pr.add(v[a], nn[first], np.stack([uv[u][:, 0], 1 - uv[u][:, 1]], 1), c[a], j4[a], w4[a], inv.reshape(-1, 3), use, tan)
     return [p.done() for _, p in sorted(prims.items())]
 
 
@@ -374,64 +466,138 @@ def rig_data(body, joints):
     return out
 
 
-def paint(name, T, base, fine=True):
-    """The skin and eye pictures of one person; the finer face layer is used when faces.py has made one."""
+def paint(name, T, base):
+    """The skin and eye pictures of one person."""
     spec = C.CAST[name]
-    b = spec['brow']
-    layer = os.path.join(K.CACHE, 'faces', name + '.npz')
-    face = None
-    if fine and os.path.exists(layer):
-        d = np.load(layer)
-        face = (d['ratio'].astype(np.float32), d['weight'].astype(np.float32))
-    K.bake(T, dict(spec['skin'], brow=(b['color'], b['width'], b['path'])), base, face)
-    F.eye_texture(spec['eyes'], base + '_eye.png', 512)
+    K.bake(T, dict(spec['skin'], brows=spec['brow'], form=spec['form']), base)
+    FT.eye_texture(spec['eyes'], base + '_eye.png', 512)
+
+
+#: How much hair the simpler bodies have (detail.mjs picks by name).
+GRADES = {'': 1.0, '.lite': 0.30, '.mini': 0.07}
+
+
+#: Long hair keeps something back for the clothes.
+FULL = {'lucien': 0.72}
+
+
+def fur(name, body, much):
+    """Hair, beard and brows."""
+    rng = np.random.default_rng(7)
+    parts = hair_rig(name, body, HR.build(name, body, rng, much), body.names) + [FT.brows(body, rng, much)]
+    for p in parts:
+        if not hasattr(p, 'bones'):
+            p.bones = body.names
+    return parts
+
+
+#: What the clothes of a person are made with: when one of these changes they are cut and solved again.
+TAILOR = ('wear_common.py', 'trims.py', 'sew.py', 'solve.py', 'cloth.py', 'parts.py', 'outfits.py', 'footwear.py')
+
+
+def wardrobe(name, body, latest=False):
+    """A person's clothes, laid flat on their sheet; the faces of the skin that still show; the sheet's side; their springs."""
+    own = f'wear_{name}.py'
+    key = name + '-' + stage.digest(body.v, body.spec['props'], files=(*TAILOR, *([own] if os.path.exists(os.path.join(HERE, own)) else [])))
+    last = os.path.join(stage.CACHE, 'clothes', name + '.last')
+    if latest and os.path.exists(last):
+        key = open(last).read()
+
+    def make():
+        body.springs = {}
+        parts, keep = OF.build(name, body, np.random.default_rng(7))
+        for p in parts:
+            if not hasattr(p, 'bones'):
+                p.bones = body.names
+            if (p.mat in MERGED or p.mat == 'trim' or p.bone) and p.mat not in ('brow', 'lash', 'copper'):
+                outward(p)
+        garments = [p.garment for p in parts if hasattr(p, 'garment')]
+        side = SW.pattern(garments, 1.0) if garments else 0
+        for p in parts:
+            if hasattr(p, 'garment'):
+                p.uv, p.fuv = p.garment.uv, p.garment.fuv
+        return parts, body.shown(keep), side, body.springs
+
+    out = stage.kept('clothes', key, make)
+    with open(last, 'w') as f:
+        f.write(key)
+    return out
 
 
 def export(name, T, repaint):
     t0 = time.time()
+    quick = '--head' in sys.argv
     spec = C.CAST[name]
     B.reset()
     body = F.Body(spec)
-    body.springs = {}
     rng = np.random.default_rng(7)
     os.makedirs(WORK, exist_ok=True)
     base = os.path.join(WORK, name)
     if repaint or not os.path.exists(base + '_eye.png'):
         paint(name, T(), base)
     t1 = time.time()
-    clothes, keep = OF.build(name, body, rng)
-    hair = hair_rig(name, body, HR.build(name, body, rng), body.names)
+    clothes, shown, side, body.springs = wardrobe(name, body, quick)
+    hair = fur(name, body, FULL.get(name, 1.0))
     t2 = time.time()
-    parts = [refine(body.skin_part(keep), body.names), F.eyes(body), F.lashes(body, rng), F.brows(body, rng), *F.teeth(body, {(1, -1)} if name == 'brick' else ())] + clothes + hair
-    for p in parts:
+    skin = F.fine_skin(body, shown, refine)
+    head = [skin, FT.eyes(body), FT.lashes(body, rng), *FT.teeth(body, {(1, -1)} if name == 'brick' else ())] + hair
+    for p in head:
         if not hasattr(p, 'bones'):
             p.bones = body.names
-        if (p.mat in MERGED or p.mat in ('eye', 'trim') or p.bone) and p.mat not in ('brow', 'lash'):
+        if (p.mat in MERGED or p.mat == 'eye' or p.bone) and p.mat not in ('brow', 'lash', 'copper') and not getattr(p, 'hollow', False):
             outward(p)
-    # --flat skips the baked shade (for trying shapes quickly); --draft bakes it roughly.
-    ao = [np.ones(len(p.v)) * 0.9 for p in parts] if '--flat' in sys.argv else shade(parts, samples=8 if '--draft' in sys.argv else 40)
+    parts = head + clothes
+    G_ = [p.garment for p in clothes if hasattr(p, 'garment')]
+    before = os.path.join(stage.CACHE, 'clothes', name + '.shade')
+    if '--flat' in sys.argv:
+        ao = [np.ones(len(p.v)) * 0.9 for p in parts]
+    elif quick and os.path.exists(before):
+        with open(before, 'rb') as f:
+            ao = shade_head(head, clothes) + pickle.load(f)
+    else:
+        ao = shade(parts, samples=8 if '--draft' in sys.argv else 40)
+        with open(before, 'wb') as f:
+            pickle.dump(ao[len(head):], f)
+        if G_:
+            picture, _ = BK.sheet(G_, [a for p, a in zip(clothes, ao[len(head):]) if hasattr(p, 'garment')], 1024 if '--draft' in sys.argv else 2048)
+            Image.fromarray(picture).save(base + '_cloth.png')
     t3 = time.time()
     joints = {k: body.seat.P[k] for k in body.seat.order if k in body.names or k in ('pelvis',)}
     for h in ('l', 'r'):
         joints[f'eye_{h}'] = body.eye_ball(h)[0]
     for k, sp in body.springs.items():
         joints[k] = sp['points'][0]
-    hd = HR.Head(body, np.random.default_rng(1))
-    prims = flatten(parts, ao, joints, spec['brow']['color'], (np.asarray(hd.c, float), float(hd.r)), COMB[name])
+    hd = HR.Head(body)
+    skull = (np.asarray(hd.c, float), float(hd.r))
+    say = lambda ps, sh, level=None: flatten(ps, sh, joints, HR.COLORS[name][0], skull, COMB[name], level, side)
+    is_cloth = lambda p: hasattr(p, 'garment') or hasattr(p, 'lod')
+    shade_of = dict(zip(map(id, parts), ao))
+    is_hair = lambda p: p.mat in ('hair', 'hair2', 'brow')
+    rest = [p for p in parts if not is_cloth(p) and not is_hair(p)]
+    prims = say(rest, [shade_of[id(p)] for p in rest])
+    # Hair cannot be thinned out by a machine without fraying, nor cloth without its edges going ragged: every body gets its own.
+    for level, much in GRADES.items():
+        own = [p for p in (fur(name, body, much) if level else hair) if is_hair(p)]
+        prims += say(own, shade_head(own, [skin, *clothes], samples=8) if level else [shade_of[id(p)] for p in own], level)
+        cloth = [(p, p.lod.get(level, p) if hasattr(p, 'lod') else p) for p in clothes if is_cloth(p)]
+        prims += say([q for _, q in cloth], [shade_of[id(p)] if q is p else nearby(p, shade_of[id(p)], q) for p, q in cloth], level)
     GL.write(base + '.glb', prims, joints)
     with open(base + '_rig.json', 'w') as f:
-        json.dump(dict(id=name, ways=OF.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **rig_data(body, joints)), f)
+        json.dump(dict(id=name, ways=C.WAYS[name], hair=HR.COLORS[name], skin=spec['skin']['skin'], brow=spec['brow']['color'], **({'cloth': dict(side=round(float(side), 2), scale={g.mat: g.scale for g in G_ if g.scale != 1})} if G_ else {}), **rig_data(body, joints)), f)
     print(f'{name}: paint {t1 - t0:.0f}s dress {t2 - t1:.0f}s shade {t3 - t2:.0f}s write {time.time() - t3:.0f}s;', sum(len(p.t) for p in prims), 'triangles,', sum(p.count for p in prims), 'vertices,', len(prims), 'draws')
     for p in prims:
         print('   ', f'{p.mat}@{p.region}', len(p.t), sorted(p.m) if p.m else '')
 
 
 def join_rigs():
-    out = {}
+    # Whoever was not built this time keeps what they had.
+    path = os.path.join(GAME, 'rigs.json')
+    out = json.load(open(path)) if os.path.exists(path) else {}
     for n, tok in TOKEN.items():
         f = os.path.join(WORK, n + '_rig.json')
         if os.path.exists(f):
             out[tok] = json.load(open(f))
+        out[tok]['ways'] = C.WAYS[n]
     os.makedirs(GAME, exist_ok=True)
     with open(os.path.join(GAME, 'rigs.json'), 'w') as f:
         json.dump(out, f, separators=(',', ':'))

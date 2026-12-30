@@ -14,6 +14,8 @@ export type Key<T> = [number, T, Ease?];
 
 export type Expr =
   | 'neutral'
+  | 'bright'
+  | 'suave'
   | 'grin'
   | 'smug'
   | 'shock'

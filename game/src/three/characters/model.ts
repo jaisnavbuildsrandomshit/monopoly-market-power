@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import rigsJson from '../../assets/characters/rigs.json';
 import { DEFAULT_LOOK, HAIR_COLORS, type Look, SKIN_TONES } from '../../cosmetics/types';
 import type { TokenKind } from '../../engine/types';
-import { clothMaterial, type ClothSpec, eyeMaterial, glassMaterial, hairMaterial, newShared, type Shared, skinMaterial, trinketMaterial } from './materials';
+import { clothMaterial, type ClothSpec, type Dye, eyeMaterial, glassMaterial, hairMaterial, KINDS, newShared, type Shared, skinMaterial, trinketMaterial, trinketsMaterial } from './materials';
 import { FLAT } from '../bar/scan';
 import { type Shape, SHAPES } from './hands';
 import { type BoneName, makeJiggle, type Rig } from './rig';
@@ -41,6 +41,8 @@ export interface RigData {
   nose: V3;
   crown: V3;
   springs: Record<string, { parent: string; p: V3; L: number; k: number; c: number; gain: number; limit: number }>;
+  /** All clothes lie flat on one picture: how many units it is wide, and which regions are drawn smaller on it. */
+  cloth?: { side: number; scale: Record<string, number> };
 }
 
 export const RIGS = rigsJson as unknown as Record<TokenKind, RigData>;
@@ -67,7 +69,8 @@ export interface Model {
   /** Skeleton joints in order, with their inverse bind matrices. */
   joints: string[];
   inverses: Matrix4[];
-  maps: { color: Texture; normal: Texture; eye: Texture };
+  /** `cloth`: the clothes' fine shape (x, y) and their shade, for people made since they have one. */
+  maps: { color: Texture; normal: Texture; eye: Texture; cloth: Texture | null };
 }
 
 // ---------------------------------------------------------------------------
@@ -112,11 +115,13 @@ async function load(token: TokenKind, detail: Detail): Promise<Model> {
   const id = RIGS[token].id;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const [gltf, color, normal, eye] = await Promise.all([
+  const sheet = detail === 'mini' ? undefined : `${id}_cloth${detail === 'full' ? '' : `.${detail}`}.webp`;
+  const [gltf, color, normal, eye, cloth] = await Promise.all([
     bytes(fileUrl(`${id}${detail === 'full' ? '' : `.${detail}`}.glb`)).then((b) => loader.parseAsync(b, '')),
     texture(`${id}_color.webp`),
     fileUrl(`${id}_normal.webp`) ? texture(`${id}_normal.webp`, true) : FLAT.normal,
     texture(`${id}_eye.webp`),
+    sheet && fileUrl(sheet) ? texture(sheet, true) : null,
   ]);
   const parts: MeshPart[] = [];
   let joints: string[] = [];
@@ -133,7 +138,7 @@ async function load(token: TokenKind, detail: Detail): Promise<Model> {
     inverses = m.skeleton.boneInverses;
   });
   if (!parts.length) throw new Error(`No meshes in ${id}`);
-  return { token, detail, parts, joints, inverses, maps: { color, normal, eye } };
+  return { token, detail, parts, joints, inverses, maps: { color, normal, eye, cloth } };
 }
 
 export function loadModel(token: TokenKind, detail: Detail): Promise<Model> {
@@ -191,6 +196,21 @@ function wholeParts(model: Model): MeshPart[] {
     if (Object.keys(p.morphs).length) out.push(p);
     else by.set(p.mat, [...(by.get(p.mat) ?? []), p]);
   }
+  // Everything small that shines goes into one draw, whatever it is made of.
+  const small = [...by].filter(([mat]) => mat in KINDS);
+  if (small.length > 1) {
+    const list = small.flatMap(([mat, ps]) =>
+      ps.map((p) => {
+        const g = p.geometry.clone();
+        const n = g.getAttribute('position').count;
+        g.setAttribute('kind', new Float32BufferAttribute(new Float32Array(n).fill(KINDS[mat as keyof typeof KINDS]), 1));
+        if (!g.hasAttribute('uv')) g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(n * 2), 2));
+        return g;
+      }),
+    );
+    out.push({ mat: 'trinkets', region: 'body', geometry: join(list, [...BASIC, 'uv', 'kind']), morphs: {} });
+    for (const [mat] of small) by.delete(mat);
+  }
   for (const [mat, list] of by) {
     if (list.length === 1) out.push(list[0]);
     else {
@@ -228,21 +248,57 @@ function boiled(model: Model, look: Look): MeshPart[] {
 // ---------------------------------------------------------------------------
 
 const CLOTH: Record<string, Partial<Record<string, ClothSpec>>> = {
-  zara: { main: { scan: 'leather', depth: 0.35, rough: 0.72, coat: 0.18, folds: 0.6 }, second: { scan: 'satin', depth: 0.3, rough: 0.85, sheen: 0.4, folds: 0.6 }, lapel: { scan: 'shearling', depth: 1.1, sheen: 0.7, folds: 0 }, accent: { scan: 'wool', depth: 0.5 }, trousers: { scan: 'cotton', depth: 0.4, folds: 0.4 }, glove: { scan: 'leather', depth: 0.35, rough: 0.72, coat: 0.16, folds: 0.2 } },
-  ruby: { main: { scan: 'satin', depth: 0.25, rough: 0.70, sheen: 0.35, folds: 0.3 }, glove: { scan: 'satin', depth: 0.2, rough: 0.62, coat: 0.22, folds: 0.3 } },
-  brick: { main: { scan: 'wool', depth: 0.45, sheen: 0.35, folds: 0.2 }, second: { scan: 'linen', depth: 0.35, folds: 0.6 }, lapel: { scan: 'satin', depth: 0.3, rough: 0.8, folds: 0 }, trousers: { scan: 'wool', depth: 0.4 } },
-  vik: { main: { scan: 'wool', depth: 0.45, sheen: 0.45, folds: 0.5 }, second: { scan: 'linen', depth: 0.3, folds: 0.4 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.7, folds: 0.1 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.4 }, trousers: { scan: 'wool', depth: 0.4 } },
-  odile: { main: { scan: 'velvet', depth: 0.4, sheen: 1, sheenTint: '#6f8ee0', stars: { gap: 1.7, color: '#eaf2ff' }, folds: 0.3 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.9, sheenTint: '#86a4ee', folds: 0 }, glove: { scan: 'satin', depth: 0.25, rough: 0.66, sheen: 0.3, folds: 0.4 } },
-  lucien: { main: { scan: 'wool', depth: 0.4, sheen: 0.6, folds: 0.3 }, second: { scan: 'satin', depth: 0.3, rough: 0.7 }, lapel: { scan: 'velvet', depth: 0.4, sheen: 0.8, folds: 0 }, accent: { scan: 'satin', depth: 0.3, rough: 0.7, folds: 0.3 }, trousers: { scan: 'wool', depth: 0.4, sheen: 0.3 } },
+  zara: {
+    main: { weave: 'leather', depth: 0.6, rough: 0.98, coat: 0.12 },
+    second: { weave: 'satin', rough: 0.95, satin: true },
+    lapel: { weave: 'shearling', sheen: 0.5 },
+    accent: { weave: 'knit', sheen: 0.2 },
+    trousers: { weave: 'twill', depth: 0.4, sheen: 0.2 },
+    glove: { weave: 'leather', depth: 0.5, scale: 0.7, rough: 1, coat: 0.14 },
+  },
+  ruby: {
+    main: { weave: 'satin', rough: 1, satin: true },
+    lapel: { weave: 'velvet', sheen: 0.7, sheenTint: '#6b6470' },
+    trousers: { weave: 'twill', depth: 0.4, sheen: 0.25 },
+    glove: { weave: 'leather', depth: 0.35, scale: 0.62, rough: 0.9, coat: 0.2 },
+  },
+  brick: {
+    main: { weave: 'herringbone', sheen: 0.3 },
+    second: { weave: 'linen', sheen: 0.12 },
+    lapel: { weave: 'leather', depth: 0.6, scale: 0.7, rough: 1, coat: 0.12 },
+    accent: { weave: 'satin', rough: 1, satin: true, spots: { gap: 0.62, size: 0.17, color: '#f4ecda' } },
+    trousers: { weave: 'twill', depth: 0.4, sheen: 0.3 },
+  },
+  vik: {
+    main: { weave: 'corduroy', scale: 0.85, sheen: 0.28 },
+    second: { weave: 'linen', depth: 0.7 },
+    lapel: { weave: 'corduroy', scale: 0.85, sheen: 0.28 },
+    accent: { weave: 'satin', rough: 1 },
+    trousers: { weave: 'twill', depth: 0.4 },
+    glove: { weave: 'leather', depth: 0.6, scale: 0.8, rough: 1.1 },
+  },
+  odile: {
+    main: { weave: 'velvet', depth: 0.35, rough: 1.15, sheen: 1, sheenTint: '#6a88dc' },
+    lapel: { weave: 'satin', rough: 1, satin: true },
+    trousers: { weave: 'velvet', depth: 0.35, rough: 1.15, sheen: 1, sheenTint: '#6a88dc' },
+    glove: { weave: 'satin', rough: 1.1, sheen: 0.3 },
+  },
+  lucien: {
+    main: { weave: 'twill', sheen: 0.35 },
+    second: { weave: 'linen', depth: 0.5, scale: 0.7 },
+    lapel: { weave: 'velvet', sheen: 0.7 },
+    accent: { weave: 'satin', rough: 1, satin: true },
+    trousers: { weave: 'twill', depth: 0.4, sheen: 0.3 },
+  },
 };
 const CLOTH_ANY: Record<string, ClothSpec> = {
-  main: { scan: 'wool', depth: 0.4, sheen: 0.3 },
-  second: { scan: 'linen', depth: 0.35 },
-  lapel: { scan: 'satin', depth: 0.3, rough: 0.8 },
-  accent: { scan: 'satin', depth: 0.3, rough: 0.75 },
-  trim: { scan: 'satin', depth: 0.3, metal: 0.9, rough: 0.55, folds: 0 },
-  trousers: { scan: 'wool', depth: 0.4 },
-  glove: { scan: 'leather', depth: 0.35, rough: 0.75, coat: 0.16 },
+  main: { weave: 'twill', sheen: 0.3 },
+  second: { weave: 'linen' },
+  lapel: { weave: 'satin' },
+  accent: { weave: 'satin' },
+  trim: { weave: 'satin', metal: 0.9, rough: 1.3 },
+  trousers: { weave: 'twill', depth: 0.4 },
+  glove: { weave: 'leather', depth: 0.6, coat: 0.16 },
 };
 const WAY = { main: 0, second: 1, lapel: 2, accent: 3, trim: 4, trousers: 5, glove: 6 } as const;
 
@@ -265,6 +321,15 @@ export function flatColor(token: TokenKind, look: Look, mat: string): Color {
     default:
       return new Color('#ffffff');
   }
+}
+
+/** Ruby's hair is polished, Odile's is set and brushed to a shine. */
+const POLISH: Record<string, number> = { ruby: 1, odile: 1.35 };
+
+/** Zara's platinum has grown out dark. In any other colour it is the same story. */
+function dyeOf(id: string, color: Color): Dye {
+  if (id === 'zara') return { root: { color: color.clone().multiplyScalar(0.10).lerp(new Color('#2a1a12'), 0.5), reach: 0.42 } };
+  return {};
 }
 
 function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Shared): Map<string, Material> {
@@ -298,7 +363,7 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
           // A streak stays a streak: it keeps its own colour.
           if (mat === 'hair2') c = own;
         }
-        m = hairMaterial(c, shared);
+        m = hairMaterial(c, shared, POLISH[rig.id] ?? 0.75, mat === 'hair' ? dyeOf(rig.id, c) : {});
         break;
       }
       case 'brow':
@@ -315,13 +380,19 @@ function materialsFor(model: Model, parts: MeshPart[], look: Look, shared: Share
       case 'dyed':
         m = trinketMaterial('dyed', shared);
         break;
+      case 'trinkets':
+        m = trinketsMaterial(new Color(way[WAY.trim]), rig.cloth?.side ?? 1, shared);
+        break;
       case 'glass':
         m = glassMaterial(new Color('#7a4410'), shared);
         break;
       default: {
         const slot = WAY[mat as keyof typeof WAY];
         const color = new Color(slot !== undefined ? way[slot] : '#888888');
-        m = clothMaterial(color, CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {}, shared);
+        const sheet = model.maps.cloth && rig.cloth ? { map: model.maps.cloth, units: rig.cloth.side / (rig.cloth.scale[mat] ?? 1), thread: new Color(way[WAY.trim]) } : undefined;
+        const spec = CLOTH[rig.id]?.[mat] ?? CLOTH_ANY[mat] ?? {};
+        // The nap's own tint was chosen for the outfit they arrived in; in other colours it follows the cloth.
+        m = clothMaterial(color, look.outfit ? { ...spec, sheenTint: undefined } : spec, shared, false, sheet);
       }
     }
     m.name = mat;
@@ -535,7 +606,6 @@ export function attachBody(rig: Rig, model: Model, look: Look = DEFAULT_LOOK, cu
   mA.makeTranslation(J[model.joints[0]]).multiply(model.inverses[0]);
   shared.uUnpack.value.set(mA.elements[12], mA.elements[13], mA.elements[14], mA.elements[0]);
 
-  shared.uHip.value.set(0, J.pelvis.y + 2.2, J.pelvis.z - 4.5, Math.abs(J.calf_l.z - J.thigh_l.z) * 0.44);
   shared.uHead.value.set(J.head.x, J.head.y, J.head.z - 0.9, J.head.y - 3.2);
   for (const [u, e] of [[shared.uEyeL, d.eyes.l], [shared.uEyeR, d.eyes.r]] as const) u.value.set(...e.c, e.r);
   shared.uHead2.value.set(J.eye_l.y - J.head.y - 0.3, J.eye_l.z - J.head.z, Math.abs(J.eye_l.x) * 2);

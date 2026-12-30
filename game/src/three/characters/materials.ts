@@ -1,6 +1,7 @@
 import { Color, DoubleSide, MeshPhysicalMaterial, type MeshPhysicalMaterialParameters, type Object3D, ShaderChunk, type Texture, Vector2, Vector3, Vector4 } from 'three';
 import { plain } from '../plain';
-import { PACKED_NORMAL, PACKED_ROUGH, type Scan, SCANS, wear } from '../bar/scan';
+import { PACKED_NORMAL, PACKED_ROUGH } from '../bar/scan';
+import { weave, type Weave } from './weave';
 
 // Surfaces for the people at the table: physically based and lit by the lamp over the table and by the room's own
 // traced light, but clean, the way an animated film does it: smooth tones, broad highlights, no scanned grime.
@@ -20,8 +21,6 @@ export interface Shared {
   uCover: { value: Vector4 };
   /** For the viewer's own arms: whatever lies this near (w) to either shoulder (xyz, x ≥ 0) is not drawn. */
   uCut: { value: Vector4 };
-  /** The crease of the lap in the bind pose, and its size. */
-  uHip: { value: Vector4 };
   /** Turns stored vertex positions back into bind-pose positions: xyz offset, w scale. */
   uUnpack: { value: Vector4 };
   /** A soft light that keeps a face readable: a world position (xyz) and how bright it is (w). */
@@ -43,7 +42,6 @@ export const newShared = (): Shared => ({
   uFade: { value: 1 },
   uCover: { value: new Vector4(0, 0, 0, 0) },
   uCut: { value: new Vector4(0, 0, 0, 0) },
-  uHip: { value: new Vector4(0, 0, 0, 0) },
   uUnpack: { value: new Vector4(0, 0, 0, 1) },
   uKeyAt: { value: new Vector4(-30, 90, 60, 0) },
   uKeyColor: { value: new Color('#ffd9ae') },
@@ -70,6 +68,7 @@ uniform vec4 uCover, uCut, uKeyAt, uRim, uHead;
 uniform vec3 uKeyColor, uHead2;
 varying vec3 vBind;
 float mpAO = 1.0;
+vec3 mpShape; // the surface without its finest grain: what soft light falls on
 float mpDither(vec2 p) {
   // Interleaved gradient noise: an even screen-door pattern.
   return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
@@ -82,16 +81,50 @@ if (uCut.w > 0.0 && distance(vec3(abs(vBind.x), vBind.yz), uCut.xyz) < uCut.w) d
   if (dot(vBind, uCover.xyz) + uCover.w > 0.0) discard;
 #endif
 `;
-/** The soft light and the neon edge, added to what the scene's own lights do. */
+/**
+ * What a portrait photographer would add to the room: a soft warm key in front and above, that falls off across a face
+ * and models it; a cool answer from the windows on the other side; the neon behind on every edge. MP_SHINE: the key is
+ * also seen in what is polished, so satin, leather and gold have a highlight on every setting.
+ */
 const PORTRAIT = /* glsl */ `
 {
-  vec3 kn = normalize(normal), kv = normalize(vViewPosition);
+  vec3 kn = normalize(mpShape), kv = normalize(vViewPosition);
   vec3 kl = (viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition;
   vec3 kup = viewMatrix[1].xyz;
   vec3 back = normalize(-kl - kup * dot(-kl, kup) + kup * 10.0);
   kl = normalize(kl);
-  float soft = clamp(dot(kn, kl) * 0.6 + 0.4, 0.0, 1.0);
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * uKeyColor * (soft * soft * uKeyAt.w * mix(0.35, 1.0, mpAO));
+  float ndk = dot(kn, kl);
+  float key = clamp((ndk + 0.22) / 1.22, 0.0, 1.0);
+  key *= key * (3.0 - 2.0 * key);
+  // The windows: opposite the key, a little from above.
+  vec3 fl = normalize(cross(kup, kl) * -sign(dot(cross(kup, kl), vec3(kl.x, 0.0, 0.0)) + 1e-4) + kup * 0.35 + kv * 0.6);
+  float fill = clamp(dot(kn, fl) * 0.5 + 0.5, 0.0, 1.0);
+  float in_ = mix(0.22, 1.0, mpAO);
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (1.0 - metalnessFactor) * uKeyAt.w * in_ * (uKeyColor * key * 1.25 + vec3(0.34, 0.47, 0.78) * (fill * fill * 0.30));
+  #ifdef MP_SHINE
+  {
+    float r = clamp(roughnessFactor, 0.12, 1.0), ndh = clamp(dot(kn, normalize(kl + kv)), 0.0, 1.0);
+    float tight = 2.0 / (r * r * r * r) , wide = 6.0;
+    float lit = clamp(ndk * 4.0, 0.0, 1.0) * mpAO * uKeyAt.w;
+    vec3 f0 = mix(vec3(0.045), diffuseColor.rgb, metalnessFactor);
+    #ifdef MP_SATIN
+      // Long threads that all lie one way: the light runs along them in a band, narrow across and wide along, in the cloth's own colour.
+      vec3 h = normalize(kl + kv);
+      float th = dot(normalize(tbn[1] - kn * dot(tbn[1], kn)), h);
+      float band = pow(max(1.0 - th * th, 0.0), 26.0) * pow(max(ndh, 0.0), 3.0);
+      float haze = pow(max(1.0 - th * th, 0.0), 5.0) * ndh;
+      reflectedLight.directSpecular += uKeyColor * sqrt(diffuseColor.rgb) * lit * (band * 0.30 + haze * 0.10);
+    #else
+      reflectedLight.directSpecular += uKeyColor * f0 * lit * (pow(ndh, tight) * min(0.35 / (r * r * r * r), 9.0));
+    #endif
+    // Metal shows the whole lit side of the room, not only the lamp.
+    reflectedLight.indirectSpecular += f0 * metalnessFactor * uKeyAt.w * mpAO * (uKeyColor * (0.55 * pow(ndh, wide) + 0.22 * key) + vec3(0.34, 0.47, 0.78) * fill * 0.10);
+    #ifdef MP_FEW
+      // Without a picture of the room to mirror, metal would be black wherever the lamp does not reach.
+      reflectedLight.indirectSpecular += diffuseColor.rgb * metalnessFactor * mpAO * (0.22 + 0.16 * dot(kn, kup));
+    #endif
+  }
+  #endif
   float edge = pow(1.0 - clamp(dot(kn, kv), 0.0, 1.0), 3.0) * smoothstep(-0.05, 0.7, dot(kn, back)) * mpAO;
   totalEmissiveRadiance += uRim.rgb * (edge * uRim.w) * (0.06 + diffuseColor.rgb);
 }
@@ -101,6 +134,8 @@ interface Patch {
   key: string;
   /** Clip against the cover plane. */
   cover?: boolean;
+  /** Polished things show the portrait light itself. */
+  shine?: boolean;
   /** The normal map also holds roughness (see bar/scan). */
   packed?: boolean;
   uniforms?: Record<string, { value: unknown }>;
@@ -117,6 +152,10 @@ interface Patch {
   normal?: string;
   /** Runs after the roughness is known. */
   rough?: string;
+  /** Runs after it is known how much of a metal the surface is. */
+  metal?: string;
+  /** Runs once the lighting model has its surface (`material`). */
+  made?: string;
   /** Replaces the direct diffuse and direct specular lines of the lighting model. */
   diffuse?: string;
   specular?: string;
@@ -131,6 +170,9 @@ function swap(src: string, line: string, by: string): string {
   return src.replace(line, by);
 }
 
+/** The room's soft light falls on the shape; only its reflections see the grain. */
+const LIT_BY_SHAPE = swap(ShaderChunk.lights_fragment_maps, 'getIBLIrradiance( geometryNormal )', 'getIBLIrradiance( mpShape )');
+
 function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalMaterial {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, p.uniforms ?? {});
@@ -138,16 +180,20 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
       .replace('#include <common>', `#include <common>\nuniform vec4 uUnpack;\nvarying vec3 vBind;\n${p.vertexPars ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBind = position * uUnpack.w + uUnpack.xyz;\n${p.vertex ?? ''}`)
       .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>\n${p.morphed ?? ''}`);
-    let f = s.fragmentShader.replace('#include <common>', `${p.cover ? '#define MP_COVER\n' : ''}${plain.on ? '#define MP_FEW\n' : ''}#include <common>\n${PARS}\n${p.pars ?? ''}`);
+    let f = s.fragmentShader.replace('#include <common>', `${p.shine ? '#define MP_SHINE\n' : ''}${p.cover ? '#define MP_COVER\n' : ''}${plain.on ? '#define MP_FEW\n' : ''}#include <common>\n${PARS}\n${p.pars ?? ''}`);
     f = f.replace('#include <alphahash_fragment>', FADE);
     if (p.map) f = f.replace('#include <map_fragment>', p.map);
     // Shade is baked into the vertex colours together with a tint: its strongest channel is the shade alone.
     f = f.replace('#include <color_fragment>', `#ifdef USE_COLOR\nmpAO = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);\n#endif\n${p.color ?? '#include <color_fragment>'}`);
-    if (p.packed) f = f.replace('#include <normal_fragment_maps>', PACKED_NORMAL + '\n' + (p.normal ?? '')).replace('#include <roughnessmap_fragment>', PACKED_ROUGH + '\n' + (p.rough ?? ''));
+    const normal = `mpShape = vec3(0.0);\n${p.normal ?? ''}\nif (mpShape == vec3(0.0)) mpShape = normal;`;
+    if (p.packed) f = f.replace('#include <normal_fragment_maps>', PACKED_NORMAL + '\n' + normal).replace('#include <roughnessmap_fragment>', PACKED_ROUGH + '\n' + (p.rough ?? ''));
     else {
-      if (p.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal}`);
+      f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`);
       if (p.rough) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${p.rough}`);
     }
+    if (p.metal) f = f.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${p.metal}`);
+    f = f.replace('#include <lights_fragment_maps>', LIT_BY_SHAPE);
+    if (p.made) f = f.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${p.made}`);
     let lit = ShaderChunk.lights_physical_pars_fragment;
     if (p.diffuse) lit = swap(lit, DIFFUSE_LINE, p.diffuse);
     if (p.specular) lit = swap(lit, SPECULAR_LINE, p.specular);
@@ -156,7 +202,7 @@ function patch(m: MeshPhysicalMaterial, shared: Shared, p: Patch): MeshPhysicalM
     f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mpAO * mpAO;\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, mpAO);\nreflectedLight.directSpecular *= mix(0.25, 1.0, mpAO);\n${PORTRAIT}${p.end ?? ''}`);
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `mp-${p.key}-${p.cover ? 1 : 0}-${plain.on ? 1 : 0}`;
+  m.customProgramCacheKey = () => `mp-${p.key}-${p.shine ? 1 : 0}-${p.cover ? 1 : 0}-${plain.on ? 1 : 0}`;
   return m;
 }
 
@@ -167,6 +213,31 @@ export interface SkinMaps {
   /** Normal x, y and roughness. */
   normal: Texture;
 }
+
+/** Close by, skin has a grain: too fine to be seen as form, it only breaks the shine up (the diffuse light does not see it). */
+const PORES = /* glsl */ `vec3 mpSoftN;
+#ifndef MP_FEW
+float ph(vec3 p) { p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float pn(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(ph(i), ph(i + vec3(1, 0, 0)), f.x), mix(ph(i + vec3(0, 1, 0)), ph(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(ph(i + vec3(0, 0, 1)), ph(i + vec3(1, 0, 1)), f.x), mix(ph(i + vec3(0, 1, 1)), ph(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+vec3 pored(vec3 n, vec3 at) {
+  vec3 p = at * 13.0;
+  float aa = length(fwidth(p));
+  float much = 1.0 - smoothstep(0.25, 0.75, aa);
+  if (much <= 0.0) return n;
+  float h = pn(p) * 0.65 + pn(p * 2.1 + 9.0) * 0.35;
+  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+  vec3 r1 = cross(dy, n), r2 = cross(n, dx);
+  float det = dot(dx, r1);
+  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - g * 0.010 * much);
+}
+#endif
+`;
 
 export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
   const m = surface({ map: maps.color, normalMap: maps.normal, color: tint, roughness: 1, metalness: 0, vertexColors: true, specularIntensity: 0.55, envMapIntensity: 0.9 });
@@ -187,28 +258,55 @@ export function skinMaterial(maps: SkinMaps, tint: Color, shared: Shared) {
       if (lid > 0.0) vNormal = normalize(mix(vNormal, normalize(normalMatrix * (skinMatrix * vec4(normalize(away * vec3(0.8, 0.8, 1.0)), 0.0)).xyz), lid));
     }
     #endif`,
-    pars: 'vec3 mpSoftN;\n',
-    // Blood shows in the creases: shade turns red before it turns dark.
+    pars: PORES,
+    // Blood shows in the creases: shade turns warm a little before it turns dark.
     color: /* glsl */ `#ifdef USE_COLOR
-      diffuseColor.rgb *= pow(vec3(max(vColor.r, 0.03)), vec3(0.42, 0.80, 0.95));
+      diffuseColor.rgb *= mix(vec3(1.0), pow(vec3(max(vColor.r, 0.03)), vec3(0.66, 0.86, 0.94)), 0.88);
     #endif`,
-    normal: '\nmpSoftN = normalize(mix(normal, nonPerturbedNormal, 0.72));',
-    // The light that leaves again a little further on: past the edge of the shadow, reddest first.
+    normal: /* glsl */ `
+    mpSoftN = normalize(mix(normal, nonPerturbedNormal, 0.72));
+    mpShape = normal;
+    #ifndef MP_FEW
+      normal = pored(normal, vBind);
+    #endif`,
+    // The light that leaves again a little further on: just past the edge of the shadow, reddest first, never a stripe.
     diffuse: /* glsl */ `{
-      float ndl = dot(mpSoftN, directLight.direction), fine = dot(geometryNormal, directLight.direction);
-      vec3 w = vec3(0.36, 0.12, 0.06);
+      float ndl = dot(mpSoftN, directLight.direction), fine = dot(mpShape, directLight.direction);
+      vec3 w = vec3(0.24, 0.165, 0.135);
       vec3 soft = clamp((vec3(ndl) + w) / ((1.0 + w) * (1.0 + w)), 0.0, 1.0);
-      soft = mix(soft, vec3(clamp(fine, 0.0, 1.0)), vec3(0.18, 0.42, 0.55));
+      soft = mix(soft, vec3(clamp(fine, 0.0, 1.0)), vec3(0.22, 0.30, 0.34));
       reflectedLight.directDiffuse += soft * directLight.color * diffuseBRDF * (1.0 - F);
+    }`,
+    // The down on a cheek: where the light grazes it, skin is a little paler and softer than anything smooth could be.
+    end: /* glsl */ `{
+      float graze = 1.0 - clamp(dot(mpSoftN, normalize(vViewPosition)), 0.0, 1.0);
+      graze *= graze * graze;
+      reflectedLight.indirectDiffuse += graze * mpAO * (reflectedLight.indirectDiffuse * 0.55 + reflectedLight.directDiffuse * 0.45);
     }`,
   });
 }
 
 export function eyeMaterial(map: Texture, shared: Shared) {
-  const m = surface({ map, vertexColors: true, roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1, specularIntensity: 0.4 });
+  const m = surface({ map, vertexColors: true, roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.22, specularIntensity: 0.3 });
   return patch(m, shared, {
     key: 'eye',
     cover: true,
+    // The iris lies behind its clear dome: the line of sight is bent and followed inward to where it meets it.
+    map: /* glsl */ `{
+      vec2 at = vMapUv - 0.5;
+      float rim = length(at) / 0.19340;
+      if (rim < 1.0) {
+        vec3 N = normalize(vNormal), V = normalize(vViewPosition), P = -vViewPosition;
+        vec3 R = refract(-V, N, 0.75);
+        float deep = 0.30 * (1.0 - rim * rim);
+        vec3 O = R * (deep / max(0.35, -dot(R, N))) + N * deep;
+        vec3 px = dFdx(P), py = dFdy(P);
+        float xx = dot(px, px), xy = dot(px, py), yy = dot(py, py), ox = dot(O, px), oy = dot(O, py);
+        float det = max(xx * yy - xy * xy, 1e-9);
+        at += (dFdx(vMapUv) * (ox * yy - oy * xy) + dFdy(vMapUv) * (oy * xx - ox * xy)) / det;
+      }
+      diffuseColor *= texture2D(map, at + 0.5);
+    }`,
     // The lids keep the lamp off the upper white.
     color: '#ifdef USE_COLOR\ndiffuseColor.rgb *= mix(vec3(0.16, 0.10, 0.09), vec3(0.92, 0.90, 0.88), smoothstep(0.02, 0.85, vColor.r));\n#endif',
     end: /* glsl */ `{
@@ -228,7 +326,9 @@ export function eyeMaterial(map: Texture, shared: Shared) {
   });
 }
 
-const GROOVES = /* glsl */ `uniform float uGloss;
+const GROOVES = /* glsl */ `uniform float uGloss, uPale;
+uniform vec4 uRoot;
+uniform vec3 uDeep;
 varying vec3 vStrand;
 varying vec2 vHairUv;
 vec3 mpT;
@@ -246,16 +346,33 @@ float ridge(float x, float seed, float aa) {
 }
 `;
 
-/** Hair: solid locks (tools/characters/hair.py) with grooves cut along them here. */
-export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
-  const m = surface({ color, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.55, side: DoubleSide });
+/** Hair that is another colour where it grows out of the head: how much of a lock that is. */
+export interface Dye {
+  root?: { color: Color; reach: number };
+}
+
+/** Hair: solid locks (tools/characters/locks.py) with grooves cut along them here. */
+export function hairMaterial(color: Color, shared: Shared, gloss = 1, dye: Dye = {}) {
+  const m = surface({ color, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.38, side: DoubleSide });
   const light = color.r * 0.3 + color.g * 0.6 + color.b * 0.1;
   return patch(m, shared, {
     key: 'hair',
     cover: true,
-    uniforms: { uGloss: { value: gloss * (1.0 - 0.45 * Math.min(1, light * 2)) } },
-    vertexPars: 'attribute vec4 tangent;\nvarying vec3 vStrand;\nvarying vec2 vHairUv;',
-    vertex: /* glsl */ `{
+    uniforms: {
+      uGloss: { value: gloss * (1.0 - 0.45 * Math.min(1, light * 2)) },
+      // Light goes from hair to pale hair until the gaps between are nearly as bright as the locks.
+      uPale: { value: Math.min(1, light * 1.25) },
+      // Between the locks warm hair turns warmer, silver hair cooler.
+      uDeep: { value: color.b > color.r * 0.98 ? new Vector3(1.30, 1.16, 1.0) : new Vector3(1.05, 1.22, 1.30) },
+      uRoot: { value: new Vector4(...(dye.root?.color ?? color).toArray(), dye.root?.reach ?? 0) },
+    },
+    vertexPars: 'attribute vec4 tangent;\nuniform vec4 uCover, uHead;\nvarying vec3 vStrand;\nvarying vec2 vHairUv;',
+    // Under a hat it lies close to the head from a hand's breadth below the brim, so that it comes out from under it.
+    vertex: /* glsl */ `if (dot(uCover.xyz, uCover.xyz) > 0.0) {
+      float under = smoothstep(-3.4, 0.0, dot(vBind, uCover.xyz) + uCover.w);
+      transformed.xz -= (vBind.xz - uHead.xz) * under * 0.17 / uUnpack.w;
+    }
+    {
       vec3 along = cross(normal, tangent.xyz) * tangent.w;
       #ifdef USE_SKINNING
         along = (skinMatrix * vec4(along, 0.0)).xyz;
@@ -273,8 +390,11 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
       float aa = max(fwidth(x), 1e-4), e = max(0.10, aa * 0.75);
       mpGroove = ridge(x, seed, aa);
       mpSlope = (ridge(x + e, seed, aa) - ridge(x - e, seed, aa)) * 0.12 / e;
+      // Grown out: no two locks change at quite the same place.
+      float at = vHairUv.y + (hh(seed + 3.0) - 0.5) * 0.12;
+      if (uRoot.w > 0.0) diffuseColor.rgb = mix(uRoot.rgb, diffuseColor.rgb, smoothstep(uRoot.w * 0.35, uRoot.w, at));
       float tone = mix(0.70, 1.16, smoothstep(0.12, 0.88, mpGroove)) * mix(0.80, 1.06, smoothstep(0.0, 0.55, vHairUv.y));
-      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), vec3(1.05, 1.22, 1.30)) * tone;
+      diffuseColor.rgb *= pow(vec3(max(mpAO, 0.02)), uDeep * (1.0 - 0.30 * uPale)) * mix(tone, 1.04, 0.35 * uPale);
     }`,
     normal: /* glsl */ `
     mpT = normalize(vStrand);
@@ -289,55 +409,42 @@ export function hairMaterial(color: Color, shared: Shared, gloss = 1) {
       vec3 t1 = normalize(mpT + geometryNormal * (0.08 + (mpGroove - 0.5) * 0.22));
       vec3 t2 = normalize(mpT + geometryNormal * (-0.18 + (mpGroove - 0.5) * 0.22));
       float a = dot(t1, h), b = dot(t2, h);
-      float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 70.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 14.0);
+      float s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 110.0), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 22.0);
       float seen = smoothstep(-0.05, 0.55, dot(geometryNormal, directLight.direction));
       vec3 tinted = sqrt(max(material.diffuseColor, vec3(0.0)));
-      reflectedLight.directSpecular += directLight.color * seen * uGloss * mpAO * smoothstep(0.1, 0.7, mpGroove) * (s1 * 0.11 * mix(vec3(1.0), tinted, 0.35) + s2 * 0.06 * tinted);
+      reflectedLight.directSpecular += directLight.color * seen * uGloss * mpAO * smoothstep(0.1, 0.7, mpGroove) * (s1 * 0.16 * mix(vec3(1.0), tinted, 0.35) + s2 * 0.07 * tinted);
     }`,
     end: 'reflectedLight.indirectSpecular *= mpAO * mix(0.35, 1.0, mpGroove);',
   });
 }
 
 export interface ClothSpec {
-  /** Which scanned cloth, how deep its weave reads, and how much bigger than life it is laid on. */
-  scan?: Scan;
+  /** Which weave, how deep it reads, and how much bigger than drawn it is laid on. */
+  weave?: Weave;
   depth?: number;
   scale?: number;
   rough?: number;
   metal?: number;
-  /** How much it creases where it bends: 0 pressed … 1 slept in. */
-  folds?: number;
+  /** Threads that lie one way and carry the light along (satin, silk). */
+  satin?: boolean;
   /** A pale glow at grazing angles (velvet, wool). */
   sheen?: number;
   sheenTint?: string;
   coat?: number;
-  /** Chalk stripes: spacing and width in decimetres, colour. */
-  stripes?: { gap: number; width: number; color: string };
-  /** Sequins: how far apart (game units), colour. */
-  stars?: { gap: number; color: string };
+  /** Polka dots: how far apart and how big (game units), colour. */
+  spots?: { gap: number; size: number; color: string };
 }
 
-/** Soft creases, a few centimetres apart, bent into the surface normal by how their height changes across the screen. */
-const FOLDS = /* glsl */ `uniform float uFolds;
-float ch(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(ch(i), ch(i + vec2(1, 0)), f.x), mix(ch(i + vec2(0, 1)), ch(i + vec2(1, 1)), f.x), f.y); }
-vec3 creased(vec3 n, vec2 uv) {
-  vec2 p = uv * vec2(1.3, 2.1);
-  p += (vec2(cn(p * 0.7 + 3.0), cn(p * 0.7 + 11.0)) - 0.5) * 1.8;
-  float a = cn(p), b = cn(p * 2.1 + 7.0);
-  a = 1.0 - smoothstep(0.0, 0.34, abs(a - 0.5));
-  b = 1.0 - smoothstep(0.0, 0.40, abs(b - 0.5));
-  float h = (a * 0.20 + b * 0.07) * uFolds * smoothstep(0.35, 0.75, cn(uv * 0.45 + 5.0));
-  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
-  vec3 r1 = cross(dy, n), r2 = cross(n, dx);
-  float det = dot(dx, r1);
-  vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-  return normalize(abs(det) * n - g * 1.1);
+/** The picture all clothes of a person lie flat on (tools/characters/bake.py), and how many game units it is wide for this cloth. */
+export interface Sheet {
+  map: Texture;
+  units: number;
+  /** The colour of embroidery (the picture's fourth channel says where it is). */
+  thread: Color;
 }
-`;
 
-/** Cloth. A texture unit is ten centimetres of it. */
-export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover = false) {
+/** Cloth. Without a sheet, a texture unit is ten centimetres of it. */
+export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover = false, sheet?: Sheet) {
   const m = surface({
     vertexColors: true,
     roughness: c.rough ?? 1,
@@ -346,64 +453,69 @@ export function clothMaterial(color: Color, c: ClothSpec, shared: Shared, cover 
     ...(c.coat ? { clearcoat: c.coat, clearcoatRoughness: 0.28 } : {}),
   });
   m.color.copy(color);
-  const scan = c.scan ?? 'cotton';
-  if (SCANS[scan].dye) m.color.multiplyScalar(2);
-  const { cm, long = cm } = SCANS[scan];
-  const k = 10 / (c.scale ?? 1);
+  m.color.multiplyScalar(2); // a weave's picture is one half on average
   m.normalScale.setScalar(c.depth ?? 1);
-  wear(m, scan, [k / cm, k / long]);
-  const folds = c.folds ?? 0.35;
+  // A little of a thread's own colour is in what satin throws back.
+  if (c.satin) m.specularColor.copy(color).lerp(new Color('#ffffff'), 0.30);
+  weave(m, c.weave ?? 'twill', sheet ? sheet.units : 5, c.scale);
+  const wool = c.weave === 'shearling';
   return patch(m, shared, {
-    key: `cloth${c.stripes ? '-s' : ''}${c.stars ? '-t' : ''}${folds ? '-f' : ''}`,
+    key: `cloth${wool ? '-w' : ''}${c.metal ? '-m' : ''}${sheet ? '-p' : ''}${c.spots ? '-d' : ''}${c.satin ? '-l' : ''}`,
     cover,
     packed: true,
+    shine: true,
     uniforms: {
-      uFolds: { value: folds },
-      ...(c.stripes ? { uStripe: { value: new Vector4(...new Color(c.stripes.color).toArray(), c.stripes.width / c.stripes.gap) }, uStripeGap: { value: c.stripes.gap } } : {}),
-      ...(c.stars ? { uStar: { value: new Vector4(...new Color(c.stars.color).toArray(), 1 / c.stars.gap) } } : {}),
+      ...(sheet ? { uSheet: { value: sheet.map }, uThread: { value: sheet.thread } } : {}),
+      ...(c.spots ? { uSpot: { value: new Vector4(...new Color(c.spots.color).toArray(), c.spots.size / c.spots.gap) }, uSpots: { value: (sheet ? sheet.units : 5) / c.spots.gap } } : {}),
     },
     vertexPars: 'varying vec2 vClothUv;',
     vertex: 'vClothUv = uv;',
-    pars: `varying vec2 vClothUv;\nfloat mpGem = 0.0;\nvec2 mpCut;\n${folds ? FOLDS : ''}${c.stripes ? 'uniform vec4 uStripe;\nuniform float uStripeGap;\n' : ''}${c.stars ? 'uniform vec4 uStar;\n' : ''}`,
-    // The scan is only a hint: it keeps a large plain surface from looking like plastic.
-    map: 'vec4 weave = texture2D(map, vMapUv);\ndiffuseColor.rgb *= mix(vec3(0.5), weave.rgb, 0.38);',
-    color: `#include <color_fragment>\n${
-      c.stripes
+    pars: `varying vec2 vClothUv;
+${c.satin ? '#define MP_SATIN' : ''}
+${sheet ? 'uniform sampler2D uSheet;\nuniform vec3 uThread;\nvec3 mpSheet;\nfloat mpThread = 0.0;' : ''}
+${c.spots ? 'uniform vec4 uSpot;\nuniform float uSpots;' : ''}`,
+    map: sheet
+      ? /* glsl */ `vec4 page = texture2D(uSheet, vClothUv);
+    mpSheet = page.xyz;
+    mpThread = clamp((1.0 - page.a) * 2.0, 0.0, 1.0);
+    #ifdef USE_COLOR
+      // Cords have no place on the sheet: their shade is in their points, and so is a little blue.
+      if (vColor.b > 0.002) { mpSheet = vec3(0.5, 0.5, vColor.r); mpThread = 0.0; }
+    #endif
+    diffuseColor.rgb *= texture2D(map, vMapUv).rgb;
+    // Embroidery is metal thread: it has its own colour and shine.
+    diffuseColor.rgb = mix(diffuseColor.rgb, uThread, mpThread);`
+      : 'diffuseColor.rgb *= texture2D(map, vMapUv).rgb;',
+    // Shade comes from the picture, finer than any point of the body could hold it.
+    color: `${sheet ? 'mpAO = mpSheet.z;\ndiffuseColor.rgb *= mpAO;' : '#include <color_fragment>'}
+    ${
+      c.spots
         ? /* glsl */ `{
-      float u = vClothUv.x / uStripeGap, aa = fwidth(u);
-      float line = 1.0 - smoothstep(uStripe.w * 0.5 - aa * 0.5, uStripe.w * 0.5 + aa, abs(fract(u) - 0.5));
-      diffuseColor.rgb = mix(diffuseColor.rgb, uStripe.rgb * mpAO, line * 0.7);
-    }`
-        : ''
-    }${
-      c.stars
-        ? /* glsl */ `{
-      // Sequins: discs where the cloth passes close to points scattered through space, so they never stretch.
-      vec3 p = vBind * uStar.w, cell = floor(p);
-      vec3 r = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(419.2, 371.9, 155.3)))) * 43758.5453);
-      float size = 0.055 + 0.055 * r.y, d = length(fract(p) - (0.24 + 0.52 * r)) / size;
-      float aa = length(fwidth(vBind)) * uStar.w * 0.6 / size; // from the cloth, not from d: that jumps where one cell ends
-      mpGem = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, d)) / max(1.0, aa);
-      mpCut = (r.xy - 0.5) * 0.9;
-      diffuseColor.rgb = mix(diffuseColor.rgb, uStar.rgb * 0.8, mpGem);
+      vec2 p = vClothUv * uSpots;
+      p.x += 0.5 * mod(floor(p.y), 2.0);
+      float d = length(fract(p) - 0.5), aa = length(fwidth(p)) * 0.7;
+      diffuseColor.rgb = mix(diffuseColor.rgb, uSpot.rgb * mpAO, 1.0 - smoothstep(uSpot.w - aa, uSpot.w + aa, d));
     }`
         : ''
     }`,
-    rough: c.stars ? '\nroughnessFactor = mix(roughnessFactor, 0.16, mpGem);' : '',
-    normal: `${folds ? 'normal = creased(normal, vClothUv);' : ''}${
-      c.stars
-        ? /* glsl */ `
-    if (mpGem > 0.0) { vec3 gt = normalize(cross(nonPerturbedNormal, vec3(0.13, 0.98, 0.17))); normal = normalize(mix(normal, normalize(nonPerturbedNormal + gt * mpCut.x + cross(nonPerturbedNormal, gt) * mpCut.y), mpGem)); }`
-        : ''
-    }`,
+    rough: sheet ? 'roughnessFactor = mix(roughnessFactor, 0.34, mpThread);' : undefined,
+    metal: sheet ? 'metalnessFactor = mix(metalnessFactor, 0.92, mpThread);' : undefined,
+    ...(c.metal ? { end: CEILING } : {}),
+    normal: `${wool ? '// Wool has no outline: at its edge one looks through between the tufts.\nif (abs(dot(nonPerturbedNormal, normalize(vViewPosition))) < (0.50 - texture2D(map, vMapUv).g) * 1.2) discard;' : ''}
+    ${sheet ? 'vec2 bent = mpSheet.xy * 2.0 - 1.0;\nnormal = normalize(normal * sqrt(max(0.05, 1.0 - dot(bent, bent))) + tbn[0] * bent.x + tbn[1] * bent.y);' : ''}`,
   });
 }
+
+/** A thin cord or a small button that happens to mirror a neon tube would be one blazing point: the room's reflection has a ceiling. */
+const CEILING = 'reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular, vec3(1.3));\n';
+/** A stone burns where the portrait light comes back out of it. */
+const FIRE = 'vec3 gn = normalize(normal), gv = normalize(vViewPosition), gl = normalize((viewMatrix * vec4(uKeyAt.xyz, 1.0)).xyz + vViewPosition), gr = refract(-gv, gn, 0.55);\nfloat fire = pow(clamp(dot(gr, gl) * 0.5 + 0.5, 0.0, 1.0), 5.0);\n// Every cut throws the lamp back from another facet behind it.\nfloat c1 = abs(fract(dot(gr, vec3(4.6, 3.4, 5.8)) + dot(vBind, vec3(0.9, 1.3, 0.7))) * 2.0 - 1.0), c2 = abs(fract(dot(gr, vec3(-5.1, 4.3, 3.7)) + dot(vBind, vec3(1.7, -0.8, 1.1))) * 2.0 - 1.0);\ntotalEmissiveRadiance += mpStone * (fire * 1.2 + smoothstep(0.45, 0.60, c1) * 0.55 + smoothstep(0.72, 0.82, c2) * 1.9 + 0.10) * uKeyAt.w;';
 
 /** Jewellery, buttons, teeth, brows: the colour is in the vertices. */
 export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'teeth' | 'fuzz' | 'dyed', shared: Shared) {
   const P: Record<typeof kind, MeshPhysicalMaterialParameters> = {
     metal: { metalness: 1, roughness: 0.24, envMapIntensity: 1.2 },
-    gem: { metalness: 0.1, roughness: 0.14, envMapIntensity: 1.5, clearcoat: 1, clearcoatRoughness: 0.12, ior: 2.0, iridescence: 0.25 },
+    gem: { metalness: 0.35, roughness: 0.10, envMapIntensity: 1.7, clearcoat: 1, clearcoatRoughness: 0.05, ior: 2.2 },
     gloss: { roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.1 },
     pearl: { roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.12, iridescence: 0.4, iridescenceIOR: 1.4 },
     teeth: { roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.14, envMapIntensity: 0.6 },
@@ -412,10 +524,52 @@ export function trinketMaterial(kind: 'metal' | 'gem' | 'gloss' | 'pearl' | 'tee
   };
   const m = surface({ vertexColors: true, ...P[kind] });
   return patch(m, shared, {
-    key: `trinket-${kind === 'teeth' ? 'teeth' : kind === 'metal' ? 'metal' : 'any'}`,
+    key: `trinket-${kind === 'teeth' || kind === 'metal' || kind === 'gem' ? kind : 'any'}`,
+    // A stone is dark where you look into it and burns where light comes back out.
+    ...(kind === 'gem' ? { color: '#include <color_fragment>\nvec3 mpStone = diffuseColor.rgb;\ndiffuseColor.rgb *= 0.30;', end: FIRE } : {}),
+    shine: kind === 'metal' || kind === 'gem' || kind === 'gloss' || kind === 'pearl',
+    ...(kind === 'metal' ? { end: CEILING } : {}),
     // Jewels pinned in the hair go under a hat with it.
-    cover: kind === 'fuzz' || kind === 'teeth' || kind === 'gem',
-    ...(kind === 'teeth' ? { color: '#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.86, 0.80, 0.72);', end: 'float wet = smoothstep(0.5, 0.9, mpAO);\nreflectedLight.directSpecular *= wet;\nreflectedLight.indirectSpecular *= wet;\nreflectedLight.directDiffuse *= smoothstep(0.1, 0.8, mpAO);' } : {}),
+    cover: kind === 'fuzz' || kind === 'teeth' || kind === 'gem' || kind === 'pearl',
+    ...(kind === 'teeth' ? { color: '#include <color_fragment>\ndiffuseColor.rgb *= vec3(0.86, 0.80, 0.72);', end: 'float wet = smoothstep(0.5, 0.9, mpAO);\nreflectedLight.directSpecular *= wet;\nreflectedLight.indirectSpecular *= wet;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= wet;\nclearcoatSpecularIndirect *= wet;\n#endif\nreflectedLight.directDiffuse *= smoothstep(0.1, 0.8, mpAO);' } : {}),
+  });
+}
+
+/** What a point of the joined-up small things is made of (`kind`). Cord takes the colour of the outfit's trimming. */
+export const KINDS = { gloss: 0, metal: 1, gem: 2, pearl: 3, trim: 4 } as const;
+
+/** Buttons, jewellery and gold cord of one person in a single draw: every point says what it is made of. */
+export function trinketsMaterial(trim: Color, units: number, shared: Shared) {
+  const m = surface({ vertexColors: true, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.2 });
+  return patch(m, shared, {
+    key: 'trinkets',
+    shine: true,
+    cover: true,
+    uniforms: { uTrim: { value: trim }, uUnits: { value: units } },
+    vertexPars: 'attribute float kind;\nvarying float vKind;\nvarying vec2 vCord;',
+    vertex: 'vKind = kind;\nvCord = uv;',
+    pars: 'uniform vec3 uTrim;\nuniform float uUnits;\nvarying float vKind;\nvarying vec2 vCord;\nfloat mpMetal, mpGem, mpPearl, mpCord, mpWorn;\nvec3 mpStone;',
+    color: /* glsl */ `mpMetal = step(0.5, vKind) * step(vKind, 1.5);
+    mpGem = step(1.5, vKind) * step(vKind, 2.5);
+    mpPearl = step(2.5, vKind) * step(vKind, 3.5);
+    mpCord = step(3.5, vKind);
+    mpWorn = 0.0;
+    #ifdef USE_COLOR
+      // What is black is leather, horn or rubber: it shines, but it is no mirror.
+      mpWorn = step(vKind, 0.5) * (1.0 - smoothstep(0.012, 0.035, max(vColor.r, max(vColor.g, vColor.b))));
+      diffuseColor.rgb = mix(diffuseColor.rgb * vColor.rgb, uTrim * (0.35 + 0.65 * vColor.r), mpCord);
+    #endif
+    // Cord is twisted: slanting strands, as long as there is room to see them.
+    float strand = vCord.x * 3.0 + vCord.y * uUnits * 2.6;
+    float close = (1.0 - smoothstep(0.25, 0.7, fwidth(vCord.y) * uUnits * 2.6)) * mpCord;
+    float groove = abs(fract(strand) * 2.0 - 1.0);
+    diffuseColor.rgb *= mix(1.0, 0.62 + 0.46 * sqrt(max(0.0, 1.0 - groove * groove)), close);
+    mpStone = diffuseColor.rgb;
+    diffuseColor.rgb *= 1.0 - 0.70 * mpGem;`,
+    rough: 'roughnessFactor = mix(mix(mix(roughnessFactor, 0.10, mpGem), 0.46, mpCord), 0.36, mpWorn);',
+    metal: 'metalnessFactor = mpMetal + 0.35 * mpGem + 0.92 * mpCord;',
+    made: '#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - mpMetal - mpCord - mpWorn;\n#endif',
+    end: `${CEILING}if (mpGem > 0.5) { ${FIRE} }`,
   });
 }
 

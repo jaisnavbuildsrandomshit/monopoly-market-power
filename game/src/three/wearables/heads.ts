@@ -381,6 +381,7 @@ const toad = (c: Ctx): Wearable => {
   const { R, u } = d;
   const olive = col('#6f7d3a'), moss = col('#3f4c24'), pale = col('#d9cf8e'), wartC = col('#8d8a46');
   const cr = cranium(d, { x: 1.62, y: 1.5, z: 1.32, cy: -0.55, cz: 0.1 });
+  cr.rz = Math.max(cr.rz, cr.cz - d.nose.z + 0.08 * R); // the longest noses too
   const Ye = d.eye.y;
   const color: ColorFn = grubby((p) => {
     const n = noise3(p.x * 1.1 / u, p.y * 1.1 / u, p.z * 1.1 / u, 3) + 0.5 * noise3(p.x * 3.3 / u, p.y * 3.3 / u, p.z * 3.3 / u, 4);
