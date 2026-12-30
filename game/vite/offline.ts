@@ -1,4 +1,5 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { relative, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { bootFiles, type Build, hashOf, levelOf, versionOf } from './files.ts';
 
@@ -13,7 +14,7 @@ export function offline(): Plugin {
     apply: 'build',
     configResolved(config) {
       root = config.root;
-      out = config.build.outDir.startsWith('/') || /^[a-z]:/i.test(config.build.outDir) ? config.build.outDir : `${root}/${config.build.outDir}`;
+      out = resolve(root, config.build.outDir);
     },
     // After vite has written everything, the public folder included.
     closeBundle: {
@@ -24,8 +25,8 @@ export function offline(): Plugin {
         let page = '';
         for (const entry of await readdir(out, { recursive: true, withFileTypes: true })) {
           if (!entry.isFile() || entry.name.startsWith('.')) continue;
-          const full = `${entry.parentPath}/${entry.name}`.replace(/\\/g, '/');
-          const path = full.slice(full.indexOf('/', out.replace(/\/$/, '').length) + 1);
+          const full = `${entry.parentPath}/${entry.name}`;
+          const path = relative(out, full).replace(/\\/g, '/');
           if (path === 'sw.js') continue;
           const data = await readFile(full);
           if (path === 'index.html') page = new TextDecoder().decode(data);
