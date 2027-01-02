@@ -16,7 +16,7 @@ import { say, type Line, type Syllable } from './voice';
 //   2. life: breathing, weight shifts, micro head motion, blinks and eye darts;
 //   3. a look-at: eyes lead, the head and neck follow, within neck limits;
 //   4. at most one gesture clip at a time: keyframed hands (place, turn and fingers), body and head
-//      offsets, facial expressions, effect and voice cues, eased in and out so nothing pops. Everybody has their own (acts.ts);
+//      offsets, facial expressions, effect and talking cues, eased in and out so nothing pops. Everybody has their own (acts.ts);
 //   5. springs on loose parts, which wobble after every move.
 
 interface Face {
@@ -206,7 +206,7 @@ export class Actor {
   lap = false;
   /** On their feet: the whole figure is raised by this much and the legs hang straight. 0 is seated. */
   standing = 0;
-  /** Background company: gestures without voices, sparks or table slams. */
+  /** Background company: gestures without talking, sparks or table slams. */
   mute = false;
   /** It is this character's turn: the attentive stance. */
   active = false;
@@ -259,8 +259,6 @@ export class Actor {
   dice = new Vector3();
   /** Online: the real person's gaze (yaw, pitch in the seat frame), or null for the procedural look. */
   remoteGaze: { yaw: number; pitch: number } | null = null;
-  /** Stereo position of this seat relative to the viewer (−1 left … 1 right). */
-  pan = 0;
 
   constructor(rig: Rig, member: CastMember, seat: number) {
     this.rig = rig;
@@ -285,10 +283,10 @@ export class Actor {
     this.clip = { name, c, t0: this.now, fired: new Set() };
   }
 
-  /** Says a line (voice and mouth). */
+  /** Moves the mouth to a line. */
   say(line: Line) {
     if (this.mute) return;
-    const syl: Syllable[] = say(line, this.member.voice, this.pan);
+    const syl: Syllable[] = say(line, this.member.pace);
     const now = this.now;
     this.talk = syl.map((s) => ({ a: now + s.a, b: now + s.b, v: s.v }));
   }

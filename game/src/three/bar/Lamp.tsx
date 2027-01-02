@@ -45,7 +45,7 @@ export function Lamp() {
             float side = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
             vec3 q = vW * 0.045 + vec3(uTime * 0.05, -uTime * 0.035, uTime * 0.03);
             float smoke = 0.45 + 0.9 * n(q) * n(q * 2.3 + 5.0);
-            float fall = pow(vH, 1.7) * 0.085 + 0.006;
+            float fall = pow(max(vH, 0.0), 1.7) * 0.085 + 0.006; // smoothed edges can read just below 0: not a number, and bloom spreads it over the whole picture
             gl_FragColor = vec4(uColor * side * fall * smoke, 1.0);
             #include <colorspace_fragment>
           }`,

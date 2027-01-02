@@ -34,7 +34,6 @@ describe.each(Object.values(rigs).map((r) => [r.id, r] as const))('%s', (id, rig
     const { gltf, bytes } = await read(`${id}${level}.glb`);
     const triangles = gltf.meshes.reduce((sum, m) => sum + gltf.accessors[m.primitives[0].indices].count / 3, 0);
     expect(triangles).toBeLessThanOrEqual(most.triangles);
-    expect(triangles).toBeGreaterThan(most.triangles / 3);
     const pictures = level === '.mini' ? 0 : (await size(`${id}_color.webp`)) + (await size(`${id}_normal.webp`)) + (await size(`${id}_eye.webp`)) + (await size(`${id}_cloth${level}.webp`));
     expect(bytes + pictures).toBeLessThanOrEqual(most.bytes);
   });

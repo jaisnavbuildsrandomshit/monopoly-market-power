@@ -1,6 +1,6 @@
 import type { CharId } from './cast';
 
-// What each character says out loud (in a speech balloon, over their gibberish) when things happen.
+// What each character says (in a speech balloon, without a sound) when things happen.
 
 export type Moment =
   | 'buy' | 'pay' | 'collect' | 'card' | 'court' | 'monopoly' | 'payday' | 'bankrupt' | 'win' | 'dice' | 'jealous'

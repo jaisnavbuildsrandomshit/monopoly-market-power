@@ -127,3 +127,11 @@ So both are still slower than the live page. The machine's noise is 10 to 20 per
 - *In the game*: satin carries light along its threads, silver thread is metal, lamb's wool has no hard outline, stones throw the lamp back, pale hair lets light through. Everything small that shines shares one draw, so nobody needs more draws than before. `detail.mjs` holds each body to its budget: 94,500, 31,500 and 5,600 triangles.
 
 Build: `python export.py [names]` (steps that did not change come out of a cache), then `node pack.mjs [names] && node detail.mjs [names]`; `python anchors.py` after a head has changed; `node tools/checks/portraits.cjs` for the portraits.
+
+## The toy people
+
+The six are toys now: bevelled blocks, each following one joint of the skeleton its person already had, so every gesture still fits. `toy.py` builds them in Blender and writes where eyes, crown, hats and glasses sit into `rigs.json` and `fit.json`; `toy.mjs` packs them. One light body (5,300 to 6,700 triangles, about 130 KB) serves all three detail levels. The sculpting scripts are kept but would overwrite the toys.
+
+They no longer make a sound when they talk: the mouth still moves while the speech balloon shows. The lamp's light cone could give one invalid pixel, which bloom spread into a black picture on some graphics cards; it no longer does.
+
+Build, in `tools/characters`: `python toy.py [names] && node toy.mjs [names]`.

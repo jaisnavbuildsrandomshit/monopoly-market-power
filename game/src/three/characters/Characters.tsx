@@ -35,7 +35,7 @@ import { portraitLens } from './lens';
 import { lineFor, type Moment } from './lines';
 
 // The people at the table. Each seat has a casino chair, and each player a character keyed to their
-// token, who idles, looks at the action, reacts to every event with a gesture and a line of gibberish,
+// token, who idles, looks at the action, reacts to every event with a gesture and a speech balloon,
 // gets caged for court and drops through a trapdoor when bankrupt.
 
 /** Distance of a character's chair from the table centre, in the seat frame (the table edge is at 29). */
@@ -577,7 +577,6 @@ export function Characters() {
       a.active = current === seat;
       a.caged = !!p?.inCourt && r.drop.phase === 'none';
       if (p) a.fortune = ranks.length > 1 ? 1 - ranks.findIndex((x) => x.id === p.id) / (ranks.length - 1) : 0.5;
-      a.pan = 0.8 * Math.sin(SEAT_ANGLE[seat] - SEAT_ANGLE[Math.max(0, viewerSeat)]);
       // Idle look: the dice while they roll, the active player otherwise, sometimes you.
       const idle = a.idleLook;
       const phase = Math.sin(t * 0.21 + seat * 1.7);
